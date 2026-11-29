@@ -154,9 +154,10 @@ function stages(root: string, write: boolean): Main.Report {
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** The lines of the graph, by kind: `2 operations, 3 views`. */
-const linesCount = ({ ops, views, hooks }: Graph.Of) => {
+const linesCount = ({ ops, views, hooks, marks }: Graph.Of) => {
   const hooked = hooks.length ? `, ${counted(hooks.length, "hook")}` : "";
-  return `${counted(ops.length, "operation")}, ${counted(views.length, "view")}${hooked}`;
+  const marked = marks.length ? `, ${counted(marks.length, "mark")}` : "";
+  return `${counted(ops.length, "operation")}, ${counted(views.length, "view")}${hooked}${marked}`;
 };
 
 /** A stage that wrote its file in place of comparing it says so on the `ran:` line. */
@@ -209,7 +210,7 @@ function afterRules(
   const changed = graphStage(root, write, graph, graphRules);
   if (changed.length) return failed(root, "graph", changed, gaps);
 
-  const lined = graph.ops.length + graph.views.length + graph.hooks.length;
+  const lined = [graph.ops, graph.views, graph.hooks, graph.marks].flat().length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
   if (skipped.length) return { kind: "incomplete", ran, skipped, gaps };
   if (!tests) return { kind: "ok", ran, gaps };
@@ -224,10 +225,10 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, hooks, found }: Graph.Of,
+  { ops, views, hooks, marks, found }: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const rows = [...ops, ...views, ...hooks];
+  const rows = [...ops, ...views, ...hooks, ...marks];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
@@ -354,7 +355,7 @@ function checkCommand(root: string, json: boolean, write: boolean): Main.Result 
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
   const graph = graphOf(root);
-  const rows = [...graph.ops, ...graph.views, ...graph.hooks];
+  const rows = [...graph.ops, ...graph.views, ...graph.hooks, ...graph.marks];
   if (!write) return { code: 0, out: graphText(rows), err: "" };
 
   writeFileSync(join(root, graphFile), graphFileText(rows));

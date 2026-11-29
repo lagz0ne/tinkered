@@ -315,6 +315,34 @@ The file holds each part, empty too:
   does a `hooks` object written elsewhere.
 - No graph rule reads a hook line.
 
+### Mark lines
+
+After the hook lines comes one line per fact of a
+marker on a unit (ADR 0178). A marker is a tag
+made with `on`. A tool outside Tinker reads these
+lines.
+
+```text
+mark queue.extend @easel/world#move
+  table{queue} from{claimed,asked} to{kept}
+mark queue.requests src/marks.ts#state
+  value{waiting}
+```
+
+- The words are `mark`, the unit's label, then
+  where the marker is declared and its name.
+  A package gives its name. A file of the app
+  gives its path.
+- The parts are the value. An object gives one
+  part per key. Any other value gives `value{…}`.
+- A list keeps its order. Text with a space is in
+  quotes. A value that is not a literal gives `?`.
+- The whole line is its name. A changed value is
+  two findings: one at the unit, one at the file.
+- A plain tag's fact gives no line. So does a
+  fact made outside the unit's `tags`.
+- An app with no marker has no such line.
+
 `tinker graph --write` writes the graph to
 `tinker.graph`. Commit that file. Then the check
 builds the graph again and compares. Each line

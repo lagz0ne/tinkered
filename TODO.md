@@ -139,6 +139,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/mark-lines** — done 2026-11-29 (GitHub #97; ADR 0178; Duke 13:36 UTC: "1: mark line, named by declaration"). `tinker graph` prints one `mark` line per fact of a marker on a unit, named by where the marker is declared; `tinker check` compares them to `tinker.graph`. Code: `packages/cli/src/marks.ts`.
+  Proof: `tests/marks.test.ts` red first (no line; exit 0), green after: a package marker and an app marker, each kind of value, and a changed value as two `tinker/graph` findings. Released as 0.36.1.
+
 - **core/marker** — done 2026-11-29 (GitHub #97; ADR 0177; Duke 12:27 UTC: "A: an option of tag"). `tag({ label, on })` makes a marker: its fact fits the `tags` of the unit kinds that `on` names, and no scope, session, call, namespace, capsule, `depends` or `config` takes it. Types only: one overload of `tag`, and `Tag.On`, `Tag.Marker`, `Tag.Mark`, `Tag.Facts`. Next for #97: how the CLI prints a marker.
   Proof: `tests/marker.test.ts` red in `tsc` first (`on` unknown, no `Tag.Facts`), green after; core 1,503 tests; size 23,550 B of 23,550 B (0 B); `vp check`, `vp run -r test`, `vp run prose`, `vp run skills` exit 0. Released as 0.35.6.
 

@@ -5,6 +5,7 @@ import ts from "typescript-api";
 
 import { coreImports, importsOf, labelOf, readOperations } from "./exits";
 import type { Exits } from "./exits";
+import { marksIn } from "./marks";
 import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
 import { findWatches } from "./watch";
@@ -35,10 +36,12 @@ export declare namespace Graph {
    * The app's graph: a line per operation, then a line per view, then a line per capsule hook.
    * A view line's `parts` are `reads{…}` and `runs{…}`; a hook line's are `reads{…}`,
    * `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a view or a hook line.
+   * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
+   * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91).
    */
-  type Of = { ops: Line[]; views: Row[]; hooks: Row[]; found: Tools.Found[] };
+  type Of = { ops: Line[]; views: Row[]; hooks: Row[]; marks: Row[]; found: Tools.Found[] };
 }
 
 /** The app's committed graph, at its root (ADR 0161). */
@@ -948,7 +951,7 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
-  if (!app) return { ops: [], views: [], hooks: [], found: [] };
+  if (!app) return { ops: [], views: [], hooks: [], marks: [], found: [] };
 
   const ops = app.operations.map((operation): Graph.Line => {
     const facts = factsOf(app.checker, operation);
@@ -970,11 +973,13 @@ export function graphOf(root: string): Graph.Of {
   });
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
+  const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
   const found = [...findWatches(app.checker, app.files), ...findSpreads(app.checker, app.files)];
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),
     hooks: hooks.sort(byLabel),
+    marks: marks.sort(byLabel),
     found,
   };
 }
@@ -1001,6 +1006,12 @@ function formatOf(text: string) {
 const viewLabel = /^(view|hook) [^ ]*#/;
 
 /**
+ * A mark line: `mark`, a unit's label, then a `<where>#<name>` word (ADR 0178). The whole line
+ * is its label. An op labelled `mark` has `exits{…}` as its second word.
+ */
+const markLabel = /^mark [^ {]+ [^ {]*#/;
+
+/**
  * Each line of the committed file by its label, and its line number: a view's or a hook's label
  * is its first two words. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
@@ -1008,7 +1019,7 @@ function linesIn(text: string) {
   const lines = new Map<string, { line: number; parts: string[] }>();
   text.split("\n").forEach((row, index) => {
     const clean = row.trim();
-    const words = clean.split(" ");
+    const words = markLabel.test(clean) ? [clean] : clean.split(" ");
     const label = words.splice(0, viewLabel.test(clean) ? 2 : 1).join(" ");
     if (label && !label.startsWith("#")) lines.set(label, { line: index + 1, parts: words });
   });

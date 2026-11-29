@@ -9,6 +9,24 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.1
+
+`@tinkered/cli`: `tinker.graph` shows a marker as
+a mark line (#97, ADR 0178).
+
+- Each fact of a marker in the `tags` of an
+  operation, a resource or a cell is one line:
+  `mark queue.extend @easel/world#move to{kept}`.
+- The name is where the marker is declared: a
+  package's name, or a file of the app.
+- The parts are the value: one part per key of
+  an object. A value that is not a literal gives
+  `?`.
+- `tinker check` compares these lines to
+  `tinker.graph`, as it does each line.
+- An app with no marker gets no change in its
+  file. The format stays 3.
+
 ## 0.36.0
 
 `@tinkered/cli`: `tinker check` fails when a

@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.0'
+  library_version: '0.36.1'
 requires:
   - core
 sources:
@@ -346,6 +346,12 @@ runs{} wraps{mail.send} uses{}` names each cell
 its `load` reads or writes, each op it runs, each
 op its `event.is(op)` wraps, and each resource it
 loads. No graph rule reads it.
+
+A mark line follows the hook lines: one per fact
+of a marker in a unit's `tags`.
+`mark queue.extend @easel/world#move to{kept}`
+names the unit, where the marker is declared, and
+the value. A marker is a tag made with `on`.
 
 Wrong: a move now writes a cell it did not, and
 nobody read that.
