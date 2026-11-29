@@ -1,6 +1,6 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 
-import { capsule, tag } from "@tinkered/core";
+import { capsule, tag, transport } from "@tinkered/core";
 
 import { raise } from "./errors";
 import { emptyOf, none } from "./mutant";
@@ -98,13 +98,47 @@ const pins = pinsOf();
 const effects = envOf("TINKER_EFFECTS") || undefined;
 
 /**
- * A run of an operation, as the store holds it: its label, and, when the check asks for the
- * effects, the cells written inside it and the run it is inside.
+ * The file each test's call, its link to a server run and its read go to, when `tinker check`
+ * asks for them (ADR 0176). It sets `TINKER_READS` as it sets `TINKER_EFFECTS`; read once at load.
  */
-type Run = { label: string; cells: Set<string> | undefined; up: Run | undefined };
+const reads = envOf("TINKER_READS") || undefined;
 
-/** Whether a run keeps where it is: `tinker pins` or the effects ask for it. */
-const traced = pins !== undefined || effects !== undefined;
+/**
+ * The way from a run up to the test's call it answers (ADR 0176 point 3): the call's id, or the
+ * execution id a run above holds, and the labels of the runs between. The check judges a run
+ * only when no op of the graph is between: else it is an inner run (point 6).
+ */
+type Link = { key: string; between: string[] };
+
+/**
+ * What a run is to the reads check. `at` is the test line of a test's call; `execution` the
+ * call's execution id, when its input has one; `call` and `serve` its links, by the call's id
+ * and by the execution id above.
+ */
+type Facts = {
+  id: string;
+  at: string | undefined;
+  execution: string | undefined;
+  call: Link | undefined;
+  serve: Link | undefined;
+};
+
+/**
+ * A run of an operation, as the store holds it: its label, the run it is inside, and, when the
+ * check asks, the cells written inside it and what it is to the reads check.
+ */
+type Run = {
+  label: string;
+  cells: Set<string> | undefined;
+  up: Run | undefined;
+  facts: Facts | undefined;
+};
+
+/** Whether the capsule hooks writes: `tinker pins` or the effects ask for them. */
+const writes = pins !== undefined || effects !== undefined;
+
+/** Whether a run keeps where it is: `tinker pins`, the effects or the reads ask for it. */
+const traced = writes || reads !== undefined;
 
 /**
  * The innermost run. Made at the first traced run, by name, so a page build and a run with no
@@ -141,11 +175,159 @@ function called({ trace, fault }: Pins, caller: string | undefined, label: strin
  * `label`'s run, inside the run around it. It keeps its own cells when the check asks. With no
  * ask and no pins there is none: the run is not traced.
  */
-function runOf(label: string): Run | undefined {
+function runOf(label: string, op: object, given: Given | undefined): Run | undefined {
   if (!traced) return undefined;
   const up = placeOf().getStore();
   if (pins) called(pins, up?.label, label);
-  return effects ? { label, cells: new Set(), up } : { label, cells: undefined, up: undefined };
+
+  const cells = effects ? new Set<string>() : undefined;
+  const facts = reads && !isHook(op) ? factsOf(reads, up, given) : undefined;
+  return { label, cells, up, facts };
+}
+
+/** The input schemas of a call's lifecycle hooks, as Core gives them. */
+const hookInputs = new Set<unknown>(Object.values(transport.hook));
+
+/**
+ * Whether an op is a lifecycle hook of a call (`onStart`, `onSuccess`, …): it runs inside the
+ * call, but its answer goes to the lifecycle, not to the caller (ADR 0176 point 2). It has no
+ * facts, so it is no test's call and no run below one, and the runs below it link to no call.
+ */
+const isHook = (op: object) => "input" in op && hookInputs.has(op.input);
+
+/** A test file, by its path from the app's root: `.test.` in its name, or under `tests/`. */
+const testFile = /(?:^|\/)tests\/|\.test\./;
+
+/** A frame of a stack that names a file: a path, or a `file://` URL, then its line and column. */
+const frame = /^\s*at (?!async ).*?(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+\)?$/;
+
+/**
+ * The frames of the app's and its tests' own files on the stack now, as paths from the app's
+ * root: no `node_modules`, no file outside the root, and not this capsule. An `at async` frame
+ * waits on the run, and did not start it: a start hook's run has the test only there.
+ */
+function ownFrames() {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 64;
+  const stack = new Error().stack ?? "";
+  Error.stackTraceLimit = limit;
+
+  const root = `${process.cwd()}/`;
+  const self = new URL(import.meta.url).pathname;
+  return stack.split("\n").flatMap((line) => {
+    const [, path = "", at = ""] = frame.exec(line) ?? [];
+    const own = path.startsWith(root) && !path.includes("/node_modules/") && path !== self;
+    return own ? [{ path: path.slice(root.length), line: at }] : [];
+  });
+}
+
+/**
+ * The test line that runs this code, when the first own frame is in a test file (ADR 0176
+ * point 2). It is the last of the test frames in a row: the test's own line, past a helper the
+ * test file has.
+ */
+function testLine() {
+  const own = ownFrames();
+  const end = own.findIndex(({ path }) => !testFile.test(path));
+  const last = own[(end < 0 ? own.length : end) - 1];
+  return last && `${last.path}:${last.line}`;
+}
+
+/** The input a run is called with: given, or raw, as the caller handed it. */
+type Given = { input?: unknown; rawInput?: unknown };
+
+/**
+ * The execution id a run's input names (ADR 0147, 0154): a wire's call, on either side. It
+ * reads the call's input as given, so a raw input that would not parse never throws here.
+ */
+function executionOf(given: Given | undefined) {
+  const input = given?.input ?? given?.rawInput;
+  const execution =
+    typeof input === "object" && input !== null && "execution" in input
+      ? input.execution
+      : undefined;
+  return typeof execution === "string" ? execution : undefined;
+}
+
+/** The links a run below `up` has: by the test's call above, and by an execution id above. */
+function linksOf(up: Run | undefined) {
+  const facts = up?.facts;
+  if (!up || !facts) return { call: undefined, serve: undefined };
+  return {
+    call: below(up, facts.at && facts.id, facts.call),
+    serve: below(up, facts.execution, facts.serve),
+  };
+}
+
+/** The link a run gives each run below it: from itself when it holds the key, else one step on. */
+function below(run: Run, key: string | undefined, link: Link | undefined): Link | undefined {
+  if (key) return { key, between: [] };
+  return link && { key: link.key, between: [...link.between, run.label] };
+}
+
+/** The process's own part of a run id: test files may run in processes side by side. */
+let session: string | undefined;
+
+let runs = 0;
+
+/**
+ * A run's facts. A run with no run above it that a test file starts is a test's call. A run
+ * that holds an execution id under a test's call writes the link from the call to that id.
+ */
+function factsOf(to: string, up: Run | undefined, given: Given | undefined): Facts {
+  session ??= crypto.randomUUID();
+  const id = `${session}:${++runs}`;
+  const at = up ? undefined : testLine();
+  const execution = executionOf(given);
+  const { call, serve } = linksOf(up);
+
+  const from = at ? { key: id, between: [] } : call;
+  if (execution && from) note(to, `id\t${from.key}\t${execution}\t${from.between.join(",")}`);
+  return { id, at, execution, call, serve };
+}
+
+/** Keys that `await` and the matchers look for: a get of one is no read (ADR 0176 point 4). */
+const looks = new Set(["then", "asymmetricMatch", "$$typeof", "nodeType", "constructor", "toJSON"]);
+
+/** Whether an answer is judged (point 5): a plain object or an array, not a plain value. */
+function isJudged(value: unknown): value is Record<PropertyKey, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return Array.isArray(value) || proto === Object.prototype || proto === null;
+}
+
+/**
+ * The answer a test's call gives the test: a `Proxy` that writes one `read` line at the first
+ * get of a field from a test file, then only passes each get on (point 8).
+ */
+function watched(to: string, id: string, value: Record<PropertyKey, unknown>) {
+  let read = false;
+  return new Proxy(value, {
+    get(target, key) {
+      if (!read && typeof key === "string" && !looks.has(key) && testLine()) {
+        read = true;
+        note(to, `read\t${id}`);
+      }
+      return target[key];
+    },
+  });
+}
+
+/**
+ * A run's exit, as the reads check reads it: a test's call with its test line, and a run below
+ * one by each of its links. Only a judged answer has a line, and only a test's call is watched.
+ */
+function answered(to: string, { label, facts }: Run, exit: string, value: unknown) {
+  if (!facts || !isJudged(value)) return value;
+  const { id, at, call, serve } = facts;
+  if (at) {
+    note(to, `call\t${id}\t${label}\t${exit}\t${at}`);
+    return watched(to, id, value);
+  }
+
+  if (call) note(to, `under\t${call.key}\t${label}\t${exit}\t${call.between.join(",")}`);
+  if (serve) note(to, `serve\t${serve.key}\t${label}\t${exit}\t${serve.between.join(",")}`);
+  return value;
 }
 
 /** A run's exit and its cells, sorted: one line, once a file. */
@@ -179,7 +361,9 @@ function reached({ to, page }: Where, label: string, run: Run | undefined, value
   if (to.value !== undefined) append(to.value, `${label}\t${exit}`);
   if (page.value !== undefined) keep(page.value, `${label}\t${exit}`);
   if (effects && run) effect(effects, run, exit);
-  return pins ? answer(pins, label, exit, value) : value;
+
+  const out = pins ? answer(pins, label, exit, value) : value;
+  return reads && run ? answered(reads, run, exit, out) : out;
 }
 
 /** Whether a value is a JSON leaf: a string, a finite number, a boolean or null. */
@@ -252,12 +436,12 @@ export const exits = capsule({
       const label = "label" in event.op ? event.op.label : undefined;
       if (!label || (!to.present && !page.present && !traced)) return event.next();
 
-      const run = runOf(label);
+      const run = runOf(label, event.op, event.call);
       const say = (value: unknown) => reached({ to, page }, label, run, value);
       const out = run ? placeOf().run(run, () => event.next()) : event.next();
       return out instanceof Promise ? out.then(say) : say(out);
     },
-    write: traced
+    write: writes
       ? (event) => {
           const run = placeOf().getStore();
           const cell = event.cell.label;

@@ -22,7 +22,14 @@ export declare namespace Tools {
    * A run of the app's tests: its exit status, all it said, the exits no test reached, and the
    * lines the `exits` capsule wrote of each run's exit and write set.
    */
-  type Tested = { status: number | null; output: string; unreached: Found[]; effects: string[] };
+  /** `reads` are the lines of `reads.tsv` (ADR 0176), as `effects` are of `effects.tsv`. */
+  type Tested = {
+    status: number | null;
+    output: string;
+    unreached: Found[];
+    effects: string[];
+    reads: string[];
+  };
   /**
    * One error from the app's own tools. `rule` is a Tinker rule id, a `TS` code, or a lint
    * rule as `<plugin>/<rule>`. `help` is the tool's own hint, when it gives one.
@@ -347,10 +354,14 @@ export function runTools(root: string, sources: readonly Check.Source[]): Tools.
   return { types: once(root, types), rules, ran, skipped };
 }
 
+/** The lines of a file the capsule writes: none when no test wrote one. */
+const linesIn = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n") : []);
+
 /**
  * Run the app's tests by its own command, in its folder. `TINKER_EXITS` names a new file: the
  * `exits` capsule of a test scope writes each exit it sees there, and the file goes after the
- * read. `TINKER_EFFECTS` names one beside it, for each run's exit and write set (ADR 0175). A
+ * read. `TINKER_EFFECTS` names one beside it, for each run's exit and write set (ADR 0175), and
+ * `TINKER_READS` one for each test's call and its reads (ADR 0176). A
  * page test leaves its exits in `pageExits`, which is emptied first, so an old run says
  * nothing. A red run names no exit and no write set: its tests are the finding.
  */
@@ -358,7 +369,8 @@ export function runTests(root: string, command: string, declared: Exits.Exit[]):
   const folder = mkdtempSync(join(tmpdir(), "tinker-exits-"));
   const file = join(folder, "exits.tsv");
   const written = join(folder, "effects.tsv");
-  const env = { ...process.env, TINKER_EXITS: file, TINKER_EFFECTS: written };
+  const read = join(folder, "reads.tsv");
+  const env = { ...process.env, TINKER_EXITS: file, TINKER_EFFECTS: written, TINKER_READS: read };
   rmSync(join(root, pageExits), { recursive: true, force: true });
 
   const done = spawnSync(command, {
@@ -371,8 +383,9 @@ export function runTests(root: string, command: string, declared: Exits.Exit[]):
   const output = `${done.error ? `${done.error.message}\n` : ""}${done.stdout ?? ""}${done.stderr ?? ""}`;
   const passed = done.status === 0;
   const missed = passed ? unreached(root, file, declared) : [];
-  const effects = passed && existsSync(written) ? readFileSync(written, "utf8").split("\n") : [];
+  const effects = passed ? linesIn(written) : [];
+  const reads = passed ? linesIn(read) : [];
 
   rmSync(folder, { recursive: true, force: true });
-  return { status: done.status, output, unreached: missed, effects };
+  return { status: done.status, output, unreached: missed, effects, reads };
 }

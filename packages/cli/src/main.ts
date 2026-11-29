@@ -8,6 +8,7 @@ import { readApp } from "./check";
 import type { Check } from "./check";
 import { effectFindings, effectLines, effectsFile, effectsFileText } from "./effects";
 import { isError } from "./errors";
+import { unread } from "./exits";
 import { applyGaps } from "./gaps";
 import { graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
 import type { Graph } from "./graph";
@@ -249,7 +250,8 @@ function afterGraph(
   if (tested.status !== 0) return { kind: "red", output: tail(tested.output), gaps };
   const lines = effectLines(tested.effects, graph);
   if (write) writeFileSync(join(root, effectsFile), effectsFileText(lines));
-  if (tested.unreached.length) return failed(root, "exits", tested.unreached, gaps);
+  const exits = [...tested.unreached, ...unread(tested.reads, declared)];
+  if (exits.length) return failed(root, "exits", exits, gaps);
 
   const { drift, named } = afterExits(root, write, lines, graph.ops);
   if (drift.length) return failed(root, "effects", drift, gaps);
@@ -268,6 +270,14 @@ function block({ path, line, rule, what, fix, skill }: Main.Finding, first: bool
 /** Two findings print one fix once: the second points at the first. */
 const sameFix = (a: readonly string[], b: readonly string[]) => a.join("\n") === b.join("\n");
 
+/** What the exits stage asks for: a test that reaches each exit, or one that reads its answer. */
+function exitsNext(findings: readonly Main.Finding[]) {
+  const reads = findings.some(({ what }) => what.includes("no test reads the answer"));
+  return reads
+    ? "add a test, or read the answer in one, for each finding"
+    : "add a test for each finding";
+}
+
 function failedText({ stage, total, findings, gaps }: Main.Report & { kind: "failed" }) {
   const blocks = findings.map((finding, index) =>
     block(finding, findings.findIndex(({ fix }) => sameFix(fix, finding.fix)) === index),
@@ -275,7 +285,7 @@ function failedText({ stage, total, findings, gaps }: Main.Report & { kind: "fai
   const count = total > findings.length ? `${total} findings, ${findings.length} shown` : "";
 
   const after = stage === "types" ? " The rules stage runs once types pass." : "";
-  const next = stage === "exits" ? "add a test for each finding" : "fix each finding";
+  const next = stage === "exits" ? exitsNext(findings) : "fix each finding";
   return [
     gapLine(gaps) + blocks.map((lines) => lines.join("\n")).join("\n\n"),
     "",

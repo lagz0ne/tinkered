@@ -210,6 +210,106 @@ function plainByData(reached: ReadonlySet<string>, declared: readonly Exits.Exit
   return new Set(labels.map((label) => `${label}\t${plain}`));
 }
 
+/** A test's call, as the capsule wrote it: what it called, its exit, and its test line. */
+type Call = { label: string; exit: string; at: string };
+
+/** A way to a test's call: its id, and the labels of the runs between. */
+type Way = { key: string; between: string[] };
+
+/**
+ * A run below a test's call: by the run above (`under`, keyed by the call's id) or by the
+ * execution id it holds (`serve`, keyed by that id).
+ */
+type Below = Way & { by: "under" | "serve"; label: string; exit: string };
+
+/** The capsule's reads lines (ADR 0176): calls by id, ids read, ways by execution id, runs. */
+type Reads = { calls: Map<string, Call>; read: Set<string>; ids: Map<string, Way>; runs: Below[] };
+
+const listOf = (text: string) => (text ? text.split(",") : []);
+
+/** How each kind of line goes into the reads: its fields after the kind. */
+const readers: Readonly<Record<string, (reads: Reads, fields: string[]) => void>> = {
+  call: ({ calls }, [id = "", label = "", exit = "", at = ""]) => {
+    calls.set(id, { label, exit, at });
+  },
+  read: ({ read }, [id = ""]) => {
+    read.add(id);
+  },
+  id: ({ ids }, [key = "", execution = "", between = ""]) => {
+    ids.set(execution, { key, between: listOf(between) });
+  },
+  under: ({ runs }, [key = "", label = "", exit = "", between = ""]) => {
+    runs.push({ by: "under", key, label, exit, between: listOf(between) });
+  },
+  serve: ({ runs }, [key = "", label = "", exit = "", between = ""]) => {
+    runs.push({ by: "serve", key, label, exit, between: listOf(between) });
+  },
+};
+
+function readsOf(lines: readonly string[]) {
+  const reads: Reads = { calls: new Map(), read: new Set(), ids: new Map(), runs: [] };
+  for (const line of lines) {
+    const [kind = "", ...fields] = line.split("\t");
+    readers[kind]?.(reads, fields);
+  }
+  return reads;
+}
+
+/**
+ * The test's call a run below answers, when the run is judged: no op of the graph is between
+ * (an inner run, ADR 0176 point 6), and its exit is the call's (point 3).
+ */
+function callOf({ calls, ids }: Reads, ops: ReadonlySet<string>, run: Below) {
+  const inner = (between: string[]) => between.some((label) => ops.has(label));
+  const way = run.by === "under" ? { key: run.key, between: [] } : ids.get(run.key);
+  if (!way || inner(way.between) || inner(run.between)) return undefined;
+  return calls.get(way.key)?.exit === run.exit ? way.key : undefined;
+}
+
+/** A test line, as a key that sorts by path, then by line number. */
+const byLine = (at: string) => at.replace(/\d+$/, (line) => line.padStart(8, "0"));
+
+/** The finding for an exit no test read: it names the first test line that called it. */
+function unreadAt({ path, line, label, exit }: Exits.Exit, at: string[]): Tools.Found {
+  const [first] = at.sort((a, b) => byLine(a).localeCompare(byLine(b)));
+  const how = said[exit] ?? `answers \`${exit}\``;
+  const what = `\`${label}\` ${how}, and no test reads the answer (${first})`;
+  return { path, line, rule: "tinker/exit", what };
+}
+
+/**
+ * A finding for each exit a test's call reached that no test read (ADR 0176). A judged run is a
+ * test's call, or a run below one that `callOf` gives a call. An exit the op does not declare
+ * is its plain return, as the effects read it.
+ */
+export function unread(lines: readonly string[], declared: Exits.Exit[]): Tools.Found[] {
+  const reads = readsOf(lines);
+  const ops = new Set(declared.map(({ label }) => label));
+  const exits = new Map(declared.map((exit) => [`${exit.label}\t${exit.exit}`, exit]));
+
+  const judged = new Map<Exits.Exit, string[]>();
+  const judge = (label: string, exit: string, id: string) => {
+    const one = exits.get(`${label}\t${exit}`) ?? exits.get(`${label}\t${plain}`);
+    if (one) judged.set(one, [...(judged.get(one) ?? []), id]);
+  };
+  for (const [id, { label, exit }] of reads.calls) judge(label, exit, id);
+  for (const run of reads.runs) {
+    const id = callOf(reads, ops, run);
+    if (id) judge(run.label, run.exit, id);
+  }
+
+  return [...judged].flatMap(([exit, ids]) =>
+    ids.some((id) => reads.read.has(id))
+      ? []
+      : [
+          unreadAt(
+            exit,
+            ids.map((id) => reads.calls.get(id)?.at ?? ""),
+          ),
+        ],
+  );
+}
+
 /** A finding for each exit in `declared` that no test reached. */
 export function unreached(root: string, file: string, declared: Exits.Exit[]): Tools.Found[] {
   const reached = reachedIn(root, file);
