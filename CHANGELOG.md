@@ -32,6 +32,12 @@ They move to one version together.
 - Types only. Core's size does not change.
 - The CLI does not print a marker yet.
 
+Releases 0.35.3, 0.35.4 and 0.35.5 did not reach
+npm: the mutation lane of `@tinkered/bun` was at
+84.93, under its floor of 85 (#93). This release
+has their changes, and two tests that the lane
+lacked.
+
 ## 0.35.5
 
 `@tinkered/cli`: a unit made from a spread of

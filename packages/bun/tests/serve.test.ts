@@ -170,6 +170,17 @@ test("no handler answers: 404; a path no handler takes gets the page", async () 
   expect(await text(at, "/a/b")).toBe("page");
 });
 
+test("with no pages, a path outside the handlers' paths is a 404", async () => {
+  const none = handler({ answer: () => new Response("handler") });
+  const app = await createScope({ capsules: [serve({ port: 0, handlers: [none] }), none] }).ready;
+  closers.push(() => app.close());
+  const at = app.resolve(serve.url).get()!;
+
+  const reply = await fetch(new URL("/a/b", at));
+
+  expect(reply.status).toBe(404);
+});
+
 test("close stops the port, then the handlers close", async () => {
   const seen: string[] = [];
   const cmd = handler({ answer: () => new Response("cmd"), closing: () => seen.push("handler") });
@@ -385,6 +396,17 @@ test("a handler with a body still gets the client's address from server.requestI
 
   expect(plain).not.toBe("undefined");
   expect(withBody).toBe(plain);
+});
+
+test("a handler with a body still reads the server's own fields, such as its port", async () => {
+  const where = handler({ answer: (_r, _s, server) => new Response(String(server.port)) });
+  const app = await createScope({ capsules: [serve({ port: 0, handlers: [where] }), where] }).ready;
+  closers.push(() => app.close());
+  const at = app.resolve(serve.url).get()!;
+
+  const withBody = await post(at, "/api/where", "hi");
+
+  expect(withBody).toBe(at.port);
 });
 
 test("`development` turns on Bun's development mode", async () => {
