@@ -97,11 +97,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/answer-read** — owner: lead (thread "Make tinker check drive golden tests"); writer: Opus 5.5 on the box. ADR 0176 (Duke 2026-11-29 00:13 UTC, option A). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line.
-  Next: land on main once the owner says push; the mutation run for the landing commit goes green; then Done with that run in the proof.
-  Proof so far: writer gates exit 0 on `8fad6cf5` (cli 252 tests); Opus convention-review READY at `8fad6cf5`, after one fix round and two small follow-ups; golden ck12 (tinker-app `48968a1`): `tinker check: OK`, and with line 240 as `await rename("Lost edit", 2);` one finding, `src/issues/ops.server.ts:204 tinker/exit` `issue.rename.do` answers `stale`, and no test reads the answer (tests/issues-feature.test.ts:240); template main `8589188`: 3 true findings (`team.create.do created`, `team.add.do added`, `comment.add.do added`), the lead holds the template's test fix on its own branch.
-  Verify: golden ck12 (tinker-app `48968a1`): no read finding, tests green; `tests/issues-feature.test.ts:240` as `await rename("Lost edit", 2);` gives one finding, `issue.rename.do` `stale`, naming line 240; template main `8589188` `bun run check:plain` OK; `vp check` and cli tests green.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -138,6 +133,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/answer-read** — done 2026-11-29 (ADR 0176; Duke 00:13 UTC: option A, a gate in `tinker/exit`; 13:44 UTC: "Push to tinkered main now"). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line. Released as 0.36.0.
+  Proof: landed `2a433bee` as 0.36.0, on npm (18:41 UTC); `ci` run 46270403319 and `mutation` run 46270403327 green; gates exit 0 (cli 252 tests), Opus convention-review READY; golden ck12 (tinker-app `48968a1`): `tinker check: OK`, and with line 240 as `await rename("Lost edit", 2);` one finding, `issue.rename.do` `stale`, naming line 240; template main `ab485d9` on 0.36.0 reads the 3 answers: `check:plain` OK.
 
 - **cli/outside-stages** — done 2026-11-29 (GitHub #97; ADR 0179; Duke 14:37 UTC: "B: tinker.json names the command"). `tinker.json` `stages` lists command names; `tinker check` starts each one from `node_modules/.bin` once its own stages are clean, reads its finding lines, and prints each fix from the skill section with its rule id. Code: `runStage` in `packages/cli/src/tools.ts`, `afterOwn` in `src/main.ts`.
   Proof: `tests/outside.test.ts`, 5 of 6 red first (exit 0 and no stage ran), green after: two stages in order on the `ran:` line; a finding fails by the stage's name with its skill's fix and stops the next stage; no stage runs after a red graph; a failure with no finding and a missing command exit 2; a bad `stages` value is a bad config. Released as 0.36.2.
