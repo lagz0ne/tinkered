@@ -79,7 +79,7 @@ export function fixOf(
       what.includes(title) ||
       [...title.matchAll(/`([^`]+)`/g)].some(([, code = ""]) => what.includes(`\`${code}\``)),
   );
-  const section = named ?? own[0];
+  const section = named ?? own.at(0);
   return section && { right: section.right, skill: section.skill };
 }
 

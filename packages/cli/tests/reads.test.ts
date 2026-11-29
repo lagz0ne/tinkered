@@ -29,6 +29,17 @@ process.env.TINKER_READS = written;
 const { exits } = await import("@/test");
 delete process.env.TINKER_READS;
 
+const reached = [
+  "card.clear\tvalue",
+  "card.count\tvalue",
+  "card.echo.do\tvalue",
+  "card.get\tfound",
+  "card.get\tmissing",
+  "card.load\tfound",
+  "card.open\tfound",
+  "card.seen\tvalue",
+];
+
 /**
  * An app with the ops this file runs, by label. Its tests are `node tests.mjs`: the script
  * reaches every exit, and gives the check the read lines this file's runs wrote.
@@ -94,6 +105,11 @@ const configs = {
     "  run: () => ({ seen: true }),",
     "});",
   ].join("\n"),
+  "tests.mjs": [
+    `import { appendFileSync, readFileSync } from "node:fs";`,
+    `for (const line of ${JSON.stringify(reached)}) appendFileSync(process.env.TINKER_EXITS, line + "\\n");`,
+    `appendFileSync(process.env.TINKER_READS, readFileSync(new URL("reads.tsv", import.meta.url)));`,
+  ].join("\n"),
   "tinker.graph": [
     "# tinker.graph 3",
     "card.clear exits{value} faults{} reads{} writes{} calls{} uses{}",
@@ -107,35 +123,19 @@ const configs = {
   ].join("\n"),
 };
 
-const reached = [
-  "card.clear\tvalue",
-  "card.count\tvalue",
-  "card.echo.do\tvalue",
-  "card.get\tfound",
-  "card.get\tmissing",
-  "card.load\tfound",
-  "card.open\tfound",
-  "card.seen\tvalue",
-];
-
 /**
- * Marks the read lines written so far. The check it gives runs on an app whose tests give
- * only the lines written after the mark: so each test is judged on its own runs.
+ * Marks the read lines written so far. The check it gives runs on an app whose `reads.tsv`
+ * holds only the lines written after the mark: so each test is judged on its own runs.
  */
 function since() {
   const from = readFileSync(written, "utf8").split("\n").length - 1;
   return () => {
-    const reads = readFileSync(written, "utf8").split("\n").slice(from, -1);
+    const reads = readFileSync(written, "utf8").split("\n").slice(from).join("\n");
     const folder = mkdtempSync(join(tmpdir(), "tinker-reads-app-"));
     folders.push(folder);
     symlinkSync(at("node_modules"), join(folder, "node_modules"));
 
-    const script = [
-      `import { appendFileSync } from "node:fs";`,
-      `for (const line of ${JSON.stringify(reached)}) appendFileSync(process.env.TINKER_EXITS, line + "\\n");`,
-      `for (const line of ${JSON.stringify(reads)}) appendFileSync(process.env.TINKER_READS, line + "\\n");`,
-    ].join("\n");
-    for (const [path, text] of Object.entries({ ...configs, "tests.mjs": script })) {
+    for (const [path, text] of Object.entries({ ...configs, "reads.tsv": reads })) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
     }
@@ -208,18 +208,22 @@ const socket = capsule({
   },
 });
 
-test("a test that reads a field of the answer gives no finding", { timeout: 60_000 }, async () => {
-  const check = since();
-  const scope = createScope({ capsules: [exits()] });
+test(
+  "a get of one field of the answer, by code in a test file, is a read",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const scope = createScope({ capsules: [exits()] });
 
-  const out = await scope.run(get, { input: "field read" });
-  expect("title" in out && out.title).toBe("field read");
-  await scope.close();
+    const out = await scope.run(get, { input: "field read" });
+    expect("title" in out && out.title).toBe("field read");
+    await scope.close();
 
-  expect(check()).toEqual({ code: 0, found: [] });
-});
+    expect(check()).toEqual({ code: 0, found: [] });
+  },
+);
 
-test("an await alone gives one finding, with the test line", { timeout: 60_000 }, async () => {
+test("`await` alone is no read: one finding, with the test line", { timeout: 60_000 }, async () => {
   const check = since();
   const scope = createScope({ capsules: [exits()] });
 
@@ -234,7 +238,7 @@ test("an await alone gives one finding, with the test line", { timeout: 60_000 }
   });
 });
 
-test("`toBeDefined()` alone reads nothing: one finding", { timeout: 60_000 }, async () => {
+test("`toBeDefined()` alone is no read: one finding", { timeout: 60_000 }, async () => {
   const check = since();
   const scope = createScope({ capsules: [exits()] });
 
@@ -249,7 +253,7 @@ test("`toBeDefined()` alone reads nothing: one finding", { timeout: 60_000 }, as
   });
 });
 
-test("a test that reads only `kind` gives no finding", { timeout: 60_000 }, async () => {
+test("`kind` alone counts as a read", { timeout: 60_000 }, async () => {
   const check = since();
   const scope = createScope({ capsules: [exits()] });
 
@@ -259,7 +263,7 @@ test("a test that reads only `kind` gives no finding", { timeout: 60_000 }, asyn
   expect(check()).toEqual({ code: 0, found: [] });
 });
 
-test("a plain answer, a boolean or no value, is not judged", { timeout: 60_000 }, async () => {
+test("a void or a boolean answer is not judged", { timeout: 60_000 }, async () => {
   const check = since();
   const scope = createScope({ capsules: [exits()] });
 
@@ -271,7 +275,7 @@ test("a plain answer, a boolean or no value, is not judged", { timeout: 60_000 }
 });
 
 test(
-  "an op that another op runs is not judged: only its caller gives a finding",
+  "a run inside another operation is not judged: only its caller gives a finding",
   { timeout: 60_000 },
   async () => {
     const check = since();
@@ -290,7 +294,7 @@ test(
 );
 
 test(
-  "a start hook's run gives no finding: only the op the call reaches does",
+  "a lifecycle hook (`onStart`) is not judged: only the server run of the call is",
   { timeout: 60_000 },
   async () => {
     const check = since();
@@ -319,7 +323,7 @@ test(
 );
 
 test(
-  "a server op whose run chain a socket breaks is judged by its execution id",
+  "where a socket breaks the run chain, the call's execution id links the server run",
   { timeout: 60_000 },
   async () => {
     const check = since();

@@ -287,7 +287,13 @@ function factsOf(to: string, up: Run | undefined, given: Given | undefined): Fac
 }
 
 /** Keys that `await` and the matchers look for: a get of one is no read (ADR 0176 point 4). */
-const looks = new Set(["then", "asymmetricMatch", "$$typeof", "nodeType", "constructor", "toJSON"]);
+const looks = new Set<string>()
+  .add("then")
+  .add("asymmetricMatch")
+  .add("$$typeof")
+  .add("nodeType")
+  .add("constructor")
+  .add("toJSON");
 
 /** Whether an answer is judged (point 5): a plain object or an array, not a plain value. */
 function isJudged(value: unknown): value is Record<PropertyKey, unknown> {
