@@ -265,7 +265,10 @@ function below(run: Run, key: string | undefined, link: Link | undefined): Link 
   return link && { key: link.key, between: [...link.between, run.label] };
 }
 
-/** The process's own part of a run id: test files may run in processes side by side. */
+/**
+ * The run's own part of a run id. Test files may run side by side, in processes or in worker
+ * threads, and all write to one file: a pid and a thread id tell them apart while they run.
+ */
 let session: string | undefined;
 
 let runs = 0;
@@ -275,7 +278,7 @@ let runs = 0;
  * that holds an execution id under a test's call writes the link from the call to that id.
  */
 function factsOf(to: string, up: Run | undefined, given: Given | undefined): Facts {
-  session ??= crypto.randomUUID();
+  session ??= `${process.pid}.${process.getBuiltinModule("node:worker_threads").threadId}`;
   const id = `${session}:${++runs}`;
   const at = up ? undefined : testLine();
   const execution = executionOf(given);
