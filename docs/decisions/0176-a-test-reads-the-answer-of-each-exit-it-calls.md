@@ -109,6 +109,10 @@ Script: project files
    The server run's exit must be the call's
    exit. So a read of the call's answer is a
    read of the server run's exit.
+   Any op input with a string `execution`
+   field gives a link. When more than one open
+   call holds one id, the server run links to
+   none, and is not judged.
 4. A test reads an answer when code in a test
    file (point 2) gets a field of it: a string
    key. `then`, `asymmetricMatch`, `$$typeof`,
@@ -122,6 +126,16 @@ Script: project files
 6. An inner run is not judged: its answer goes
    to its caller's code. The caller's answer
    and `tinker.effects` judge it.
+
+6a. A lifecycle hook is not judged:
+`onStart`, `onSuccess`, `onError`,
+`onFinish`. Its answer goes to the
+call's lifecycle, not to the caller.
+A hook is an op whose input is one of
+`transport.hook`'s schemas, as the rpc
+skill writes it. A hook with its own
+schema is not seen as a hook.
+
 7. One finding per operation and exit, at the
    operation's line. It names the first test
    line, sorted, that called it:
@@ -142,6 +156,10 @@ Script: project files
    call. The proxy is the one change: a test
    that compares the answer with `toBe` to the
    object itself would see a new object.
+   `structuredClone`, `postMessage` and
+   `v8.serialize` throw on the proxy: a test
+   that clones the answer, or sends it to a
+   worker, fails under the check.
    A green test must stay green on the golden
    tree and the template.
 9. The facts go to their own file,

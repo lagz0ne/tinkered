@@ -602,19 +602,24 @@ test reads the answer
 - A test's call is a run with no run above it
   that a test file starts: a name with
   `.test.`, or a path under `tests/`.
-- A start hook, a timer or a socket's message
+- An app's start hook, timer or socket message
   is no test's call.
 - A read is a get of one field of the answer,
   by code in a test file. `kind` alone counts.
 - `await` alone is no read. `toBeDefined()`
   alone is no read.
-- Only an answer that is an object or an array
-  is judged. A void, a boolean, a number or a
+- Only an answer that is a plain object or an
+  array is judged. A void, a boolean, a number or a
   string is not.
 - A server run with the call's exit is judged
   with the call. In one process the run above
   links them. Over a socket the call's
   execution id does.
+- Two calls may hold one execution id, as with
+  a seeded random. Then the server run goes
+  with the call that is open when it starts.
+  No open call, or more than one: the server
+  run is not judged.
 - A run inside another operation of the graph
   is not judged: its caller's answer is.
 - A lifecycle hook (`onStart`, `onSuccess`,
@@ -628,6 +633,13 @@ test reads the answer
   `Proxy` of the answer. With no
   `TINKER_READS`, the test gets the answer
   itself.
+- `structuredClone`, `postMessage` and
+  `v8.serialize` throw on the proxy. A test
+  that clones the answer, or sends it to a
+  worker, fails under the check.
+- Run the tests in the `threads` or `forks`
+  pool. A vm pool loads the module again for
+  each file, so run ids may repeat there.
 
 ## The pins
 

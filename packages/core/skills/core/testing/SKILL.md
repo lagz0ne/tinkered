@@ -270,9 +270,9 @@ expect(out).toEqual({ kind: "stale", version: 3 });
 ```
 
 One read in any test clears the exit. Only an
-answer that is an object or an array is judged.
-A run inside another operation is not judged:
-its caller's answer is.
+answer that is a plain object or an array is
+judged. A run inside another operation of the
+graph is not judged: its caller's answer is.
 
 ### HIGH: an exit that writes other cells [tinker/effect]
 

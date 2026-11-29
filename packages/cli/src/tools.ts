@@ -20,9 +20,9 @@ export declare namespace Tools {
   type Stage = "types" | "rules" | "graph" | "exits" | "effects";
   /**
    * A run of the app's tests: its exit status, all it said, the exits no test reached, and the
-   * lines the `exits` capsule wrote of each run's exit and write set.
+   * lines the `exits` capsule wrote of each run's exit and write set. `reads` are the lines
+   * of `reads.tsv` (ADR 0176), as `effects` are of `effects.tsv`.
    */
-  /** `reads` are the lines of `reads.tsv` (ADR 0176), as `effects` are of `effects.tsv`. */
   type Tested = {
     status: number | null;
     output: string;
