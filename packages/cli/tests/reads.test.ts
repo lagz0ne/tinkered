@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { capsule, createScope, operation, rpc, transport } from "@tinkered/core";
-import type { Capsule } from "@tinkered/core";
+import type { Capsule, Scope } from "@tinkered/core";
 import { makeTestRandom, memory } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vite-plus/test";
 import { z } from "zod";
@@ -40,6 +40,7 @@ const reached = [
   "card.get\tmissing",
   "card.load\tfound",
   "card.open\tfound",
+  "card.ping.do\tvalue",
   "card.seen\tvalue",
 ];
 
@@ -113,6 +114,12 @@ const configs = {
     "  input: z.string(),",
     '  run: (_, { input }) => ({ kind: "found" as const, title: input }),',
     "});",
+    "",
+    "export const ping = operation({",
+    '  label: "card.ping.do",',
+    "  input: z.string(),",
+    "  run: (_, { input }) => ({ pong: input }),",
+    "});",
   ].join("\n"),
   "tests.mjs": [
     `import { appendFileSync, readFileSync } from "node:fs";`,
@@ -128,6 +135,7 @@ const configs = {
     "card.get exits{found,missing} faults{} reads{} writes{} calls{} uses{}",
     "card.load exits{found} faults{} reads{} writes{} calls{} uses{}",
     "card.open exits{found} faults{} reads{} writes{} calls{card.load} uses{}",
+    "card.ping.do exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.seen exits{value} faults{} reads{} writes{} calls{} uses{}",
     "",
   ].join("\n"),
@@ -149,7 +157,9 @@ writeFileSync(
 
 /**
  * A test file that bun runs: vitest's stack drops the `async` mark of a frame that waits, and
- * bun's keeps it, as node's does. It loads the capsule's source, so a mutant of it runs there.
+ * bun's keeps it, as node's does. It loads the capsule's source as it is on disk. Under Stryker
+ * a mutant does not run there: the vitest runner hands it to this process through
+ * `ctx.provide`, so the bun child runs the source with no mutant.
  */
 const runner = mkdtempSync(join(tmpdir(), "tinker-reads-bun-"));
 folders.push(runner);
@@ -182,6 +192,7 @@ writeFileSync(
     'const role = { role: "worker", explain: "Warms the cards" };',
     "export const titleOf = (card) => card.title;",
     'export const starting = (op) => ({ run }) => run(op, { input: "started" }, role);',
+    "export const viaApp = (scope, op, input) => scope.run(op, { input });",
   ].join("\n"),
 );
 
@@ -252,13 +263,27 @@ const kinded = operation({
   run: (_, { input }) => ({ kind: "found" as const, title: input }),
 });
 
-/** The app's code: a get of an answer's `title`, and a start hook that runs `op`. */
+/** Two routes, so two seeded scopes can call two ops that each leave a finding of its own. */
+const cards = rpc({
+  "card.echo": { input: z.string(), output: z.object({ title: z.string() }) },
+  "card.ping": { input: z.string(), output: z.object({ pong: z.string() }) },
+});
+
+const ping = operation({
+  label: "card.ping.do",
+  input: cards["card.ping"].input,
+  run: (_, { input }) => ({ pong: input }),
+});
+
+/** The app's code: a get of an answer's `title`, a start hook that runs `op`, and a call. */
 const {
   titleOf,
   starting,
+  viaApp,
 }: {
   titleOf: (card: object) => unknown;
   starting: (op: typeof get) => NonNullable<Capsule.Hooks["start"]>;
+  viaApp: (scope: Scope.Handle, op: (typeof cards)["card.ping"], input: string) => Promise<unknown>;
 } = await import(own);
 
 /** A start hook that answers an object: Core runs it inside each call to `api`. */
@@ -487,22 +512,97 @@ test(
       capsules: [
         socket,
         exits(),
-        api({ implement: { "card.echo": echo } }),
-        memory.server({ services: [api] }),
+        cards({ implement: { "card.echo": echo, "card.ping": ping } }),
+        memory.server({ services: [cards] }),
       ],
     }).ready;
-    const tab = await createScope({
+    const one = await createScope({
       random: makeTestRandom({ seed: 1 }),
-      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
     }).ready;
-    const twin = await createScope({
+    const two = await createScope({
       random: makeTestRandom({ seed: 1 }),
-      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
     }).ready;
 
-    expect((await tab.run(api["card.echo"], { input: "seeded read" })).title).toBe("seeded read");
-    await twin.run(api["card.echo"], { input: "seeded await" });
-    await Promise.all([tab.close(), twin.close()]);
+    expect((await one.run(cards["card.echo"], { input: "seeded read" })).title).toBe("seeded read");
+    await two.run(cards["card.ping"], { input: "seeded unread" });
+    await Promise.all([one.close(), two.close()]);
+    await server.close();
+
+    expect(check()).toMatchObject({
+      code: 1,
+      found: [
+        `src/ops.ts:46 tinker/exit \`card.ping.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"seeded unread"')})`,
+      ],
+    });
+  },
+);
+
+test(
+  "a server run links to no call that has ended, though that call holds its execution id",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        cards({ implement: { "card.echo": echo, "card.ping": ping } }),
+        memory.server({ services: [cards] }),
+      ],
+    }).ready;
+    const one = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
+    }).ready;
+    const two = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
+    }).ready;
+
+    await one.run(cards["card.echo"], { input: "ended unread" });
+    await viaApp(two, cards["card.ping"], "app ping");
+    await Promise.all([one.close(), two.close()]);
+    await server.close();
+
+    expect(check()).toMatchObject({
+      code: 1,
+      found: [
+        `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"ended unread"')})`,
+      ],
+    });
+  },
+);
+
+test(
+  "two seeded calls side by side: a server run that starts while both are open links to neither",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        cards({ implement: { "card.echo": echo, "card.ping": ping } }),
+        memory.server({ services: [cards] }),
+      ],
+    }).ready;
+    const one = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
+    }).ready;
+    const two = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), cards({ remote: memory.client })],
+    }).ready;
+
+    const [, pong] = await Promise.all([
+      one.run(cards["card.echo"], { input: "side unread" }),
+      two.run(cards["card.ping"], { input: "side read" }),
+    ]);
+    expect(pong.pong).toBe("side read");
+    await Promise.all([one.close(), two.close()]);
     await server.close();
 
     expect(check()).toMatchObject({ code: 0, found: [] });

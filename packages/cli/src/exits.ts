@@ -296,19 +296,21 @@ function placeIn(id: string) {
 
 /**
  * The way to the call a server run answers. A run with no `call` line is no test's call: an
- * in-process fetch makes one that holds the id too. One call holds its execution id: that one.
- * More (a seeded random gives each scope the same ids): the one call of the run's process whose
- * run is open when the server run starts. Not exactly one: no call (ADR 0176 point 3).
+ * in-process fetch makes one that holds the id too. A call in the run's own process counts only
+ * while it is open when the server run starts: a seeded random gives each scope the same ids,
+ * so an ended call may hold the id of a later one. With no call in the run's process (a server in
+ * another one), the one call that holds the id. Not exactly one: no call (ADR 0176 point 3).
  */
 function servedBy({ ids, ends, calls }: Reads, run: Below) {
   const ways = [...(ids.get(run.key)?.values() ?? [])].filter(({ key }) => calls.has(key));
-  if (ways.length < 2) return ways.at(0);
-
   const own = placeIn(run.id);
-  const open = ways.filter(({ key }) => {
-    const call = placeIn(key);
+  const near = ways.filter(({ key }) => placeIn(key).session === own.session);
+  if (!near.length) return ways.length === 1 ? ways.at(0) : undefined;
+
+  const open = near.filter(({ key }) => {
+    const { place } = placeIn(key);
     const end = ends.get(key) ?? Infinity;
-    return call.session === own.session && call.place < own.place && own.place < end;
+    return place < own.place && own.place < end;
   });
   return open.length === 1 ? open.at(0) : undefined;
 }
