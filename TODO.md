@@ -84,6 +84,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/answer-read** — owner: lead (thread "Make tinker check drive golden tests"); writer: Opus 5.5 on the box. ADR 0176 (Duke 2026-11-29 00:13 UTC, option A). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line.
+  Next: writer builds `packages/cli` and the testing skill section.
+  Verify: golden ck12 (tinker-app `48968a1`): no read finding, tests green; `tests/issues-feature.test.ts:240` as `await rename("Lost edit", 2);` gives one finding, `issue.rename.do` `stale`, naming line 240; template main `8589188` `bun run check:plain` OK; `vp check` and cli tests green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
