@@ -5,7 +5,7 @@ Date: 2026-11-29. Status: accepted (Duke,
 Adds to: ADR 0156 (the CLI and `tinker.json`),
 ADR 0159 (the tests are a stage),
 ADR 0178 (mark lines).
-Issue: #97. Page: Tinker Extension Map, v9.
+Issue: #97. Page: Tinker Extension Map, v12.
 
 ## What the user said
 

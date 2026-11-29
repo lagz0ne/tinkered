@@ -63,6 +63,25 @@ src/home.tsx#SignIn` names a view by its file
    - An object gives one part for each key, in
      the order it is written.
    - Any other value gives one `value{…}` part.
+   - A value inside a value gives one part for
+     each literal, named by its path
+     (2026-11-29, from easel's real move table):
+
+     ```text
+     from: [{ status: ["open"], live: false }]
+     set: { status: "open" }
+
+     from.0.status{open} from.0.live{false}
+     set.status{open}
+     ```
+
+     The line keeps one level of braces, as
+     each line of the graph has. TOML has the
+     same form: a dotted key.
+
+   - An empty object gives `set{}`.
+   - `as const` and `satisfies` beside a value
+     say nothing of the value.
    - A list keeps its order.
    - Text with a space, a brace or a comma is in
      quotes.

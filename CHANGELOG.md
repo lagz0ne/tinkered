@@ -9,6 +9,24 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.3
+
+`@tinkered/cli`: a mark line says a value inside
+a value (#97, ADR 0178 point 3).
+
+- A marker's value with an object in an object,
+  or an object in a list, gave `from{?} set{?}`.
+- Now each literal is one part, named by its
+  path: `set.status{open}`,
+  `from.0.live{false}`.
+- An empty object gives `set{}`.
+- `as const` or `satisfies` beside a value does
+  not hide the value.
+- A value from a name, such as `from: holder`,
+  still gives `?`.
+- An app with such a marker runs
+  `tinker graph --write` once.
+
 ## 0.36.2
 
 `@tinkered/cli`: `tinker check` starts a stage

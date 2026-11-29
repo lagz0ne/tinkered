@@ -335,6 +335,10 @@ mark queue.requests src/marks.ts#state
   gives its path.
 - The parts are the value. An object gives one
   part per key. Any other value gives `value{…}`.
+- A value inside a value gives one part for each
+  literal, named by its path: `set.status{open}`
+  for an object, `from.0.live{false}` for an
+  object in a list.
 - A list keeps its order. Text with a space is in
   quotes. A value that is not a literal gives `?`.
 - The whole line is its name. A changed value is

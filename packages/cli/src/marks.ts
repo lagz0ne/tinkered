@@ -23,21 +23,49 @@ function wordOf(node: ts.Expression) {
   return node.kind === ts.SyntaxKind.FalseKeyword ? "false" : "?";
 }
 
+/** The value under `as const`, `satisfies` or brackets: these say nothing of the value. */
+function bare(node: ts.Expression): ts.Expression {
+  const wrapped =
+    ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node);
+  return wrapped ? bare(node.expression) : node;
+}
+
 /** One part: `to{kept}`, or `from{claimed,asked}` for a list, in the order it is written. */
 function partOf(name: string, value: ts.Expression) {
-  const items = ts.isArrayLiteralExpression(value) ? value.elements.map(wordOf) : [wordOf(value)];
+  const items = ts.isArrayLiteralExpression(value)
+    ? value.elements.map((item) => wordOf(bare(item)))
+    : [wordOf(value)];
   return `${name}{${items.join(",")}}`;
 }
 
+/** The parts of one key of an object. A key with no value written beside it says `?`. */
+function keyParts(prefix: string, property: ts.ObjectLiteralElementLike): string[] {
+  const name = `${prefix}${property.name?.getText() ?? "?"}`;
+  return ts.isPropertyAssignment(property) ? partsAt(name, property.initializer) : [`${name}{?}`];
+}
+
+/**
+ * A value as parts, each named by its path (ADR 0178 point 3): `set.status{open}` for an
+ * object in an object, `from.0.live{false}` for an object in a list. The line keeps one
+ * level of braces, so a reader splits it as it splits each line of the graph.
+ */
+function partsAt(name: string, written: ts.Expression): string[] {
+  const value = bare(written);
+  if (ts.isObjectLiteralExpression(value)) {
+    const parts = value.properties.flatMap((property) => keyParts(`${name}.`, property));
+    return parts.length ? parts : [`${name}{}`];
+  }
+  const items = ts.isArrayLiteralExpression(value) ? value.elements.map(bare) : [];
+  if (!items.some(ts.isObjectLiteralExpression)) return [partOf(name, value)];
+  return items.flatMap((item, index) => partsAt(`${name}.${index}`, item));
+}
+
 /** A fact's value as parts: one for each key of an object, else one `value{…}`. */
-function partsOf(value: ts.Expression | undefined) {
-  if (!value) return [];
-  if (!ts.isObjectLiteralExpression(value)) return [partOf("value", value)];
-  return value.properties.map((property) =>
-    ts.isPropertyAssignment(property)
-      ? partOf(property.name.getText(), property.initializer)
-      : `${property.name?.getText() ?? "?"}{?}`,
-  );
+function partsOf(written: ts.Expression | undefined) {
+  if (!written) return [];
+  const value = bare(written);
+  if (!ts.isObjectLiteralExpression(value)) return partsAt("value", value);
+  return value.properties.flatMap((property) => keyParts("", property));
 }
 
 /** A tag made with `on`: its type is Core's `Tag.Marker` (ADR 0177). */

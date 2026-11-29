@@ -101,6 +101,34 @@ const kinds = [
   `});`,
 ].join("\n");
 
+/** The shapes of a real move table: an object in an object, a list of objects, a shared guard. */
+const nested = [
+  `import { operation, tag } from "@tinkered/core";`,
+  ``,
+  `type Guard = { status?: readonly string[]; live?: boolean; holder?: true };`,
+  `type Move = { actor: string; from: Guard | readonly Guard[]; set: Record<string, string> };`,
+  `const move = tag<Move, "operation">({ label: "nested.move", on: ["operation"] });`,
+  `const holder = { status: ["open"], holder: true } as const;`,
+  ``,
+  `export const edit = operation({`,
+  `  label: "nested.edit",`,
+  `  tags: [`,
+  `    move({`,
+  `      actor: "viewer",`,
+  `      from: [{ status: ["open", "asking"], live: false }, { status: ["person"] }],`,
+  `      set: { status: "open", tries: "zero" } as const,`,
+  `    }),`,
+  `  ],`,
+  `  run: () => 1,`,
+  `});`,
+  ``,
+  `export const extend = operation({`,
+  `  label: "nested.extend",`,
+  `  tags: [move({ actor: "agent", from: holder, set: {} })],`,
+  `  run: () => 1,`,
+  `});`,
+].join("\n");
+
 /** An app with these files. Its `node_modules` is this package's, with `@easel/world` beside. */
 function appOf(files: Record<string, string>) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-marks-"));
@@ -143,6 +171,18 @@ test("a mark line says each literal as written, and `?` for a value the code doe
   expect(out.split("\n").filter((line) => line.startsWith("mark "))).toEqual([
     'mark kinds.op src/kinds.ts#fact count{3} open{true} text{"two words"} at{?} late{?}',
     "mark kinds.op src/kinds.ts#fact count{4} open{false} text{one} at{2} late{?}",
+  ]);
+});
+
+test("a value inside a value is one part for each literal, named by its path", () => {
+  const folder = appOf({ "src/nested.ts": nested });
+
+  const { out } = main(["graph", folder], "/");
+
+  expect(out.split("\n").filter((line) => line.startsWith("mark "))).toEqual([
+    "mark nested.edit src/nested.ts#move actor{viewer} from.0.status{open,asking} " +
+      "from.0.live{false} from.1.status{person} set.status{open} set.tries{zero}",
+    "mark nested.extend src/nested.ts#move actor{agent} from{?} set{}",
   ]);
 });
 
