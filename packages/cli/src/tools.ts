@@ -354,6 +354,32 @@ export function runTools(root: string, sources: readonly Check.Source[]): Tools.
   return { types: once(root, types), rules, ran, skipped };
 }
 
+/** A finding line of a stage from outside. A `tinker/` id is never a stage's own. */
+const stageLine = /^(\S+):(\d+) (?!tinker\/)([\w-]+\/[\w-]+) (.+)$/;
+
+/**
+ * Run one stage from outside (ADR 0179): the command `tinker.json` names, in the app's folder,
+ * with no argument. Status 0 is clean, whatever it said. Any other status gives the findings
+ * it printed, one per line: `<path>:<line> <rule id> <what>`.
+ *
+ * @throws `MissingTool` when no `node_modules/.bin` holds the command.
+ * @throws `ToolFailed` when it fails and names no finding of its own.
+ */
+export function runStage(root: string, name: string): Tools.Found[] {
+  const bin = needed(root, name, "`stages` in tinker.json names it; add its package");
+  const { status, stdout, output } = run(root, bin, []);
+  if (status === 0) return [];
+
+  const found = stdout.split("\n").flatMap((text) => {
+    const match = stageLine.exec(text.trimEnd());
+    if (!match) return [];
+    const [, path = "", line = "1", rule = "", what = ""] = match;
+    return [{ path, line: Number(line), rule, what }];
+  });
+  if (!found.length) raise("ToolFailed", { tool: name, output });
+  return found;
+}
+
 /** The lines of a file the capsule writes: none when no test wrote one. */
 const linesIn = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n") : []);
 

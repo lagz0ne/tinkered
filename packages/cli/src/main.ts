@@ -18,7 +18,7 @@ import type { Pins } from "./pins";
 import { rules } from "./rules";
 import { fixOf, listSkills, loadSkill, sectionsOf } from "./skills";
 import type { Skills } from "./skills";
-import { runTests, runTools } from "./tools";
+import { runStage, runTests, runTools } from "./tools";
 import type { Tools } from "./tools";
 
 export declare namespace Main {
@@ -29,7 +29,8 @@ export declare namespace Main {
   /**
    * The answer of `tinker check`. `ok` is the only answer that means done: every stage ran
    * and is clean. `failed` names the first stage that failed, its first findings, and how many
-   * it has in all. `incomplete` is clean, but a tool did not run for want of its config. `red`
+   * it has in all: one of Tinker's own (`Tools.Stage`), or a stage from outside by its
+   * command's name (ADR 0179). `incomplete` is clean, but a tool did not run for want of its config. `red`
    * is the app's tests failing: `output` is the end of what they said.
    */
   type Report =
@@ -38,7 +39,7 @@ export declare namespace Main {
     | { kind: "red"; output: string; gaps: Check.Gap[] }
     | {
         kind: "failed";
-        stage: Tools.Stage;
+        stage: string;
         total: number;
         findings: Finding[];
         gaps: Check.Gap[];
@@ -66,8 +67,9 @@ check runs the app's types (tsc, the kind gate, the cast gate), then its rules (
 rules and the app's other lint), then its graph (the code's graph must match tinker.graph,
 and keep each graph rule in tinker.json), then its tests when tinker.json names their
 command: each exit an operation declares must be reached by a test, and the cells each exit
-wrote in the tests must match tinker.effects. Only the first stage that fails prints. Each
-finding prints its fix.
+wrote in the tests must match tinker.effects. Then it starts each command that "stages" in
+tinker.json names, from node_modules/.bin: a stage from outside prints its own findings. Only
+the first stage that fails prints. Each finding prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of
 comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
@@ -102,14 +104,14 @@ function fixed({ help, ...found }: Tools.Found, sections: readonly Skills.Sectio
 
 function failed(
   root: string,
-  stage: Tools.Stage,
+  stage: string,
   found: readonly Tools.Found[],
   gaps: Check.Gap[],
 ): Main.Report {
   const first = [...found]
     .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.rule.localeCompare(b.rule))
     .slice(0, shown);
-  const sections = first.some(({ rule }) => rule.startsWith("tinker/")) ? sectionsOf(root) : [];
+  const sections = first.some(({ rule }) => rule.includes("/")) ? sectionsOf(root) : [];
 
   const findings = first.map((item) => fixed(item, sections));
   return { kind: "failed", stage, total: found.length, findings, gaps };
@@ -123,7 +125,7 @@ function failed(
  * tests (ADR 0161); no gap allows a graph finding.
  */
 function stages(root: string, write: boolean): Main.Report {
-  const { sources, found, doc, tests, graphRules } = readApp(root);
+  const { sources, found, doc, tests, graphRules, outside } = readApp(root);
   const tools = runTools(root, sources);
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
@@ -141,13 +143,31 @@ function stages(root: string, write: boolean): Main.Report {
   if (broken.length) return failed(root, "rules", broken, gaps);
 
   const ran = [...tools.ran, `rules (${sources.length} files)`];
-  return afterRules(root, write, {
+  const clean = afterRules(root, write, {
     ran,
     skipped: tools.skipped,
     gaps,
     graphRules,
     ...(tests ? { tests } : {}),
   });
+  return afterOwn(root, clean, outside);
+}
+
+/**
+ * The stages from outside (ADR 0179), in the order `tinker.json` lists them. They run only
+ * once each of Tinker's own stages ran and is clean, so the `tinker.graph` they read is the
+ * code's graph. The first that gives a finding fails the check by its name.
+ */
+function afterOwn(root: string, report: Main.Report, names: readonly string[] = []): Main.Report {
+  if (report.kind !== "ok") return report;
+  const ran = [...report.ran];
+
+  for (const name of names) {
+    const found = runStage(root, name);
+    if (found.length) return failed(root, name, found, report.gaps);
+    ran.push(name);
+  }
+  return { ...report, ran };
 }
 
 /** A count and its noun: `1 rule`, `2 rules`, `0 views`. */

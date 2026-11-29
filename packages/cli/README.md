@@ -761,6 +761,70 @@ of its write.
 - A live mutant may still be checked by a file
   that is not traced.
 
+## Stages from outside
+
+A package can add its own stage to the check
+(ADR 0179). List its command in `tinker.json`:
+
+```json
+{ "stages": ["easel-world"] }
+```
+
+- A name is a command in `node_modules/.bin`.
+  No path, no flag, no shell line.
+- The check starts each one once its own stages
+  are clean, in the order of the list.
+- A clean stage has its name on the `ran:` line.
+- The first stage with a finding fails the check:
+
+```text
+tinker.graph:7 world/step `queue.extend` moves
+to `lost`
+  Right: name a state of the table in `to`.
+  more: tinker skill load @easel/world#world
+
+tinker check: easel-world failed.
+Next: fix each finding, then run `tinker check`
+again.
+```
+
+### Write a stage
+
+A stage is a command of your package. Name it in
+the `bin` field of your `package.json`.
+
+- **In:** the app's folder is the working folder.
+  There is no argument and no input. Read
+  `tinker.graph`: the check has just proven that
+  it is the code's graph. Your facts are its
+  mark lines.
+- **Out, clean:** exit 0. The check drops what
+  you printed.
+- **Out, findings:** exit 1, and one line per
+  finding: `<path>:<line> <rule id> <what>`.
+  The rule id is `<name>/<id>`, never `tinker/`.
+- **The fix:** ship a skill. A section with
+  `[<rule id>]` in its heading gives the `Right:`
+  part that the check prints.
+- A stage that fails and prints no finding stops
+  the check, with exit 2 and all it said.
+
+```js
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+
+const lines = readFileSync("tinker.graph", "utf8")
+  .split("\n");
+const lost = lines.flatMap((line, at) =>
+  /^mark \S+ @easel\/world#move .*to\{lost\}/
+    .test(line)
+    ? [`tinker.graph:${at + 1} world/step lost`]
+    : [],
+);
+console.log(lost.join("\n"));
+process.exit(lost.length ? 1 : 0);
+```
+
 ## Where the fix comes from
 
 A skill has a section per mistake. Its heading
@@ -778,7 +842,8 @@ installed, through Intent. So the fix has the
 version of the code you have.
 
 A lint rule with no section prints the lint's own
-`help:` line.
+`help:` line. A rule of a stage from outside has
+its id in the same place, such as `[world/step]`.
 
 ## The gates
 

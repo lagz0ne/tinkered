@@ -52,6 +52,11 @@ export declare namespace Check {
     tests?: string;
     /** The rules the `graph` stage tests the code's graph against (ADR 0167). */
     graph?: { rules?: readonly GraphRule[] };
+    /**
+     * The stages from outside (ADR 0179): each name is a command in `node_modules/.bin`. The
+     * check starts them in this order, once each of its own stages is clean.
+     */
+    stages?: readonly string[];
   };
   /** One row of the gaps doc: its id, whether it is open, its count, and its marked lines. */
   type Gap = { gap: string; open: boolean; lines: number; marked: number };
@@ -108,6 +113,14 @@ function isRule(value: unknown) {
   return isPattern(writes ?? uses) && (value.except === undefined || isReasons(value.except));
 }
 
+/** A command's name, as `node_modules/.bin` holds it: no path, no flag, no shell line. */
+function isCommands(value: unknown) {
+  return (
+    Array.isArray(value) &&
+    value.every((name) => typeof name === "string" && /^[\w.-]+$/.test(name))
+  );
+}
+
 /** Each part of the config: where it is, the test it passes, and what to say when it fails. */
 const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean, why: string][] = [
   [[], isRecord, "the file is not an object"],
@@ -124,6 +137,7 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     (value) => Array.isArray(value) && value.every(isRule),
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
+  [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
 ];
 
 function parse(text: string): unknown {
@@ -206,6 +220,7 @@ export function readApp(root: string) {
     ...(config.gaps ? { doc: gapsDoc(root, config.gaps) } : {}),
     ...(config.tests ? { tests: config.tests } : {}),
     graphRules: config.graph?.rules ?? [],
+    outside: config.stages,
   };
 }
 

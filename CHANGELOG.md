@@ -9,6 +9,25 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.2
+
+`@tinkered/cli`: `tinker check` starts a stage
+from outside, by name (#97, ADR 0179).
+
+- `tinker.json` lists the commands:
+  `{ "stages": ["easel-world"] }`.
+- A name is a command in `node_modules/.bin`.
+- The check starts each one once its own stages
+  are clean. A clean stage is on the `ran:` line.
+- A stage reads `tinker.graph`. It exits 1 and
+  prints one line per finding:
+  `<path>:<line> <rule id> <what>`.
+- The first stage with a finding fails the check
+  by its name: `tinker check: easel-world failed.`
+- A finding prints its fix from a skill section
+  with its rule id, such as `[world/step]`.
+- An app with no `stages` key gets no change.
+
 ## 0.36.1
 
 `@tinkered/cli`: `tinker.graph` shows a marker as

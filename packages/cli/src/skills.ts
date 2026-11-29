@@ -2,7 +2,8 @@ import { listIntentSkills, loadIntentSkill } from "@tanstack/intent/core";
 
 export declare namespace Skills {
   /**
-   * One "Common mistakes" section of a skill: `### HIGH: <title> [tinker/<id>]`. `right` is
+   * One "Common mistakes" section of a skill: `### HIGH: <title> [tinker/<id>]`. The id of a
+   * rule from outside has the same shape, such as `[world/step]` (ADR 0179). `right` is
    * its `Right:` part, line by line, and `skill` the skill that holds it, as Intent names it.
    */
   type Section = { rule: string; title: string; skill: string; right: string[] };
@@ -10,7 +11,7 @@ export declare namespace Skills {
   type Fix = { right: string[]; skill: string };
 }
 
-const heading = /^###\s+[A-Z]+:\s+(.*?)\s*\[(tinker\/[\w-]+)\]\s*$/;
+const heading = /^###\s+[A-Z]+:\s+(.*?)\s*\[([\w-]+\/[\w-]+)\]\s*$/;
 
 /** A fenced block goes with the `Right:` text that leads into it. */
 const fence = /^\s*```/;

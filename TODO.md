@@ -139,6 +139,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/outside-stages** — done 2026-11-29 (GitHub #97; ADR 0179; Duke 14:37 UTC: "B: tinker.json names the command"). `tinker.json` `stages` lists command names; `tinker check` starts each one from `node_modules/.bin` once its own stages are clean, reads its finding lines, and prints each fix from the skill section with its rule id. Code: `runStage` in `packages/cli/src/tools.ts`, `afterOwn` in `src/main.ts`.
+  Proof: `tests/outside.test.ts`, 5 of 6 red first (exit 0 and no stage ran), green after: two stages in order on the `ran:` line; a finding fails by the stage's name with its skill's fix and stops the next stage; no stage runs after a red graph; a failure with no finding and a missing command exit 2; a bad `stages` value is a bad config. Released as 0.36.2.
+
 - **cli/mark-lines** — done 2026-11-29 (GitHub #97; ADR 0178; Duke 13:36 UTC: "1: mark line, named by declaration"). `tinker graph` prints one `mark` line per fact of a marker on a unit, named by where the marker is declared; `tinker check` compares them to `tinker.graph`. Code: `packages/cli/src/marks.ts`.
   Proof: `tests/marks.test.ts` red first (no line; exit 0), green after: a package marker and an app marker, each kind of value, and a changed value as two `tinker/graph` findings. Released as 0.36.1.
 
