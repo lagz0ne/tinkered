@@ -286,6 +286,21 @@ const socket = capsule({
   },
 });
 
+/**
+ * A backend that takes the socket's message in the test's own turn, outside the call's run, as
+ * an in-process fetch does: `memory.serve` looks like a test's call, and holds the call's id.
+ */
+const inline = capsule({
+  label: "inline",
+  hooks: {
+    run(event) {
+      const label = "label" in event.op ? event.op.label : undefined;
+      if (label !== "memory.serve") return event.next();
+      return outside.runInAsyncScope(() => event.next());
+    },
+  },
+});
+
 test(
   "a get of one field of the answer, by code in a test file, is a read",
   { timeout: 60_000 },
@@ -428,6 +443,36 @@ test(
       code: 1,
       found: [
         `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"socket" }')})`,
+      ],
+    });
+  },
+);
+
+test(
+  "a run with the call's execution id and no judged answer is no test's call: the server run links to the call",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        inline,
+        exits(),
+        api({ implement: { "card.echo": echo } }),
+        memory.server({ services: [api] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
+    await tab.run(api["card.echo"], { input: "inline" });
+    await tab.close();
+    await server.close();
+
+    expect(check()).toMatchObject({
+      code: 1,
+      found: [
+        `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"inline" }')})`,
       ],
     });
   },

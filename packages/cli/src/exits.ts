@@ -295,12 +295,13 @@ function placeIn(id: string) {
 }
 
 /**
- * The way to the call a server run answers. One call holds its execution id: that one. More
- * (a seeded random gives each scope the same ids): the one call of the run's process whose run
- * is open when the server run starts. Not exactly one: no call (ADR 0176 point 3).
+ * The way to the call a server run answers. A run with no `call` line is no test's call: an
+ * in-process fetch makes one that holds the id too. One call holds its execution id: that one.
+ * More (a seeded random gives each scope the same ids): the one call of the run's process whose
+ * run is open when the server run starts. Not exactly one: no call (ADR 0176 point 3).
  */
-function servedBy({ ids, ends }: Reads, run: Below) {
-  const ways = [...(ids.get(run.key)?.values() ?? [])];
+function servedBy({ ids, ends, calls }: Reads, run: Below) {
+  const ways = [...(ids.get(run.key)?.values() ?? [])].filter(({ key }) => calls.has(key));
   if (ways.length < 2) return ways.at(0);
 
   const own = placeIn(run.id);
