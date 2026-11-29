@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/react",
-  "version": "0.35.6",
+  "version": "0.36.0",
   "description": "Tinkered React: a thin React adapter over @tinkered/core.",
   "keywords": [
     "tanstack-intent"

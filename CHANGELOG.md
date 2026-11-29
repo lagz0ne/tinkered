@@ -9,6 +9,49 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.0
+
+`@tinkered/cli`: `tinker check` fails when a
+test calls an operation, the call reaches an
+exit, and no test reads the answer (ADR 0176).
+
+- The finding is `tinker/exit`. It names the
+  test line that called the operation:
+
+  ```text
+  src/issues/ops.server.ts:204 tinker/exit
+  `issue.rename.do` answers `stale`, and no
+  test reads the answer
+  (tests/issues-feature.test.ts:240)
+  ```
+
+- A read is a get of one field of the answer,
+  by code in a test file.
+- `await op()` alone is no read.
+  `toBeDefined()` alone is no read.
+- One finding per operation and exit. One read
+  in any test clears it.
+- Upgrade: run `tinker check`. For each read
+  finding, read the answer in the test line it
+  names: `expect(await op()).toEqual(...)`.
+- Under the check, a test's answer is a
+  `Proxy`. `structuredClone` and
+  `postMessage` throw on it.
+- Minor bump: an app's check that passed on
+  0.35 can fail on 0.36.
+
+Not judged:
+
+- an answer that is a plain value: a void, a
+  boolean, a number or a string;
+- a run inside another operation of the graph
+  (its caller's answer is judged);
+- a lifecycle hook, such as `onSuccess`;
+- an exit that only page tests call.
+
+`@tinkered/core`: the testing skill says it: a
+test reads the answer of each call.
+
 ## 0.35.6
 
 `@tinkered/core`: a marker is a tag made with
