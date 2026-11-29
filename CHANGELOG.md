@@ -9,6 +9,18 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.35.4
+
+`@tinkered/core`: a keyed resource's read in a
+tag slot is typed as its reader (#91).
+
+- At run time, a keyed read in a tag slot reaches
+  the operation as its reader. The types called it
+  `Data.Built<T>`, so `.get()` failed `tsc`.
+- `Scope.Held` now lists `Data.Built`. A tag typed
+  `tag<Data.Built<T>>` gives the reader in `run`.
+- Types only: no byte of run-time code changes.
+
 ## 0.35.3
 
 `@tinkered/bun`: a reply no longer hangs when its

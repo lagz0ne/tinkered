@@ -663,12 +663,13 @@ export declare namespace Scope {
   export type SlotValues<D extends Depends> = { [K in keyof D]: SlotValue<D[K]> };
 
   /** A tag's value as a slot holds it (ADR 0151): a unit in it arrives as `depends` delivers that
-   * unit; any other value as is. `Raw` keeps the handle, as a start hook's config reads it. */
+   * unit (a keyed resource's read as its reader, #91); any other value as is. `Raw` keeps the handle, as a start hook's config reads it. */
   export type Held<T, Raw extends boolean = false> = Raw extends true
     ? T
     : T extends
           | Data.View<unknown>
           | Data.Read<unknown>
+          | Data.Built<unknown>
           | Data.Cell<unknown>
           | Operation.Handle<unknown, unknown>
           | Resource.Handle<unknown>

@@ -661,3 +661,29 @@ test("a compute on a session whose namespace has observe off makes no span", asy
   expect(spans).toEqual([]);
   await scope.close();
 });
+
+test("a keyed read in a tag slot reaches the operation as its reader, and types say so", async () => {
+  const total = resource({
+    label: "keyed.slot.total",
+    config: { viewer: viewer.required },
+    depends: (c) => ({ mine: prs.where({ viewer: c.viewer }) }),
+    factory: ({ mine }) => mine.get().length,
+  });
+  const read = tag<Data.Built<number>>({ label: "keyed.slot.read" });
+  const show = operation({
+    label: "keyed.slot.show",
+    depends: { count: read.required },
+    run: ({ count }) => {
+      expectTypeOf(count).toEqualTypeOf<Data.Reader<number>>();
+      return count.get();
+    },
+  });
+  const feature = capsule({
+    label: "keyed.slot",
+    config: { count: read.required },
+    exports: { show },
+  });
+  const app = await createScope({ capsules: [feature({ count: total({ viewer: "ada" }) })] }).ready;
+
+  expect(await app.run(feature.show)).toBe(0);
+});
