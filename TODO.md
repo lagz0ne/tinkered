@@ -82,11 +82,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/size-guard-cast-yield-arg** — A cast that reaches a value through `yield`, `yield*` or a call argument (`Array.from(s)`, `const [{ layer }] = Array.from(s)`) still builds clean. TS 7 types these reads, so the never-less rule holds; this card flags them for safety.
   Verify: plants for yield, yield* and Array.from fail the build; typed controls stay clean.
 
-## Doing
+- **cli/answer-read-tests** — ADR 0176. Two test gaps the reviewer left as nits on cli/answer-read.
+  (1) No test has a server in another process or worker thread: 3 live mutants at `packages/cli/src/exits.ts:307` (the session check, the one-way check, the no-near-call path).
+  (2) `place < own.place` at `packages/cli/src/exits.ts:312` has no test: two seeded calls in a row, the first leaves echo unread, the second reads ping; expect the echo finding.
+  Next: after cli/answer-read lands.
+  Verify: each of the 4 mutants is red; `vp check` and the cli tests green.
 
-- **cli/answer-read** — owner: lead (thread "Make tinker check drive golden tests"); writer: Opus 5.5 on the box. ADR 0176 (Duke 2026-11-29 00:13 UTC, option A). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line.
-  Next: the reviewer's re-check, then land.
-  Verify: golden ck12 (tinker-app `48968a1`): no read finding, tests green; `tests/issues-feature.test.ts:240` as `await rename("Lost edit", 2);` gives one finding, `issue.rename.do` `stale`, naming line 240; template main `8589188` `bun run check:plain` OK; `vp check` and cli tests green.
+## Doing
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -94,6 +96,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **cli/answer-read** — owner: lead (thread "Make tinker check drive golden tests"); writer: Opus 5.5 on the box. ADR 0176 (Duke 2026-11-29 00:13 UTC, option A). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line.
+  Next: land on main once the owner says push; the mutation run for the landing commit goes green; then Done with that run in the proof.
+  Proof so far: writer gates exit 0 on `8fad6cf5` (cli 252 tests); Opus convention-review READY at `8fad6cf5`, after one fix round and two small follow-ups; golden ck12 (tinker-app `48968a1`): `tinker check: OK`, and with line 240 as `await rename("Lost edit", 2);` one finding, `src/issues/ops.server.ts:204 tinker/exit` `issue.rename.do` answers `stale`, and no test reads the answer (tests/issues-feature.test.ts:240); template main `8589188`: 3 true findings (`team.create.do created`, `team.add.do added`, `comment.add.do added`), the lead holds the template's test fix on its own branch.
+  Verify: golden ck12 (tinker-app `48968a1`): no read finding, tests green; `tests/issues-feature.test.ts:240` as `await rename("Lost edit", 2);` gives one finding, `issue.rename.do` `stale`, naming line 240; template main `8589188` `bun run check:plain` OK; `vp check` and cli tests green.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
