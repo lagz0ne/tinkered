@@ -37,5 +37,6 @@ export const rules = [
     "tinker/graph",
     "tinker/graph-rule",
     "tinker/loose-watch",
+    "tinker/unit-spread",
   ]),
 ];

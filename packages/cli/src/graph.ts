@@ -5,6 +5,7 @@ import ts from "typescript-api";
 
 import { coreImports, importsOf, labelOf, readOperations } from "./exits";
 import type { Exits } from "./exits";
+import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
 import { findWatches } from "./watch";
 
@@ -34,9 +35,10 @@ export declare namespace Graph {
    * The app's graph: a line per operation, then a line per view, then a line per capsule hook.
    * A view line's `parts` are `reads{…}` and `runs{…}`; a hook line's are `reads{…}`,
    * `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a view or a hook line.
-   * `watches` are the `tinker/loose-watch` findings, read with the same types (#83).
+   * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
+   * `tinker/unit-spread` (#91).
    */
-  type Of = { ops: Line[]; views: Row[]; hooks: Row[]; watches: Tools.Found[] };
+  type Of = { ops: Line[]; views: Row[]; hooks: Row[]; found: Tools.Found[] };
 }
 
 /** The app's committed graph, at its root (ADR 0161). */
@@ -946,7 +948,7 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
-  if (!app) return { ops: [], views: [], hooks: [], watches: [] };
+  if (!app) return { ops: [], views: [], hooks: [], found: [] };
 
   const ops = app.operations.map((operation): Graph.Line => {
     const facts = factsOf(app.checker, operation);
@@ -968,12 +970,12 @@ export function graphOf(root: string): Graph.Of {
   });
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
-  const watches = findWatches(app.checker, app.files);
+  const found = [...findWatches(app.checker, app.files), ...findSpreads(app.checker, app.files)];
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),
     hooks: hooks.sort(byLabel),
-    watches,
+    found,
   };
 }
 

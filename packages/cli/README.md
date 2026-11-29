@@ -732,6 +732,28 @@ tinker skill load @tinkered/react#react
 to load it. `load` prints the skill's text.
 Intent finds them (ADR 0143).
 
+## A unit made from a spread
+
+The graph stage also finds each operation,
+resource or capsule made from a spread of
+another unit (#91). The copy is a second unit
+with the first one's code, and no graph line
+says so:
+
+```text
+src/ops/sink.server.ts:379 tinker/unit-spread
+`operation` made from a spread of
+`telemetryRoute`
+```
+
+- A spread of the unit, or of one of its fields,
+  such as `...route.depends`, counts. A name is
+  followed through `const`s and imports.
+- One finding for each unit made, at its line.
+- Its fix is the slots skill's "Strategy and
+  Decorator".
+- A test file is not read.
+
 ## Tinker's rules
 
 - `tinker/plain` — a named function in `src/`,

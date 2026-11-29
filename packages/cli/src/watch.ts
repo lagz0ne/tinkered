@@ -1,5 +1,6 @@
 import ts from "typescript-api";
 
+import { coreName, valueOf } from "./core-code";
 import type { Exits } from "./exits";
 import type { Tools } from "./tools";
 
@@ -11,41 +12,12 @@ const partKinds = new Set(["of", "where"]);
 
 const outside = "outside an operation, resource or capsule";
 
-/** A declaration Core's own code makes: its source, or its built types in `dist`. */
-const isCoreFile = ({ fileName }: ts.SourceFile) =>
-  /[/\\](@tinkered[/\\]core|packages[/\\]core)[/\\]/.test(fileName);
-
-/** The symbol a name stands for, through an import. */
-function ownSymbol(checker: ts.TypeChecker, node: ts.Node) {
-  const symbol = checker.getSymbolAtLocation(node);
-  return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-}
-
-/** Core's own name for what an expression names: `watch` in `rows.watch`, `resource`. */
-function coreName(checker: ts.TypeChecker, node: ts.Expression) {
-  const symbol = ownSymbol(checker, ts.isPropertyAccessExpression(node) ? node.name : node);
-  return symbol?.declarations?.some((each) => isCoreFile(each.getSourceFile()))
-    ? symbol.name
-    : undefined;
-}
-
 /** A node inside the call of a Core unit: an operation's `run`, a factory, a capsule hook. */
 function inUnit(checker: ts.TypeChecker, node: ts.Node) {
   for (let up = node.parent; !ts.isSourceFile(up); up = up.parent) {
     if (ts.isCallExpression(up) && units.has(coreName(checker, up.expression) ?? "")) return true;
   }
   return false;
-}
-
-/** The value a name holds, when the name is a `const`: its initializer, through an import. */
-function valueOf(checker: ts.TypeChecker, node: ts.Expression) {
-  if (!ts.isIdentifier(node)) return node;
-  const declaration = ownSymbol(checker, node)?.valueDeclaration;
-  const constant =
-    declaration &&
-    ts.isVariableDeclaration(declaration) &&
-    ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const;
-  return (constant && declaration.initializer) || node;
 }
 
 /** The unit a `scope.resolve(…)` read names, followed through a `const`. */

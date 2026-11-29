@@ -15,7 +15,7 @@ metadata:
     binding only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.35.4'
+  library_version: '0.35.5'
 requires:
   - core
 sources:
@@ -208,6 +208,8 @@ await live.close();
   first, then the input.
 - The graph names the slot:
   `calls{slot:mail.backend}`.
+- To pick a backend by env, or to wrap one: the
+  [slots](../slots/SKILL.md) skill.
 
 ### A foreign callback lives in a capsule
 

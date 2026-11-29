@@ -14,7 +14,7 @@ metadata:
     task skill to load next.
   type: core
   library: '@tinkered/core'
-  library_version: '0.35.4'
+  library_version: '0.35.5'
 sources:
   - 'lagz0ne/tinkered:packages/core/src/main.ts'
   - 'lagz0ne/tinkered:docs/best-practices.md'
@@ -47,6 +47,8 @@ the task crosses two of them.
   [messaging](./messaging/SKILL.md)
 - A server, its routes and middleware:
   [server](./server/SKILL.md)
+- A backend picked by env, or a wrapper:
+  [slots](./slots/SKILL.md)
 
 ## Setup
 

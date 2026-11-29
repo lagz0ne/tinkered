@@ -217,19 +217,19 @@ function afterRules(
 
 /**
  * The graph stage's findings: the code's graph against `tinker.graph`, the app's graph rules,
- * and each watch outside a unit (#83). `write` writes `tinker.graph` in place of the compare;
+ * each watch outside a unit (#83), and each unit made from a spread of a unit (#91). `write` writes `tinker.graph` in place of the compare;
  * the rules still run.
  */
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, hooks, watches }: Graph.Of,
+  { ops, views, hooks, found }: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
   const rows = [...ops, ...views, ...hooks];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
-  return [...compared, ...ruleFindings(ops, graphRules), ...watches];
+  return [...compared, ...ruleFindings(ops, graphRules), ...found];
 }
 
 /**

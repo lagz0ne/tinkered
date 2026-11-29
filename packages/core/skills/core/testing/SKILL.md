@@ -12,7 +12,7 @@ metadata:
     and join two scopes with the memory backend.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.35.4'
+  library_version: '0.35.5'
 requires:
   - core
 sources:

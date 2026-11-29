@@ -9,6 +9,26 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.35.5
+
+`@tinkered/cli`: a unit made from a spread of
+another unit is a finding (#91).
+
+- `tinker/unit-spread`: `tinker check` prints each
+  operation, resource or capsule made from a
+  spread of a unit, or of one of its fields, such
+  as `...route.depends`. It names the unit it
+  copies.
+- The copy is a second unit with the first one's
+  code. No graph line says the two share it.
+
+`@tinkered/core`: a new skill, `core/slots`.
+
+- "Strategy and Decorator": the cmd picks a
+  backend by env and fills a slot. A keyed
+  resource wraps the backend, keyed by it.
+- It is the fix that `tinker/unit-spread` prints.
+
 ## 0.35.4
 
 `@tinkered/core`: a keyed resource's read in a
