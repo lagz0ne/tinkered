@@ -435,6 +435,36 @@ test("a handler that answers without reading its body: serve reads the rest firs
   expect([reply.status, reply.headers.get("connection")]).toEqual([200, null]);
 });
 
+/** Answers its own 413 after an await, by the Content-Length alone, as the MCP SDK does (#92). */
+const later = capsule({
+  label: "later",
+  hooks: {
+    async start({ next }) {
+      await next();
+      const after = async (request: Request) => {
+        await new Promise((done) => setTimeout(done, 5));
+        const over = Number(request.headers.get("content-length")) > 1024;
+        return new Response(over ? null : "later", { status: over ? 413 : 200 });
+      };
+      return { fetch: after, maxBody: 1024 };
+    },
+  },
+});
+
+test("a handler that answers after an await without reading its body gets its reply out (#92)", async () => {
+  const app = await createScope({ capsules: [serve({ port: 0, handlers: [later] }), later] }).ready;
+  closers.push(() => app.close());
+  const at = app.resolve(serve.url).get()!;
+  const send = (size: number) =>
+    fetch(new URL("/api/later", at), {
+      method: "POST",
+      body: new Uint8Array(size),
+      signal: AbortSignal.timeout(3_000),
+    }).then((reply) => reply.status);
+
+  expect([await send(512), await send(1025), await send(4 << 20)]).toEqual([200, 413, 413]);
+});
+
 test("a handler that reads its body to the end keeps the connection open", async () => {
   const whole = handler({ answer: size });
   const app = await createScope({ capsules: [serve({ port: 0, handlers: [whole] }), whole] }).ready;

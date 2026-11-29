@@ -58,8 +58,12 @@ class CappedBody {
   server: Server<never>;
   /** Bun's own body. The copy's cancel or error leaves it open, so `finish` can read the rest. */
   source: ReadableStream<Uint8Array>;
-  /** Stops the copy's pipe, which gives `source` back. */
-  stop = new AbortController();
+  /**
+   * The copy's controller. Its error stops the pipe, which gives `source` back. An abort would
+   * not: the pipe waits for a chunk it already took to be written, and the copy takes none while
+   * no one reads it (#92).
+   */
+  control?: TransformStreamDefaultController<Uint8Array>;
   /** The copy's pipe; it settles once `source` is free. */
   piped: Promise<boolean>;
 
@@ -69,7 +73,7 @@ class CappedBody {
     this.original = request;
     this.source = body;
 
-    this.piped = body.pipeTo(copy.writable, { preventCancel: true, signal: this.stop.signal }).then(
+    this.piped = body.pipeTo(copy.writable, { preventCancel: true }).then(
       () => true,
       () => false,
     );
@@ -110,7 +114,7 @@ class CappedBody {
 
   /** Reads the rest of `source` and drops it: true when it ended within `linger`. */
   private async discard() {
-    this.stop.abort();
+    this.control?.error(new RangeError("The reply went out before the body was read."));
     await this.piped;
 
     const reader = this.source.getReader();
@@ -136,6 +140,11 @@ class CappedBody {
     if (!byRequest.has(key)) return value.bind(bun);
     return (request: Request, ...rest: unknown[]) =>
       value.call(bun, request === this.request ? this.original : request, ...rest);
+  }
+
+  /** The stream calls it once, as it starts. */
+  start(control: TransformStreamDefaultController<Uint8Array>) {
+    this.control = control;
   }
 
   transform(chunk: Uint8Array, out: TransformStreamDefaultController<Uint8Array>) {

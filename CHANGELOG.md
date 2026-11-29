@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.35.3
+
+`@tinkered/bun`: a reply no longer hangs when its
+handler answers after an `await` and leaves the
+body unread (#92).
+
+- `serve` reads the rest of an unread body before
+  the reply goes out. It stopped the copy's pipe
+  with an abort, and the pipe then waited for a
+  chunk that no one would read.
+- Now it errors the copy, so the pipe gives the
+  body back at once.
+- A body over `maxBody` that the handler answers
+  with its own 413 gets that 413 again, as on
+  0.34.7.
+
 ## 0.35.2
 
 `@tinkered/cli`: a new check rule,
