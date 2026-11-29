@@ -8,7 +8,7 @@ import { readApp } from "./check";
 import type { Check } from "./check";
 import { effectFindings, effectLines, effectsFile, effectsFileText } from "./effects";
 import { isError } from "./errors";
-import { unread } from "./exits";
+import { unread, unreadWhat } from "./exits";
 import { applyGaps } from "./gaps";
 import { graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
 import type { Graph } from "./graph";
@@ -272,7 +272,7 @@ const sameFix = (a: readonly string[], b: readonly string[]) => a.join("\n") ===
 
 /** What the exits stage asks for: a test that reaches each exit, or one that reads its answer. */
 function exitsNext(findings: readonly Main.Finding[]) {
-  const reads = findings.some(({ what }) => what.includes("no test reads the answer"));
+  const reads = findings.some(({ what }) => what.includes(unreadWhat));
   return reads
     ? "add a test, or read the answer in one, for each finding"
     : "add a test for each finding";

@@ -1,10 +1,12 @@
 import { AsyncResource } from "node:async_hooks";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { capsule, createScope, operation, rpc, transport } from "@tinkered/core";
+import type { Capsule } from "@tinkered/core";
 import { makeTestRandom, memory } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vite-plus/test";
 import { z } from "zod";
@@ -33,6 +35,7 @@ const reached = [
   "card.clear\tvalue",
   "card.count\tvalue",
   "card.echo.do\tvalue",
+  "card.echo.found\tfound",
   "card.get\tfound",
   "card.get\tmissing",
   "card.load\tfound",
@@ -104,6 +107,12 @@ const configs = {
     "  input: transport.hook.start,",
     "  run: () => ({ seen: true }),",
     "});",
+    "",
+    "export const kinded = operation({",
+    '  label: "card.echo.found",',
+    "  input: z.string(),",
+    '  run: (_, { input }) => ({ kind: "found" as const, title: input }),',
+    "});",
   ].join("\n"),
   "tests.mjs": [
     `import { appendFileSync, readFileSync } from "node:fs";`,
@@ -115,6 +124,7 @@ const configs = {
     "card.clear exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.count exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.echo.do exits{value} faults{} reads{} writes{} calls{} uses{}",
+    "card.echo.found exits{found} faults{} reads{} writes{} calls{} uses{}",
     "card.get exits{found,missing} faults{} reads{} writes{} calls{} uses{}",
     "card.load exits{found} faults{} reads{} writes{} calls{} uses{}",
     "card.open exits{found} faults{} reads{} writes{} calls{card.load} uses{}",
@@ -122,6 +132,58 @@ const configs = {
     "",
   ].join("\n"),
 };
+
+/** Library code: a file outside the app, as a package's file in `node_modules` is. */
+const library = join(mkdtempSync(join(tmpdir(), "tinker-reads-lib-")), "warm.mjs");
+folders.push(dirname(library));
+
+writeFileSync(
+  library,
+  [
+    "export async function warm(scope, op) {",
+    "  await null;",
+    '  await scope.run(op, { input: "warmed" });',
+    "}",
+  ].join("\n"),
+);
+
+/**
+ * A test file that bun runs: vitest's stack drops the `async` mark of a frame that waits, and
+ * bun's keeps it, as node's does. It loads the capsule's source, so a mutant of it runs there.
+ */
+const runner = mkdtempSync(join(tmpdir(), "tinker-reads-bun-"));
+folders.push(runner);
+symlinkSync(at("node_modules"), join(runner, "node_modules"));
+mkdirSync(join(runner, "tests"));
+
+writeFileSync(
+  join(runner, "tests/warm.test.mjs"),
+  [
+    'import { createScope, operation } from "@tinkered/core";',
+    `import { exits } from ${JSON.stringify(at("src/test.ts"))};`,
+    `import { warm } from ${JSON.stringify(library)};`,
+    'const get = operation({ label: "card.get", run: () => ({ kind: "found", title: "warm" }) });',
+    "async function body() {",
+    "  const scope = createScope({ capsules: [exits()] });",
+    "  await warm(scope, get);",
+    "  await scope.close();",
+    "}",
+    "await body();",
+  ].join("\n"),
+);
+
+/** The app's own code: a file under the app's root and not a test file, as `src` is. */
+const own = join(mkdtempSync(join(process.cwd(), ".tinker-reads-src-")), "app.mjs");
+folders.push(dirname(own));
+
+writeFileSync(
+  own,
+  [
+    'const role = { role: "worker", explain: "Warms the cards" };',
+    "export const titleOf = (card) => card.title;",
+    'export const starting = (op) => ({ run }) => run(op, { input: "started" }, role);',
+  ].join("\n"),
+);
 
 /**
  * Marks the read lines written so far. The check it gives runs on an app whose `reads.tsv`
@@ -141,7 +203,7 @@ function since() {
     }
 
     const { code, out } = main(["check", folder], "/");
-    return { code, found: out.split("\n").filter((line) => /^\S+:\d+ /.test(line)) };
+    return { code, found: out.split("\n").filter((line) => /^\S+:\d+ /.test(line)), out };
   };
 }
 
@@ -183,6 +245,22 @@ const echo = operation({
   run: (_, { input }) => ({ title: input }),
 });
 
+/** A server op that answers a `kind` its route's output drops: its exit is not the call's. */
+const kinded = operation({
+  label: "card.echo.found",
+  input: api["card.echo"].input,
+  run: (_, { input }) => ({ kind: "found" as const, title: input }),
+});
+
+/** The app's code: a get of an answer's `title`, and a start hook that runs `op`. */
+const {
+  titleOf,
+  starting,
+}: {
+  titleOf: (card: object) => unknown;
+  starting: (op: typeof get) => NonNullable<Capsule.Hooks["start"]>;
+} = await import(own);
+
 /** A start hook that answers an object: Core runs it inside each call to `api`. */
 const seen = operation({
   label: "card.seen",
@@ -219,7 +297,7 @@ test(
     expect("title" in out && out.title).toBe("field read");
     await scope.close();
 
-    expect(check()).toEqual({ code: 0, found: [] });
+    expect(check()).toMatchObject({ code: 0, found: [] });
   },
 );
 
@@ -230,12 +308,15 @@ test("`await` alone is no read: one finding, with the test line", { timeout: 60_
   await scope.run(get, { input: "await only" });
   await scope.close();
 
-  expect(check()).toEqual({
+  const { out, ...result } = check();
+  expect(result).toEqual({
     code: 1,
     found: [
       `src/ops.ts:4 tinker/exit \`card.get\` answers \`found\`, and no test reads the answer (tests/reads.test.ts:${lineOf('"await only"')})`,
     ],
   });
+  expect(out).toContain("  Right: assert on the answer the test gets.");
+  expect(out).toMatch(/Next: add a test, or read the answer in one, for each finding, then run/);
 });
 
 test("`toBeDefined()` alone is no read: one finding", { timeout: 60_000 }, async () => {
@@ -245,7 +326,7 @@ test("`toBeDefined()` alone is no read: one finding", { timeout: 60_000 }, async
   expect(await scope.run(get, { input: "only defined" })).toBeDefined();
   await scope.close();
 
-  expect(check()).toEqual({
+  expect(check()).toMatchObject({
     code: 1,
     found: [
       `src/ops.ts:4 tinker/exit \`card.get\` answers \`found\`, and no test reads the answer (tests/reads.test.ts:${lineOf('"only defined"')})`,
@@ -260,7 +341,7 @@ test("`kind` alone counts as a read", { timeout: 60_000 }, async () => {
   expect((await scope.run(get, { input: "only kind" })).kind).toBe("found");
   await scope.close();
 
-  expect(check()).toEqual({ code: 0, found: [] });
+  expect(check()).toMatchObject({ code: 0, found: [] });
 });
 
 test("a void or a boolean answer is not judged", { timeout: 60_000 }, async () => {
@@ -271,7 +352,7 @@ test("a void or a boolean answer is not judged", { timeout: 60_000 }, async () =
   await scope.run(clear);
   await scope.close();
 
-  expect(check()).toEqual({ code: 0, found: [] });
+  expect(check()).toMatchObject({ code: 0, found: [] });
 });
 
 test(
@@ -284,7 +365,7 @@ test(
     await scope.run(open);
     await scope.close();
 
-    expect(check()).toEqual({
+    expect(check()).toMatchObject({
       code: 1,
       found: [
         `src/ops.ts:19 tinker/exit \`card.open\` answers \`found\`, and no test reads the answer (tests/reads.test.ts:${lineOf("scope.run(open)")})`,
@@ -313,7 +394,7 @@ test(
     await tab.close();
     await server.close();
 
-    expect(check()).toEqual({
+    expect(check()).toMatchObject({
       code: 1,
       found: [
         `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"hook"')})`,
@@ -343,7 +424,7 @@ test(
     await tab.close();
     await server.close();
 
-    expect(check()).toEqual({
+    expect(check()).toMatchObject({
       code: 1,
       found: [
         `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"socket" }')})`,
@@ -379,9 +460,101 @@ test(
     await Promise.all([tab.close(), twin.close()]);
     await server.close();
 
-    expect(check()).toEqual({ code: 0, found: [] });
+    expect(check()).toMatchObject({ code: 0, found: [] });
   },
 );
+
+test(
+  "a server run whose exit is not its call's exit is not judged",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        exits(),
+        api({ implement: { "card.echo": kinded } }),
+        memory.server({ services: [api] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
+    await tab.run(api["card.echo"], { input: "kind dropped" });
+    await tab.close();
+    await server.close();
+
+    expect(check()).toMatchObject({ code: 0, found: [] });
+  },
+);
+
+test(
+  "of two test lines that call one exit, the finding names the first in the file",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        exits(),
+        api({ implement: { "card.echo": echo } }),
+        memory.server({ services: [api] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
+    await tab.run(api["card.echo"], { input: "first line" });
+    server.run(echo, { input: "second line" });
+    await tab.close();
+    await server.close();
+
+    expect(check()).toMatchObject({
+      code: 1,
+      found: [
+        `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"first line"')})`,
+      ],
+    });
+  },
+);
+
+test(
+  "a run that library code starts after an `await` is no test's call: the test only waits",
+  { timeout: 60_000 },
+  () => {
+    const check = since();
+
+    const env = { ...process.env, TINKER_READS: written };
+    execFileSync("bun", ["tests/warm.test.mjs"], { cwd: runner, env });
+
+    expect(check()).toMatchObject({ code: 0, found: [] });
+  },
+);
+
+test("a get of a field by the app's own code is no read", { timeout: 60_000 }, async () => {
+  const check = since();
+  const scope = createScope({ capsules: [exits()] });
+
+  expect(titleOf(await scope.run(get, { input: "own get" }))).toBe("own get");
+  await scope.close();
+
+  expect(check()).toMatchObject({
+    code: 1,
+    found: [
+      `src/ops.ts:4 tinker/exit \`card.get\` answers \`found\`, and no test reads the answer (tests/reads.test.ts:${lineOf('"own get"')})`,
+    ],
+  });
+});
+
+test("a run an app's start hook makes is no test's call", { timeout: 60_000 }, async () => {
+  const check = since();
+  const app = capsule({ label: "app", hooks: { start: starting(get) } });
+
+  const scope = await createScope({ capsules: [exits(), app()] }).ready;
+  await scope.close();
+
+  expect(check()).toMatchObject({ code: 0, found: [] });
+});
 
 test(
   "of two exits a test reaches, only the one no test reads gives a finding",
@@ -394,7 +567,7 @@ test(
     await scope.run(get, { input: "gone in two" });
     await scope.close();
 
-    expect(check()).toEqual({
+    expect(check()).toMatchObject({
       code: 1,
       found: [
         `src/ops.ts:4 tinker/exit \`card.get\` answers \`missing\`, and no test reads the answer (tests/reads.test.ts:${lineOf('"gone in two"')})`,

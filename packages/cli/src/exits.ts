@@ -315,11 +315,14 @@ function servedBy({ ids, ends }: Reads, run: Below) {
 /** A test line, as a key that sorts by path, then by line number. */
 const byLine = (at: string) => at.replace(/\d+$/, (line) => line.padStart(8, "0"));
 
+/** What a finding of the reads check says: the exits stage's last line asks for it by these. */
+export const unreadWhat = "no test reads the answer";
+
 /** The finding for an exit no test read: it names the first test line that called it. */
 function unreadAt({ path, line, label, exit }: Exits.Exit, at: string[]): Tools.Found {
   const [first] = at.sort((a, b) => byLine(a).localeCompare(byLine(b)));
   const how = said[exit] ?? `answers \`${exit}\``;
-  const what = `\`${label}\` ${how}, and no test reads the answer (${first})`;
+  const what = `\`${label}\` ${how}, and ${unreadWhat} (${first})`;
   return { path, line, rule: "tinker/exit", what };
 }
 
