@@ -163,7 +163,32 @@ export declare namespace Data {
   };
 }
 
+/** Type-only: the unit kinds a marker's fact is for (ADR 0177). */
+declare const onSym: unique symbol;
+
 export declare namespace Tag {
+  /** The unit kinds that carry tags as facts (ADR 0129). */
+  export type On = "operation" | "resource" | "data";
+
+  /** One fact of a marker for unit kinds `K` (ADR 0177). It fits the `tags` of those units and
+   * no {@link Bindings}: a scope, a session, a call, a namespace or a capsule never binds it. */
+  export type Mark<T, K extends On> = Binding<T> & {
+    readonly [onSym]?: { readonly [P in K]: true };
+  };
+
+  /** A tag made with `on` (ADR 0177): call it for a fact on a unit of kind `K`. It has no
+   * `required`, `optional`, `all` or `controller`, so nothing reads it as a dep or a config key.
+   * A hook finds its fact by identity: `event.op.tags?.find((each) => each.tag === marker)`. */
+  export type Marker<T, K extends On> = Omit<
+    Handle<T>,
+    "required" | "optional" | "all" | "controller" | "hasDefault" | "def" | "secret" | "eq"
+  > & { (value: T): Mark<T, K> };
+
+  /** What a unit of kind `K` takes in `tags`: a tag's fact, or a marker's fact made for `K`. */
+  export type Facts<K extends On> = Many<
+    Binding<unknown> & { readonly [onSym]?: { readonly [P in K]: true } }
+  >;
+
   export type Presence<T> =
     | { readonly present: true; readonly value: T }
     | { readonly present: false };
@@ -173,7 +198,7 @@ export declare namespace Tag {
 
   /** Bindings as authored: a scope's `tags`, a session's `tags`, a call's `tags` — a {@link Many}
    * of bindings, read once and flat where it lands. */
-  export type Bindings = Many<Binding<unknown>>;
+  export type Bindings = Many<Binding<unknown> & { readonly [onSym]?: never }>;
 
   /** Ambient metadata read through the scope chain. Callable to bind a value. */
   export type Handle<T> = {
@@ -1309,7 +1334,7 @@ export function data<V, K extends Data.Key>(config: {
   key: (member: V) => K;
   parse?: Data.Parse<V>;
   eq?: (a: V, b: V) => boolean;
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"data">;
   initial?: never;
 }): Data.Keyed<V, K>;
 
@@ -1320,7 +1345,7 @@ export function data<T>(config: {
   initial: T;
   parse?: Data.Parse<T>;
   eq?: (a: T, b: T) => boolean;
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"data">;
 }): Data.Cell<T>;
 
 export function data(config: {
@@ -1330,7 +1355,7 @@ export function data(config: {
   initial?: unknown;
   parse?: Data.Parse<unknown>;
   eq?: (a: unknown, b: unknown) => boolean;
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"data">;
 }): Data.Cell<unknown> {
   const label = config.label ?? "anon";
   if (config.key === undefined) {
@@ -1349,7 +1374,17 @@ function rootOf(layer: Layer): Layer {
   return at;
 }
 
-/** Declare an ambient tag. Call it to bind a value; read it via `.required`/`.optional`/`.all`. */
+/**
+ * Declare an ambient tag. Call it to bind a value; read it via `.required`/`.optional`/`.all`.
+ * With `on` it is a marker (ADR 0177): a fact for those unit kinds only, for a tool or a hook to
+ * read. `on` is a type-level control and a fact for static tools: the run does not read it.
+ */
+export function tag<T, const K extends Tag.On = never>(config: {
+  label: string;
+  on: readonly K[];
+  parse?: Data.Parse<T>;
+}): Tag.Marker<T, K>;
+
 export function tag<T>(config: {
   label: string;
   default: T;
@@ -1440,7 +1475,7 @@ export function operation<
   input?: Data.Parse<I>;
   depends?: D;
   /** Fixed facts about this unit (entry, effect, raises...): read by tools and hooks, stamped on its span. */
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"operation">;
   run: (deps: Scope.SlotValues<D>, ctx: Operation.Ctx<I>) => R & Scope.AsyncBody<D>;
 }): Operation.Handle<R, I> {
   const base = {
@@ -1491,7 +1526,7 @@ export function resource<
   label: string;
   target?: "scope" | "namespace" | "session";
   depends?: D;
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"resource">;
   factory: (deps: Scope.SlotValues<D>, ctx: Resource.Ctx) => T & Scope.AsyncBody<D>;
 }): Resource.Handle<T>;
 
@@ -1500,7 +1535,7 @@ export function resource(config: {
   config?: Scope.Config;
   target?: "scope" | "namespace" | "session";
   depends?: unknown;
-  tags?: Tag.Bindings;
+  tags?: Tag.Facts<"resource">;
   factory: (deps: never, ctx: never) => unknown;
 }): unknown {
   if (config.config !== undefined) {
@@ -8619,7 +8654,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
  * its name takes no hot slot (scripts/check-slots.mjs). */
 function createCell(
   label: string,
-  tags: Tag.Bindings,
+  tags: Tag.Facts<"data">,
   initial: unknown,
   parser: Data.Parse<unknown> | undefined,
   eq: (a: unknown, b: unknown) => boolean,

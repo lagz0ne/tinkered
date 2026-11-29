@@ -12,7 +12,7 @@ metadata:
     takes tables and guards in list slots.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.35.5'
+  library_version: '0.35.6'
 requires:
   - core
   - capsule

@@ -128,6 +128,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/marker** — done 2026-11-29 (GitHub #97; ADR 0177; Duke 12:27 UTC: "A: an option of tag"). `tag({ label, on })` makes a marker: its fact fits the `tags` of the unit kinds that `on` names, and no scope, session, call, namespace, capsule, `depends` or `config` takes it. Types only: one overload of `tag`, and `Tag.On`, `Tag.Marker`, `Tag.Mark`, `Tag.Facts`. Next for #97: how the CLI prints a marker.
+  Proof: `tests/marker.test.ts` red in `tsc` first (`on` unknown, no `Tag.Facts`), green after; core 1,503 tests; size 23,550 B of 23,550 B (0 B); `vp check`, `vp run -r test`, `vp run prose`, `vp run skills` exit 0. Released as 0.35.6.
+
 - **cli/effect-file** — done 2026-11-28 (ADR 0175; Duke 16:07 UTC: "Push to tinkered main now"). The `exits` capsule reports, for each run, its exit and the cells written inside it. `tinker check` compares these to the committed `tinker.effects`: one line per operation, exit and write set; each line that differs is a `tinker/effect` finding. `tinker check --write` writes `tinker.graph` and `tinker.effects`. Released as 0.35.0.
   Proof: landed `a83afdbd` as 0.35.0, on npm; `mutation` run 46163950158 green; gates exit 0 (cli 228 tests), Opus convention-review READY; golden tree tinker-app `48968a1`: two `--write` runs give the same 94-line `tinker.effects`, and with the seeded bug and eroded test one finding, `src/issues/ops.server.ts:204 tinker/effect issue.rename.do stale`.
 

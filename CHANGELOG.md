@@ -9,6 +9,29 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.35.6
+
+`@tinkered/core`: a marker is a tag made with
+`on` (#97, ADR 0177).
+
+- `tag({ label, on: ["operation"] })` makes a
+  marker. Its fact fits the `tags` of the unit
+  kinds that `on` names: `operation`, `resource`,
+  `data`.
+- Any other unit kind refuses it by type. So does
+  the `tags` of a scope, a session, a call, a
+  namespace and a capsule.
+- A marker has no `required`, `optional`, `all`
+  or `controller`: no `depends` and no `config`
+  takes it.
+- A hook reads it by identity:
+  `each.tag === marker`.
+- New types: `Tag.On`, `Tag.Marker`, `Tag.Mark`,
+  `Tag.Facts`. `Tag.Bindings` now refuses a
+  marker's fact.
+- Types only. Core's size does not change.
+- The CLI does not print a marker yet.
+
 ## 0.35.5
 
 `@tinkered/cli`: a unit made from a spread of

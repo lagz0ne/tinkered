@@ -1128,6 +1128,29 @@ A call whose `tags` is nothing, or a list that flattens to nothing, is an untagg
 inline and opens no session. A driver reads its rows with `readMany(rows)` at its seam; when the
 rows are themselves arrays (sync's `[cell, key]` pairs) it passes the row discriminator.
 
+### A marker
+
+A unit (`operation`, `resource`, `data`) carries `tags` as fixed facts: a tool or a hook reads
+them, and they go on the unit's span. A marker is a tag made with `on`. Its fact fits only the
+unit kinds that `on` names, and nothing binds it or reads it as a dep (ADR 0177).
+
+```ts
+type Move = { table: string; to: string };
+const move = tag<Move, "operation">({ label: "world.move", on: ["operation"] });
+
+const extend = operation({
+  label: "queue.extend",
+  tags: [move({ table: "queue", to: "kept" })],
+  run: () => "kept",
+});
+```
+
+- `data({ tags: [move(…)] })` and `createScope({ tags: [move(…)] })` are type errors.
+- A marker has no `required`, `optional`, `all` or `controller`.
+- Write the value type and the unit kinds, or give a `parse` and write neither.
+- A run hook finds the fact by identity: `event.op.tags?.find((each) => each.tag === move)`.
+- `on` is a control in the types. The run does not read it.
+
 ## Observation
 
 Core owns one hose for spans and log lines (ADR 0119).
@@ -1501,6 +1524,8 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - A tag binding runs through `parse`; a bad value throws `DataValidationFailed` naming the tag.
 - A unit takes no meta: the option is a type error and the handle has no field. Tags bind on a
   scope, a session, or a call; a driver takes rows.
+- A marker (a tag made with `on`) is a fact for the unit kinds it names: any other unit, a scope,
+  a session, a call, a namespace, a capsule, `depends` and `config` refuse it by type.
 
 ### Resources
 
