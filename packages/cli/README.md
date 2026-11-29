@@ -585,6 +585,50 @@ file says writes{}
   `TINKER_EFFECTS` and no `tinker pins` env
   value, the capsule hooks no write.
 
+### The reads: a test reads each answer
+
+A test that calls an operation reads its
+answer (ADR 0176). The exits stage fails on an
+exit that a test's call reached and no test
+read:
+
+```text
+src/issues/ops.server.ts:204 tinker/exit
+`issue.rename.do` answers `stale`, and no
+test reads the answer
+(tests/issues-feature.test.ts:240)
+```
+
+- A test's call is a run with no run above it
+  that a test file starts: a name with
+  `.test.`, or a path under `tests/`.
+- A start hook, a timer or a socket's message
+  is no test's call.
+- A read is a get of one field of the answer,
+  by code in a test file. `kind` alone counts.
+- `await` alone is no read. `toBeDefined()`
+  alone is no read.
+- Only an answer that is an object or an array
+  is judged. A void, a boolean, a number or a
+  string is not.
+- A server run with the call's exit is judged
+  with the call. In one process the run above
+  links them. Over a socket the call's
+  execution id does.
+- A run inside another operation of the graph
+  is not judged: its caller's answer is.
+- A lifecycle hook (`onStart`, `onSuccess`,
+  …) is not judged: its answer goes to the
+  call's lifecycle, not to the test.
+- One finding per operation and exit. It names
+  the first test line, sorted, that called it.
+  One read in any test clears it.
+- The check sets `TINKER_READS` for the tests.
+  Then the answer a test's call gives is a
+  `Proxy` of the answer. With no
+  `TINKER_READS`, the test gets the answer
+  itself.
+
 ## The pins
 
 `tinker pins` names each graph fact that no

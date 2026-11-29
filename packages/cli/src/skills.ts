@@ -65,7 +65,8 @@ export function sectionsOf(root: string): Skills.Section[] {
 
 /**
  * The fix for a finding of `rule`: the `Right:` part of its section. Where a rule has more
- * than one section, the one whose heading names the code that `what` names wins.
+ * than one section, the one whose heading names the code that `what` names wins, or the one
+ * whose heading `what` says: `no test reads the answer` (ADR 0176).
  */
 export function fixOf(
   sections: readonly Skills.Section[],
@@ -73,8 +74,10 @@ export function fixOf(
   what: string,
 ): Skills.Fix | undefined {
   const own = sections.filter((section) => section.rule === rule && section.right.length);
-  const named = own.find(({ title }) =>
-    [...title.matchAll(/`([^`]+)`/g)].some(([, code = ""]) => what.includes(`\`${code}\``)),
+  const named = own.find(
+    ({ title }) =>
+      what.includes(title) ||
+      [...title.matchAll(/`([^`]+)`/g)].some(([, code = ""]) => what.includes(`\`${code}\``)),
   );
   const section = named ?? own[0];
   return section && { right: section.right, skill: section.skill };

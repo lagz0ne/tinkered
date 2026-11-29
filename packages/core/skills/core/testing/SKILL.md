@@ -241,6 +241,39 @@ passes the page's store:
 If no state can give the answer, remove it from
 the operation.
 
+### HIGH: no test reads the answer [tinker/exit]
+
+A test reads the answer of each call. A test
+call reaches an exit, and then `tinker check`
+asks: did code in a test file get a field of
+that answer? `await op()` alone, or
+`toBeDefined()`, reads nothing. That is a
+finding. It names the exit and the first test
+line that called it.
+
+Wrong:
+
+```ts no-check
+// reaches "stale", and checks nothing
+await tab.run(api["issue.rename"], call);
+expect(await tab.run(api["issue.rename"], call))
+  .toBeDefined();
+```
+
+Right: assert on the answer the test gets.
+Compare the whole answer, or read one field of
+it:
+
+```ts no-check
+const out = await tab.run(api["issue.rename"], call);
+expect(out).toEqual({ kind: "stale", version: 3 });
+```
+
+One read in any test clears the exit. Only an
+answer that is an object or an array is judged.
+A run inside another operation is not judged:
+its caller's answer is.
+
 ### HIGH: an exit that writes other cells [tinker/effect]
 
 `tinker.effects` holds, for each exit a test

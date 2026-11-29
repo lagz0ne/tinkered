@@ -256,14 +256,17 @@ function readsOf(lines: readonly string[]) {
 }
 
 /**
- * The test's call a run below answers, when the run is judged: no op of the graph is between
- * (an inner run, ADR 0176 point 6), and its exit is the call's (point 3).
+ * The test's call a run below answers, when the run is judged: the call and the runs between
+ * are no op of the graph (else it is an inner run, ADR 0176 point 6), and its exit is the
+ * call's (point 3).
  */
 function callOf({ calls, ids }: Reads, ops: ReadonlySet<string>, run: Below) {
-  const inner = (between: string[]) => between.some((label) => ops.has(label));
   const way = run.by === "under" ? { key: run.key, between: [] } : ids.get(run.key);
-  if (!way || inner(way.between) || inner(run.between)) return undefined;
-  return calls.get(way.key)?.exit === run.exit ? way.key : undefined;
+  const call = way && calls.get(way.key);
+  if (!way || !call) return undefined;
+
+  const inner = [call.label, ...way.between, ...run.between].some((label) => ops.has(label));
+  return !inner && call.exit === run.exit ? way.key : undefined;
 }
 
 /** A test line, as a key that sorts by path, then by line number. */

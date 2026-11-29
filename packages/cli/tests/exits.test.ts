@@ -226,6 +226,19 @@ test("the capsule writes the exit of each run of a scope that lists it", async (
   expect(lines).toContain("guard\trefused");
 });
 
+test("without `TINKER_READS`, a test's call gets the answer itself", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "tinker-exits-run-"));
+  folders.push(folder);
+  const card = { kind: "found" as const };
+  const get = operation({ label: "card.get", run: () => card });
+  const scope = createScope({ capsules: [exits({ file: join(folder, "exits.tsv") })] });
+
+  const out = await scope.run(get);
+  await scope.close();
+
+  expect(out).toBe(card);
+});
+
 test("a page's exits go to its store in one write, as counts by exit", async () => {
   const writes: string[] = [];
   const kept = new Map<string, string>();
