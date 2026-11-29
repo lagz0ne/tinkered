@@ -185,15 +185,18 @@ function runOf(label: string, op: object, given: Given | undefined): Run | undef
   return { label, cells, up, facts };
 }
 
-/** The input schemas of a call's lifecycle hooks, as Core gives them. */
-const hookInputs = new Set<unknown>(Object.values(transport.hook));
+/** The input schemas of a call's lifecycle hooks, as Core gives them: made at the first check. */
+let hookInputs: Set<unknown> | undefined;
 
 /**
  * Whether an op is a lifecycle hook of a call (`onStart`, `onSuccess`, …): it runs inside the
  * call, but its answer goes to the lifecycle, not to the caller (ADR 0176 point 2). It has no
  * facts, so it is no test's call and no run below one, and the runs below it link to no call.
  */
-const isHook = (op: object) => "input" in op && hookInputs.has(op.input);
+function isHook(op: object) {
+  hookInputs ??= new Set<unknown>(Object.values(transport.hook));
+  return "input" in op && hookInputs.has(op.input);
+}
 
 /** A test file, by its path from the app's root: `.test.` in its name, or under `tests/`. */
 const testFile = /(?:^|\/)tests\/|\.test\./;
@@ -271,7 +274,14 @@ function below(run: Run, key: string | undefined, link: Link | undefined): Link 
  */
 let session: string | undefined;
 
+/**
+ * The place of each run's start, and of each held call's end, in this process's order: a server
+ * run links to the call that is open when it starts (ADR 0176 point 3).
+ */
 let runs = 0;
+
+/** The test's calls that hold an execution id: each writes where its run ends. */
+const held = new Set<string>();
 
 /**
  * A run's facts. A run with no run above it that a test file starts is a test's call. A run
@@ -285,7 +295,10 @@ function factsOf(to: string, up: Run | undefined, given: Given | undefined): Fac
   const { call, serve } = linksOf(up);
 
   const from = at ? { key: id, between: [] } : call;
-  if (execution && from) note(to, `id\t${from.key}\t${execution}\t${from.between.join(",")}`);
+  if (execution && from) {
+    held.add(from.key);
+    note(to, `id\t${from.key}\t${execution}\t${from.between.join(",")}`);
+  }
   return { id, at, execution, call, serve };
 }
 
@@ -327,16 +340,24 @@ function watched(to: string, id: string, value: Record<PropertyKey, unknown>) {
  * one by each of its links. Only a judged answer has a line, and only a test's call is watched.
  */
 function answered(to: string, { label, facts }: Run, exit: string, value: unknown) {
-  if (!facts || !isJudged(value)) return value;
+  if (!facts) return value;
+  ended(to, facts);
+  if (!isJudged(value)) return value;
+
   const { id, at, call, serve } = facts;
   if (at) {
     note(to, `call\t${id}\t${label}\t${exit}\t${at}`);
     return watched(to, id, value);
   }
 
-  if (call) note(to, `under\t${call.key}\t${label}\t${exit}\t${call.between.join(",")}`);
-  if (serve) note(to, `serve\t${serve.key}\t${label}\t${exit}\t${serve.between.join(",")}`);
+  if (call) note(to, `under\t${call.key}\t${label}\t${exit}\t${call.between.join(",")}\t${id}`);
+  if (serve) note(to, `serve\t${serve.key}\t${label}\t${exit}\t${serve.between.join(",")}\t${id}`);
   return value;
+}
+
+/** A test's call that holds an execution id writes the place of its end: a run is open till then. */
+function ended(to: string, { id, at }: Facts) {
+  if (at && held.has(id)) note(to, `end\t${id}\t${++runs}`);
 }
 
 /** A run's exit and its cells, sorted: one line, once a file. */

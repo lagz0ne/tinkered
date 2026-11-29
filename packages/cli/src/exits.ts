@@ -218,12 +218,21 @@ type Way = { key: string; between: string[] };
 
 /**
  * A run below a test's call: by the run above (`under`, keyed by the call's id) or by the
- * execution id it holds (`serve`, keyed by that id).
+ * execution id it holds (`serve`, keyed by that id). `id` is the run's own id.
  */
-type Below = Way & { by: "under" | "serve"; label: string; exit: string };
+type Below = Way & { by: "under" | "serve"; label: string; exit: string; id: string };
 
-/** The capsule's reads lines (ADR 0176): calls by id, ids read, ways by execution id, runs. */
-type Reads = { calls: Map<string, Call>; read: Set<string>; ids: Map<string, Way>; runs: Below[] };
+/**
+ * The capsule's reads lines (ADR 0176): calls by id, ids read, the ways to each call that holds
+ * an execution id, the place where each such call ends, and the runs below.
+ */
+type Reads = {
+  calls: Map<string, Call>;
+  read: Set<string>;
+  ids: Map<string, Map<string, Way>>;
+  ends: Map<string, number>;
+  runs: Below[];
+};
 
 const listOf = (text: string) => (text ? text.split(",") : []);
 
@@ -236,18 +245,28 @@ const readers: Readonly<Record<string, (reads: Reads, fields: string[]) => void>
     read.add(id);
   },
   id: ({ ids }, [key = "", execution = "", between = ""]) => {
-    ids.set(execution, { key, between: listOf(between) });
+    const ways = ids.get(execution) ?? new Map<string, Way>();
+    ids.set(execution, ways.set(key, { key, between: listOf(between) }));
   },
-  under: ({ runs }, [key = "", label = "", exit = "", between = ""]) => {
-    runs.push({ by: "under", key, label, exit, between: listOf(between) });
+  end: ({ ends }, [key = "", at = ""]) => {
+    ends.set(key, Number(at));
   },
-  serve: ({ runs }, [key = "", label = "", exit = "", between = ""]) => {
-    runs.push({ by: "serve", key, label, exit, between: listOf(between) });
+  under: ({ runs }, [key = "", label = "", exit = "", between = "", id = ""]) => {
+    runs.push({ by: "under", key, label, exit, between: listOf(between), id });
+  },
+  serve: ({ runs }, [key = "", label = "", exit = "", between = "", id = ""]) => {
+    runs.push({ by: "serve", key, label, exit, between: listOf(between), id });
   },
 };
 
 function readsOf(lines: readonly string[]) {
-  const reads: Reads = { calls: new Map(), read: new Set(), ids: new Map(), runs: [] };
+  const reads: Reads = {
+    calls: new Map(),
+    read: new Set(),
+    ids: new Map(),
+    ends: new Map(),
+    runs: [],
+  };
   for (const line of lines) {
     const [kind = "", ...fields] = line.split("\t");
     readers[kind]?.(reads, fields);
@@ -260,13 +279,37 @@ function readsOf(lines: readonly string[]) {
  * are no op of the graph (else it is an inner run, ADR 0176 point 6), and its exit is the
  * call's (point 3).
  */
-function callOf({ calls, ids }: Reads, ops: ReadonlySet<string>, run: Below) {
-  const way = run.by === "under" ? { key: run.key, between: [] } : ids.get(run.key);
-  const call = way && calls.get(way.key);
+function callOf(reads: Reads, ops: ReadonlySet<string>, run: Below) {
+  const way = run.by === "under" ? { key: run.key, between: [] } : servedBy(reads, run);
+  const call = way && reads.calls.get(way.key);
   if (!way || !call) return undefined;
 
   const inner = [call.label, ...way.between, ...run.between].some((label) => ops.has(label));
   return !inner && call.exit === run.exit ? way.key : undefined;
+}
+
+/** A run id's parts: the process it ran in, and its place in that process's order. */
+function placeIn(id: string) {
+  const at = id.lastIndexOf(":");
+  return { session: id.slice(0, at), place: Number(id.slice(at + 1)) };
+}
+
+/**
+ * The way to the call a server run answers. One call holds its execution id: that one. More
+ * (a seeded random gives each scope the same ids): the one call of the run's process whose run
+ * is open when the server run starts. Not exactly one: no call (ADR 0176 point 3).
+ */
+function servedBy({ ids, ends }: Reads, run: Below) {
+  const ways = [...(ids.get(run.key)?.values() ?? [])];
+  if (ways.length < 2) return ways.at(0);
+
+  const own = placeIn(run.id);
+  const open = ways.filter(({ key }) => {
+    const call = placeIn(key);
+    const end = ends.get(key) ?? Infinity;
+    return call.session === own.session && call.place < own.place && own.place < end;
+  });
+  return open.length === 1 ? open.at(0) : undefined;
 }
 
 /** A test line, as a key that sorts by path, then by line number. */

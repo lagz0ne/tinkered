@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { capsule, createScope, operation, rpc, transport } from "@tinkered/core";
-import { memory } from "@tinkered/core/testing";
+import { makeTestRandom, memory } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
@@ -349,6 +349,37 @@ test(
         `src/ops.ts:28 tinker/exit \`card.echo.do\` returns, and no test reads the answer (tests/reads.test.ts:${lineOf('"socket" }')})`,
       ],
     });
+  },
+);
+
+test(
+  "two calls with one seeded execution id: each server run links to the call open when it starts",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        api({ implement: { "card.echo": echo } }),
+        memory.server({ services: [api] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+    const twin = await createScope({
+      random: makeTestRandom({ seed: 1 }),
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
+    expect((await tab.run(api["card.echo"], { input: "seeded read" })).title).toBe("seeded read");
+    await twin.run(api["card.echo"], { input: "seeded await" });
+    await Promise.all([tab.close(), twin.close()]);
+    await server.close();
+
+    expect(check()).toEqual({ code: 0, found: [] });
   },
 );
 
