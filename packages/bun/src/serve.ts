@@ -288,14 +288,15 @@ export const serve = capsule({
      */
     async close({ load, next }) {
       const own = load(live, held).get();
-      const stopping = own?.server.stop();
-      for (const handler of own?.found ?? []) handler.close?.();
+      if (!own) return next(); // stopped during start: it never listened (ADR 0134)
 
-      await own?.handlers.close({ graceful: true });
+      const stopping = own.server.stop();
+      for (const handler of own.found) handler.close?.();
+      await own.handlers.close({ graceful: true });
       // The last answers go out with the socket handler's next frame, one tick later.
       await new Promise((done) => setImmediate(done));
 
-      await own?.server.stop(true);
+      await own.server.stop(true);
       await stopping;
       return next();
     },

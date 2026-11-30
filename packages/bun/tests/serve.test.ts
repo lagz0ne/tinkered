@@ -189,7 +189,8 @@ test("close stops the port, then the handlers close", async () => {
   }).ready;
   const at = app.resolve(serve.url).get()!;
 
-  await app.close();
+  // A handler with no `close` of its own: the drain skips it.
+  expect(await app.close({ graceful: true })).toEqual({ status: "success" });
   const after = await fetch(new URL("/api/x", at)).then(
     () => "answered",
     () => "refused",
@@ -305,7 +306,10 @@ test("a scope stopped during start never listens (ADR 0134)", async () => {
   });
 
   await expect(app.ready).rejects.toBe(stop.signal.reason);
-  expect((await app.closed).status).toBe("cancelled");
+  const closed = await app.closed;
+  expect(closed.status).toBe("cancelled");
+  // Its close skips the drain: there is no server to stop, so no teardown error.
+  expect(closed.status === "cancelled" && closed.teardownErrors).toBeUndefined();
   expect(lines).toEqual([]);
 });
 

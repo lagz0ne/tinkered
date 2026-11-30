@@ -268,16 +268,13 @@ export function createWs() {
         load(held, kept).set({ side: { routes: routesOf }, codec: config.codec, protocol: p });
         await next();
 
-        /** The open sockets, and whether `close` began: a watch then ends with its socket. */
-        const sockets = new Set<Socket>();
-        let going = false;
+        /** Aborts at `serve`'s close: each watch ends, and its socket's 1001 ends it as link. */
+        const going = new AbortController();
 
-        /** The status that refuses a message before its run: 400 bad, 503 going away, 429 full. */
+        /** The status that refuses a message before its run: 400 bad, 429 full. */
         const refusalOf = (own: Socket, m: Msg) => {
           if (typeof m.a !== "string" || typeof m.t !== "string") return 400;
-          if (!m.w) return undefined;
-          if (going) return 503;
-          return own.watches.size >= config.maxWatches ? 429 : undefined;
+          return m.w && own.watches.size >= config.maxWatches ? 429 : undefined;
         };
 
         const upgrade = (
@@ -329,7 +326,7 @@ export function createWs() {
               const stop = m.w ? new AbortController() : undefined;
               if (stop) own.watches.set(m.i, stop);
               const left = AbortSignal.any(
-                stop ? [stop.signal, own.gone.signal] : [own.gone.signal],
+                stop ? [stop.signal, own.gone.signal, going.signal] : [own.gone.signal],
               );
               const tags = [request(req), requestStop(left)];
               const session = await Promise.resolve()
@@ -355,7 +352,7 @@ export function createWs() {
               await Promise.resolve(left.aborted || served())
                 .then((found) => {
                   // A watch that `close` ended says nothing: its socket's 1001 ends it as link.
-                  if (going) return;
+                  if (going.signal.aborted) return;
                   own.emit(ws, found ? { i: m.i, end: 1 } : { i: m.i, e: 404 });
                 })
                 .catch((error) => {
@@ -433,11 +430,7 @@ export function createWs() {
               }
             });
           },
-          open(ws) {
-            sockets.add(ws.data);
-          },
           close(ws) {
-            sockets.delete(ws.data);
             ws.data.gone.abort(new Error("socket closed"));
           },
         };
@@ -454,12 +447,7 @@ export function createWs() {
           return upgraded === undefined ? post(req, scope) : upgraded;
         };
         /** Ends every watch at `serve`'s close; the calls in flight still answer. */
-        const close = () => {
-          going = true;
-          for (const own of sockets) {
-            for (const stop of own.watches.values()) stop.abort(new Error("going away"));
-          }
-        };
+        const close = () => going.abort();
         return { upgrade, post, fetch, websocket, maxBody, close };
       },
       /** Every run of the scope passes here: one that is not this transport's reads `op` only. */
