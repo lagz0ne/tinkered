@@ -79,12 +79,36 @@ jobs:
               shard: cli,
               mutate: "src/check.ts,src/exits.ts",
             }
+          # Each cli-6 file is one shard: few mutants, but each is covered by
+          # many slow `tinker check` tests, and four files at once ran past 5
+          # hours on a stale base (2026-11-30).
           - {
               lane: cli-6,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/page.ts,src/skills.ts,src/link.ts,src/gaps.ts",
+              mutate: "src/page.ts",
+            }
+          - {
+              lane: cli-8,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/skills.ts",
+            }
+          - {
+              lane: cli-9,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/link.ts",
+            }
+          - {
+              lane: cli-10,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/gaps.ts",
             }
           - {
               lane: cli-7,
@@ -183,6 +207,6 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 7
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 10
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
