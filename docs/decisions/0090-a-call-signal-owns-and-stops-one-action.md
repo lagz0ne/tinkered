@@ -1,6 +1,7 @@
 # 0090 A call signal owns and stops one action
 
 Date: 2026-09-30. Status: accepted.
+Changed by: ADR 0182 (the call's writes land at its caller).
 
 ## Context
 

@@ -112,8 +112,9 @@ Use `run()` when failure should reach the owner.
 Use `settle()` when the caller handles a failed or cancelled result.
 Catching a run rejection does not recover that failure for the owner.
 
-A call signal gives that action a child session.
-Session resources and data writes stay with that child.
+A call signal gives that action a child that it can stop.
+Session resources stay with that child.
+Data writes land where the caller's do (ADR 0182).
 Work that uses `ctx.signal` stops when that call is cancelled.
 The call waits for cleanup before answering.
 Finish streamed work before returning from a signal-owned action.

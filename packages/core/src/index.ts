@@ -1765,6 +1765,9 @@ type Layer = {
   /** A tagged subflow reports its failed child session through its returned promise. In the
    * literal, so every layer shares one shape: a later add would give sessions a second map. */
   caller: RunState | undefined;
+  /** Where a write lands: the caller's layer for a session that only a call's signal opened
+   * (ADR 0182), so the session owns the work but not the data. Undefined = this layer. */
+  cells: Layer | undefined;
   errors: unknown[];
   body: Promise<unknown> | undefined;
   closed: boolean;
@@ -2002,16 +2005,17 @@ function writeCell<T>(
   next: unknown,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): void {
-  if (chain !== undefined && chain.length !== 0) return writeCellNs(layer, target, chain, next);
-
   ensureOpen(layer);
+  /** A call's signal only stops its work (ADR 0182): its writes land where its caller's do. */
+  const at = layer.cells ?? layer;
+  if (chain !== undefined && chain.length !== 0) return writeCellNs(at, target, chain, next);
   const value = admit(target.label, target.parse, next);
-  if (cellEq(target, readCell(layer, target, chain), value)) return;
+  if (cellEq(target, readCell(at, target, chain), value)) return;
 
   if (computing !== undefined) inRead(computing, target);
 
-  ownCell(layer, target, chain).value = value;
-  tellWrite(layer, target, undefined);
+  ownCell(at, target, chain).value = value;
+  tellWrite(at, target, undefined);
 }
 
 /** A namespaced write lands at `(this layer, first key)` (ADR 0059 decision 3), seeded from the
@@ -3060,8 +3064,10 @@ class OperationCtx<I> implements Operation.Ctx<I> {
 function hasCallSession<I>(
   call: Scope.Invocation<I> | undefined,
 ): call is Scope.Invocation<I> & ({ tags: Scope.Bindings } | { signal: AbortSignal }) {
-  if (call?.signal !== undefined) return true;
-  const tags = call?.tags;
+  return call?.signal !== undefined || hasTags(call?.tags);
+}
+
+function hasTags(tags: Tag.Bindings | undefined): boolean {
   if (isNothing(tags)) return false;
   return isNotList(tags) || tags.length !== 0;
 }
@@ -3125,6 +3131,7 @@ class TaggedFrame {
   declare tags: LayerTags | undefined;
   declare ns: readonly Namespace[] | undefined;
   declare caller: RunState | undefined;
+  declare cells: Layer | undefined;
   declare obs: Obs;
   declare trace: Observe.Trace | undefined;
   declare clock: Clock.Handle;
@@ -4473,6 +4480,7 @@ function layerRecord(
     failed: undefined,
     childError: undefined,
     caller: undefined,
+    cells: undefined,
     errors: NO_DEFERS,
     body: undefined,
     closed: false,
@@ -4962,29 +4970,39 @@ function runSessionWith<R>(
     child = makeLayer(up, options);
     child.caller = caller;
 
-    if (signal) {
-      /** Seal writes and begin closing now (ADR 0104: a wait that ends from `ctx.closing` lets
-       * the call end), then let the session join its body and cleanup before it detaches. */
-      const abort = (): void => {
-        child.closed = true;
-        beginClosing(child);
-        abortSubtree(child, signal.reason);
-      };
-      signal.addEventListener("abort", abort, { once: true });
-      addDefer(child, {
-        fn: () => signal.removeEventListener("abort", abort),
-        owned: undefined,
-      });
-      if (signal.aborted) abort();
-    }
+    if (signal) cancelScope(up, child, signal, options);
 
-    if (session !== undefined) {
+    if (session !== undefined && child.cells === undefined) {
       return runSessionWrapped(child, body, session);
     }
   } catch (error) {
     return Promise.reject(error) as Promise<R>;
   }
   return endSession(child, runBodyWith(child, body));
+}
+
+/** Tie a child to a call's signal. Seal writes and begin closing on abort (ADR 0104: a wait
+ * that ends from `ctx.closing` lets the call end), then let the child join its body and cleanup
+ * before it detaches. A child that only a signal opened is a cancel scope, not a session (ADR
+ * 0182): its writes land where its caller's do, and no `session` hook runs for it. */
+function cancelScope(
+  up: Layer,
+  child: Layer,
+  signal: AbortSignal,
+  options: Scope.Options | undefined,
+): void {
+  if (!hasTags(options?.tags)) child.cells = up.cells ?? up;
+  const abort = (): void => {
+    child.closed = true;
+    beginClosing(child);
+    abortSubtree(child, signal.reason);
+  };
+  signal.addEventListener("abort", abort, { once: true });
+  addDefer(child, {
+    fn: () => signal.removeEventListener("abort", abort),
+    owned: undefined,
+  });
+  if (signal.aborted) abort();
 }
 
 /** End a session whose body has started. A session's handle closes when its body ends, like a
@@ -7232,6 +7250,7 @@ const FRAME_STATE = {
   bodyDone: undefined,
   failed: undefined,
   childError: undefined,
+  cells: undefined,
   errors: NO_DEFERS,
   body: undefined,
   closed: false,

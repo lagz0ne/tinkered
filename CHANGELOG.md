@@ -11,8 +11,28 @@ They move to one version together.
 
 ## 0.36.9
 
-Fixes and recipes from older issues.
+A call's signal only stops its work (#86,
+ADR 0182), and fixes and recipes from older
+issues.
 
+- `@tinkered/core`: a call with a `signal` and
+  no `tags` writes its cells where its caller
+  writes them, as `fetch` and Go's `context` do.
+  Before, the writes stayed in the call's child
+  session and were lost at its end.
+  The child still owns the action, its session
+  resources and its cleanup. An abort still
+  seals its writes.
+- `@tinkered/core`: such a call is a cancel
+  scope, not a session. No `session` hook runs
+  for it. A call with `tags` opens a session of
+  its own, as before.
+- Upgrade note: code that read a signal call's
+  writes only inside that call sees them at the
+  caller now. A workaround that wrote the root
+  through `cell.atScope.controller` still works.
+- Skills: the capsule and messaging skills drop
+  the "signal run loses its writes" warning.
 - `@tinkered/cli`: a new rule,
   `tinker/module-state` (#88). Code of an
   operation, a resource or a capsule that writes

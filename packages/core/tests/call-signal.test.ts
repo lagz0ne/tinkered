@@ -209,7 +209,7 @@ test("a panic from a subflow stopped by its own signal still fails its caller's 
   expect(await scope.close({ graceful: true })).toMatchObject({ status: "failed", error });
 });
 
-test("a call signal gives sync inline work its own data and session resource lifetime", async () => {
+test("a call signal gives sync inline work its own session resource lifetime, not its own data (ADR 0182)", async () => {
   const stop = new AbortController();
   const count = data({ initial: 1 });
   const events: string[] = [];
@@ -242,7 +242,7 @@ test("a call signal gives sync inline work its own data and session resource lif
   if (result.status !== "success") throw result;
 
   expect(result.value).not.toBe(parentValue);
-  expect(scope.resolve(count)).toBe(1);
+  expect(scope.resolve(count)).toBe(2);
   expect(events).toEqual(["closed"]);
 
   stop.abort();

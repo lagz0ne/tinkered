@@ -265,11 +265,10 @@ export const portLink = capsule({
 - `closing` takes the listener off when the scope
   closes.
 - A run with a `signal`, such as
-  `run(pump, { signal: closing }, note)`, opens a
-  child session (ADR 0090). A `cell.controller`
-  write lands in that session, and the root never
-  sees it. Depend on `cell.atScope.controller` to
-  write the root (ADR 0126).
+  `run(pump, { signal: closing }, note)`, only
+  stops on that signal. Its cell writes land
+  where the caller's do, so the root sees them
+  (ADR 0182).
 - A library's plugin, such as `setup` in
   `Bun.build({ plugins: [...] })`, is written in
   place in the call, inside an operation.

@@ -359,25 +359,6 @@ hook, as in "Queue". Each round `settle`s its
 work, so one failure is a value, and the loop
 goes on.
 
-### HIGH: a background run with a signal
-
-`run(pump, { signal: closing }, meta)` owns the
-call in a child session (ADR 0090). The pump's
-writes land in that child, so the root's cells
-never change.
-
-Wrong:
-
-```ts no-check
-void run(pump, { signal: closing }, meta);
-```
-
-Right: `void run(pump, {}, meta)`. The pump's own
-`ctx.signal` aborts at the scope's close. A run
-that must keep its signal depends on
-`cell.atScope.controller` to write the root
-(ADR 0126).
-
 ## Completion
 
 - Each pattern's state is a cell that a test

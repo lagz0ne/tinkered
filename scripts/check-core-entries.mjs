@@ -85,7 +85,9 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // 10 B (Duke 2026-11-24 card).
 // A live run's settle in a graceful close (#81, bound to its scope) and a graceful close hook's
 // run before next() (#78) raised it by 93 B (Duke 2026-11-28 09:50 UTC card: option A).
-const coreCap = 23550;
+// A call whose only option is a signal writes where its caller writes and runs no session hook
+// (#86, ADR 0182): raised it by 60 B (Duke 2026-11-30 13:36 UTC card: option A).
+const coreCap = 23610;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.

@@ -4,6 +4,11 @@ A call signal owns and stops one action
 ([ADR 0090](../../decisions/0090-a-call-signal-owns-and-stops-one-action.md)).
 Closing begins with a signal
 ([ADR 0104](../../decisions/0104-closing-begins-signal.md)).
+Its writes land where its caller's do, and
+no `session` hook runs for it
+([ADR 0182](../../decisions/0182-a-call-signal-only-stops-its-work.md)).
+The spec does not model data or hooks,
+so ADR 0182 does not change it.
 A call stopped by its own signal is cancelled
 for its caller
 ([ADR 0133](../../decisions/0133-a-call-stopped-by-its-own-signal-is-cancelled-for-its-caller.md)).
