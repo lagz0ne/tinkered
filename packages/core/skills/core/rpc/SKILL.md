@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.5'
+  library_version: '0.36.6'
 requires:
   - core
   - capsule
@@ -344,7 +344,13 @@ A failed call is a fault from a fixed set:
   `error.execution` is the call's id: the server
   log line has the same id, with tracing off too.
 - `invalid`, `encode`, `decode`: a bad shape.
+  `invalid` is the server's answer.
 - `link`: the wire is down.
+
+A bad input on the calling side is no fault.
+It is this side's bug, so nothing is sent: the
+call rejects with `DataValidationFailed` (#102).
+The same `catch` gets it, but `fault.is` says no.
 
 ```ts no-check
 try {

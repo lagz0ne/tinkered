@@ -336,3 +336,25 @@ test("a run event of a run with no call has no input", async () => {
   expect(seen).toBe(undefined);
   await scope.close();
 });
+
+test("a start hook sets one member of a keyed cell through load, as its type says (#100)", async () => {
+  const rows = data({
+    label: "hook.rows",
+    mode: "keyed",
+    key: (r: { id: string; name: string }) => ({ id: r.id }),
+  });
+  const seed = capsule({
+    label: "hook.seed",
+    exports: { rows },
+    hooks: {
+      async start({ load, next }) {
+        load(rows, { role: "setup", explain: "seed one row" }).set({ id: "a", name: "Ann" });
+        return next();
+      },
+    },
+  });
+  const scope = await createScope({ capsules: [seed] }).ready;
+
+  expect(scope.controller(rows).of({ id: "a" }).get()).toEqual({ id: "a", name: "Ann" });
+  await scope.close();
+});

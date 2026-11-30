@@ -755,7 +755,12 @@ export function rpc<const C extends Contracts>(
         if (key === undefined) return s.serve(def, event as unknown as Event);
         const job = event.config.remote.present ? s.sendKey : s.runHere;
 
-        return job(def, event as unknown as Event, key);
+        // A key answers with a promise, so a throw before it rejects it, as Web IDL does (#102).
+        try {
+          return job(def, event as unknown as Event, key);
+        } catch (error) {
+          return Promise.reject(error);
+        }
       },
     },
   });

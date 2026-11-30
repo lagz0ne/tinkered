@@ -9,6 +9,28 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.6
+
+Three fixes from issues.
+
+- `@tinkered/core`: in a capsule hook, `load` of a
+  keyed cell now has the keyed controller's type:
+  `set(member)`, `of`, `where`, `delete`, as
+  `depends` gives in an operation (#100). It ran
+  that way already; only the type said a list.
+- `@tinkered/core`: an rpc call with a bad input
+  rejects with `DataValidationFailed`. It threw
+  at the call before (#102). A function that
+  answers with a promise rejects, as Web IDL
+  says. It is still no fault: `fault.is` is
+  false, and nothing is sent.
+- `@tinkered/cli`: `tinker check --no-tests`
+  stops after the graph (#104). It skips the
+  tests, their exits and each stage from
+  outside. Clean, it exits 0, but it never
+  prints OK. Use it before each commit when the
+  tests are slow.
+
 ## 0.36.5
 
 `@tinkered/core`: on a board with a `load`, a write

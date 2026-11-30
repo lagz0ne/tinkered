@@ -20,6 +20,7 @@ GitHub release; the
 
 ```text
 tinker check [root] [--json] [--write]
+             [--no-tests]
 tinker graph [root] [--write]
 tinker pins [root] [--since <ref>] [--json]
 tinker skill list
@@ -71,9 +72,32 @@ tinker check: OK
 `--json` prints the same report as data:
 `kind` is `ok` or `failed`.
 
+### A quick check: `--no-tests`
+
+`--no-tests` stops after the graph (#104).
+It reads the files and runs no app code.
+Use it before each commit, when the tests are slow.
+
+- It skips the tests and their exits.
+- It skips each stage from outside, because such
+  a stage runs only after all of Tinker's own.
+- Each finding still prints its fix.
+- Clean, it exits 0, but it never prints OK.
+
+```text
+ran: tsc, lint, rules (364 files), graph (...)
+skipped: tests, exits (--no-tests)
+tinker check: stopped before the tests
+(--no-tests). This is no OK.
+```
+
+Run `tinker check` with no flag before you call
+the work done.
+
 Exit codes:
 
-- `0`: done.
+- `0`: done, or clean up to the graph with
+  `--no-tests`.
 - `1`: one finding or more.
 - `2`: a wrong call, a config it cannot read, a
   tool it cannot run, or a tool with no config.

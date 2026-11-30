@@ -278,3 +278,47 @@ test("`stages` is a list of command names: no path, no flag, no shell line", () 
     expect(main(["check", folder], "/")).toEqual({ code: 2, out: "", err: bad });
   }
 });
+
+test(
+  "--no-tests stops after the graph: the tests and each stage from outside are skipped, and it is no OK (#104)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      files: {
+        "src/ops.ts": ops("kept"),
+        "tinker.json": JSON.stringify({ tests: "echo tests >> ran.txt", stages: ["easel-world"] }),
+      },
+      bins: { "easel-world": command("easel-world") },
+    });
+
+    const { code, out } = main(["check", folder, "--no-tests"], "/");
+
+    const [ran = "", skipped, last] = out.split("\n").slice(-5);
+    expect(ran).toMatch(/^ran: tsc, .*graph \(1 operation, 0 views, 1 mark\)$/);
+    expect(skipped).toBe("skipped: tests, exits, easel-world (--no-tests)");
+    expect(last).toBe("tinker check: stopped before the tests (--no-tests). This is no OK.");
+    expect(out).not.toContain("tinker check: OK");
+    expect(code).toBe(0);
+    expect(ranIn(folder)).toBe("");
+  },
+);
+
+test(
+  "--no-tests still fails on a finding of the rules, with its fix (#104)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      files: {
+        "src/ops.ts": `${ops("kept")}\nexport function shout() {}\n`,
+        "tinker.json": JSON.stringify({ tests: "echo tests >> ran.txt" }),
+      },
+    });
+
+    const { code, out } = main(["check", folder, "--no-tests"], "/");
+
+    expect(out).toContain("tinker/plain");
+    expect(out).toContain("tinker check: rules failed");
+    expect(code).toBe(1);
+    expect(ranIn(folder)).toBe("");
+  },
+);

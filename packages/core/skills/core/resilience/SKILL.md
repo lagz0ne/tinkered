@@ -13,7 +13,7 @@ metadata:
     op slot, each with its graph line.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.5'
+  library_version: '0.36.6'
 requires:
   - core
   - capsule

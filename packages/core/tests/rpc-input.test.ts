@@ -49,3 +49,37 @@ test("an rpc call with bad input fails with its address and issues, not label an
   expect(payload.address).toBe("note.add");
   expect(payload.issues.map((issue) => issue.path)).toEqual([["text"]]);
 });
+
+/**
+ * A call that answers with a promise rejects; it never throws first, as Web IDL turns a throw
+ * into a rejected promise (#102). Bad input is this side's bug, so it is no fault.
+ */
+test("an rpc call with bad input rejects with DataValidationFailed, on either side, and is no fault (#102)", async () => {
+  const server = await createScope({
+    capsules: [api({ implement: { "note.add": add } }), memory.server({ services: [api] })],
+  }).ready;
+  closers.push(() => server.close());
+  const client = await createScope({
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
+  }).ready;
+  closers.push(() => client.close());
+
+  const how = (call: () => Promise<unknown>) => {
+    try {
+      return call().then(
+        () => "answered",
+        (error: unknown) => `rejected: ${String(error)}, fault: ${api.fault.is(error)}`,
+      );
+    } catch (error) {
+      return `threw: ${String(error)}`;
+    }
+  };
+
+  expect([
+    await how(() => client.run(api["note.add"], { input: { text: "x" } })),
+    await how(() => server.run(api["note.add"], { input: { text: "x" } })),
+  ]).toEqual([
+    "rejected: Error: DataValidationFailed, fault: false",
+    "rejected: Error: DataValidationFailed, fault: false",
+  ]);
+});

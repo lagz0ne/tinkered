@@ -31,10 +31,12 @@ export declare namespace Main {
    * and is clean. `failed` names the first stage that failed, its first findings, and how many
    * it has in all: one of Tinker's own (`Tools.Stage`), or a stage from outside by its
    * command's name (ADR 0179). `incomplete` is clean, but a tool did not run for want of its config. `red`
-   * is the app's tests failing: `output` is the end of what they said.
+   * is the app's tests failing: `output` is the end of what they said. `stopped` is clean up to the
+   * graph, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK.
    */
   type Report =
     | { kind: "ok"; ran: string[]; gaps: Check.Gap[] }
+    | { kind: "stopped"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
     | { kind: "incomplete"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
     | { kind: "red"; output: string; gaps: Check.Gap[] }
     | {
@@ -57,7 +59,7 @@ function tail(output: string) {
 }
 
 const usage = `usage:
-  tinker check [root] [--json] [--write]
+  tinker check [root] [--json] [--write] [--no-tests]
   tinker graph [root] [--write]
   tinker pins [root] [--since <ref>] [--json]
   tinker skill list
@@ -73,6 +75,8 @@ the first stage that fails prints. Each finding prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of
 comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
+--no-tests stops after the graph: it skips the tests, their exits and each stage from
+outside. It exits 0 when the stages it ran are clean, but it never prints OK.
 
 graph prints the app's graph: one line per operation, with its exits and what its run reads,
 writes and calls. The lines are facts; the reader judges them. --write writes them to
@@ -124,7 +128,7 @@ function failed(
  * error; its own findings are rules. The graph stage runs no app code, so it comes before the
  * tests (ADR 0161); no gap allows a graph finding.
  */
-function stages(root: string, write: boolean): Main.Report {
+function stages(root: string, write: boolean, quick: boolean): Main.Report {
   const { sources, found, doc, tests, graphRules, outside } = readApp(root);
   const tools = runTools(root, sources);
   const all = [...tools.types, ...found, ...tools.rules];
@@ -148,9 +152,20 @@ function stages(root: string, write: boolean): Main.Report {
     skipped: tools.skipped,
     gaps,
     graphRules,
-    ...(tests ? { tests } : {}),
+    ...(quick ? {} : tests ? { tests } : {}),
   });
-  return afterOwn(root, clean, outside);
+  return quick ? stoppedAt(clean, tests, outside) : afterOwn(root, clean, outside);
+}
+
+/**
+ * `--no-tests` (#104): a run clean up to the graph stops there. It names the tests and each
+ * stage from outside as skipped, so it is no OK. With none to skip, it ran all: `ok`.
+ */
+function stoppedAt(report: Main.Report, tests?: string, outside: readonly string[] = []) {
+  const skipped = [...(tests ? ["tests", "exits"] : []), ...outside];
+  return report.kind === "ok" && skipped.length
+    ? { ...report, kind: "stopped" as const, skipped }
+    : report;
 }
 
 /**
@@ -329,6 +344,14 @@ function text(report: Main.Report) {
         "Next: add the config the skipped line names, then run `tinker check` again.",
         "",
       ].join("\n");
+    case "stopped":
+      return [
+        `${gaps}ran: ${report.ran.join(", ")}`,
+        `skipped: ${report.skipped.join(", ")} (--no-tests)`,
+        "tinker check: stopped before the tests (--no-tests). This is no OK.",
+        "Next: run `tinker check` with no flag before you call the work done.",
+        "",
+      ].join("\n");
     case "red":
       return [
         report.output,
@@ -345,15 +368,16 @@ function text(report: Main.Report) {
 /** Exit 0 only for `ok`; a stage that did not run is a config the command cannot use. */
 const codes: Readonly<Record<Main.Report["kind"], number>> = {
   ok: 0,
+  stopped: 0,
   failed: 1,
   red: 1,
   incomplete: 2,
 };
 
-function checkCommand(root: string, json: boolean, write: boolean): Main.Result {
+function checkCommand(root: string, json: boolean, write: boolean, quick: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker check: no folder at ${root}\n` };
   try {
-    const report = stages(root, write);
+    const report = stages(root, write, quick);
     const out = json ? `${JSON.stringify(report)}\n` : text(report);
     return { code: codes[report.kind], out, err: "" };
   } catch (error) {
@@ -467,7 +491,7 @@ function skillCommand(root: string, args: readonly string[]): Main.Result {
 
 /** The flags each command takes: `--json` prints data, `--write` writes the file. */
 function flagsOf(command: string): readonly string[] {
-  if (command === "check") return ["--json", "--write"];
+  if (command === "check") return ["--json", "--write", "--no-tests"];
   return command === "graph" ? ["--write"] : [];
 }
 
@@ -495,5 +519,5 @@ function withFlags(argv: readonly string[], cwd: string): Main.Result {
   if (!flags.length || rest.length) return { code: 2, out: "", err: usage };
   const at = resolve(cwd, root);
   if (command === "graph") return graphCommand(at, on("--write"));
-  return checkCommand(at, on("--json"), on("--write"));
+  return checkCommand(at, on("--json"), on("--write"), on("--no-tests"));
 }

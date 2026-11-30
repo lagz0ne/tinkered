@@ -89,6 +89,29 @@ test("load, run and settle type as the spec says, and meta is required", () => {
   });
 });
 
+test("load of a keyed cell in a hook is its keyed controller, as depends gives (#100)", () => {
+  const rows = data({
+    label: "tt.rows",
+    mode: "keyed",
+    key: (r: { id: string }) => ({ id: r.id }),
+  });
+
+  capsule({
+    label: "tt",
+    hooks: {
+      start: async ({ load, next }) => {
+        expectTypeOf(load(rows, meta)).toEqualTypeOf<
+          Scope.KeyedController<{ id: string }, { id: string }>
+        >();
+        load(rows, meta).set({ id: "a" });
+        // @ts-expect-error a keyed set takes one member, not the list
+        load(rows, meta).set([{ id: "a" }]);
+        return next();
+      },
+    },
+  });
+});
+
 test("A12 an export named label, config, hooks or exports is a type error", () => {
   /** Never called: each call raises ReservedExport; it only has to type-check. */
   const declare = (): void => {

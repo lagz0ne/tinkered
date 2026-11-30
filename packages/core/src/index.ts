@@ -1038,6 +1038,12 @@ export declare namespace Capsule {
   /** Read a resource's value, or a cell's controller, the way the hook's own context reaches it. */
   export type Load = {
     <V>(unit: Resource.Handle<V>, meta: Meta, options?: LoadOptions): Promise<Awaited<V>>;
+    /** A keyed cell loads as its keyed controller, as `depends: { rows: rows.controller }` (#100). */
+    <V, K extends Data.Key>(
+      unit: Data.Keyed<V, K>,
+      meta: Meta,
+      options?: LoadOptions,
+    ): Scope.KeyedController<V, K>;
     <V>(unit: Data.Cell<V>, meta: Meta, options?: LoadOptions): Scope.DataController<V>;
     /** A capsule's cell export loads as its reader (ADR 0123). */
     <V>(unit: Data.View<V>, meta: Meta, options?: LoadOptions): Data.Reader<V>;
