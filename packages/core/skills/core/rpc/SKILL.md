@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.6'
+  library_version: '0.36.7'
 requires:
   - core
   - capsule
@@ -46,7 +46,7 @@ import {
   remoteData,
   rpc,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const wave = z.object({
   room: z.string(),
@@ -92,6 +92,33 @@ export const seaOps = { "wave.press": press };
 - The server operation takes its `input` from the
   contract. Its return must fit `output`.
 - The server is the only writer of `waves`.
+
+### Schemas: prefer `zod/mini`
+
+The contract reaches the page, so its schemas
+ship in the page. Prefer `zod/mini`: the same
+checks as `zod`, written as functions, so the
+page keeps only what it calls (ADR 0181).
+The template's page JS is 10.8% smaller on it.
+
+```ts no-check
+import { z } from "zod/mini";
+
+const todo = z.object({
+  title: z.string().check(z.trim(), z.minLength(1)),
+  note: z.optional(z.string()),
+  done: z.boolean(),
+});
+const more = z.extend(todo, { id: z.string() });
+```
+
+- A chain becomes a call: `.optional()` is
+  `z.optional(x)`, `.min(1)` is
+  `.check(z.minLength(1))`.
+- Keep one of `zod` and `zod/mini` in a page:
+  two ship both.
+- It is advice, not a rule. Any Standard Schema
+  works: valibot, arktype, or your own.
 
 ## Core patterns
 
@@ -244,7 +271,7 @@ import {
   type Operation,
 } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 type Who = { id: string };
 

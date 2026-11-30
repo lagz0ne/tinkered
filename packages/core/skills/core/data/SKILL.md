@@ -13,7 +13,7 @@ metadata:
     cell read only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.6'
+  library_version: '0.36.7'
 requires:
   - core
 sources:
@@ -84,7 +84,7 @@ scope.resolve(ui.theme).get(); // "dark"
 
 ```ts
 import { data, operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const wave = z.object({
   room: z.string(),

@@ -13,7 +13,7 @@ metadata:
     op slot, each with its graph line.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.6'
+  library_version: '0.36.7'
 requires:
   - core
   - capsule
@@ -58,7 +58,7 @@ import {
   tag,
   type Operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const letter = z.object({ to: z.string() });
 
@@ -200,7 +200,7 @@ import {
   tag,
   type Operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const pair = z.object({ base: z.string() });
 
@@ -269,7 +269,7 @@ import {
   tag,
   type Operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const pair = z.object({ base: z.string() });
 
@@ -364,7 +364,7 @@ import {
   tag,
   type Operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const pair = z.object({ base: z.string() });
 

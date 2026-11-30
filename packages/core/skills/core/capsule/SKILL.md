@@ -15,7 +15,7 @@ metadata:
     binding only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.6'
+  library_version: '0.36.7'
 requires:
   - core
 sources:
@@ -40,7 +40,7 @@ import {
   operation,
   tag,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 // src/sea/index.ts
 const size = tag<number>({ label: "sea.size" });
@@ -133,7 +133,7 @@ import {
   tag,
   type Operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 // src/mail/index.ts
 const letter = z.object({

@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.6'
+  library_version: '0.36.7'
 requires:
   - core
 sources:
@@ -38,7 +38,7 @@ import {
   data,
   operation,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 // src/wave/index.ts
 const hues = data<number[]>({
@@ -88,7 +88,7 @@ Name it in `depends`. Then call it.
 
 ```ts
 import { operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const double = operation({
   label: "math.double",

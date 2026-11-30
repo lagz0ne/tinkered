@@ -557,6 +557,7 @@ Every `parse` slot (`data`, `tag`, an operation's `input`) takes one of two shap
 
 - a function `(raw: unknown) => T` that returns the value or throws;
 - a Standard Schema object (zod, valibot, arktype) passed as-is: `input: z.object({ ... })`.
+  For page code, prefer `zod/mini`: the page keeps only the checks it calls (ADR 0181).
 
 `DataValidationFailed` carries `{ label, cause }`: the unit's label and the parser's throw.
 A schema's refusal arrives as the `DataValidationFailed` cause: `SchemaRejected { issues }`.
@@ -991,7 +992,7 @@ import {
   operation,
   remoteData,
 } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 type Task = {
   project: string;
@@ -1010,8 +1011,8 @@ const loadTasks = operation({
   label: "tasks.load",
   input: z.object({
     project: z.string(),
-    order: z.enum(["-created"]).optional(),
-    limit: z.number().max(50).optional(),
+    order: z.optional(z.enum(["-created"])),
+    limit: z.optional(z.number().check(z.maximum(50))),
   }),
   // The store sorts by input.order, cuts at input.limit.
   run: async (_, { input }): Promise<Task[]> => [],

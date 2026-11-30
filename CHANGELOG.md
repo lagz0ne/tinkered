@@ -9,6 +9,20 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.7
+
+Skills and README examples write schemas with
+`zod/mini` (ADR 0181).
+
+- `@tinkered/core`: each skill example imports
+  `zod/mini`. The rpc skill says why: a contract
+  ships in the page, and Mini keeps only the
+  checks it calls (template page JS -10.8%).
+  It shows the chain-to-call mapping.
+- It is advice, not a rule. No check refuses
+  `zod`, and any Standard Schema still works.
+  No code changed.
+
 ## 0.36.6
 
 Three fixes from issues.
