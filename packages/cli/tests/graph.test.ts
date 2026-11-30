@@ -1291,3 +1291,47 @@ test("a changed view line and a view line the code lacks are findings", { timeou
     "tinker.graph:5 tinker/graph view src/home/home.tsx#Gone: in tinker.graph, not in the code",
   ]);
 });
+
+/** A remote board, bare and through a capsule's export, and an rpc contract both ways (#101). */
+const boardViews = {
+  "src/contract.ts": [
+    `import { capsule, data, remoteData, rpc } from "@tinkered/core";`,
+    `import { z } from "zod";`,
+    ``,
+    `type Todo = { id: string; title: string };`,
+    `const todos = data({ label: "todo.list", mode: "keyed", key: (t: Todo) => ({ id: t.id }) });`,
+    `const done = data({ label: "todo.done", initial: 0 });`,
+    `export const todoBoard = remoteData({ todos, count: done });`,
+    `export const todoApi = rpc({`,
+    `  "todo.add": { input: z.object({ title: z.string() }), output: z.void() },`,
+    `});`,
+    `export const todo = capsule({ label: "todo", exports: { api: todoApi, board: todoBoard } });`,
+  ].join("\n"),
+  "src/list.tsx": [
+    `import { useData, useRun } from "@tinkered/react";`,
+    ``,
+    `import { todo, todoApi, todoBoard } from "./contract";`,
+    ``,
+    `export function Bare() {`,
+    `  const list = useData(todoBoard.todos.where({}));`,
+    `  const count = useData(todoBoard.count);`,
+    `  const add = useRun(todoApi["todo.add"]);`,
+    `  return <p>{list.length + count}{add.status}</p>;`,
+    `}`,
+    ``,
+    `export function Through() {`,
+    `  const list = useData(todo.board.todos.where({}));`,
+    `  const add = useRun(todo.api["todo.add"]);`,
+    `  return <p>{list.length}{add.status}</p>;`,
+    `}`,
+  ].join("\n"),
+};
+
+test("a view names a remote board's member by its cell, bare or through a capsule; a bare rpc member stays ? (#101)", () => {
+  const out = main(["graph", appOf(boardViews)], "/").out;
+
+  expect(out.split("\n").filter((line) => line.startsWith("view "))).toEqual([
+    "view src/list.tsx#Bare reads{todo.done.get,todo.list.where} runs{?}",
+    "view src/list.tsx#Through reads{todo.list.where} runs{todo.api/todo.add}",
+  ]);
+});

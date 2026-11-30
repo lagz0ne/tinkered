@@ -30,6 +30,12 @@ Three fixes from issues.
   outside. Clean, it exits 0, but it never
   prints OK. Use it before each commit when the
   tests are slow.
+- `@tinkered/cli`: the graph names a remote
+  board's member by the cell it holds, bare or
+  through a capsule: `todoBoard.todos.where({})`
+  reads `todo.list.where`, not `?` (#101). An rpc
+  member is still named only through a capsule's
+  export, as before.
 
 ## 0.36.5
 

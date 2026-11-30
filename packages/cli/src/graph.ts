@@ -139,8 +139,32 @@ function heldOf(checker: ts.TypeChecker, call: ts.CallExpression) {
 function partOf(checker: ts.TypeChecker, value: ts.CallExpression) {
   if (!ts.isPropertyAccessExpression(value.expression)) return undefined;
   const read = value.expression.name.text;
-  const unit = unitAt(checker, checker.getSymbolAtLocation(value.expression.expression));
+  const on = value.expression.expression;
+  const unit = unitAt(checker, checker.getSymbolAtLocation(on)) ?? boardMember(checker, on);
   return unit && partKinds.includes(read) ? { ...unit, read } : undefined;
+}
+
+/**
+ * The cell a remote board's member holds: `todoBoard.todos` or `todo.board.todos` is the cell
+ * that `remoteData({ todos })` names (#101). Its name is the cell's label, whichever handle
+ * reads it, so a bare board names it too.
+ */
+function boardMember(checker: ts.TypeChecker, value: ts.Expression): Unit | undefined {
+  const member = memberOf(value);
+  const board = member && resourceCall(checker, member.on);
+  if (!board || coreName(board) !== "remoteData") return undefined;
+  return cellAt(checker, propertyAt(board.arguments[0], member.key));
+}
+
+/** The cell a property of an object literal names: `{ todos }` or `{ todos: list }`. */
+function cellAt(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLike | undefined) {
+  if (property && ts.isShorthandPropertyAssignment(property)) {
+    return unitAt(checker, checker.getShorthandAssignmentValueSymbol(property));
+  }
+  const named = property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
+  return named && ts.isIdentifier(named)
+    ? unitAt(checker, checker.getSymbolAtLocation(named))
+    : undefined;
 }
 
 const bareOf = (unit: Unit | undefined): Unit | undefined => unit && { ...unit, bare: true };
@@ -279,7 +303,7 @@ function unitOf(checker: ts.TypeChecker, value: ts.Expression): Unit | undefined
   if (ts.isIdentifier(value)) return bareOf(unitAt(checker, checker.getSymbolAtLocation(value)));
   if (ts.isCallExpression(value)) return partOf(checker, value);
 
-  const member = contractMember(checker, value);
+  const member = contractMember(checker, value) ?? boardMember(checker, value);
   if (member) return member;
   const exported = exportedUnit(checker, value);
   if (exported) return bareOf(exported);

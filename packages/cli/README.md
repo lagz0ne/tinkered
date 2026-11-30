@@ -232,6 +232,13 @@ way the graph cannot follow:
   With a dep the graph cannot name, every set
   gets `?`.
 
+A remote board's member is named by the cell it
+holds, bare or through a capsule (#101):
+`todoBoard.todos.where({})` reads
+`todo.list.where`. An rpc member is named only
+through a capsule's export:
+`todo.api["todo.add"]` runs `todo.api/todo.add`.
+
 The `?` goes in each set that dep can touch: a
 cell in `reads` and `writes`, a read in `reads`,
 an operation in `calls`. For a dep the graph
