@@ -2007,7 +2007,8 @@ function writeCell<T>(
 ): void {
   ensureOpen(layer);
   /** A call's signal only stops its work (ADR 0182): its writes land where its caller's do. */
-  const at = layer.cells ?? layer;
+  let at = layer;
+  while (at.cells) at = at.cells;
   if (chain !== undefined && chain.length !== 0) return writeCellNs(at, target, chain, next);
   const value = admit(target.label, target.parse, next);
   if (cellEq(target, readCell(at, target, chain), value)) return;
@@ -3064,10 +3065,8 @@ class OperationCtx<I> implements Operation.Ctx<I> {
 function hasCallSession<I>(
   call: Scope.Invocation<I> | undefined,
 ): call is Scope.Invocation<I> & ({ tags: Scope.Bindings } | { signal: AbortSignal }) {
-  return call?.signal !== undefined || hasTags(call?.tags);
-}
-
-function hasTags(tags: Tag.Bindings | undefined): boolean {
+  if (call?.signal !== undefined) return true;
+  const tags = call?.tags;
   if (isNothing(tags)) return false;
   return isNotList(tags) || tags.length !== 0;
 }
@@ -4970,39 +4969,32 @@ function runSessionWith<R>(
     child = makeLayer(up, options);
     child.caller = caller;
 
-    if (signal) cancelScope(up, child, signal, options);
+    if (signal) {
+      /** A child that only a signal opened is a cancel scope, not a session (ADR 0182): its
+       * writes land where its caller's do, and no `session` hook runs for it. */
+      if (!hasCallSession({ tags: options?.tags })) child.cells = up;
+      /** Seal writes and begin closing now (ADR 0104: a wait that ends from `ctx.closing` lets
+       * the call end), then let the session join its body and cleanup before it detaches. */
+      const abort = (): void => {
+        child.closed = true;
+        beginClosing(child);
+        abortSubtree(child, signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      addDefer(child, {
+        fn: () => signal.removeEventListener("abort", abort),
+        owned: undefined,
+      });
+      if (signal.aborted) abort();
+    }
 
-    if (session !== undefined && child.cells === undefined) {
+    if (session !== undefined) {
       return runSessionWrapped(child, body, session);
     }
   } catch (error) {
     return Promise.reject(error) as Promise<R>;
   }
   return endSession(child, runBodyWith(child, body));
-}
-
-/** Tie a child to a call's signal. Seal writes and begin closing on abort (ADR 0104: a wait
- * that ends from `ctx.closing` lets the call end), then let the child join its body and cleanup
- * before it detaches. A child that only a signal opened is a cancel scope, not a session (ADR
- * 0182): its writes land where its caller's do, and no `session` hook runs for it. */
-function cancelScope(
-  up: Layer,
-  child: Layer,
-  signal: AbortSignal,
-  options: Scope.Options | undefined,
-): void {
-  if (!hasTags(options?.tags)) child.cells = up.cells ?? up;
-  const abort = (): void => {
-    child.closed = true;
-    beginClosing(child);
-    abortSubtree(child, signal.reason);
-  };
-  signal.addEventListener("abort", abort, { once: true });
-  addDefer(child, {
-    fn: () => signal.removeEventListener("abort", abort),
-    owned: undefined,
-  });
-  if (signal.aborted) abort();
 }
 
 /** End a session whose body has started. A session's handle closes when its body ends, like a
@@ -7139,6 +7131,8 @@ async function runSessionWrapped<R>(
   body: (child: Layer, handle?: Scope.Handle) => R | PromiseLike<R>,
   session: readonly Capsule.Binding[],
 ): Promise<R> {
+  /** A cancel scope runs no `session` hook (ADR 0182). */
+  if (child.cells) return endSession(child, runBodyWith(child, body));
   const hooks: SessionHooks = { settle: undefined, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
   const handle = new HookedHandle(child, session);

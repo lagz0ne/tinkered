@@ -90,5 +90,7 @@ const mail = capsule({
 - No new API.
 - The no-rpc chunk grows by 60 B.
   Its cap goes from 23,550 B to 23,610 B.
+- It adds no module-level name, so the hot
+  names keep their one-byte V8 slots.
 - The run-life spec models the life of the
   call, not its data. It does not change.
