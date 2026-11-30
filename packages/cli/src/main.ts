@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 
 import { IntentCoreError } from "@tanstack/intent/core";
 
+import { budgetStage } from "./budget";
 import { readApp } from "./check";
 import type { Check } from "./check";
 import { effectFindings, effectLines, effectsFile, effectsFileText } from "./effects";
@@ -32,7 +33,7 @@ export declare namespace Main {
    * it has in all: one of Tinker's own (`Tools.Stage`), or a stage from outside by its
    * command's name (ADR 0179). `incomplete` is clean, but a tool did not run for want of its config. `red`
    * is the app's tests failing: `output` is the end of what they said. `stopped` is clean up to the
-   * graph, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK.
+   * budget, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK.
    */
   type Report =
     | { kind: "ok"; ran: string[]; gaps: Check.Gap[] }
@@ -67,15 +68,17 @@ const usage = `usage:
 
 check runs the app's types (tsc, the kind gate, the cast gate), then its rules (Tinker's
 rules and the app's other lint), then its graph (the code's graph must match tinker.graph,
-and keep each graph rule in tinker.json), then its tests when tinker.json names their
-command: each exit an operation declares must be reached by a test, and the cells each exit
-wrote in the tests must match tinker.effects. Then it starts each command that "stages" in
-tinker.json names, from node_modules/.bin: a stage from outside prints its own findings. Only
-the first stage that fails prints. Each finding prints its fix.
+and keep each graph rule in tinker.json), then its budget (the start code of
+cmds/index.html, and of each entry "budgets" in tinker.json lists, must fit its limit), then
+its tests when tinker.json names their command: each exit an operation declares must be
+reached by a test, and the cells each exit wrote in the tests must match tinker.effects. Then
+it starts each command that "stages" in tinker.json names, from node_modules/.bin: a stage
+from outside prints its own findings. Only the first stage that fails prints. Each finding
+prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of
 comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
---no-tests stops after the graph: it skips the tests, their exits and each stage from
+--no-tests stops after the budget: it skips the tests, their exits and each stage from
 outside. It exits 0 when the stages it ran are clean, but it never prints OK.
 
 graph prints the app's graph: one line per operation, with its exits and what its run reads,
@@ -129,7 +132,7 @@ function failed(
  * tests (ADR 0161); no gap allows a graph finding.
  */
 function stages(root: string, write: boolean, quick: boolean): Main.Report {
-  const { sources, found, doc, tests, graphRules, outside } = readApp(root);
+  const { sources, found, doc, tests, graphRules, outside, budgets = {} } = readApp(root);
   const tools = runTools(root, sources);
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
@@ -152,13 +155,14 @@ function stages(root: string, write: boolean, quick: boolean): Main.Report {
     skipped: tools.skipped,
     gaps,
     graphRules,
+    budgets,
     ...(quick ? {} : tests ? { tests } : {}),
   });
   return quick ? stoppedAt(clean, tests, outside) : afterOwn(root, clean, outside);
 }
 
 /**
- * `--no-tests` (#104): a run clean up to the graph stops there. It names the tests and each
+ * `--no-tests` (#104): a run clean up to the budget stops there. It names the tests and each
  * stage from outside as skipped, so it is no OK. With none to skip, it ran all: `ok`.
  */
 function stoppedAt(report: Main.Report, tests?: string, outside: readonly string[] = []) {
@@ -218,9 +222,10 @@ function afterExits(root: string, write: boolean, lines: string[], ops: Graph.Li
 }
 
 /**
- * The stages after clean rules: the graph, then the tests, their exits and their effects. The
- * graph stage compares the code's graph with `tinker.graph`, and tests it against the app's
- * graph rules (ADR 0167). `ran` names the graph only when the app has an operation: an app with
+ * The stages after clean rules: the graph, the budget, then the tests, their exits and their
+ * effects. The graph stage compares the code's graph with `tinker.graph`, and tests it against
+ * the app's graph rules (ADR 0167). The budget builds each entry and holds its start code to
+ * its limit (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when the app has an operation: an app with
  * none needs no `tinker.graph`. `write` writes `tinker.graph` in place of the compare, and
  * `tinker.effects` once the tests pass (ADR 0175 point 14).
  */
@@ -232,12 +237,14 @@ function afterRules(
     skipped,
     gaps,
     graphRules,
+    budgets,
     tests,
   }: {
     ran: string[];
     skipped: string[];
     gaps: Check.Gap[];
     graphRules: readonly Check.GraphRule[];
+    budgets: Readonly<Record<string, Check.Budget>>;
     tests?: string;
   },
 ): Main.Report {
@@ -247,6 +254,10 @@ function afterRules(
 
   const lined = [graph.ops, graph.views, graph.hooks, graph.marks].flat().length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
+
+  const sized = budgetStage(root, budgets);
+  if (sized.found.length) return failed(root, "budget", sized.found, gaps);
+  ran.push(...sized.named);
   if (skipped.length) return { kind: "incomplete", ran, skipped, gaps };
   if (!tests) return { kind: "ok", ran, gaps };
   return afterGraph(root, write, graph, { ran, gaps, tests });

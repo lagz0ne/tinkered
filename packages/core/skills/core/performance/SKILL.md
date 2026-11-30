@@ -3,7 +3,8 @@ name: performance
 description: >
   Use when you add a library, a schema or a
   route to a Tinker app, or when the page or a
-  cmd starts slow. Loads a heavy library on
+  cmd starts slow, or a check prints
+  tinker/budget. Loads a heavy library on
   first use through a resource, by side.
 metadata:
   purpose: >
@@ -13,7 +14,7 @@ metadata:
     start.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.9'
+  library_version: '0.36.10'
 requires:
   - core
   - operation
@@ -134,6 +135,36 @@ const markdown = resource({
 Write schemas with `zod/mini` (ADR 0181). The
 rpc skill shows how a chain maps to a call.
 
+## Common mistakes
+
+### HIGH: a page or cmd over its start budget [tinker/budget]
+
+`tinker check` builds the page, and each cmd
+that `budgets` in `tinker.json` lists. It sums
+the code that loads at start. A chunk that only
+an `import()` reaches does not count.
+`cmds/index.html` has 170 KB gzip by default.
+
+Wrong: a heavy library imported at the top of
+page or cmd code.
+
+Right: load the biggest package the finding
+names on first use, in a resource whose factory
+imports it. See "Load a heavy library on first
+use". If the start code needs it, set the
+entry's own limit in `tinker.json`, with the
+reason:
+
+```json
+{ "budgets": { "cmds/index.html": {
+  "limit": "260 KB",
+  "reason": "the editor loads at start"
+} } }
+```
+
+Check: `tinker check` prints each entry over its
+limit, its size, and its 3 biggest packages.
+
 ## Completion
 
 - A heavy library in page or cmd code sits
@@ -141,3 +172,4 @@ rpc skill shows how a chain maps to a call.
 - No value import of it is left in page or cmd
   code: `import type` only.
 - Server code imports it at the top.
+- `tinker check` prints no `tinker/budget`.

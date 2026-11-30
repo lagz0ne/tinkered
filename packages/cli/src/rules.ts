@@ -39,5 +39,6 @@ export const rules = [
     "tinker/loose-watch",
     "tinker/unit-spread",
     "tinker/module-state",
+    "tinker/budget",
   ]),
 ];

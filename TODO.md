@@ -90,6 +90,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/budget** — ADR 0183. `tinker.json` `budgets`; `tinker check` builds each entry with the app's Vite config after the graph and sums its start code; `cmds/index.html` 170 KB gzip by default; over the limit is `tinker/budget` with the 3 biggest packages. Probe: project files `tinkered/perf-defaults/budget-probe.mjs`.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker").
+  Next: watch the 0.36.9 release; Q4 (the default) may change decisions 5-6.
+  Proof: cli tests 270 green (5 new in `tests/budget.test.ts`); `vp check`, `vp run skills`, `vp run prose` green; template `budget (cmds/index.html 140.3 KB)`.
+  Verify: template `tinker check: OK` with its page at 140 KB; a page fixture over its limit fails with `tinker/budget` and its biggest package; a lazy chunk does not count; `vp check`, cli tests, `vp run skills` green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

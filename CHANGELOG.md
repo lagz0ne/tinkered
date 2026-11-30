@@ -9,6 +9,27 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.10
+
+`tinker check` holds the page to a start-size
+budget (ADR 0183).
+
+- `@tinkered/cli`: a new stage, `budget`, after
+  the graph. It builds each entry with the app's
+  Vite config, writes no file, and sums the
+  code that loads at start. A chunk that only an
+  `import()` reaches does not count.
+- `cmds/index.html` has 170 KB gzip by default.
+  A cmd counts only when `tinker.json`
+  `budgets` lists it, in minified bytes.
+- Over the limit is `tinker/budget`. It names
+  the size and the 3 biggest packages. Its fix
+  is in the skill `core/performance`.
+- Upgrade: an app whose page is over 170 KB
+  lists it in `budgets`, with its limit and the
+  reason. Today: template 140.3 KB, omarchy-mail
+  174.1 KB, Hedl 253.6 KB.
+
 ## 0.36.9
 
 A call's signal only stops its work (#86,

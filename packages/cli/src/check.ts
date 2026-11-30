@@ -57,7 +57,14 @@ export declare namespace Check {
      * check starts them in this order, once each of its own stages is clean.
      */
     stages?: readonly string[];
+    /**
+     * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
+     * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.
+     */
+    budgets?: Readonly<Record<string, Budget>>;
   };
+  /** One entry's limit, as `"170 KB"`, and why the app holds it there. */
+  type Budget = { limit: string; reason: string };
   /** One row of the gaps doc: its id, whether it is open, its count, and its marked lines. */
   type Gap = { gap: string; open: boolean; lines: number; marked: number };
   /** `files` counts every file read. Findings are in path order, then line order. */
@@ -121,6 +128,24 @@ function isCommands(value: unknown) {
   );
 }
 
+/** A limit in whole or tenth KB, as size-limit writes one: `"170 KB"`, `"12.5 KB"`. */
+const limitText = /^\d+(?:\.\d)? KB$/;
+
+/** An entry is a page (`.html`) or a cmd (`.ts`, `.tsx`), each with its limit and reason. */
+function isBudgets(value: unknown) {
+  return (
+    isRecord(value) &&
+    Object.entries(value).every(
+      ([entry, budget]) =>
+        /\.(?:html|tsx?)$/.test(entry) &&
+        isRecord(budget) &&
+        typeof budget.limit === "string" &&
+        limitText.test(budget.limit) &&
+        typeof budget.reason === "string",
+    )
+  );
+}
+
 /** Each part of the config: where it is, the test it passes, and what to say when it fails. */
 const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean, why: string][] = [
   [[], isRecord, "the file is not an object"],
@@ -138,6 +163,11 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
+  [
+    ["budgets"],
+    isBudgets,
+    '`budgets` maps a `.html` or `.ts` entry to { limit: "<n> KB", reason }',
+  ],
 ];
 
 function parse(text: string): unknown {
@@ -221,6 +251,7 @@ export function readApp(root: string) {
     ...(config.tests ? { tests: config.tests } : {}),
     graphRules: config.graph?.rules ?? [],
     outside: config.stages,
+    budgets: config.budgets,
   };
 }
 

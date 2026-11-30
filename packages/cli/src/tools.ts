@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import ts from "typescript-api";
 
@@ -15,9 +16,14 @@ export declare namespace Tools {
   /**
    * A stage of `tinker check`: `types` runs first, `rules` only once it is clean, `graph` only
    * once the rules are, `exits` only once the app's tests pass, and `effects` once the exits are
-   * clean.
+   * clean. `budget` runs once the graph is clean, before the tests (ADR 0183).
    */
-  type Stage = "types" | "rules" | "graph" | "exits" | "effects";
+  type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects";
+  /**
+   * The start size of one entry: `bytes` of its start code, and each package's raw bytes in
+   * it, biggest first. The app's own files are `(app)`.
+   */
+  type Size = { bytes: number; most: [name: string, bytes: number][] };
   /**
    * A run of the app's tests: its exit status, all it said, the exits no test reached, and the
    * lines the `exits` capsule wrote of each run's exit and write set. `reads` are the lines
@@ -414,4 +420,27 @@ export function runTests(root: string, command: string, declared: Exits.Exit[]):
 
   rmSync(folder, { recursive: true, force: true });
   return { status: done.status, output, unreached: missed, effects, reads };
+}
+
+/** The build that sizes an entry: a plain module the package ships beside `dist`. */
+const sizer = fileURLToPath(new URL("../budget/start.mjs", import.meta.url));
+
+function isSize(value: unknown): value is Tools.Size {
+  return isRecord(value) && typeof value.bytes === "number" && Array.isArray(value.most);
+}
+
+/**
+ * Build one entry with the app's own Vite config, in the runtime that runs the check, and
+ * read its start size (ADR 0183). It writes no file of its own.
+ *
+ * @throws `MissingTool` when the app has no `vp`.
+ * @throws `ToolFailed` when the build fails: its output says why.
+ */
+export function measure(root: string, entry: string): Tools.Size {
+  needed(root, "vp", "tinker.json has a budget, or the app has cmds/index.html; add vite-plus");
+  const { status, stdout, output } = run(root, process.execPath, [sizer, root, entry]);
+
+  const size = parsed(stdout.trimEnd().split("\n").at(-1) ?? "");
+  if (status !== 0 || !isSize(size)) raise("ToolFailed", { tool: `vite build ${entry}`, output });
+  return size;
 }

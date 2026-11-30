@@ -43,6 +43,8 @@ bun --bun tinker check
    other lint.
 3. **graph:** the graph of the code must match
    `tinker.graph`, and keep each graph rule.
+4. **budget:** the start code of the page, and
+   of each listed cmd, must fit its limit.
 
 - Only the first stage that fails prints.
 - At most 5 findings print.
@@ -518,6 +520,42 @@ outside an operation, resource or capsule
   in a capsule".
 - A test file is not read.
 
+## The start budget
+
+The page and a cmd pay for their code at start
+(ADR 0183). The check builds each entry with the
+app's Vite config, and writes no file. Start
+code is the entry chunk and each chunk it
+imports at the top. A chunk that only an
+`import()` reaches does not count.
+
+- `cmds/index.html` has 170 KB gzip by default.
+- A page counts gzip; a cmd, minified bytes.
+- A cmd counts only when `budgets` lists it.
+- A server is never listed.
+
+Set an entry's own limit, with the reason:
+
+```json
+{ "budgets": { "cmds/import.ts": {
+  "limit": "430 KB",
+  "reason": "loads typescript on use"
+} } }
+```
+
+Over the limit, the finding names the 3 biggest
+packages, in raw bytes:
+
+```text
+cmds/index.html:1 tinker/budget
+start 253.6 KB gzip, over 170 KB;
+most (raw): (app) 583.5 KB, react-dom ...
+```
+
+It is one line. The fix is in the skill
+`core/performance`: load that package on first
+use, in a resource.
+
 ## The tests and the exits
 
 An exit is one way out of an operation: each
@@ -532,11 +570,11 @@ Name the test command in `tinker.json`:
 
 Then the check runs three more stages:
 
-4. **tests:** the command. Red tests print the
+5. **tests:** the command. Red tests print the
    end of their output.
-5. **exits:** each exit that the types declare
+6. **exits:** each exit that the types declare
    and no test reached is a finding.
-6. **effects:** each exit's write set must match
+7. **effects:** each exit's write set must match
    `tinker.effects` (see below).
 
 ```text
@@ -1085,6 +1123,7 @@ Each exception carries its reason as text.
   Default: `src/**`.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
+- `budgets`: see The start budget above.
 
 ## Gaps: a finding you cannot fix yet
 
