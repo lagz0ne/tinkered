@@ -13,7 +13,7 @@ metadata:
     cell read only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.8'
+  library_version: '0.36.9'
 requires:
   - core
 sources:
@@ -182,6 +182,9 @@ const read = count({ room: "a" });
 - With `config: {}` it has one key and still
   follows its sources.
 - With no required key, the bare unit reads too.
+  A resource with no `config` at all is no keyed
+  unit: `useData` refuses it. Give it
+  `config: {}` to read it in a page (#84).
 - The last reader leaves, and the entry goes.
 
 ### Hold a remote part before the page reads it

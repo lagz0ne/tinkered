@@ -13,7 +13,7 @@ metadata:
     start.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.8'
+  library_version: '0.36.9'
 requires:
   - core
   - operation

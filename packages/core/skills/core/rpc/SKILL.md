@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.8'
+  library_version: '0.36.9'
 requires:
   - core
   - capsule
@@ -413,6 +413,13 @@ await scope.run(board.invalidate, {
 });
 ```
 
+The server runs it too, after a change to what a
+read guard reads, such as a member who leaves a
+team. An open read is not asked again until then
+(#87), as TanStack Query asks again only after
+`invalidateQueries`. Do not write and delete a
+fake row to force the ask.
+
 ## Common mistakes
 
 ### HIGH: `fetch` or `WebSocket` on the page [tinker/one-wire]
@@ -446,6 +453,13 @@ change. Use `mode: "keyed"`, and read with
 The page imports `@/sea`. The server imports
 `@/sea/index.server`. `bun run check` fails when
 a server module is in the client bundle.
+
+### MEDIUM: every schema built at page load
+
+A contract builds its schemas when its module
+loads. Core reads a schema only at a call, so
+`z.lazy(() => z.object({ ... }))` builds it at
+the first call instead (#103).
 
 ## Completion
 

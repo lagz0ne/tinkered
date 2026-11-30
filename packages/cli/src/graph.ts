@@ -6,6 +6,7 @@ import ts from "typescript-api";
 import { coreImports, importsOf, labelOf, readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { marksIn } from "./marks";
+import { findModuleState } from "./module-state";
 import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
 import { findWatches } from "./watch";
@@ -39,7 +40,7 @@ export declare namespace Graph {
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
-   * `tinker/unit-spread` (#91).
+   * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    */
   type Of = { ops: Line[]; views: Row[]; hooks: Row[]; marks: Row[]; found: Tools.Found[] };
 }
@@ -556,6 +557,16 @@ function calledOn(node: ts.Expression) {
 }
 
 /**
+ * A dep's `run` or `settle` handed on as a value: `startViewTransition(flip.run)`. Whoever
+ * calls it runs that op, so it is a call (#80).
+ */
+function runHandedOn(node: ts.Expression) {
+  const { parent } = node;
+  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== node) return undefined;
+  return runKinds.includes(parent.name.text) ? parent.name.text : undefined;
+}
+
+/**
  * Reads the code of one `run`: every use of its deps, through the checker's symbols. A dep is
  * bound by the first parameter, or by `const { a, b: c } = deps` in the body. A use the graph
  * cannot follow (passed on, assigned, spread, a method it does not know) adds `?` to each set
@@ -622,7 +633,7 @@ class Reader {
 
   private useDep(node: ts.Expression, dep: Dep | undefined) {
     if (!dep) return;
-    const kind = calledOn(node);
+    const kind = calledOn(node) ?? runHandedOn(node);
     const touch = kind === undefined ? undefined : dep.touches.get(kind);
     if (!touch) return this.hide(dep);
 
@@ -998,7 +1009,11 @@ export function graphOf(root: string): Graph.Of {
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
-  const found = [...findWatches(app.checker, app.files), ...findSpreads(app.checker, app.files)];
+  const found = [
+    ...findWatches(app.checker, app.files),
+    ...findSpreads(app.checker, app.files),
+    ...findModuleState(app.checker, app.files),
+  ];
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),

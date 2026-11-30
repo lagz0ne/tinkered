@@ -9,6 +9,30 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.9
+
+Fixes and recipes from older issues.
+
+- `@tinkered/cli`: a new rule,
+  `tinker/module-state` (#88). Code of an
+  operation, a resource or a capsule that writes
+  a module-level `let` or `var` is a finding.
+  Every scope in the process shares that name.
+  Upgrade note: an app with such code fails its
+  graph stage once. The capsule skill has the fix.
+- `@tinkered/cli`: a dep's `run` or `settle`
+  handed on by name, `startViewTransition(flip.run)`,
+  is a call of its op in the graph, not `?` (#80).
+- `@tinkered/core`: an operation controller's
+  `run` and `settle` are properties, not methods,
+  so `typescript(unbound-method)` passes when one
+  is handed on (#80). Types only.
+- Skills: a resource read in a page needs
+  `config: {}` (#84); the server runs
+  `board.invalidate` after a change to what a read
+  guard reads (#87); `z.lazy` builds a contract's
+  schema at the first call (#103).
+
 ## 0.36.8
 
 A new skill: `core/performance`.

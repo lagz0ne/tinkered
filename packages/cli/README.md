@@ -232,6 +232,11 @@ way the graph cannot follow:
   With a dep the graph cannot name, every set
   gets `?`.
 
+A dep's `run` or `settle` handed on by name is a
+call of its op (#80):
+`startViewTransition(flip.run)` gives
+`calls{ui.flip}`.
+
 A remote board's member is named by the cell it
 holds, bare or through a capsule (#101):
 `todoBoard.todos.where({})` reads

@@ -1335,3 +1335,31 @@ test("a view names a remote board's member by its cell, bare or through a capsul
     "view src/list.tsx#Through reads{todo.list.where} runs{todo.api/todo.add}",
   ]);
 });
+
+/** A dep's `run` and `settle` handed on to a platform API by name (#80). */
+const handed = [
+  `import { operation } from "@tinkered/core";`,
+  ``,
+  `declare const host: { later(work: () => unknown): void };`,
+  ``,
+  `const flip = operation({ label: "ui.flip", run: () => true });`,
+  `const nudge = operation({ label: "ui.nudge", run: () => 1 });`,
+  ``,
+  `export const toggle = operation({`,
+  `  label: "ui.toggle",`,
+  `  depends: { flip, nudge },`,
+  `  run: ({ flip, nudge }) => {`,
+  `    host.later(flip.run);`,
+  `    host.later(nudge.settle);`,
+  `    return true;`,
+  `  },`,
+  `});`,
+].join("\n");
+
+test("a dep's run or settle handed on by name is a call of its op, not ? (#80)", () => {
+  const out = main(["graph", appOf({ "src/ops.ts": handed })], "/").out;
+
+  expect(out).toContain(
+    "ui.toggle exits{value} faults{} reads{} writes{} calls{ui.flip,ui.nudge} uses{}",
+  );
+});

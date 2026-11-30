@@ -15,7 +15,7 @@ metadata:
     binding only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.8'
+  library_version: '0.36.9'
 requires:
   - core
 sources:
@@ -279,6 +279,22 @@ export const portLink = capsule({
   work.
 
 ## Common mistakes
+
+### HIGH: state in a module-level `let` [tinker/module-state]
+
+Every scope in the process shares a module's
+`let`. Two servers, or two tests, write over
+each other (#88).
+
+Wrong:
+
+```ts no-check
+let mailSession: Scope.Handle | undefined;
+// a start hook: mailSession = session({}, meta);
+```
+
+Right: keep what a hook opens in a resource with
+`target: "scope"`, or a value in a cell.
 
 ### HIGH: root tags fill a capsule key [tinker/config]
 

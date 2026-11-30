@@ -537,11 +537,17 @@ export declare namespace Scope {
    * so it types as `T | Promise<Awaited<T>>`, like an untagged run whose body may be async. The
    * owned overload comes first so a call carrying `tags` or `signal` gets that type even though a plain
    * shape would also match. */
+  /** `run` and `settle` are properties, not methods: either may be handed on as a callback,
+   * `startViewTransition(flip.run)`, and needs no `this` (#80). */
   export type OperationController<T, I> = {
-    run(...call: OwnedCall<I>): T | Promise<Awaited<T>>;
-    run(...call: CallArgs<I>): T;
-    settle(...call: OwnedCall<I>): RunResult<Awaited<T>> | Promise<RunResult<Awaited<T>>>;
-    settle(...call: CallArgs<I>): Settled<T>;
+    readonly run: {
+      (...call: OwnedCall<I>): T | Promise<Awaited<T>>;
+      (...call: CallArgs<I>): T;
+    };
+    readonly settle: {
+      (...call: OwnedCall<I>): RunResult<Awaited<T>> | Promise<RunResult<Awaited<T>>>;
+      (...call: CallArgs<I>): Settled<T>;
+    };
   };
 
   /** Async runs settle asynchronously; a sync run returns its Result directly. A `T` not known
@@ -821,8 +827,8 @@ export declare namespace Scope {
 
   /** An operation's controller on a {@link Starting} root: each call is a promise. */
   export type StartingController<T, I> = {
-    run(...call: OwnedCall<I> | CallArgs<I>): Promise<Awaited<T>>;
-    settle(...call: OwnedCall<I> | CallArgs<I>): Promise<RunResult<Awaited<T>>>;
+    readonly run: (...call: OwnedCall<I> | CallArgs<I>) => Promise<Awaited<T>>;
+    readonly settle: (...call: OwnedCall<I> | CallArgs<I>) => Promise<RunResult<Awaited<T>>>;
   };
 
   export type RootHandle = Handle & {

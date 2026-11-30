@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.36.8'
+  library_version: '0.36.9'
 requires:
   - core
 sources:
@@ -219,7 +219,8 @@ function around it, such as a counter of its
 resource.
 
 Check: `tinker check` prints the helper
-and the line that calls it.
+and the line that calls it. A callback takes a
+dep's `run` by name: `setTimeout(flip.run)`.
 
 ### HIGH: `name` in place of `label`
 
