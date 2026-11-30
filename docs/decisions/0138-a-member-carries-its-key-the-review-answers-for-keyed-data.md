@@ -128,7 +128,11 @@ another key is refused too. Duke has not seen it.
 14. The guard runs at each ask, not only at the
     join.
 15. A served keyed cell lives at the root only. No
-    session and no namespace keeps a copy. A keyed
+    session and no namespace keeps a copy. (Changed
+    by ADR 0180: a session holds its writes to a
+    key with a `load` until its end, and a success
+    puts them at the root.)
+    A keyed
     cell that is not served follows the rules of
     a single cell.
 16. A part with no reader is dropped at once. A

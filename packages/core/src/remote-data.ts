@@ -51,6 +51,11 @@ type Ask = {
 };
 
 /** The calls remoteData makes on a keyed cell's root controller, past its public type. */
+/** A session's writes, each to replay at the root once the session ends with success (#98). */
+type Held = Array<() => void>;
+/** The value and `next` of one write event. */
+type Write = { value: unknown; next: () => void };
+
 type Keyed = Scope.KeyedController<unknown, Data.Key> & {
   listen(
     listener: (read: "of" | "where", part: Data.Key, window?: Ask["window"]) => () => void,
@@ -1117,6 +1122,22 @@ export function remoteData<const D extends Cells>(cells: D) {
       }
     },
   });
+  /**
+   * One write in a session: the session keeps it (ADR 0090), and its end replays it at the root.
+   * A keyed write replays as the one member it set or deleted, so a later commit keeps the
+   * writes of others. False for a keyed write that is not one step: it goes to the root now.
+   */
+  const hold = (held: Held | null, served: Served, key: string, mine: Keyed, write: Write) => {
+    if (!held || !served.loads[key]) return;
+
+    const member = mine.step(write.value as readonly unknown[]);
+    if (member === undefined) return;
+    write.next();
+    const now = mine.of(member).get();
+    const at = served.roots.get(key) as unknown as Keyed;
+    held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
+    return true;
+  };
   const rooting = new Set<unknown>();
   /** One write to the served root controllers. A keyed one adopts the list (ADR 0138), then
    * marks its member dirty for the readers that hold it. */
@@ -1167,6 +1188,8 @@ export function remoteData<const D extends Cells>(cells: D) {
   });
 
   const own = data<Steps | null>({ label: `${name}.steps`, initial: null });
+  /** A session's writes to served cells, kept until it ends: Rails `after_commit` (#98). */
+  const later = data<Held | null>({ label: `${name}.later`, initial: null });
 
   const base = capsule({
     label: name,
@@ -1193,15 +1216,33 @@ export function remoteData<const D extends Cells>(cells: D) {
         return config.serve.present ? s.serveStart(def, start) : s.readStart(def, start);
       },
 
+      /**
+       * On a serving root, each session holds its writes to a keyed key with a load until it
+       * ends: the store is the truth, and it commits at the end. A success puts them at the root,
+       * which tells the readers; any other end drops them, as a rollback (Rails `after_commit`,
+       * Django `transaction.on_commit`, #98, ADR 0180).
+       */
+      async session({ handle, next, load }) {
+        if (!load(state, meta).get()) return next();
+
+        const held: Held = [];
+        handle.controller(later).set(held);
+        const end = await next();
+        if (end.status === "success") for (const put of held) put();
+        return end;
+      },
+
       write({ cell, value, next, load, run, log }) {
         const key = keyOf.get(cell);
         if (key === undefined) return next();
         const served = load(state, meta).get();
         if (!served) return next(); // a reading root: nothing to push
-        // A request runs in a session, and a session keeps its writes (ADR 0090): the root holds
-        // the data. A served keyed cell lives at the root only (ADR 0138): no session keeps a
-        // copy. The outer call sends, from the writer's own owner, so the send span is in the
-        // writer's trace.
+        const held = load(later, meta).get();
+        if (hold(held, served, key, load(cell, meta) as never, { value, next })) return;
+        // A session holds a set to a key with a load until it ends with success (ADR 0180). A
+        // cell with no load is the truth (ADR 0138 12): its set reaches the root at once, so two
+        // sessions never lose each other's writes. The outer call sends, from the writer's own
+        // owner, so the send span is in the writer's trace.
         if (rooting.has(cell)) return next();
         rooting.add(cell);
         try {

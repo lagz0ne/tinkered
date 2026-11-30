@@ -9,6 +9,24 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.5
+
+`@tinkered/core`: on a board with a `load`, a write
+in a request reaches the tabs only once the request
+commits (#98, ADR 0180).
+
+- A keyed write told the readers at once. They
+  asked the store before its commit, and saw 0 of
+  4 rows. A rollback still told them.
+- Now a session holds each write to a key with a
+  `load`. A `success` end puts them at the root,
+  in order, as Rails' `after_commit` does. Any
+  other end drops them.
+- A write is held as its member, so two requests
+  at once keep both rows.
+- A cell with no `load` is the truth. Its write
+  still reaches the root at once.
+
 ## 0.36.4
 
 `@tinkered/bun`: a server's close no longer waits
