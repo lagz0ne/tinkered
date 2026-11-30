@@ -303,6 +303,42 @@ test("a socket that never opens fails its call as link, sent: false: nothing ran
   });
 });
 
+test("a call the server refuses with a status ends as link, sent: false: nothing ran (#64)", async () => {
+  const { url, scope } = await serve();
+  const client = await tab(url);
+  await client.run(api.echo, { input: { n: 1 } });
+  await scope.close();
+
+  // The scope is closed: the server opens no session and answers 503.
+  expect(await faultOf(client.run(api.echo, { input: { n: 2 } }))).toMatchObject({
+    fault: "link",
+    from: "local",
+    sent: false,
+  });
+});
+
+test("a call posted while its socket closes does not leave: link, sent: false (#64)", async () => {
+  const { url } = await serve();
+  const frames = spy();
+  const sockets: WebSocket[] = [];
+  const Spied = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Spied {
+    constructor(at: string, options?: unknown) {
+      super(at, options as never);
+      sockets.push(this);
+    }
+  } as typeof WebSocket;
+  const client = await tab(url);
+  await client.run(api.echo, { input: { n: 1 } });
+
+  // A close that this client did not start (a browser, a proxy): the socket is CLOSING now.
+  sockets[0]!.close(1000);
+  const late = faultOf(client.run(api.echo, { input: { n: 2 } }));
+
+  expect(await late).toMatchObject({ fault: "link", from: "local", sent: false });
+  expect(frames.messages().map((m) => m.i)).toEqual([1]);
+});
+
 test("an address the server does not have is the server's missing, not link", async () => {
   const { url } = await serve();
   const other = rpc({ gone: { input: z.null(), output: z.null() } });

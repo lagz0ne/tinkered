@@ -1,6 +1,6 @@
 import { createServer, request } from "node:http";
 
-import { bytes, capsule, createScope, operation, rpc } from "@tinkered/core";
+import { bytes, capsule, channel, createScope, operation, rpc } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
@@ -196,6 +196,83 @@ test("close stops the port, then the handlers close", async () => {
   );
 
   expect([after, seen]).toEqual(["refused", ["handler"]]);
+});
+
+/** A server whose `wait` call ends when the test says, beside a watch that ticks until it stops. */
+const swapApi = rpc({
+  greet: { input: z.object({ name: z.string() }), output: z.string() },
+  wait: { input: z.null(), output: z.string() },
+  ticks: { mode: "stream", input: z.null(), output: z.number() },
+});
+
+/** A tab's socket closes with this code: the server going away (RFC 6455 7.4.1). */
+const goingAway = 1001;
+
+test("close with a tab open: the call in flight gets its answer, a later call is refused, and the socket closes with 1001 (#64)", async () => {
+  const done = Promise.withResolvers<string>();
+  const socket = ws.server({ path: "/rpc", services: [swapApi] });
+  const wait = operation({ label: "wait.here", input: z.null(), run: () => done.promise });
+  const ticks = operation({
+    label: "ticks.here",
+    input: z.null(),
+    depends: { out: channel.required },
+    run: async ({ out }) => {
+      for (let n = 0; !out.closed.aborted; n++) {
+        out.send(n);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    },
+  });
+  const app = await createScope({
+    capsules: [
+      serve({ port: 0, websocket: socket, handlers: [] }),
+      swapApi({ implement: { greet: greetHere, wait, ticks } }),
+      socket,
+    ],
+  }).ready;
+  const at = app.resolve(serve.url).get()!;
+  const codes: number[] = [];
+  const Real = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Real {
+    constructor(url: string, options?: unknown) {
+      super(url, options as never);
+      this.addEventListener("close", (event) => codes.push(event.code));
+    }
+  } as typeof WebSocket;
+  closers.push(() => (globalThis.WebSocket = Real));
+  const tab = await createScope({
+    capsules: [
+      wsClient.client({ url: `ws://${at.host}/rpc` }),
+      swapApi({ remote: wsClient.client }),
+    ],
+  }).ready;
+  closers.push(() => tab.close());
+
+  const pushes = await tab.run(swapApi.ticks, { input: null });
+  const watched = (async () => {
+    for await (const n of pushes) void n;
+  })().then(
+    () => "a clean end",
+    (e: { fault?: string; sent?: boolean }) => ({ fault: e.fault, sent: e.sent }),
+  );
+  const inFlight = tab.run(swapApi.wait, { input: null });
+  await new Promise((r) => setTimeout(r, 30));
+
+  // As `run` closes a server root at SIGTERM (ADR 0085): gracefully.
+  const closed = app.close({ graceful: true });
+  await new Promise((r) => setTimeout(r, 30));
+  const later = await tab.run(swapApi.greet, { input: { name: "Ada" } }).then(
+    () => "answered",
+    (e: { fault?: string; sent?: boolean }) => ({ fault: e.fault, sent: e.sent }),
+  );
+  done.resolve("kept");
+
+  // Refused while the call in flight still runs: nothing ran, so the tab may send it again.
+  expect(later).toEqual({ fault: "link", sent: false });
+  expect(await inFlight).toBe("kept");
+  expect(await closed).toEqual({ status: "success" });
+  expect(await watched).toEqual({ fault: "link", sent: true });
+  expect(codes).toEqual([goingAway]);
 });
 
 test("it prints where it listens on the stdout it is given", async () => {

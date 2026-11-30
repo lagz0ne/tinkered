@@ -46,10 +46,13 @@ type Waiter = (message: In | null, sent?: boolean) => void;
 
 /**
  * How a send or open ends when no text came (ADR 0141): a value, never a throw. A 404 is the
- * server's `missing`; a drop before the message left is `sent: false`, nothing ran.
+ * server's `missing`. On the socket, any other status is a refusal before the run (400, 429,
+ * 503), so `sent: false`, as a drop before the message left: nothing ran.
  */
-const exitOf = (message: In | null, sent = true): Exit =>
-  message?.e === 404 ? { ok: false, kind: "missing" } : { ok: false, kind: "link", sent };
+const exitOf = (message: In | null, sent = true): Exit => {
+  if (message?.e === 404) return { ok: false, kind: "missing" };
+  return { ok: false, kind: "link", sent: message?.e === undefined && sent };
+};
 
 /** The most messages in one frame: the server closes a socket that sends more (tRPC maxBatchSize). */
 export const frameMax = 32;
@@ -127,7 +130,8 @@ export function createWs() {
     if (!answer) return exitOf(null);
     if (!answer.ok) {
       void answer.body?.cancel();
-      return exitOf({ i: 0, e: answer.status });
+      // Over HTTP a status may come after the run (a 500), so only a 404 says nothing ran.
+      return exitOf(answer.status === 404 ? { i: 0, e: 404 } : null);
     }
 
     return answer.text().then(
@@ -310,6 +314,9 @@ export function createWs() {
             });
             void opening.then(
               (socket) => {
+                // A send on a socket that is closing drops the data with no error (WHATWG
+                // `send()`): those messages did not leave, and the close fails them as unsent.
+                if (socket.readyState !== WebSocket.OPEN) return;
                 for (let at = 0; at < sent.length; at += frameMax) {
                   socket.send(JSON.stringify(sent.slice(at, at + frameMax)));
                 }

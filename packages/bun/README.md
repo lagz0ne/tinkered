@@ -63,6 +63,16 @@ export default defineMain(({ env, signal, stdout }) => {
 - `serve` goes first: its start wraps the
   rest, so it listens once all started.
 - On close it stops the port first.
+  Then it drains, as Go's `Shutdown` does:
+  1. Each handler's `close` runs. The
+     socket handler ends its watches there.
+  2. The calls in flight answer. A new call
+     gets 503, and the tab reads it as
+     `link`, `sent: false`: nothing ran.
+  3. Each socket closes with 1001.
+- So a blue/green swap does not wait on an
+  open tab. The tab's next call opens a
+  new socket.
 - `hostname`: the address it listens on,
   such as `127.0.0.1`. Unset, it listens on
   every interface (Bun's `0.0.0.0`). The

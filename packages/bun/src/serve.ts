@@ -21,6 +21,12 @@ export type Handler = {
    * rejects with a RangeError, and `serve` answers 413 whatever the handler answered.
    */
   maxBody?: number;
+  /**
+   * Ends what outlives a request, such as an open watch on a socket. `serve` runs it at its
+   * close, once it stops listening and before its handlers' session closes (Go's
+   * `RegisterOnShutdown`: `Shutdown` does not wait for hijacked connections).
+   */
+  close?: () => void;
 };
 
 /** A handler's `maxBody` when it names none: Bun's own default. */
@@ -189,7 +195,7 @@ const stdout = tag<{ write(chunk: string): unknown } | null>({
 const url = data<URL | null>({ label: "serve.url", initial: null });
 
 /** The server and the session its handlers answer in. */
-const live = data<{ server: Server<never>; handlers: Scope.Handle } | null>({
+const live = data<{ server: Server<never>; handlers: Scope.Handle; found: Handler[] } | null>({
   label: "serve.live",
   initial: null,
 });
@@ -271,14 +277,26 @@ export const serve = capsule({
           ...config.pages,
         },
       });
-      load(live, held).set({ server, handlers: scope });
+      load(live, held).set({ server, handlers: scope, found });
       load(url, held).set(server.url);
       config.stdout?.write(`tinker: listening on ${server.url}\n`);
     },
+    /**
+     * Go's `Shutdown`, then the sockets: stop listening, end what outlives a request, let the
+     * calls in flight answer while new ones are refused (a graceful close, ADR 0028), then close
+     * each socket with 1001. Bun's graceful `stop` alone waits on an open socket for ever.
+     */
     async close({ load, next }) {
       const own = load(live, held).get();
-      await own?.server.stop();
-      await own?.handlers.close();
+      const stopping = own?.server.stop();
+      for (const handler of own?.found ?? []) handler.close?.();
+
+      await own?.handlers.close({ graceful: true });
+      // The last answers go out with the socket handler's next frame, one tick later.
+      await new Promise((done) => setImmediate(done));
+
+      await own?.server.stop(true);
+      await stopping;
       return next();
     },
   },

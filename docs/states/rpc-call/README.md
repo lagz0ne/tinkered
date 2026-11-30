@@ -50,6 +50,18 @@ TLC reached 1,737 states (2 calls).
 A close mid call is `link, sent: true`, with no renew
 (commit `14402c8`).
 
+Since 0.36.4 (#64), two more paths end as
+`link, sent: false`. The spec does not model them:
+
+- a status of the socket other than 404:
+  the server refused the call before the run;
+- a message posted while its socket closes:
+  the client does not send it.
+
+Nothing runs on either path, so UnsentNeverRuns
+still holds by its text. A TLC rerun on the box
+with a closing link and a refusal is owed.
+
 The charts and the TLC rerun still show the spec of commit `3ff6778`.
 UnsentNeverRuns still breaks there. The code does not.
 

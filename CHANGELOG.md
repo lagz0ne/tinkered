@@ -9,6 +9,32 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.4
+
+`@tinkered/bun`: a server's close no longer waits
+on an open tab, and a call that did not run says so
+(#64).
+
+- `serve`'s close waited for ever while a tab held
+  a socket: Bun's graceful `stop` waits on it.
+  A blue/green swap then killed the process, and
+  the tab's calls failed as `link`, `sent: true`.
+- Now the close drains, as Go's `Shutdown` does.
+  It stops the port, and runs each handler's new
+  `close`: the socket handler ends its watches.
+  The calls in flight answer, a new call gets 503,
+  and then each socket closes with 1001.
+- The tab reads a status of the socket other than
+  404 (400, 429, 503) as `link`, `sent: false`:
+  the server refused it before the run.
+- A message posted while its socket closes no
+  longer goes on it (WHATWG `send()` drops it
+  with no error). Its call ends as `link`,
+  `sent: false`.
+- A bytes POST keeps its rule: a status other than
+  404 is `sent: true`, as a 500 may come after
+  the run.
+
 ## 0.36.3
 
 `@tinkered/cli`: a mark line says a value inside
