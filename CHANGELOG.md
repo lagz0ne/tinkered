@@ -9,6 +9,23 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.8
+
+A new skill: `core/performance`.
+
+- `@tinkered/core`: the skill shows how a page
+  or a cmd loads a heavy library on first use:
+  a resource whose factory calls `import()`.
+  A server imports it at the top, so the cost
+  lands at start, not in a request.
+- Proof: the page fetches the library's file at
+  the first run, once (Playwright). Hedl's
+  start page JS is 253.1 KB this way, 298.1 KB
+  with top imports. A cmd's `--help` with
+  `typescript` behind a resource: 2 CPU
+  samples, 61 with a top import.
+- No code changed.
+
 ## 0.36.7
 
 Skills and README examples write schemas with
