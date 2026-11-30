@@ -1,5 +1,5 @@
 import { operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { board, cols, heading, idle, physics, rows, stale, storm, walls, waves } from "./state";
 import type { Physics, Shade, Wave } from "./state";
@@ -8,10 +8,10 @@ import type { Physics, Shade, Wave } from "./state";
 // declared, its time and chance from the scope (`clock`, `random`), so a test drives every one by
 // hand. draw.ts puts the board on the canvas; loop.ts runs one step a frame.
 
-const spot = z.object({ x: z.number().finite(), y: z.number().finite() });
+const spot = z.object({ x: z.number(), y: z.number() });
 
 /** A wave's power: a press is 1, the default; a drag leaves weaker ones. */
-const power = z.number().min(0).max(1).optional();
+const power = z.optional(z.number().check(z.minimum(0), z.maximum(1)));
 
 /**
  * A wave starts here, in the hue it was dealt. A press lands one now. A server can land one that
@@ -20,7 +20,11 @@ const power = z.number().min(0).max(1).optional();
  */
 export const land = operation({
   label: "ocean.land",
-  input: spot.extend({ hue: z.number().finite(), power, age: z.number().min(0).optional() }),
+  input: z.extend(spot, {
+    hue: z.number(),
+    power,
+    age: z.optional(z.number().check(z.minimum(0))),
+  }),
   depends: { waves: waves.controller, physics: physics.controller },
   run: ({ waves, physics }, { input: { age = 0, ...wave }, clock }) => {
     if (age >= physics.get().life) return;
@@ -36,7 +40,7 @@ export const land = operation({
  */
 export const press = operation({
   label: "ocean.press",
-  input: spot.extend({ hue: z.number().finite().optional(), power }),
+  input: z.extend(spot, { hue: z.optional(z.number()), power }),
   depends: { land: land.controller },
   run: ({ land }, { input, random }) => {
     const hue = input.hue ?? Math.floor(random.next() * 360);
@@ -55,15 +59,22 @@ export const clear = operation({
   },
 });
 
-const setting = z.number().finite();
+const setting = z.number();
 
 /** Changes part of the physics while the waves move: the next frame reads it. */
 export const tune = operation({
   label: "ocean.tune",
-  input: z
-    .object({ speed: setting, ring: setting, reach: setting, life: setting, height: setting })
-    .extend({ bounce: setting, gap: setting })
-    .partial(),
+  input: z.partial(
+    z.object({
+      speed: setting,
+      ring: setting,
+      reach: setting,
+      life: setting,
+      height: setting,
+      bounce: setting,
+      gap: setting,
+    }),
+  ),
   depends: { physics: physics.controller },
   run: ({ physics }, { input }) => physics.update((p) => ({ ...p, ...input })),
 });

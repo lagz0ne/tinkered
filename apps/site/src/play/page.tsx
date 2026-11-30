@@ -35,6 +35,7 @@ const importMap = JSON.stringify({
     "react-dom": "/vendor/react-dom.mjs",
     "react-dom/client": "/vendor/react-dom-client.mjs",
     zod: "/vendor/zod.mjs",
+    "zod/mini": "/vendor/zod-mini.mjs",
   },
 });
 

@@ -1,5 +1,5 @@
 import { data, tag } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { welcomeFiles } from "@/open/files";
 
@@ -75,8 +75,8 @@ export const saved = z.object({
   files: z.tuple([playFile], playFile),
   active: z.string(),
   dirty: z.boolean(),
-  project: projectName.catch("ocean"),
-  theme: z.enum(["github-light", "github-dark", "one-dark"]).catch("github-light"),
+  project: z.catch(projectName, "ocean"),
+  theme: z.catch(z.enum(["github-light", "github-dark", "one-dark"]), "github-light"),
 });
 
 export type Saved = z.infer<typeof saved>;

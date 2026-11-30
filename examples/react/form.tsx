@@ -1,6 +1,6 @@
 import { capsule, createScope, data, operation, tag, type Operation } from "@tinkered/core";
 import { ScopeProvider, useData, useRun } from "@tinkered/react";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 const draftSchema = z.object({ title: z.string(), description: z.string() });
 
@@ -10,7 +10,10 @@ export type Draft = z.infer<typeof draftSchema>;
 const draft = data<Draft>({ label: "drafts.draft", initial: { title: "", description: "" } });
 
 /** The two fields, each optional: a patch touches one at a time. */
-const patchSchema = z.object({ title: z.string().optional(), description: z.string().optional() });
+const patchSchema = z.object({
+  title: z.optional(z.string()),
+  description: z.optional(z.string()),
+});
 
 const typeDraft = operation({
   label: "drafts.type",

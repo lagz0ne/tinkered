@@ -1,6 +1,6 @@
 import { operation, resource } from "@tinkered/core";
 import type { Plugin } from "esbuild-wasm";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import {
   bundle,

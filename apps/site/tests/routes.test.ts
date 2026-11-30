@@ -1,7 +1,7 @@
 import { createScope, operation } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { routes } from "~/components/requests/index.server";
 

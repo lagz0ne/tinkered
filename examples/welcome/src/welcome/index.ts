@@ -1,5 +1,5 @@
 import { capsule, operation, tag, type Operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import type { Letter } from "@/mail/letter";
 

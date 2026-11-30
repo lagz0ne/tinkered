@@ -1,5 +1,6 @@
 import { capsule, data, operation, resource, tag } from "@tinkered/core";
 import type { Data } from "@tinkered/core";
+import { z } from "zod/mini";
 
 import { ocean } from "@/play/starter/ocean";
 
@@ -105,7 +106,7 @@ const shore = resource({
 /** Tells the room about a wave that has started here: it deals the id, notes it, and calls. */
 const send = operation({
   label: "tide.send",
-  input: seaPress.pick({ x: true, y: true, hue: true, power: true }),
+  input: z.pick(seaPress, { x: true, y: true, hue: true, power: true }),
   depends: { room: room.required, sent: sent.controller, call: seaApi["wave.press"].controller },
   run: ({ room, sent, call }, { input, random }) => {
     const id = random.uuid();

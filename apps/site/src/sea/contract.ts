@@ -1,13 +1,13 @@
 import { capsule, data, remoteData, rpc } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 // The shared sea's contract: both sides import it. A room is a sea; each press there is a wave
 // that every tab reading the room sees. The server is the only writer.
 
 /** A room's name: lowercase, digits and dashes, as a link would carry it. */
-export const roomName = z.string().regex(/^[a-z0-9-]{1,24}$/);
+export const roomName = z.string().check(z.regex(/^[a-z0-9-]{1,24}$/));
 
-const tile = z.number().int().min(0).max(63);
+const tile = z.int().check(z.minimum(0), z.maximum(63));
 
 const wave = z.object({
   room: z.string(),
@@ -39,11 +39,11 @@ export const seaBoard = remoteData({ waves });
  */
 export const seaPress = z.object({
   room: roomName,
-  id: z.string().min(1).max(64),
+  id: z.string().check(z.minLength(1), z.maxLength(64)),
   x: tile,
   y: tile,
-  hue: z.number().int().min(0).max(359),
-  power: z.number().min(0).max(1).optional(),
+  hue: z.int().check(z.minimum(0), z.maximum(359)),
+  power: z.optional(z.number().check(z.minimum(0), z.maximum(1))),
 });
 
 /**

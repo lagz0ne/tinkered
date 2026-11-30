@@ -35,6 +35,7 @@ const modules = [
     external: ["@tinkered/core"],
   },
   { name: "zod", from: "export * from 'zod';", external: [] },
+  { name: "zod-mini", from: "export * from 'zod/mini';", external: [] },
   { name: "react", from: await named("react"), external: [] },
   { name: "react-jsx-runtime", from: await named("react/jsx-runtime"), external: [] },
   { name: "react-dom", from: await named("react-dom"), external: ["react"] },

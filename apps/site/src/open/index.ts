@@ -1,6 +1,6 @@
 import type { Project } from "@stackblitz/sdk";
 import { capsule, operation, resource } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { corePackage, welcomeFiles } from "./files";
 

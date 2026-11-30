@@ -1,5 +1,6 @@
 import { createRootRouteWithContext, createRoute, notFound } from "@tanstack/react-router";
 import type { Scope } from "@tinkered/core";
+import { z } from "zod/mini";
 
 import { BenchPage } from "@/bench";
 import { guide } from "@/guide";
@@ -46,7 +47,7 @@ const live = createRoute({
   getParentRoute: () => root,
   path: "/live",
   validateSearch: (search: Record<string, unknown>) => ({
-    room: roomName.catch("lobby").parse(search.room),
+    room: z.catch(roomName, "lobby").parse(search.room),
   }),
   component: () => <LivePage room={live.useSearch().room} />,
 });

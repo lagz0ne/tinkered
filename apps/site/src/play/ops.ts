@@ -1,5 +1,5 @@
 import { operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { definition } from "./language";
 import { library } from "./sources";
@@ -9,8 +9,8 @@ import type { Place } from "./state";
 // Every visitor action is an operation: the input is parsed at the door, the cells it writes are
 // its declared deps, and a test runs it just as the button or the key does.
 
-const name = z.string().min(1);
-const place = z.object({ file: name, offset: z.number().int().min(0) });
+const name = z.string().check(z.minLength(1));
+const place = z.object({ file: name, offset: z.int().check(z.minimum(0)) });
 
 /** Typing in a tab: the file takes the new text, and the project is dirty. */
 export const editFile = operation({
@@ -172,7 +172,7 @@ export const setTheme = operation({
 /** Opens the rename box on a tab, or closes it with null. */
 export const setRenaming = operation({
   label: "play.renaming.set",
-  input: name.nullable(),
+  input: z.nullable(name),
   depends: { renaming: renaming.controller },
   run: ({ renaming }, { input }) => renaming.set(input),
 });

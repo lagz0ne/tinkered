@@ -233,7 +233,7 @@ test("the welcome mail compiles from its page cmd: `@/` and `./` find tabs, pack
   expect(out.ok).toBe(true);
   if (!out.ok) return;
   expect(out.code).toContain('from "@tinkered/devtools"');
-  expect(out.code).toContain('from "zod"');
+  expect(out.code).toContain('from "zod/mini"');
   expect(out.code).toContain('label: "outbox.pump"');
   expect(out.code).not.toContain('"@/mail');
 });

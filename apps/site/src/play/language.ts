@@ -1,5 +1,5 @@
 import { operation, resource } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { entries, library } from "./sources";
 import { files } from "./state";

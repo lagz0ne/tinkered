@@ -2,6 +2,7 @@ import { ws } from "@tinkered/bun/client";
 import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
 import { createRoot } from "react-dom/client";
+import { z } from "zod/mini";
 
 import { ocean } from "@/play/starter/ocean";
 import { roomName, sea } from "@/sea/contract";
@@ -11,7 +12,7 @@ import { abortReasons } from "~/components/errors";
 // The shared sea, one frame of `/live`: the playground's ocean as its main.tsx installs it, plus
 // the sea's link and `tide({ room })`. Same view, same engine. The room comes from the link.
 
-const room = roomName.catch("lobby").parse(new URLSearchParams(location.search).get("room"));
+const room = z.catch(roomName, "lobby").parse(new URLSearchParams(location.search).get("room"));
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const stop = new AbortController();
 const water = ocean({ cols: 20, rows: 20, frames: window, still });

@@ -1,5 +1,5 @@
 import { operation } from "@tinkered/core";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { facing, press } from "./engine";
 import { board, cols, cursor, hand, heading, idle, rows, screen, stale, still } from "./state";
