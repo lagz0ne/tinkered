@@ -137,9 +137,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 - **core/capsule-govern** — done 2026-12-01 (ADR 0187). A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer; Opus reviewer READY 13:42 UTC.
   Files outside the brief's scope, forced by `GovernsNothing` or the new spans: root README, `examples/welcome`, `bench/core-probe.mjs`, `packages/entry` tests, `tools/flight-trial` tests, `apps/site` (tide and tests), `scripts/fast-code-driver.mjs`, `tools/jev` labels.
-  Proof: gates on `0683cd30` exit 0: `vp check`; tests of core, react, devtools, cli, bun, entry, site (build, check, test, `check:plain`), examples core, react, welcome, blueprint, flight-trial, jev; `core#test:dist`; `vp run prose`; `vp run skills`; `scripts/ticket.sh --check-only --no-mutation core 187`.
+  Proof: gates after the rebase on #79 (`2f363233`) exit 0: `vp check`; tests of core, react, devtools, cli, bun, entry, site (build, check, test, `check:plain`), examples core, react, welcome, blueprint, flight-trial, jev; `core#test:dist`; `vp run prose`; `vp run skills`; `scripts/ticket.sh --check-only --no-mutation core 187`.
   `pnpm validate`: every lane passes but fast-code ("Engine changed"), which fails on main too on this Node.
-  Size: 24,397 B gzip, at the cap Duke raised 2026-12-01 13:21 UTC (`a220cf51`).
+  Size, measured after the rebase on #79: 24,434 B gzip without rpc; 35,302 B with rpc. Duke approved 2026-12-01 13:21 and 14:46 UTC.
   Bench (queued, vs main): hooked, run, op: no difference we can see.
   Mutation: CI run after push.
 
