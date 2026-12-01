@@ -105,8 +105,8 @@ outbox.sendOne exits{failed,idle,sent} faults{?}
 - **Trace it.** `devtools()` is a capsule too.
   Each span names its capsule (ADR 0189).
 
-The whole app, a test per step:
-[examples/welcome](examples/welcome).
+Step by step, with a test per step:
+[examples/welcome](examples/welcome/README.md#step-by-step).
 
 ### A hook sees what its capsule governs
 
