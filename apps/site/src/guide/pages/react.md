@@ -26,10 +26,9 @@ createRoot(el).render(
 ## Read and act
 
 ```tsx
-// board, api: the installs (see rpc, remote data)
 function Board({ room }: { room: string }) {
-  const list = useData(board.waves.where({ room }));
-  const press = useRun(api["wave.press"]);
+  const list = useData(sea.board.waves.where({ room }));
+  const press = useRun(sea.api["wave.press"]);
   return list.map((w) => (
     <Tile key={w.id} wave={w} onPress={press.run} />
   ));

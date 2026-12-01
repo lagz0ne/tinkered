@@ -735,15 +735,10 @@ export function rpc<const C extends Contracts>(
   const base = capsule({
     label: name,
     config: configShape,
-    // What a service and a caller read are exports too, so an install carries them (#82).
     exports: {
       ...(ops as Readonly<Record<string, Operation.Handle<any, any>>>),
       answer: answer as Answer,
       stream: stream as Stream,
-      fault,
-      contracts,
-      addresses: keys,
-      uploads,
     },
     hooks: {
       async start({ config, load, next, raise }) {
@@ -771,7 +766,13 @@ export function rpc<const C extends Contracts>(
   });
 
   /** One capsule; its call takes a union (Core config is flat: this cast is the gap, F28). */
-  return Object.assign(base, { receive }) as unknown as Omit<typeof base, never> &
+  return Object.assign(base, {
+    fault,
+    receive,
+    contracts,
+    addresses: keys,
+    uploads,
+  }) as unknown as Omit<typeof base, never> &
     Ops<C> & {
       readonly answer: Answer;
       readonly stream: Stream;
@@ -783,6 +784,6 @@ export function rpc<const C extends Contracts>(
       readonly uploads: Readonly<Record<string, BytesLimit>>;
       /** The very object given to `rpc()`: each address's `input` and `output` schemas. */
       readonly contracts: C;
-      (values: Config<C>): ReturnType<typeof base> & Ops<C>;
+      (values: Config<C>): ReturnType<typeof base>;
     };
 }

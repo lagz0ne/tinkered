@@ -61,20 +61,6 @@ capsule mail.warm exports{held=mail.held}
   their capsule in a trace.
 - No-rpc size cap +43 B.
 
-### An install carries its handle's members (#82, ADR 0188)
-
-- `@tinkered/core`: a `remoteData` install
-  carries what its handle carries:
-  `board.waves`, `board.faults`, `board.status`
-  and the rest. It is still a list of two
-  installs.
-- An rpc install carries `fault`, `contracts`,
-  `addresses` and `uploads`.
-- `services` takes an install:
-  `services: [board, api]`.
-- Skills and the site guide reach units
-  through the install.
-
 ### Skill core/performance: the first screen (#107)
 
 easel's speed lessons, with its numbers. No

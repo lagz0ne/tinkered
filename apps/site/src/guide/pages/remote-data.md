@@ -18,15 +18,17 @@ export const seaBoard = remoteData({ waves });
 
 - Server: `sea.board({ serve: true })`. An op
   writes `waves.controller`.
-- Client: `const board = sea.board({ read:
-ws.client })`. The install carries the cells:
-  `board.waves` is `sea.board.waves`.
+- Client: `sea.board({ read: ws.client })`.
 
 ## Read a part
 
 ```tsx
-const list = useData(board.waves.where({ room }));
-const one = useData(board.waves.of({ room, id }));
+const list = useData(
+  sea.board.waves.where({ room }),
+);
+const one = useData(
+  sea.board.waves.of({ room, id }),
+);
 ```
 
 - The first reader of a part asks for it.
@@ -38,5 +40,5 @@ const one = useData(board.waves.of({ room, id }));
 
 ## Faults are data
 
-`useData(board.faults)` holds each part's
+`useData(sea.board.faults)` holds each part's
 last fault. A read never throws.
