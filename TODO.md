@@ -148,7 +148,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   - `vp run skills`; `vp run prose`.
     No core source change, so no `scripts/ticket.sh`.
     No version bump: the CHANGELOG part waits under "Unreleased".
-    mutation: <run link>
+    mutation: https://github.com/lagz0ne/tinkered/actions/runs/46699820162 (on `77a71f65`).
 
 - **core/capsule-govern** — done 2026-12-01 (ADR 0187). A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer; Opus reviewer READY 13:42 UTC.
