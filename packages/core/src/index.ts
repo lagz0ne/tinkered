@@ -2204,12 +2204,7 @@ function tagFind(
   target: Tag.Handle<unknown>,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): Tag.Presence<unknown> {
-  if (chain !== undefined) return tagFindNs(layer, target, chain);
-  for (let cur: Layer | undefined = layer; cur; cur = cur.up) {
-    const hit = topTag(cur, target);
-    if (hit) return hit;
-  }
-  return target.hasDefault ? { present: true, value: target.def } : { present: false };
+  return tagFindNs(layer, target, chain ?? NO_NAMESPACE);
 }
 
 /** A namespaced tag read through the ONE selector (same walk as cells): the ns chain's own
@@ -2247,10 +2242,7 @@ function tagAll(
   target: Tag.Handle<unknown>,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): unknown[] {
-  if (chain !== undefined) return tagAllNs(layer, target, chain);
-  const out: unknown[] = [];
-  for (let cur: Layer | undefined = layer; cur; cur = cur.up) appendLayerTags(out, cur, target);
-  return out;
+  return tagAllNs(layer, target, chain ?? NO_NAMESPACE);
 }
 
 /** A namespaced `.all` follows the same layers-first walk as cell selection. */
@@ -3786,8 +3778,17 @@ function resolveResourceDeps(
 
 /** The ctx of a factory that declares one (`factory.length >= 2`); any other factory gets
  * {@link emptyCtxFor}. `defer` reads the build's `settled`, so a late `defer` throws `Disposed`. */
-class ResourceCtx implements Resource.Ctx {
-  declare private layer: Layer;
+class LayerCtx {
+  declare protected layer: Layer;
+  get closing(): AbortSignal {
+    return closingOf(this.layer);
+  }
+  get signal(): AbortSignal {
+    return signalOf(this.layer);
+  }
+}
+
+class ResourceCtx extends LayerCtx implements Resource.Ctx {
   declare private owned: ResourceInstance;
   declare private settled: () => boolean;
   declare readonly label: string;
@@ -3803,6 +3804,7 @@ class ResourceCtx implements Resource.Ctx {
     settled: () => boolean,
     chain: readonly Namespace[] | undefined,
   ) {
+    super();
     this.ns = chain?.length ? chain : undefined;
     this.layer = owned.layer;
     this.owned = owned;
@@ -3828,27 +3830,21 @@ class ResourceCtx implements Resource.Ctx {
   get raise(): Resource.Ctx["raise"] {
     return (kind, payload) => raiseFrom(this, kind, payload);
   }
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
-  }
 }
 
 /** The empty ctx has no label, so its `raise` leaves the stamp to the run the error reaches. */
 const raiseUnstamped: Resource.Ctx["raise"] = (kind, payload) =>
   raiseFrom(undefined, kind, payload);
 
-class EmptyCtx implements Resource.Ctx {
+class EmptyCtx extends LayerCtx implements Resource.Ctx {
   readonly ns: readonly Namespace[] | undefined;
   readonly label = "";
   readonly obs = OFF_OBS;
   readonly log = noop;
   readonly clock: Clock.Handle;
   readonly random: Random.Handle;
-  private layer: Layer;
   constructor(owner: Layer, chain?: readonly Namespace[]) {
+    super();
     this.ns = chain;
     this.layer = owner;
     this.clock = owner.clock;
@@ -3858,12 +3854,6 @@ class EmptyCtx implements Resource.Ctx {
     raise("Disposed", { reason: "resource factory declared no ctx" });
   };
   readonly raise = raiseUnstamped;
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
-  }
 }
 
 function emptyCtxFor(owner: Layer, chain: readonly Namespace[] | undefined): Resource.Ctx {
@@ -4536,19 +4526,7 @@ function nsFor(
  * Inherit the services, bindings, and any close already under way above the child. */
 function makeLayer(up: Layer, options?: Scope.Options): Layer {
   const layer = layerRecord(up, options, up.obs, up.clock, up.random, up.exts);
-  if (up.children === NO_CHILDREN) up.children = new Set();
-  up.children.add(layer);
-
-  /** Born into a subtree already being collected by an active ancestor close: inherit `swept` so this
-   * late child's real failure + teardown errors still push up to the collecting ancestor when it
-   * finishes; inherit the abort if the ancestor close is FORCED (creation under a CLOSED scope is
-   * blocked by `ensureOpen`, so a swept-but-open parent means an ancestor is mid-close). */
-  if (up.swept) layer.swept = true;
-
-  if (up.aborted) {
-    layer.aborted = true;
-    layer.reason = up.reason;
-  }
+  linkChild(up, layer);
 
   if (layer.obs.on) layer.sessionId = ++layer.obs.lastSessionId;
   return layer;
@@ -4614,21 +4592,6 @@ function traceFor(
   return trace === undefined ? up?.trace : { ...trace };
 }
 
-/** Mark a layer's whole subtree `swept`, iteratively (no recursion — deep trees are safe). Run
- * SYNCHRONOUSLY at close-call time so a descendant that finishes and detaches before this close's async
- * body runs is still marked — then `finishLayer` pushes its real failure + teardown errors up to its
- * parent, and a collecting ancestor sees them at any depth. Root close hooks also mark their
- * root, so sessions born before structural close inherit the collection. An independent session's
- * own close does not mark itself, so its failure does not propagate. */
-function markSwept(root: Layer): void {
-  const stack: Layer[] = [...root.children];
-  while (stack.length) {
-    const layer = stack.pop() as Layer;
-    layer.swept = true;
-    for (const child of layer.children) stack.push(child);
-  }
-}
-
 /** Abort a layer and its whole subtree (forced teardown), sharing the root's reason so `isCancel`
  * recognizes the cancel across the subtree and awaited work unblocks. Run inside the async close body
  * (not at call time) so it does not race ahead of the body's own settlement — a body that already
@@ -4644,12 +4607,7 @@ function markAborted(layer: Layer, reason: unknown): void {
 
 function abortSubtree(root: Layer, reason = root.reason ?? new CancelReason()): void {
   markAborted(root, reason);
-  const stack: Layer[] = [...root.children];
-  while (stack.length) {
-    const layer = stack.pop() as Layer;
-    markAborted(layer, reason);
-    for (const child of layer.children) stack.push(child);
-  }
+  eachBelow(root, (layer) => markAborted(layer, reason));
 }
 
 const SUCCESS: Scope.Outcome = { status: "success" };
@@ -4898,11 +4856,11 @@ function startClose(
       ? closeInstances(layer, settled, built)
       : drainDefersSync(layer, layer.hooks, settled);
 
-    return wait ? wait.then(tail) : tail();
+    return wait ? wait.then(() => tail()) : tail();
   };
 
-  const tail = (): Scope.Result | Promise<Scope.Result> => {
-    const finalSettled = settleOutcome(layer, layer.bodyDone);
+  const tail = (body = layer.bodyDone): Scope.Result | Promise<Scope.Result> => {
+    const finalSettled = settleOutcome(layer, body);
     const keeps = hooks !== undefined || withData;
     const teardownErrors = finishLayer(layer, keeps);
     const ended = buildResult(finalSettled, layer, teardownErrors);
@@ -4925,15 +4883,7 @@ function startClose(
     if (built.length) await closeInstances(layer, settled, built);
     else await drainDefers(layer, layer.hooks, settled);
 
-    /** Re-settle once more: a late real failure (pushed up from a child whose cleanup was parked on a
-     * gate) can land WHILE we await the defers; `settleOutcome` never downgrades a recorded failure, so
-     * the result stays monotonic and a collecting ancestor still sees it. */
-    const finalSettled = settleOutcome(layer, body);
-    const keeps = hooks !== undefined || withData;
-    const teardownErrors = finishLayer(layer, keeps);
-    const ended = buildResult(finalSettled, layer, teardownErrors);
-
-    return keeps ? keepData(layer, ended, hooks, withData) : ended;
+    return tail(body);
   };
 
   return READY.then(first);
@@ -5706,14 +5656,17 @@ function thenDone(tail: Promise<void> | undefined, done: () => void): Promise<vo
 function expandFrame(frame: Layer, up: Layer): void {
   materialize(up);
   frame.lazy = false;
+  linkChild(up, frame);
+}
 
+function linkChild(up: Layer, layer: Layer): void {
   if (up.children === NO_CHILDREN) up.children = new Set();
-  up.children.add(frame);
+  up.children.add(layer);
 
-  if (up.swept) frame.swept = true;
+  if (up.swept) layer.swept = true;
   if (up.aborted) {
-    frame.aborted = true;
-    frame.reason = up.reason;
+    layer.aborted = true;
+    layer.reason = up.reason;
   }
 }
 
@@ -6510,9 +6463,8 @@ function runStartChain(
 /** Run access uses the run's trace and borrow set. Other hooks own their cleanup at their
  * session; root start and close use the root. Reads bypass the root-only resolve onion. `load`,
  * `run`, and `settle` reach units from this context only (ADR 0121). */
-class HookCtx implements Capsule.Ctx {
+class HookCtx extends LayerCtx implements Capsule.Ctx {
   declare readonly ns: readonly Namespace[] | undefined;
-  declare protected layer: Layer;
   declare private ext: Capsule.Binding;
   declare private rec: ExtRec | undefined;
   declare private flight: HookRun | undefined;
@@ -6526,6 +6478,8 @@ class HookCtx implements Capsule.Ctx {
   /** A start or close hook's own span (ADR 0187): it parents the hook's runs and logs while open. */
   declare private own: SpanImpl | undefined;
   constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun, own?: SpanImpl) {
+    super();
+
     this.layer = owner;
     this.ext = ext;
     this.ns = chain;
@@ -6738,12 +6692,6 @@ class HookCtx implements Capsule.Ctx {
   }
   get raise(): Resource.Ctx["raise"] {
     return (this.raiser ??= (kind, payload) => raiseFrom(this.ctx ?? this, kind, payload));
-  }
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
   }
 }
 
@@ -7437,17 +7385,11 @@ type HookRun = {
 };
 
 function withHookAccess<T>(run: HookRun, fn: () => T): T {
-  if (!run.live) raise("Disposed", { reason: "run is finished" });
-  if (run.layer.aborted) throw run.layer.reason;
-
-  const previous = activeHookOwner;
-  activeHookOwner = run.layer;
-  buildDepth++;
+  const previous = enterHookAccess(run);
   try {
     return fn();
   } finally {
-    buildDepth--;
-    activeHookOwner = previous;
+    exitHookAccess(previous);
   }
 }
 
@@ -7786,13 +7728,13 @@ function selectBucket<B>(
 }
 
 function ownNsCell(layer: Layer, target: Data.Cell<unknown>, key: Namespace, seed: unknown): Entry {
-  const rec = nodeState(layer, target);
-  let bucket = rec.cells?.get(key);
-  if (bucket === undefined) {
-    bucket = { value: seed };
-    (rec.cells ??= new Map()).set(key, bucket);
-  }
-  return bucket;
+  return ownIn((nodeState(layer, target).cells ??= new Map()), key, () => ({ value: seed }));
+}
+
+function ownIn<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let own = map.get(key);
+  if (own === undefined) map.set(key, (own = make()));
+  return own;
 }
 
 /** A named change reaches only watchers indexed under its key. Snapshot every affected layer
@@ -7839,13 +7781,11 @@ function ownNsResource(
   target: Resource.Handle<unknown>,
   key: Namespace,
 ): NsResourceState {
-  const rec = nodeState(owner, target);
-  let state = rec.named?.get(key);
-  if (state === undefined) {
-    state = new NsResourceState(owner, target, key);
-    (rec.named ??= new Map()).set(key, state);
-  }
-  return state;
+  return ownIn(
+    (nodeState(owner, target).named ??= new Map()),
+    key,
+    () => new NsResourceState(owner, target, key),
+  );
 }
 
 function readResourceState(
@@ -9753,4 +9693,27 @@ function heldUnits(
 
   const found = raw as Tag.Presence<unknown>;
   return dep.kind === "optional" && found.present ? [found.value] : [];
+}
+
+/** Visit each layer under `root`, iteratively: a deep tree needs no recursion. Cold: only a close
+ * walks it, so it sits at the end, past the hot slots. */
+function eachBelow(root: Layer, visit: (layer: Layer) => void): void {
+  const stack: Layer[] = [...root.children];
+  while (stack.length) {
+    const layer = stack.pop() as Layer;
+    visit(layer);
+    for (const child of layer.children) stack.push(child);
+  }
+}
+
+/** Mark a layer's whole subtree `swept`, iteratively (no recursion — deep trees are safe). Run
+ * SYNCHRONOUSLY at close-call time so a descendant that finishes and detaches before this close's async
+ * body runs is still marked — then `finishLayer` pushes its real failure + teardown errors up to its
+ * parent, and a collecting ancestor sees them at any depth. Root close hooks also mark their
+ * root, so sessions born before structural close inherit the collection. An independent session's
+ * own close does not mark itself, so its failure does not propagate. */
+function markSwept(root: Layer): void {
+  eachBelow(root, (layer) => {
+    layer.swept = true;
+  });
 }
