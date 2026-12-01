@@ -1,14 +1,14 @@
 # tinker.graph 4
-mail.memory.deliver exits{value} faults{} reads{} writes{mail.memory.sent.update} calls{} uses{} tree{.update} own{0} depth{1} weight{0}
-mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} tree{slot:mail.backend} own{0} depth{0} weight{0}
-mail.smtp.deliver exits{value} faults{?} reads{} writes{mail.smtp.sent.update} calls{slot:mail.smtp.throttle} uses{} tree{slot:mail.smtp.throttle .update} own{0} depth{1} weight{0}
-outbox.drain exits{drained} faults{} reads{} writes{} calls{outbox.sendOne} uses{} tree{for(outbox.sendOne if if)} own{6} depth{3} weight{14}
-outbox.enqueue exits{value} faults{} reads{} writes{outbox.line.update} calls{} uses{} tree{.update} own{0} depth{1} weight{0}
-outbox.pump exits{value} faults{} reads{} writes{} calls{outbox.drain,outbox.sendOne} uses{outbox.stopping} tree{for(.then .then if outbox.sendOne) if(outbox.drain)} own{6} depth{3} weight{22}
-outbox.sendOne exits{failed,idle,sent} faults{?} reads{outbox.line.get} writes{outbox.dead.update,outbox.line.set,outbox.line.update} calls{slot:outbox.inner} uses{} tree{if slot:outbox.inner if if(.update) else(.update)} own{4} depth{2} weight{4}
-signup.join exits{joined} faults{?} reads{} writes{signup.members.update} calls{slot:signup.on} uses{} tree{.update for} own{1} depth{1} weight{1}
-throttler.runner exits{value} faults{} reads{throttler.turn.get} writes{throttler.turn.set} calls{} uses{} tree{} own{0} depth{0} weight{0}
-welcome.greet exits{value} faults{?} reads{} writes{} calls{slot:welcome.send} uses{} tree{slot:welcome.send} own{0} depth{0} weight{0}
+mail.memory.deliver exits{value} faults{} reads{} writes{mail.memory.sent.update} calls{} uses{} tree{.update} own{0} depth{1} reach{0} weight{0}
+mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}
+mail.smtp.deliver exits{value} faults{?} reads{} writes{mail.smtp.sent.update} calls{slot:mail.smtp.throttle} uses{} tree{slot:mail.smtp.throttle .update} own{0} depth{1} reach{1} weight{0}
+outbox.drain exits{drained} faults{} reads{} writes{} calls{outbox.sendOne} uses{} tree{for(outbox.sendOne if if)} own{5} depth{3} reach{2} weight{14}
+outbox.enqueue exits{value} faults{} reads{} writes{outbox.line.update} calls{} uses{} tree{.update} own{0} depth{1} reach{0} weight{0}
+outbox.pump exits{value} faults{} reads{} writes{} calls{outbox.drain,outbox.sendOne} uses{outbox.stopping} tree{for(.then .then if outbox.sendOne) if(outbox.drain)} own{4} depth{3} reach{3} weight{22}
+outbox.sendOne exits{failed,idle,sent} faults{?} reads{outbox.line.get} writes{outbox.dead.update,outbox.line.set,outbox.line.update} calls{slot:outbox.inner} uses{} tree{if slot:outbox.inner if if(.update) else(.update)} own{4} depth{2} reach{1} weight{4}
+signup.join exits{joined} faults{?} reads{} writes{signup.members.update} calls{slot:signup.on} uses{} tree{.update for} own{1} depth{1} reach{0} weight{1}
+throttler.runner exits{value} faults{} reads{throttler.turn.get} writes{throttler.turn.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+welcome.greet exits{value} faults{?} reads{} writes{} calls{slot:welcome.send} uses{} tree{slot:welcome.send} own{0} depth{0} reach{1} weight{0}
 hook audit#run reads{} writes{audit.seen.update} runs{} wraps{?} uses{}
 hook outbox#start reads{} writes{} runs{outbox.pump} wraps{} uses{}
 outside . files{1} lines{27}
