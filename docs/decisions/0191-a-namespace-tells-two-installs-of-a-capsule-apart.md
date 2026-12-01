@@ -106,9 +106,13 @@ throttler({ gapMs: 100 }, { ns: mail })
    and its first run raises `MissingTag`. For
    one per install, the author writes
    `target: "namespace"` (ADR 0064).
-8. **Run and write hooks see every call, as
-   today.** A hook that cares reads
-   `event.ns`.
+8. **A call reaches the run and write hooks of
+   its namespace's install.** Of each capsule,
+   it is the install in the first namespace of
+   the call's chain that has one, else the
+   default install. A scope with no namespaced
+   install keeps today's path. (Duke, 23:25 UTC,
+   option B.)
 9. **No install copies.** An export is the
    handle's own object, so `===` holds.
    ADR 0188 is undone: a `remoteData` install is

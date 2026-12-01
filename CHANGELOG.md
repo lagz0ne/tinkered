@@ -16,9 +16,10 @@ They move to one version together.
 - `@tinkered/core`: an install takes a
   namespace as a second argument:
   `throttler({ gapMs }, { ns: slack })`.
-- Its config, its exported cells and its start
-  and close hooks live in that namespace. A
-  call in that namespace uses it.
+- Its config, its exported cells and its
+  hooks live in that namespace. A call in that
+  namespace uses it, and reaches its run and
+  write hooks.
 - One install may skip it: the default.
 - Two installs in one place raise
   `DuplicateCapsule`.
