@@ -254,7 +254,8 @@ exits, the faults its calls of a contract member
 can end with (`faults{}`), the cells and
 operations its `run` reads, writes and calls,
 and the resources its `depends` names
-(`uses{}`). The lines are facts.
+(`uses{}`), then its tree of branches and calls,
+its depth and its weight. The lines are facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
@@ -445,9 +446,10 @@ const signup = operation({
 });
 ```
 
-Check: read the op line in `tinker.graph` and its
-diff. Each check you move gets its own line, and
-shows in `calls{}` of the op that runs it.
+Check: read the op's `tree{}` and `weight{}` in
+`tinker.graph`, and their diff. Each check you
+move gets its own line. The op's own tree gets
+smaller; its `weight` through calls stays.
 
 ### MEDIUM: `Date.now()` or `Math.random()` in a run
 

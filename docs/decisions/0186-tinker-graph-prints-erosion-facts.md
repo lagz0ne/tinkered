@@ -110,6 +110,19 @@ score that fails. The reader of the diff judges.
    it says which call takes it. The reader
    judges.
 
+   How the writer built it (2026-12-01):
+   - An `else if` is one `else`, as Sonar
+     scores it: `if(a) else(b) else(c)`.
+   - The nodes of a test (of an `if`, a loop,
+     a `switch` or a `?`) stand before the
+     node, at its depth. Only the body is a
+     child.
+   - A `case` (a `default` too) groups the
+     code of one case.
+   - A jump to a label (`break x`,
+     `continue x`) is a node too: Sonar gives
+     it a point.
+
 3. `weight` is Cognitive Complexity, with the
    calls added:
    - a branch adds 1, and its depth when it
@@ -121,7 +134,11 @@ score that fails. The reader of the diff judges.
      own tree adds at the depth of the call;
    - a call that comes back to an operation on
      the path adds 1 and stops (Sonar's
-     recursion point).
+     recursion point). It adds its depth too,
+     as each call does.
+   - `??` and `case` add nothing: Sonar leaves
+     out null-coalescing, and counts a `switch`
+     with all its cases as 1.
 
    `depth` is the deepest nesting on any path,
    through calls. In the example, `order.place`

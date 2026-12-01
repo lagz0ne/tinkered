@@ -130,14 +130,22 @@ line per operation (ADR 0161), then one per view
 - `reads`: each cell read, and how;
 - `writes`: each cell write, and how;
 - `calls`: each operation it runs;
-- `uses`: each resource its `depends` names.
+- `uses`: each resource its `depends` names;
+- `tree`: its branches, callbacks and op calls
+  (see Tree, depth and weight);
+- `depth`: its deepest nesting, through calls;
+- `weight`: its Cognitive Complexity, through
+  calls.
 
 ```text
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
   calls{issues.inTeam} uses{}
+  tree{issues.inTeam ? if if} depth{1}
+  weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
+  tree{} depth{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -385,6 +393,67 @@ mark queue.requests src/marks.ts#state
 - A plain tag's fact gives no line. So does a
   fact made outside the unit's `tags`.
 - An app with no marker has no such line.
+
+### Tree, depth and weight
+
+`tree` holds only these nodes of `run`, in the
+order of the code (ADR 0186):
+
+- a branch: `if`, `else`, `?`, `switch`,
+  `case`, `for`, `while`, `catch`, and a run
+  of the same `&&`, `||` or `??`;
+- a callback: a function written in `run`,
+  named by the call that takes it, `map(…)`.
+  One held in a variable is `fn(…)`;
+- a call of an op, as `calls{}` names it. A
+  call the graph cannot follow is `?`.
+
+```text
+order.place … tree{if(order.capture
+  if(stock.reorder)) else(cart.hold)}
+  depth{3} weight{11}
+```
+
+- Children are in `( )`. Other code is left
+  out.
+- An `else if` is one `else`.
+- The nodes of a test stand before its branch.
+- `weight` is SonarSource Cognitive
+  Complexity. A branch adds 1, and its depth
+  when it nests. `else` and a logical run add
+  no depth. A callback adds depth, not a point.
+  `??` and `case` add nothing.
+- A call of an op adds its depth. The callee's
+  own tree adds at the depth of the call.
+- A call back to an op on the path adds 1 more,
+  and stops.
+- `depth` is the deepest nesting, through calls.
+- A `run` passed by name prints
+  `tree{?} depth{?} weight{?}`. A caller adds
+  nothing for it.
+- The facts never fail the check. Move a check
+  to its own op: the op's own tree gets
+  smaller; its `weight` stays, now named.
+
+### Copy lines
+
+After the mark lines comes one line per copy: a
+subtree in two places or more.
+
+```text
+copy for(if(stock.reserve))
+  cart.fill order.place
+```
+
+- A copy has 3 nodes or more, and one is an op
+  call.
+- The places are two ops, or one op twice: then
+  the op is named twice.
+- Only the biggest copy shows, not the copies
+  inside it.
+- No line number, so an edit above it does not
+  change the line.
+- The whole line is its name.
 
 ### Outside lines
 
