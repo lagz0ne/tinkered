@@ -90,11 +90,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/erosion-facts** — ADR 0186. `tinker.graph` format 4: `tree{…} own{n} depth{n} reach{n} weight{n}` on each operation line; `copy` lines; `outside <folder> files{n} lines{m}` lines; `tinker/plain` reads `Object.freeze(v)` as `v`; `core/operation` skill entry "a long run body". From the SCB erosion work (project files `slopbench/handover-erosion-facts.md`).
-  Owner: Claude lead (thread "Add erosion facts to tinker check"); Opus writer, Opus reviewer.
-  Next: writer builds on `cli/erosion-facts`.
-  Verify: the ADR example (`order.place` calls `stock.reorder`) prints `tree{if(order.capture if(stock.reorder)) else(cart.hold)} own{4} depth{3} reach{3} weight{11}`; a callback `items.map((x) => deps.r.run(x))` prints `.map(stock.r)`; a recursive call stops; a copy in two ops is one `copy` line, and a copy inside a bigger one is not; `run: named` prints `tree{?} own{?} depth{?} reach{?} weight{?}`; a fixture with `lib/a.ts` prints `outside lib files{1} lines{n}` and an ignored `dist/` adds nothing; a format 3 file is one finding; `const f = Object.freeze(() => 1); f()` inside a `run` is one `tinker/plain` finding (red on main first); `apps/site` and `examples/welcome` graphs rewritten; `vp check`, cli tests, `vp run skills`, `vp run prose` green.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -138,6 +133,22 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/erosion-facts** — done 2026-12-01 (ADR 0186). `tinker.graph` format 4: `tree{…} own{n} depth{n} reach{n} weight{n}` on each operation line; `copy` lines; `outside <folder> files{n} lines{m}` lines; `tinker/plain` reads `Object.freeze(v)` as `v`; `core/operation` skill entry "a long run body". From the SCB erosion work (project files `slopbench/handover-erosion-facts.md`).
+  Owner: Claude lead (thread "Add erosion facts to tinker check"); Opus writer, Opus reviewer.
+  Verify: the ADR example (`order.place` calls `stock.reorder`) prints `tree{if(order.capture if(stock.reorder)) else(cart.hold)} own{4} depth{3} reach{3} weight{11}`; a callback `items.map((x) => deps.r.run(x))` prints `.map(stock.r)`; a recursive call stops; a copy in two ops is one `copy` line, and a copy inside a bigger one is not; `run: named` prints `tree{?} own{?} depth{?} reach{?} weight{?}`; a fixture with `lib/a.ts` prints `outside lib files{1} lines{n}` and an ignored `dist/` adds nothing; a format 3 file is one finding; `const f = Object.freeze(() => 1); f()` inside a `run` is one `tinker/plain` finding (red on main first); `apps/site` and `examples/welcome` graphs rewritten; `vp check`, cli tests, `vp run skills`, `vp run prose` green.
+  Review: Opus reviewer READY at `53030447` (round 4); after it, `aeb0c89d` (a `?` is no op call for a copy, red first) and two doc nits (rule 4, reach text).
+  Proof: rebased on main `88509dd4`; gates at `e73638e7`, each exit 0:
+  - `vp run -r build`;
+  - `vp check` (0 errors, 97 warnings);
+  - `vp run -r test`, 13 packages, one at a time;
+  - core 1542, cli 291, react 145, devtools 24, bun 155 (3 skipped), site 149;
+  - entry 59, examples core 5, react 1, welcome 7;
+  - blueprint 119 (1 skipped), flight-trial 148, jev 152;
+  - `vp run skills`; `vp run prose`.
+    No core source change, so no `scripts/ticket.sh`.
+    No version bump: the CHANGELOG part waits under "Unreleased".
+    mutation: <run link>
 
 - **core/capsule-govern** — done 2026-12-01 (ADR 0187). A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer; Opus reviewer READY 13:42 UTC.
