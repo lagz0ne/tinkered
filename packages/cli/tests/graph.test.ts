@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -205,8 +206,11 @@ const moved =
   "exits{gone,moved,stale} faults{} reads{issues.list.of,issues.list.where} writes{issues.list.set} " +
   "calls{issues.inTeam} uses{}";
 
+/** The outside line of each app here: its `vite.config.ts`, 9 lines of code (ADR 0186). */
+const rooted = "outside . files{1} lines{9}\n";
+
 /** A graph as `tinker.graph` holds it: the format line first. */
-const filed = (lines: string) => `# tinker.graph 3\n${lines}`;
+const filed = (lines: string) => `# tinker.graph 4\n${lines}`;
 
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
@@ -234,6 +238,7 @@ const golden = [
   "issue.shelved exits{value} faults{} reads{?} writes{?} calls{} uses{}",
   "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{}",
   "issues.inTeam.again exits{value} faults{} reads{} writes{} calls{} uses{}",
+  rooted.trimEnd(),
   "",
 ].join("\n");
 
@@ -381,7 +386,7 @@ test(
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
       "src/ops.ts:65 tinker/graph issue.look: not in tinker.graph",
-      "tinker.graph:24 tinker/graph issue.old.do: in tinker.graph, not in the code",
+      "tinker.graph:25 tinker/graph issue.old.do: in tinker.graph, not in the code",
     ]);
   },
 );
@@ -393,9 +398,10 @@ test("an op labelled view keeps its one-word key in the file", { timeout: 60_000
     `export const view = operation({ label: "view", run: () => 1 });`,
   ].join("\n");
   const graph = [
-    "# tinker.graph 3",
+    "# tinker.graph 4",
     "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{}",
     "view exits{value} faults{} reads{} writes{} calls{} uses{}",
+    rooted.trimEnd(),
     "",
   ].join("\n");
   const folder = appOf({ "src/ops.ts": op, "tinker.graph": graph });
@@ -452,7 +458,8 @@ test(
     expect(out).toBe(
       "mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{}\n" +
         "mail.welcome exits{value} faults{} reads{mail.sent.get} writes{mail.sent.set} " +
-        "calls{mail.send} uses{}\n",
+        "calls{mail.send} uses{}\n" +
+        rooted,
     );
     expect(code).toBe(0);
   },
@@ -477,7 +484,7 @@ test("a loop over a list slot names the slot, not `?` (#71)", { timeout: 60_000 
   const { code, out } = main(["graph", folder], "/");
 
   expect(out).toBe(
-    "signup.join exits{value} faults{?} reads{} writes{} calls{slot:signup.on} uses{}\n",
+    "signup.join exits{value} faults{?} reads{} writes{} calls{slot:signup.on} uses{}\n" + rooted,
   );
   expect(code).toBe(0);
 });
@@ -649,9 +656,92 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 3: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 4: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
+  },
+);
+
+test(
+  "a tinker.graph of format 3 is one finding that says to write it again (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const old = `# tinker.graph 3\n${golden.replace(rooted, "")}`;
+    const folder = appOf({ "src/ops.ts": ops, "tinker.graph": old });
+
+    const { code, out } = main(["check", folder], "/");
+
+    expect(code).toBe(1);
+    expect(findings(out)).toEqual([
+      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 4: " +
+        "run `tinker graph --write`, read the diff, and commit it",
+    ]);
+  },
+);
+
+/** An op, so the app has a graph: the outside lines end it. */
+const oneOp = `import { operation } from "@tinkered/core";\n\nexport const one = operation({ label: "one", run: () => 1 });\n`;
+
+/** The outside lines of a graph `tinker graph` printed. */
+const outsideOf = (out: string) => out.split("\n").filter((line) => line.startsWith("outside "));
+
+test(
+  "the graph ends with a line per top folder of code outside src, cmds and tinker: its files and code lines (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      "src/ops.ts": oneOp,
+      "lib/a.ts": [
+        `/** A doc that spans`,
+        ` * two lines. */`,
+        `export const url = "http://x"; // a comment after code`,
+        ``,
+        `// a line comment`,
+        `   `,
+        `/* a block`,
+        `   comment */`,
+        `export const page = \`a`,
+        ``,
+        `b\`;`,
+      ].join("\n"),
+      "lib/types.d.ts": "export type A = string;\n",
+      "scripts/b.mjs": `console.log("// not a comment");\n`,
+      "tinker/x.ts": "export const x = 1;\n",
+      "cmds/y.ts": "export const y = 1;\n",
+      ".cache/z.js": "export const z = 1;\n",
+      "notes.md": "# notes\n",
+    });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(outsideOf(out)).toEqual([
+      "outside . files{1} lines{9}",
+      "outside lib files{1} lines{3}",
+      "outside scripts files{1} lines{1}",
+    ]);
+    expect(code).toBe(0);
+  },
+);
+
+test(
+  "in a git repo, the outside lines count only the files git shows: an ignored dist adds nothing",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      "src/ops.ts": oneOp,
+      ".gitignore": "node_modules\ndist/\n",
+      "dist/x.js": "export const x = 1;\n",
+      "lib/a.ts": "export const a = 1;\n",
+    });
+    execFileSync("git", ["init", "-q"], { cwd: folder, env: { PATH: process.env.PATH } });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(outsideOf(out)).toEqual([
+      "outside . files{1} lines{9}",
+      "outside lib files{1} lines{1}",
+    ]);
+    expect(code).toBe(0);
   },
 );
 
@@ -758,7 +848,8 @@ test(
         `home.ban exits{value} ${wire} reads{} writes{} calls{access.staff/ban} uses{}\n` +
         `home.names exits{error,panic,value} ${wire} reads{} writes{} ` +
         `calls{access.user/list} uses{}\n` +
-        `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{}\n`,
+        `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{}\n` +
+        rooted,
     );
   },
 );
@@ -784,7 +875,8 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.all exits{value} faults{?} reads{} writes{} calls{?} uses{}\n" +
-        "home.count exits{value} faults{?} reads{} writes{} calls{?} uses{}\n",
+        "home.count exits{value} faults{?} reads{} writes{} calls{?} uses{}\n" +
+        rooted,
     );
   },
 );
@@ -802,7 +894,9 @@ test(
     ]);
 
     expect(code).toBe(0);
-    expect(out).toBe("home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{}\n");
+    expect(out).toBe(
+      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{}\n" + rooted,
+    );
   },
 );
 
@@ -818,7 +912,9 @@ test("a member under a key not written in the code keeps calls{?}", { timeout: 6
   ]);
 
   expect(code).toBe(0);
-  expect(out).toBe("home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{}\n");
+  expect(out).toBe(
+    "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{}\n" + rooted,
+  );
 });
 
 test(
@@ -837,7 +933,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.answer exits{error,panic,value} faults{?} reads{} writes{} calls{?} uses{}\n",
+      "home.answer exits{error,panic,value} faults{?} reads{} writes{} calls{?} uses{}\n" + rooted,
     );
   },
 );
@@ -856,7 +952,8 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{}\n`,
+      `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{}\n` +
+        rooted,
     );
   },
 );
@@ -873,7 +970,8 @@ test("two member calls give one set of faults", { timeout: 60_000 }, () => {
   expect(code).toBe(0);
   expect(out).toBe(
     `home.both exits{value} ${wire} reads{} writes{} ` +
-      `calls{access.user/list,access.user/users.me} uses{}\n`,
+      `calls{access.user/list,access.user/users.me} uses{}\n` +
+      rooted,
   );
 });
 
@@ -891,7 +989,8 @@ test("a call of a plain op gives faults{}", { timeout: 60_000 }, () => {
   expect(code).toBe(0);
   expect(out).toBe(
     "home.local exits{value} faults{} reads{} writes{} calls{} uses{}\n" +
-      "home.near exits{value} faults{} reads{} writes{} calls{home.local} uses{}\n",
+      "home.near exits{value} faults{} reads{} writes{} calls{home.local} uses{}\n" +
+      rooted,
   );
 });
 
@@ -910,7 +1009,8 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       `home.mixed exits{value} faults{?,${faultSet}} reads{} writes{} ` +
-        "calls{?,access.user/users.me} uses{}\n",
+        "calls{?,access.user/users.me} uses{}\n" +
+        rooted,
     );
   },
 );
@@ -967,7 +1067,8 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{access.user/users.me} uses{}\n",
+      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{access.user/users.me} uses{}\n" +
+        rooted,
     );
   },
 );
@@ -991,7 +1092,8 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.codesNow exits{value} faults{} reads{access.codes.where,access.logins.get} " +
-        "writes{access.codes.delete,access.logins.set} calls{} uses{}\n",
+        "writes{access.codes.delete,access.logins.set} calls{} uses{}\n" +
+        rooted,
     );
   },
 );
@@ -1069,7 +1171,8 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.save exits{value} faults{} reads{} writes{} calls{} uses{db.tx}\n" +
-        "home.sync exits{value} faults{} reads{} writes{} calls{} uses{db.mail,db.row,db.tx,pg.pool}\n",
+        "home.sync exits{value} faults{} reads{} writes{} calls{} uses{db.mail,db.row,db.tx,pg.pool}\n" +
+        rooted,
     );
   },
 );
@@ -1126,7 +1229,8 @@ test(
         "home.keyed exits{value} faults{} reads{} writes{} calls{} uses{?}\n" +
         "home.one exits{value} faults{} reads{} writes{} calls{} uses{?}\n" +
         "home.plain exits{value} faults{} reads{} writes{} calls{} uses{}\n" +
-        "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?}\n",
+        "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?}\n" +
+        rooted,
     );
   },
 );
@@ -1200,6 +1304,7 @@ const viewLines = [
   "view src/home/home.tsx#SignIn reads{access.codes.where,access.logins.get} " +
     "runs{access.user/users.me,home.again,home.forget}",
   "view src/home/home.tsx#default reads{} runs{home.forget}",
+  rooted.trimEnd(),
   "",
 ].join("\n");
 
@@ -1219,10 +1324,11 @@ const signIn = [
 
 /** The graph of `signIn`. */
 const signInLines = [
-  "# tinker.graph 3",
+  "# tinker.graph 4",
   "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{}",
   "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{}",
   "view src/home/home.tsx#SignIn reads{access.logins.get} runs{home.forget}",
+  rooted.trimEnd(),
   "",
 ].join("\n");
 
@@ -1288,7 +1394,7 @@ test("a changed view line and a view line the code lacks are findings", { timeou
   expect(findings(out)).toEqual([
     "src/home/home.tsx:6 tinker/graph view src/home/home.tsx#SignIn: " +
       "runs{home.forget}, tinker.graph says runs{}",
-    "tinker.graph:5 tinker/graph view src/home/home.tsx#Gone: in tinker.graph, not in the code",
+    "tinker.graph:6 tinker/graph view src/home/home.tsx#Gone: in tinker.graph, not in the code",
   ]);
 });
 

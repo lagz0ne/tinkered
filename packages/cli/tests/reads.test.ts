@@ -127,7 +127,7 @@ const configs = {
     `appendFileSync(process.env.TINKER_READS, readFileSync(new URL("reads.tsv", import.meta.url)));`,
   ].join("\n"),
   "tinker.graph": [
-    "# tinker.graph 3",
+    "# tinker.graph 4",
     "card.clear exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.count exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.echo.do exits{value} faults{} reads{} writes{} calls{} uses{}",
@@ -137,6 +137,7 @@ const configs = {
     "card.open exits{found} faults{} reads{} writes{} calls{card.load} uses{}",
     "card.ping.do exits{value} faults{} reads{} writes{} calls{} uses{}",
     "card.seen exits{value} faults{} reads{} writes{} calls{} uses{}",
+    "outside . files{2} lines{12}",
     "",
   ].join("\n"),
 };

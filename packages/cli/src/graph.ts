@@ -7,6 +7,7 @@ import { coreImports, importsOf, labelOf, readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { marksIn } from "./marks";
 import { findModuleState } from "./module-state";
+import { outsideCounts } from "./outside";
 import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
 import { findWatches } from "./watch";
@@ -41,8 +42,18 @@ export declare namespace Graph {
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
+   * `outside` are the lines that end the graph: one per top-level folder with code outside
+   * `src/`, `cmds/` and `tinker/` (ADR 0186). A graph with no other line has none, so an app
+   * with no line still needs no file. A finding on one points at `tinker.graph`.
    */
-  type Of = { ops: Line[]; views: Row[]; hooks: Row[]; marks: Row[]; found: Tools.Found[] };
+  type Of = {
+    ops: Line[];
+    views: Row[];
+    hooks: Row[];
+    marks: Row[];
+    outside: Row[];
+    found: Tools.Found[];
+  };
 }
 
 /** The app's committed graph, at its root (ADR 0161). */
@@ -52,7 +63,7 @@ export const graphFile = "tinker.graph";
  * The line shape `graphText` writes. A change to the shape raises it (as npm's
  * `lockfileVersion`), so a file an older CLI wrote is one finding, not one per line (#68).
  */
-export const graphFormat = 3;
+export const graphFormat = 4;
 
 /** The first line of `tinker.graph`. A file with none is format 1: before the line, 0.34.12. */
 const formatLine = `# ${graphFile} ${graphFormat}`;
@@ -986,7 +997,7 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
-  if (!app) return { ops: [], views: [], hooks: [], marks: [], found: [] };
+  if (!app) return { ops: [], views: [], hooks: [], marks: [], outside: [], found: [] };
 
   const ops = app.operations.map((operation): Graph.Line => {
     const facts = factsOf(app.checker, operation);
@@ -1014,13 +1025,28 @@ export function graphOf(root: string): Graph.Of {
     ...findSpreads(app.checker, app.files),
     ...findModuleState(app.checker, app.files),
   ];
+  const lined = ops.length + views.length + hooks.length + marks.length > 0;
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),
     hooks: hooks.sort(byLabel),
     marks: marks.sort(byLabel),
+    outside: lined ? outsideRowsOf(root) : [],
     found,
   };
+}
+
+/**
+ * The lines that end the graph: one per top-level folder with code outside the three the graph
+ * reads (ADR 0186). No graph rule reads them: they are facts for the reader of the diff.
+ */
+function outsideRowsOf(root: string): Graph.Row[] {
+  return outsideCounts(root).map(([folder, { files, lines }]) => ({
+    path: graphFile,
+    line: 1,
+    label: `outside ${folder}`,
+    parts: [`files{${files}}`, `lines{${lines}}`],
+  }));
 }
 
 /** The graph as `tinker graph` prints it: one line per row, and an end of line after each. */
@@ -1039,10 +1065,11 @@ function formatOf(text: string) {
 }
 
 /**
- * A view's or a hook's name: `view` or `hook`, then a `<where>#<name>` word. An op may be
- * labelled `view` or `hook`.
+ * A name of two words: a view's or a hook's, `view` or `hook` then a `<where>#<name>` word; or
+ * an outside line's, `outside` then a folder. An op may be labelled `view`, `hook` or
+ * `outside`: its second word is a part, with a `{`.
  */
-const viewLabel = /^(view|hook) [^ ]*#/;
+const twoWords = /^(?:(?:view|hook) [^ ]*#|outside [^ {]+ )/;
 
 /**
  * A mark line: `mark`, a unit's label, then a `<where>#<name>` word (ADR 0178). The whole line
@@ -1051,15 +1078,15 @@ const viewLabel = /^(view|hook) [^ ]*#/;
 const markLabel = /^mark [^ {]+ [^ {]*#/;
 
 /**
- * Each line of the committed file by its label, and its line number: a view's or a hook's label
- * is its first two words. A line may end in `\r`: a checkout on Windows can give the file those ends.
+ * Each line of the committed file by its label, and its line number: a view's, a hook's or an
+ * outside line's label is its first two words. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
 function linesIn(text: string) {
   const lines = new Map<string, { line: number; parts: string[] }>();
   text.split("\n").forEach((row, index) => {
     const clean = row.trim();
     const words = markLabel.test(clean) ? [clean] : clean.split(" ");
-    const label = words.splice(0, viewLabel.test(clean) ? 2 : 1).join(" ");
+    const label = words.splice(0, twoWords.test(clean) ? 2 : 1).join(" ");
     if (label && !label.startsWith("#")) lines.set(label, { line: index + 1, parts: words });
   });
   return lines;

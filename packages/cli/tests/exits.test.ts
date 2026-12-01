@@ -57,9 +57,10 @@ const configs = {
     `});`,
   ].join("\n"),
   "tinker.graph": [
-    "# tinker.graph 3",
+    "# tinker.graph 4",
     "guard exits{refused,value} faults{} reads{} writes{} calls{} uses{}",
     "move.do exits{gone,moved} faults{} reads{} writes{} calls{} uses{}",
+    "outside . files{2} lines{13}",
     "",
   ].join("\n"),
 };
@@ -269,6 +270,8 @@ test("an exit that a page test left in the app's folder is reached", { timeout: 
     join(folder, "tests.mjs"),
     `${readFileSync(join(folder, "tests.mjs"), "utf8").replace(/process\.exit.*/, "")}\n${script}`,
   );
+  const graph = configs["tinker.graph"].replace("lines{13}", "lines{15}");
+  writeFileSync(join(folder, "tinker.graph"), graph);
 
   const { code, out } = main(["check", folder], "/");
 
