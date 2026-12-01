@@ -318,6 +318,9 @@ Duke, 08:19: no split. So:
   fields come first in the intersection.
 - A generic factory's `govern: cells` still
   narrows by `isEventFor` (a type test).
+- A false `event.is(op)` narrows nothing, as
+  `isEventFor` does. A hook that governs one
+  op keeps its false branch.
 - Devtools names the innermost failed start
   as `scope.cause`. Its state list repeats a
   state when a start or close span arrives.
