@@ -1,0 +1,144 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { remoteData, rpc } from "@tinkered/core";
+import { afterAll, expect, test } from "vite-plus/test";
+
+import { main } from "@/index";
+
+/** This package's folder: an app links its `node_modules`, with Core and zod. */
+const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+
+const folders: string[] = [];
+
+afterAll(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+});
+
+/** Capsules in each form ADR 0187 names: a governing one, one that sees all, a bare one, and
+ * one whose exports are an rpc and a remoteData. */
+const units = [
+  `import { capsule, data, operation, remoteData, rpc, tag } from "@tinkered/core";`,
+  `import { z } from "zod";`,
+  ``,
+  `const charge = operation({ label: "pay.charge", run: () => 1 });`,
+  `const ledger = data({ label: "pay.ledger", initial: 0 });`,
+  `const send = operation({ label: "audit.send", run: () => 0 });`,
+  `const waitAtMost = tag<number>({ label: "audit.waitAtMost", default: 5 });`,
+  ``,
+  `export const audit = capsule({`,
+  `  label: "audit",`,
+  `  exports: { send },`,
+  `  govern: { charge, ledger },`,
+  `  config: { waitAtMost },`,
+  `  hooks: { run: (event) => event.next(), write: (event) => event.next() },`,
+  `});`,
+  ``,
+  `export const devtools = capsule({`,
+  `  label: "devtools",`,
+  `  governance: true,`,
+  `  hooks: { run: (event) => event.next() },`,
+  `});`,
+  ``,
+  `export const quiet = capsule({ label: "quiet", hooks: { start: ({ next }) => next() } });`,
+  ``,
+  `const todos = data({ label: "todo.list", mode: "keyed", key: (t: { id: string }) => ({ id: t.id }) });`,
+  `const count = data({ label: "todo.count", initial: 0 });`,
+  `const api = rpc({ "todo.add": { input: z.string(), output: z.null() } }, { label: "todo" });`,
+  ``,
+  `export const mail = capsule({ label: "mail", exports: { api, board: remoteData({ todos, count }) } });`,
+].join("\n");
+
+const tsconfig = JSON.stringify({
+  extends: at("base/tsconfig.json"),
+  compilerOptions: { target: "esnext", module: "esnext", moduleResolution: "bundler" },
+  include: ["src"],
+});
+
+let printed: string | undefined;
+
+/** The line of the capsule with this name, from one graph of the app. */
+function lineOf(name: string) {
+  if (printed === undefined) {
+    const folder = mkdtempSync(join(tmpdir(), "tinker-capsule-line-"));
+    folders.push(folder);
+    symlinkSync(at("node_modules"), join(folder, "node_modules"));
+    for (const [path, text] of Object.entries({
+      "tsconfig.json": tsconfig,
+      "src/units.ts": units,
+    })) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+    printed = main(["graph", folder], "/").out;
+  }
+  return printed.split("\n").find((line) => line.startsWith(`capsule ${name} `));
+}
+
+/** The config and hooks parts of the lines of Core's `rpc` capsule. */
+const rpcTail =
+  "governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}";
+
+test(
+  "a capsule line names its exports by unit label, the keys of govern and config, and its hooks",
+  { timeout: 60_000 },
+  () => {
+    const line = lineOf("audit");
+
+    expect(line).toBe(
+      "capsule audit exports{send=audit.send} governs{charge,ledger} config{waitAtMost} hooks{run,write}",
+    );
+  },
+);
+
+test("a capsule with governance: true governs{*}", { timeout: 60_000 }, () => {
+  const line = lineOf("devtools");
+
+  expect(line).toBe("capsule devtools exports{} governs{*} config{} hooks{run}");
+});
+
+test("a capsule with no exports still has its line", { timeout: 60_000 }, () => {
+  const line = lineOf("quiet");
+
+  expect(line).toBe("capsule quiet exports{} governs{} config{} hooks{start}");
+});
+
+test(
+  "each capsule an rpc or remoteData export makes has its own line, named by the export's path",
+  { timeout: 60_000 },
+  () => {
+    const lines = ["mail", "mail.api", "mail.board", "mail.board.wire"].map(lineOf);
+
+    expect(lines).toEqual([
+      "capsule mail exports{api=mail.api,board=mail.board} governs{} config{} hooks{}",
+      "capsule mail.api exports{addresses,answer=todo.answer,contracts,fault,stream=todo.stream," +
+        `todo.add=mail.api/todo.add,uploads} ${rpcTail}`,
+      "capsule mail.board exports{count=todo.count,drop=remoteData.drop,faults=remoteData.faults," +
+        "invalidate=remoteData.invalidate,states=remoteData.states,todos=todo.list} " +
+        "governs{count,todos} config{load,read,refetchInterval,serve} hooks{session,start,write}",
+      "capsule mail.board.wire exports{addresses,answer=remoteData.answer,contracts," +
+        "count=mail.board.wire/count,fault,stream=remoteData.stream," +
+        `todos.ask=mail.board.wire/todos.ask,todos=mail.board.wire/todos,uploads} ${rpcTail}`,
+    ]);
+  },
+);
+
+test(
+  "the rpc and remoteData lines name the config keys and hooks Core's own capsules hold",
+  { timeout: 60_000 },
+  () => {
+    const api = rpc({});
+    const board = remoteData({});
+
+    const said = (name: string) => / config\{([^}]*)\} hooks\{([^}]*)\}$/.exec(lineOf(name) ?? "");
+    const held = (handle: { config: object; hooks: object }) => [
+      Object.keys(handle.config).sort().join(","),
+      Object.keys(handle.hooks).sort().join(","),
+    ];
+
+    expect(said("mail.api")?.slice(1)).toEqual(held(api));
+    expect(said("mail.board")?.slice(1)).toEqual(held(board));
+  },
+);

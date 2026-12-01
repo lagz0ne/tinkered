@@ -201,7 +201,7 @@ test(
     expect(main(["check", folder], "/")).toEqual({
       code: 1,
       out: [
-        "tinker.graph:3 world/step `queue.extend` moves to `lost`",
+        "tinker.graph:4 world/step `queue.extend` moves to `lost`",
         "  Right: name a state of the table in `to`.",
         "  more: tinker skill load @easel/world#world",
         "",

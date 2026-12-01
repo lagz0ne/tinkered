@@ -459,6 +459,7 @@ test(
       "mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}\n" +
         "mail.welcome exits{value} faults{} reads{mail.sent.get} writes{mail.sent.set} " +
         "calls{mail.send} uses{} tree{mail.send} own{0} depth{0} reach{2} weight{0}\n" +
+        "capsule mail exports{send=mail.send,sent=mail.sent} governs{} config{backend} hooks{}\n" +
         rooted,
     );
     expect(code).toBe(0);
@@ -1313,6 +1314,16 @@ const access = [
   `});`,
 ].join("\n");
 
+/** The capsule lines of `access`: each rpc it exports is a capsule, named by its path. */
+const accessLines = [
+  "capsule access exports{admin=access.admin,staff=access.staff,user=access.user} governs{} config{} hooks{}",
+  "capsule access.admin exports{addresses,answer=rpc.answer,contracts,fault,list=access.admin/list,stream=rpc.stream,uploads,users.me=access.admin/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule access.staff exports{addresses,answer=rpc.answer,ban=access.staff/ban,contracts,fault,stream=rpc.stream,uploads} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule access.user exports{addresses,answer=rpc.answer,contracts,fault,list=access.user/list,stream=rpc.stream,uploads,users.me=access.user/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule door exports{?} governs{} config{} hooks{}",
+  "",
+].join("\n");
+
 /** Each fault a call of a contract member can end with: Core's `Fault`, in code-unit order. */
 const faultSet = "decode,encode,failed,invalid,link,missing,refused";
 
@@ -1364,6 +1375,7 @@ test(
         `home.names exits{error,panic,value} ${wire} reads{} writes{} ` +
         `calls{access.user/list} uses{} tree{access.user/list} own{0} depth{0} reach{1} weight{0}\n` +
         `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
+        accessLines +
         rooted,
     );
   },
@@ -1391,6 +1403,7 @@ test(
     expect(out).toBe(
       "home.all exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
         "home.count exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1411,6 +1424,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1430,6 +1444,7 @@ test("a member under a key not written in the code keeps calls{?}", { timeout: 6
   expect(code).toBe(0);
   expect(out).toBe(
     "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+      accessLines +
       rooted,
   );
 });
@@ -1451,6 +1466,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.answer exits{error,panic,value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1471,6 +1487,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
+        accessLines +
         rooted,
     );
   },
@@ -1489,6 +1506,7 @@ test("two member calls give one set of faults", { timeout: 60_000 }, () => {
   expect(out).toBe(
     `home.both exits{value} ${wire} reads{} writes{} ` +
       `calls{access.user/list,access.user/users.me} uses{} tree{access.user/users.me access.user/list} own{0} depth{0} reach{2} weight{0}\n` +
+      accessLines +
       rooted,
   );
 });
@@ -1508,6 +1526,7 @@ test("a call of a plain op gives faults{}", { timeout: 60_000 }, () => {
   expect(out).toBe(
     "home.local exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
       "home.near exits{value} faults{} reads{} writes{} calls{home.local} uses{} tree{home.local} own{0} depth{0} reach{1} weight{0}\n" +
+      accessLines +
       rooted,
   );
 });
@@ -1528,6 +1547,7 @@ test(
     expect(out).toBe(
       `home.mixed exits{value} faults{?,${faultSet}} reads{} writes{} ` +
         "calls{?,access.user/users.me} uses{} tree{access.user/users.me ?} own{0} depth{0} reach{1} weight{0}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1586,6 +1606,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.whoAmI exits{value} faults{?} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1611,6 +1632,7 @@ test(
     expect(out).toBe(
       "home.codesNow exits{value} faults{} reads{access.codes.where,access.logins.get} " +
         "writes{access.codes.delete,access.logins.set} calls{} uses{} tree{if} own{1} depth{1} reach{0} weight{1}\n" +
+        accessLines +
         rooted,
     );
   },
@@ -1690,6 +1712,8 @@ test(
     expect(out).toBe(
       "home.save exits{value} faults{} reads{} writes{} calls{} uses{db.tx} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.sync exits{value} faults{} reads{} writes{} calls{} uses{db.mail,db.row,db.tx,pg.pool} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "capsule db exports{mail=db.mail,pool=pg.pool} governs{} config{} hooks{}\n" +
+        "capsule odd exports{factory=pg.pool} governs{} config{} hooks{}\n" +
         rooted,
     );
   },
@@ -1748,6 +1772,8 @@ test(
         "home.one exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.plain exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "capsule db exports{mail=db.mail,pool=pg.pool} governs{} config{} hooks{}\n" +
+        "capsule odd exports{factory=pg.pool} governs{} config{} hooks{}\n" +
         rooted,
     );
   },
@@ -1822,6 +1848,7 @@ const viewLines = [
   "view src/home/home.tsx#SignIn reads{access.codes.where,access.logins.get} " +
     "runs{access.user/users.me,home.again,home.forget}",
   "view src/home/home.tsx#default reads{} runs{home.forget}",
+  accessLines.trimEnd(),
   rooted.trimEnd(),
   "",
 ].join("\n");
@@ -1846,6 +1873,7 @@ const signInLines = [
   "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
   "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
   "view src/home/home.tsx#SignIn reads{access.logins.get} runs{home.forget}",
+  accessLines.trimEnd(),
   rooted.trimEnd(),
   "",
 ].join("\n");
@@ -1912,7 +1940,7 @@ test("a changed view line and a view line the code lacks are findings", { timeou
   expect(findings(out)).toEqual([
     "src/home/home.tsx:6 tinker/graph view src/home/home.tsx#SignIn: " +
       "runs{home.forget}, tinker.graph says runs{}",
-    "tinker.graph:6 tinker/graph view src/home/home.tsx#Gone: in tinker.graph, not in the code",
+    "tinker.graph:11 tinker/graph view src/home/home.tsx#Gone: in tinker.graph, not in the code",
   ]);
 });
 

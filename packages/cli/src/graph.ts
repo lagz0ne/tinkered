@@ -53,6 +53,7 @@ export declare namespace Graph {
   type Of = {
     ops: Line[];
     views: Row[];
+    capsules: Row[];
     hooks: Row[];
     marks: Row[];
     copies: Row[];
@@ -1020,6 +1021,206 @@ function hookRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Grap
   );
 }
 
+/**
+ * Each key of a record written in place, with its property. A record not written in place, a
+ * spread or a key the graph cannot read gives `?`: the graph never guesses a key.
+ */
+function entriesOf(record: ts.Expression | undefined) {
+  if (!record || !ts.isObjectLiteralExpression(record)) return [{ key: unseen }];
+  return record.properties.map((property) => {
+    const key = property.name && keyText(property.name);
+    return key === undefined ? { key: unseen } : { key, property };
+  });
+}
+
+/** The keys of a capsule's `exports`, `govern`, `config` or `hooks`: none when it has none. */
+function recordOf(options: ts.ObjectLiteralExpression, name: string) {
+  const property = propertyAt(options, name);
+  if (!property) return [];
+  return entriesOf(ts.isPropertyAssignment(property) ? property.initializer : undefined);
+}
+
+const keysOf = (options: ts.ObjectLiteralExpression, name: string) =>
+  sorted(new Set(recordOf(options, name).map(({ key }) => key)));
+
+/**
+ * What a capsule's hooks see (ADR 0187): `*` for `governance: true`, else the keys of `govern`.
+ * Only the literal counts, as in Core: any other value is `?`.
+ */
+function governsOf(options: ts.ObjectLiteralExpression) {
+  const governance = propertyAt(options, "governance");
+  if (!governance) return keysOf(options, "govern");
+
+  const all = ts.isPropertyAssignment(governance) ? governance.initializer.kind : undefined;
+  if (all === ts.SyntaxKind.TrueKeyword) return ["*"];
+  return all === ts.SyntaxKind.FalseKeyword ? keysOf(options, "govern") : [unseen];
+}
+
+/** The Core functions whose call makes a capsule: an export of one has lines of its own. */
+const factories = ["rpc", "remoteData"];
+
+/**
+ * The label of the unit a capsule exports under `key`: an op, a cell, a tag or a resource made
+ * by a Core call, or a capsule's export. A capsule an rpc or remoteData call makes is named as its
+ * line is: `mail.api`.
+ */
+function exportedLabel(
+  checker: ts.TypeChecker,
+  name: string,
+  key: string,
+  property: ts.ObjectLiteralElementLike,
+) {
+  const call = exportCall(checker, property);
+  const made = call && coreName(call);
+  if (made && factories.includes(made)) return `${name}.${key}`;
+  return (call ? unitIn(call) : memberUnit(checker, property))?.label;
+}
+
+/** The unit an export written as a member names: `lib.tally`, another capsule's export. */
+function memberUnit(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLike) {
+  return ts.isPropertyAssignment(property) ? unitOf(checker, property.initializer) : undefined;
+}
+
+/**
+ * One item of `exports{}`: `key=label`. A value whose type has a label, a unit the graph cannot
+ * name, is `key=?`. Any other value (a component, a plain value) has no unit: the key stands
+ * alone.
+ */
+function exportItem(
+  checker: ts.TypeChecker,
+  name: string,
+  key: string,
+  property: ts.ObjectLiteralElementLike,
+) {
+  const label = exportedLabel(checker, name, key, property);
+  if (label) return `${key}=${label}`;
+  return checker.getTypeAtLocation(property).getProperty("label") ? `${key}=${unseen}` : key;
+}
+
+/** The config keys Core's `rpc` capsule takes (rpc.ts), in code-unit order. */
+const rpcConfig = ["implement", "onError", "onFinish", "onStart", "onSuccess", "remote", "retry"];
+
+/** The exports of Core's `rpc` capsule past its contract keys that hold no unit. */
+const rpcValues = ["addresses", "contracts", "fault", "uploads"];
+
+/** The label of a capsule `rpc` makes: its `label` written as a string, else Core's `rpc`. */
+function rpcLabel(call: ts.CallExpression) {
+  const [, options] = call.arguments;
+  if (!options) return "rpc";
+  if (!ts.isObjectLiteralExpression(options)) return unseen;
+  return propertyAt(options, "label") ? (labelOf(options) ?? unseen) : "rpc";
+}
+
+/**
+ * An rpc capsule's parts, as Core's `rpc` makes it: each contract key is an op, named as the
+ * graph names a member (`sea.api/wave.press`); `answer` and `stream` are its own ops. Its run
+ * hook sees its own exports, so it governs nothing past them.
+ */
+function rpcParts(name: string, label: string, keys: string[]) {
+  const members = keys.map((key) => (key === unseen ? key : `${key}=${name}/${key}`));
+  const served = ["answer", "stream"].map(
+    (key) => `${key}=${label === unseen ? unseen : `${label}.${key}`}`,
+  );
+  return [
+    listed("exports", sorted(new Set([...members, ...served, ...rpcValues]))),
+    listed("governs", []),
+    listed("config", rpcConfig),
+    listed("hooks", ["run", "start"]),
+  ];
+}
+
+/** A cell remoteData takes is keyed when its call writes `mode: "keyed"`. */
+function isKeyed({ call }: Unit) {
+  const mode = propertyAt(call.arguments[0], "mode");
+  const value = mode && ts.isPropertyAssignment(mode) ? mode.initializer : undefined;
+  return value !== undefined && ts.isStringLiteralLike(value) && value.text === "keyed";
+}
+
+/** The units of a remoteData capsule past its cells: Core's own, labelled `remoteData.<key>`. */
+const boardUnits = ["drop", "faults", "invalidate", "states"];
+
+/**
+ * The two capsules a remoteData call makes (remote-data.ts): its cells, which govern the cells
+ * it takes, and its wire, an rpc labelled `remoteData` with a stream key per cell (and an
+ * `.ask` key per keyed cell). A cell the graph cannot read may be keyed: its wire has `?`.
+ */
+function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpression) {
+  const cells = entriesOf(call.arguments[0]).map(({ key, property }) => ({
+    key,
+    unit: cellAt(checker, property),
+  }));
+  const shown = cells.map(({ key, unit }) =>
+    key === unseen ? key : `${key}=${unit?.label ?? unseen}`,
+  );
+  const own = boardUnits.map((key) => `${key}=remoteData.${key}`);
+  const wire = cells.flatMap(({ key, unit }) => {
+    if (!unit) return [key, unseen];
+    return isKeyed(unit) ? [key, `${key}.ask`] : [key];
+  });
+  return {
+    cells: [
+      listed("exports", sorted(new Set([...shown, ...own]))),
+      listed("governs", sorted(new Set(cells.map(({ key }) => key)))),
+      listed("config", ["load", "read", "refetchInterval", "serve"]),
+      listed("hooks", ["session", "start", "write"]),
+    ],
+    wire: rpcParts(`${name}.wire`, "remoteData", sorted(new Set(wire))),
+  };
+}
+
+/**
+ * The lines of the capsules an export's rpc or remoteData call makes, named by the export's path
+ * (`sea.api`), as the graph names a contract member. A remoteData call makes two: its cells, and
+ * its wire (`sea.board.wire`).
+ */
+function madeRows(checker: ts.TypeChecker, name: string, property: ts.ObjectLiteralElementLike) {
+  const call = exportCall(checker, property);
+  const made = call && coreName(call);
+  if (!call || !made || !factories.includes(made)) return [];
+  if (made === "rpc") {
+    const keys = entriesOf(call.arguments[0]).map(({ key }) => key);
+    return [{ label: name, parts: rpcParts(name, rpcLabel(call), sorted(new Set(keys))) }];
+  }
+
+  const { cells, wire } = boardParts(checker, name, call);
+  return [
+    { label: name, parts: cells },
+    { label: `${name}.wire`, parts: wire },
+  ];
+}
+
+/**
+ * The capsule lines of one file (ADR 0187): a line for each capsule with a label written as a
+ * string, then one for each capsule an rpc or remoteData call it exports makes. A line says what
+ * the code writes: `exports{key=unit label}`, `governs{…}`, `config{…}` and `hooks{…}`.
+ */
+function capsuleRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Graph.Row[] {
+  const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  return capsulesIn(source).flatMap(({ label, options }) => {
+    const exports = recordOf(options, "exports");
+    const items = exports.map(({ key, property }) =>
+      property ? exportItem(checker, label, key, property) : key,
+    );
+    const parts = [
+      listed("exports", sorted(new Set(items))),
+      listed("governs", governsOf(options)),
+      listed("config", keysOf(options, "config")),
+      listed("hooks", keysOf(options, "hooks")),
+    ];
+    const made = exports.flatMap(({ key, property }) =>
+      property
+        ? madeRows(checker, `${label}.${key}`, property).map((row) => ({
+            path,
+            line: lineOf(property),
+            label: `capsule ${row.label}`,
+            parts: row.parts,
+          }))
+        : [],
+    );
+    return [{ path, line: lineOf(options), label: `capsule ${label}`, parts }, ...made];
+  });
+}
+
 const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
 
 /**
@@ -1029,13 +1230,25 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
-  if (!app) return { ops: [], views: [], hooks: [], marks: [], copies: [], outside: [], found: [] };
+  if (!app) {
+    return {
+      ops: [],
+      views: [],
+      capsules: [],
+      hooks: [],
+      marks: [],
+      copies: [],
+      outside: [],
+      found: [],
+    };
+  }
 
   const read = app.operations.map((operation) => opLineOf(app.checker, operation));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
   const ops = read.map(({ line }) => weighed(line, trees, scales));
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
+  const capsules = app.files.flatMap((file) => capsuleRowsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
   const found = [
@@ -1046,6 +1259,7 @@ export function graphOf(root: string): Graph.Of {
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),
+    capsules: capsules.sort(byLabel),
     hooks: hooks.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
@@ -1122,7 +1336,7 @@ function formatOf(text: string) {
  * an outside line's, `outside` then a folder. An op may be labelled `view`, `hook` or
  * `outside`: its second word is a part, with a `{`.
  */
-const twoWords = /^(?:(?:view|hook) [^ ]*#|outside [^ {]+ )/;
+const twoWords = /^(?:(?:view|hook) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
 
 /**
  * A mark line: `mark`, a unit's label, then a `<where>#<name>` word (ADR 0178). The whole line

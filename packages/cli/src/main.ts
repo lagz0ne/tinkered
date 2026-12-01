@@ -272,10 +272,10 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, hooks, marks, copies, outside, found }: Graph.Of,
+  { ops, views, capsules, hooks, marks, copies, outside, found }: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const rows = [...ops, ...views, ...hooks, ...marks, ...copies, ...outside];
+  const rows = [...ops, ...views, ...capsules, ...hooks, ...marks, ...copies, ...outside];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
@@ -414,6 +414,7 @@ function graphCommand(root: string, write: boolean): Main.Result {
   const rows = [
     ...graph.ops,
     ...graph.views,
+    ...graph.capsules,
     ...graph.hooks,
     ...graph.marks,
     ...graph.copies,
