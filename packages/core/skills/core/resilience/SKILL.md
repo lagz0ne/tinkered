@@ -5,7 +5,7 @@ description: >
   throttle or rate limit, a retry with backoff,
   a circuit breaker, or a bulkhead. Also when
   start fails with DuplicateCapsule for a
-  second wrapper.
+  second wrapper: give it a namespace.
 metadata:
   purpose: >
     Release It! and resilience4j patterns as a
@@ -414,13 +414,35 @@ export const bulkhead = capsule({
 
 ### MEDIUM: one capsule installed twice
 
-A capsule installs once in a scope. A second
-`throttler(...)` or `retry(...)` raises
-`DuplicateCapsule`.
+A second `throttler(...)` or `retry(...)` in
+the same place raises `DuplicateCapsule`.
 
-Right: one throttler per scope today. A second
-provider with its own limit waits on a Core
-decision (two installs of one capsule).
+Right: give each install but one its own
+namespace, as the second argument (ADR 0191).
+Its config, its exported cells and its start
+hook live there. A call in that namespace uses
+it; a call with none uses the default.
+
+```ts no-check
+const slack = namespace();
+
+createScope({
+  capsules: [
+    throttler({ gapMs: 100 }),
+    throttler({ gapMs: 1000 }, { ns: slack }),
+    slackPost(
+      { throttle: throttler.runner },
+      { ns: slack },
+    ),
+  ],
+});
+
+await scope.run(slackPost.send, { ns: slack });
+```
+
+A `target: "scope"` resource stays one for all
+installs. For one per install, write
+`target: "namespace"`.
 
 ## Completion
 

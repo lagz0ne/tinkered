@@ -11,6 +11,20 @@ They move to one version together.
 
 ## Unreleased
 
+### Two installs of one capsule (#73, ADR 0191)
+
+- `@tinkered/core`: an install takes a
+  namespace as a second argument:
+  `throttler({ gapMs }, { ns: slack })`.
+- Its config, its exported cells and its start
+  and close hooks live in that namespace. A
+  call in that namespace uses it.
+- One install may skip it: the default.
+- Two installs in one place raise
+  `DuplicateCapsule`.
+- A `target: "scope"` resource stays one for
+  all installs.
+
 ### tinker.graph: capsule lines (ADR 0187)
 
 `@tinkered/cli`: `tinker.graph` has one line

@@ -1,7 +1,8 @@
 # 0191 A namespace tells two installs of a capsule apart
 
 Date: 2026-12-01. Status: accepted (Duke,
-2026-12-01 22:05 to 22:21 UTC); not built.
+2026-12-01 22:05 to 22:21 UTC); built, waits
+for size room.
 Issues: #73, #82.
 Replaces: ADR 0172 (each install owns its
 units) and ADR 0188 (an install carries what
@@ -75,13 +76,18 @@ throttler({ gapMs: 100 }, { ns: mail })
 
 3. **An install with a namespace keeps its
    things there.** Its config binds in that
-   namespace. Its cells keep their state there.
-   Its units run there.
+   namespace. Its start and close hooks work
+   there. Each cell it exports starts empty
+   there, so it never reads the default
+   install's values (ADR 0059 reads through to
+   a written default).
 4. **The caller's namespace picks the install.**
    A namespace travels from caller to callee
    (ADR 0059). So a slot filled with the bare
    `throttler.runner` runs in the namespace of
-   the capsule that holds the slot.
+   its caller. Core never moves a bare call:
+   the caller names the namespace per call or
+   on a session (ADR 0059 decision 5).
 5. **One install may skip the namespace.** It
    is the default. A call with no namespace, or
    in a namespace with no install, reads through
@@ -89,9 +95,9 @@ throttler({ gapMs: 100 }, { ns: mail })
 6. **Two installs in one place fail the
    scope.** Two installs with no namespace, or
    two in the same namespace, raise
-   `DuplicateCapsule` at `createScope`. Its
-   text names the way out: give each install
-   its own `{ ns }`.
+   `DuplicateCapsule` at `createScope`. The
+   capsule skill names the way out: give each
+   install its own `{ ns }`.
 7. **Scope resources stay shared.** A resource
    with `target: "scope"` builds once at the
    root, for every install (ADR 0059 decision
@@ -100,11 +106,9 @@ throttler({ gapMs: 100 }, { ns: mail })
    and its first run raises `MissingTag`. For
    one per install, the author writes
    `target: "namespace"` (ADR 0064).
-8. **An install's run and write hooks see only
-   its namespace.** A call in `mail` reaches the
-   hooks of the `mail` install, and of the
-   default install when `mail` has none. This
-   follows from decision 3.
+8. **Run and write hooks see every call, as
+   today.** A hook that cares reads
+   `event.ns`.
 9. **No install copies.** An export is the
    handle's own object, so `===` holds.
    ADR 0188 is undone: a `remoteData` install is
@@ -130,10 +134,14 @@ createScope({
 scope.resolve(throttler.turn, { ns: slack });
 ```
 
-Here `smtpMail` has no namespace, so its runner
-uses the default install: a gap of 100 ms.
-`slackPost` runs in `slack`, so its runner uses
-the `slack` install: a gap of 1000 ms.
+A call to `smtpMail.send` with no namespace
+uses the default throttler: a gap of 100 ms.
+A call in `slack` uses the `slack` throttler:
+a gap of 1000 ms.
+
+```ts
+await scope.run(slackPost.send, { ns: slack });
+```
 
 ## What goes
 
