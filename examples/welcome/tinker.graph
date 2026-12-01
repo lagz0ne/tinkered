@@ -12,4 +12,4 @@ welcome.greet exits{value} faults{?} reads{} writes{} calls{slot:welcome.send} u
 hook audit#run reads{} writes{audit.seen.update} runs{} wraps{?} uses{}
 hook outbox#start reads{} writes{} runs{outbox.pump} wraps{} uses{}
 outside . files{1} lines{27}
-outside tests files{7} lines{229}
+outside tests files{7} lines{231}
