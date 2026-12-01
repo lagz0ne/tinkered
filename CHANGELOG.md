@@ -98,8 +98,9 @@ order.place … tree{if(order.capture
 - `tree`: the branches, callbacks and op calls
   of `run`, in code order.
 - `weight`: SonarSource Cognitive Complexity.
-  A call of an op adds its depth, and the
-  callee's tree adds at that depth.
+  Each op the calls reach counts once: the
+  depth of its first call, and its own tree at
+  that depth.
 - `depth`: the deepest nesting, through calls.
 - A `copy` line names a subtree with an op call
   that is in two places or more.

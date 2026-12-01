@@ -55,6 +55,10 @@ the growth show in the diff.
 
 ## Precedent
 
+- **CK's Response For a Class** (Chidamber
+  and Kemerer, 1994). It counts each method a
+  class can reach once, however often it is
+  called. The weight counts each op once.
 - **SonarSource Cognitive Complexity** (the
   spec, 2017+). A break in the flow adds 1. A
   nested one adds its depth too. A nested
@@ -125,26 +129,41 @@ score that fails. The reader of the diff judges.
      it a point.
 
 3. `weight` is Cognitive Complexity, with the
-   calls added:
+   calls added. Like CK's Response For a Class,
+   each op the calls reach counts once:
    - a branch adds 1, and its depth when it
      nests (`else` and a logical run add no
      depth);
    - a callback adds depth, not a point;
-   - a call of an operation adds its depth;
-   - the tree follows each call: the callee's
-     own tree adds at the depth of the call;
-   - a call that comes back to an operation on
-     the path adds 1 and stops (Sonar's
-     recursion point). It adds its depth too,
-     as each call does.
+   - each op the calls reach, through any
+     number of calls, adds the depth of its
+     shallowest call, and its own tree at that
+     depth. A second call of it adds nothing;
+   - each op in a call cycle, this op too, adds
+     1 (Sonar's recursion point). The walk does
+     not go round again;
+   - a call the graph cannot follow (`?`) adds
+     its depth at each place;
    - `??` and `case` add nothing: Sonar leaves
      out null-coalescing, and counts a `switch`
      with all its cases as 1.
 
-   `depth` is the deepest nesting on any path,
-   through calls. In the example, `order.place`
-   has 8 of its own, and `stock.reorder` has
-   one `if` at depth 2: 3 more.
+   `depth` is the deepest nesting through
+   calls, with each op at the depth it is first
+   reached. In the example, `order.place` has
+   8 of its own, and `stock.reorder` has one
+   `if` at depth 2: 3 more.
+
+   Changed in the review round (2026-12-01;
+   Duke decides): the first build added a
+   callee's tree once for each path to it. On
+   Hedl, the top op weighed 44,493. One more
+   `if` in a shared op moved 148 lines, by up to
+   622 each. With each op once, the top op
+   weighs 4,490, and the same edit moves each
+   line by 4 at most. The weight is also the
+   same in any order of calls: a cache by depth
+   gave `k.x1` 8 and `k.x2` 6 for one cycle.
 
 4. When the graph cannot see the body (`run` is
    a name, not a function written in place),

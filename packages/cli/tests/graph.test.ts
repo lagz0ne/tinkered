@@ -819,7 +819,7 @@ test(
 );
 
 test(
-  "a call back to an op on the path adds its depth and 1, and stops (ADR 0186)",
+  "an op in a call cycle adds 1, and the walk stops at an op it has reached (ADR 0186)",
   { timeout: 60_000 },
   () => {
     const ping = [
@@ -843,8 +843,119 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out.split("\n").filter((line) => line.startsWith("game."))).toEqual([
-      expect.stringMatching(/^game\.ping .* tree\{\?:\(game\.pong\)\} depth\{2\} weight\{7\}$/),
-      expect.stringMatching(/^game\.pong .* tree\{\?:\(game\.ping\)\} depth\{2\} weight\{7\}$/),
+      expect.stringMatching(/^game\.ping .* tree\{\?:\(game\.pong\)\} depth\{2\} weight\{8\}$/),
+      expect.stringMatching(/^game\.pong .* tree\{\?:\(game\.ping\)\} depth\{2\} weight\{8\}$/),
+    ]);
+    expect(code).toBe(0);
+  },
+);
+
+test(
+  "an op reached through two calls counts once, at the shallowest depth it is reached (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const ops = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `const c = operation({`,
+      `  label: "k.c",`,
+      `  run: (_, { random }) => {`,
+      `    if (random.next() < 0.5) return 1;`,
+      `    return 0;`,
+      `  },`,
+      `});`,
+      ``,
+      `const a = operation({`,
+      `  label: "k.a",`,
+      `  depends: { c },`,
+      `  run: ({ c }, { random }) => {`,
+      `    if (random.next() < 0.5) c.run();`,
+      `  },`,
+      `});`,
+      ``,
+      `const b = operation({`,
+      `  label: "k.b",`,
+      `  depends: { c },`,
+      `  run: ({ c }) => {`,
+      `    for (const _ of [1]) c.run();`,
+      `  },`,
+      `});`,
+      ``,
+      `export const top = operation({`,
+      `  label: "k.top",`,
+      `  depends: { a, b },`,
+      `  run: ({ a, b }) => {`,
+      `    a.run();`,
+      `    b.run();`,
+      `  },`,
+      `});`,
+    ].join("\n");
+    const folder = appOf({ "src/ops.ts": ops });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(out.split("\n").find((line) => line.startsWith("k.top "))).toMatch(
+      / tree\{k\.a k\.b\} depth\{2\} weight\{5\}$/,
+    );
+    expect(code).toBe(0);
+  },
+);
+
+test(
+  "in a call cycle, an op's weight does not hang on the order of its calls (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const b = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `import { c } from "./c";`,
+      ``,
+      `export const b = operation({`,
+      `  label: "k.b",`,
+      `  depends: { c },`,
+      `  run: ({ c }, { random }) => {`,
+      `    if (random.next() < 0.5) c.run();`,
+      `  },`,
+      `});`,
+    ].join("\n");
+    const c = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `import { b } from "./b";`,
+      ``,
+      `export const c = operation({ label: "k.c", depends: { b }, run: ({ b }) => b.run() });`,
+    ].join("\n");
+    const x = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `import { b } from "./b";`,
+      `import { c } from "./c";`,
+      ``,
+      `export const x1 = operation({`,
+      `  label: "k.x1",`,
+      `  depends: { b, c },`,
+      `  run: ({ b, c }) => {`,
+      `    b.run();`,
+      `    c.run();`,
+      `  },`,
+      `});`,
+      ``,
+      `export const x2 = operation({`,
+      `  label: "k.x2",`,
+      `  depends: { b, c },`,
+      `  run: ({ b, c }) => {`,
+      `    c.run();`,
+      `    b.run();`,
+      `  },`,
+      `});`,
+    ].join("\n");
+    const folder = appOf({ "src/b.ts": b, "src/c.ts": c, "src/x.ts": x });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(out.split("\n").filter((line) => line.startsWith("k.x"))).toEqual([
+      expect.stringMatching(/^k\.x1 .* tree\{k\.b k\.c\} depth\{1\} weight\{3\}$/),
+      expect.stringMatching(/^k\.x2 .* tree\{k\.c k\.b\} depth\{1\} weight\{3\}$/),
     ]);
     expect(code).toBe(0);
   },

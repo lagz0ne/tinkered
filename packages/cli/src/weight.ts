@@ -276,15 +276,53 @@ export function treeText(nodes: readonly Node[]): string {
     .join(" ");
 }
 
+/** A call of an op in a tree, with the depth of the call. */
+type Site = { label: string; level: number };
+
 /**
- * Weighs ops through their calls (ADR 0186): Sonar's increments, then each call of an op adds
- * its depth, and the callee's own tree adds at the depth of the call. A call back to an op on
- * the path adds 1 and stops (Sonar's recursion point). The sum of a callee at one depth is kept,
- * so each (op, depth) is weighed once.
+ * An op's own tree, measured once: its points at depth 0, how many of its nodes add their depth
+ * (so at depth `d` it weighs `points + nested * d`), its deepest level, and its calls of ops.
+ */
+type Own = { points: number; nested: number; depth: number; calls: Site[] };
+
+/** The name of a call the graph cannot follow: it adds its depth where it is, as a branch does. */
+const unfollowed = "?";
+
+/** Whether a node calls an op the graph can name. */
+function callsOp(at: Node): at is Node & { call: string } {
+  return at.call !== undefined && at.call !== unfollowed;
+}
+
+/** Adds a node's own increment to an op's measure. */
+function addPoints(own: Own, at: Node, level: number) {
+  own.points += at.points + (at.nested ? level : 0);
+  if (at.nested) own.nested += 1;
+}
+
+/** Measures a tree at a depth into `own`: each node's points, and each call of an op. */
+function measureOwn(nodes: readonly Node[], level: number, own: Own): Own {
+  for (const each of nodes) {
+    const below = each.nests ? level + 1 : level;
+    if (callsOp(each)) own.calls.push({ label: each.call, level });
+    else addPoints(own, each, level);
+    own.depth = Math.max(own.depth, each.nests ? below : 0);
+    measureOwn(each.children, below, own);
+  }
+  return own;
+}
+
+/**
+ * Weighs ops through their calls (ADR 0186), like CK's Response For a Class: each op the calls
+ * reach counts once. The op's own tree weighs as Sonar weighs it. Each op it reaches adds the
+ * depth it is first reached at (its shallowest call), and its own tree at that depth. Each op in
+ * a call cycle, this op too, adds 1 (Sonar's recursion point), and the walk does not go round
+ * again. A call the graph cannot follow adds its depth at each place. Each op's measure and
+ * reach are kept: they hang on the op alone.
  */
 export class Scales {
   private trees: Weight.Trees;
-  private kept = new Map<string, Weight.Sum>();
+  private owns = new Map<string, Own | undefined>();
+  private reaches = new Map<string, Map<string, number>>();
 
   constructor(trees: Weight.Trees) {
     this.trees = trees;
@@ -292,48 +330,55 @@ export class Scales {
 
   /** An op's weight and depth through its calls; `undefined` when its `run` is not seen. */
   sumOf(label: string): Weight.Sum | undefined {
-    const tree = this.trees.get(label);
-    return tree && this.weigh(tree, 0, [label]);
-  }
+    const own = this.ownOf(label);
+    if (!own) return undefined;
 
-  private weigh(nodes: readonly Node[], level: number, path: string[]): Weight.Sum {
-    const sum = { weight: 0, depth: 0 };
-    for (const each of nodes) {
-      const inner = this.node(each, level, path);
-      sum.weight += inner.weight;
-      sum.depth = Math.max(sum.depth, inner.depth);
+    const sum = { weight: own.points + this.cycled(label), depth: own.depth };
+    for (const [other, level] of this.reachOf(label)) {
+      if (other === label) sum.weight += level;
+      else this.add(sum, other, level);
     }
     return sum;
   }
 
-  private node(each: Node, level: number, path: string[]): Weight.Sum {
-    const own = each.points + (each.nested ? level : 0);
-    const below = each.nests ? level + 1 : level;
-    const inner = this.weigh(each.children, below, path);
-    const callee = this.calleeOf(each, level, path);
-
-    const weight = own + inner.weight + callee.weight;
-    const depth = Math.max(each.nests ? below : 0, inner.depth, callee.depth);
-    return { weight, depth };
+  /** Adds an op the calls reach, at the depth it is first reached at. */
+  private add(sum: Weight.Sum, label: string, level: number) {
+    const own = this.ownOf(label);
+    sum.weight += level + this.cycled(label) + (own ? own.points + own.nested * level : 0);
+    if (own?.depth) sum.depth = Math.max(sum.depth, level + own.depth);
   }
 
-  /** What the op a node calls adds; nothing for a node that calls none, or a callee not seen. */
-  private calleeOf({ call }: Node, level: number, path: string[]): Weight.Sum {
-    const sum = call === undefined ? undefined : this.callee(call, level, path);
-    return sum ?? { weight: 0, depth: 0 };
+  /** 1 when an op's calls come back to it, else 0. */
+  private cycled(label: string) {
+    return this.reachOf(label).has(label) ? 1 : 0;
   }
 
-  /** What a callee adds at the depth of its call: its own tree, or 1 when it comes back. */
-  private callee(label: string, level: number, path: string[]): Weight.Sum | undefined {
-    if (path.includes(label)) return { weight: 1, depth: level };
-    const key = `${label}@${level}`;
-    const kept = this.kept.get(key);
+  /** An op's own measure; `undefined` when its `run` is not seen. */
+  private ownOf(label: string): Own | undefined {
+    if (this.owns.has(label)) return this.owns.get(label);
+    const tree = this.trees.get(label);
+    const own = tree && measureOwn(tree, 0, { points: 0, nested: 0, depth: 0, calls: [] });
+    this.owns.set(label, own);
+    return own;
+  }
+
+  /** Each op an op's calls reach, with the shallowest depth it is reached at. */
+  private reachOf(label: string): Map<string, number> {
+    const kept = this.reaches.get(label);
     if (kept) return kept;
 
-    const tree = this.trees.get(label);
-    const sum = tree && this.weigh(tree, level, [...path, label]);
-    if (sum) this.kept.set(key, sum);
-    return sum;
+    const reach = new Map<string, number>();
+    const visit = (from: string, offset: number) => {
+      for (const site of this.ownOf(from)?.calls ?? []) {
+        const level = offset + site.level;
+        if ((reach.get(site.label) ?? Infinity) <= level) continue;
+        reach.set(site.label, level);
+        if (site.label !== label) visit(site.label, level);
+      }
+    };
+    visit(label, 0);
+    this.reaches.set(label, reach);
+    return reach;
   }
 }
 

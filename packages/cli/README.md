@@ -141,7 +141,7 @@ line per operation (ADR 0161), then one per view
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
   calls{issues.inTeam} uses{}
-  tree{issues.inTeam ? if if} depth{1}
+  tree{issues.inTeam ?: if if} depth{1}
   weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
@@ -424,11 +424,16 @@ order.place … tree{if(order.capture
   when it nests. `else` and a logical run add
   no depth. A callback adds depth, not a point.
   `??` and `case` add nothing.
-- A call of an op adds its depth. The callee's
-  own tree adds at the depth of the call.
-- A call back to an op on the path adds 1 more,
-  and stops.
-- `depth` is the deepest nesting, through calls.
+- Each op the calls reach counts once, as in
+  CK's Response For a Class. It adds the depth
+  of its shallowest call, and its own tree at
+  that depth. A second call of it adds nothing.
+- Each op in a call cycle, this op too, adds 1.
+  The walk does not go round again.
+- A call the graph cannot follow (`?`) adds its
+  depth at each place.
+- `depth` is the deepest nesting through calls,
+  with each op at the depth it is first reached.
 - A `run` passed by name prints
   `tree{?} depth{?} weight{?}`. A caller adds
   nothing for it.

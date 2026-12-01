@@ -1033,7 +1033,8 @@ export function graphOf(root: string): Graph.Of {
 
   const read = app.operations.map((operation) => opLineOf(app.checker, operation));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
-  const ops = read.map(({ line }) => weighed(line, trees, new Scales(trees)));
+  const scales = new Scales(trees);
+  const ops = read.map(({ line }) => weighed(line, trees, scales));
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
