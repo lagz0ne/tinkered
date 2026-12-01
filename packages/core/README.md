@@ -330,6 +330,8 @@ A tag export is one the capsule binds per call, such as `http.request`.
 It has no capsule check: an unbound one fails with `MissingTag`.
 
 A span of an exported unit carries `attributes.capsule`.
+A span of a unit no capsule exports takes its parent span's capsule.
+With no parent, it takes the capsule whose hook runs it (#79).
 A hook's log line carries `attributes.capsule`, the hook's capsule label.
 
 ### The record

@@ -11,6 +11,17 @@ They move to one version together.
 
 ## Unreleased
 
+### A private unit's span names its capsule (#79, ADR 0189)
+
+- `@tinkered/core`: a span of a unit that no
+  capsule exports takes its parent span's
+  `capsule`. With no parent, it takes the
+  capsule whose hook runs it. An exported unit
+  keeps its own.
+- A start hook's pump and its steps now show
+  their capsule in a trace.
+- No-rpc size cap +43 B.
+
 ### An install carries its handle's members (#82, ADR 0188)
 
 - `@tinkered/core`: a `remoteData` install

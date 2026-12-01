@@ -93,7 +93,9 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // (#86, ADR 0182): raised it by 60 B (Duke 2026-11-30 13:36 UTC card: option A).
 // The plain-name count (#82) reads the same code 20 B smaller than the hashed names did: the cap
 // moved down with it, 23610 to 23590, so it gives no new room.
-const coreCap = 23590;
+// A private unit's span takes its parent's capsule, or the capsule whose hook runs it (#79,
+// ADR 0189): +43 B (Duke 2026-12-01 13:35 UTC card: option A, +45 B asked).
+const coreCap = 23633;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.

@@ -529,20 +529,21 @@ src/outbox/index.server.ts:34 tinker/exit
 
 Devtools is a capsule too. Add
 `const trace = devtools()`, then read
-`trace.snapshot()`: each span, with the capsule
-of each exported unit.
+`trace.snapshot()`: each span, with its
+capsule. A capsule's own unit shows the capsule
+that ran it (ADR 0189).
 
 ```text
 signup.join [signup] joined
   welcome.greet [welcome]
     mail.send [mail]
       outbox.enqueue [outbox]
-outbox.pump
-  outbox.sendOne sent
+outbox.pump [outbox]
+  outbox.sendOne [outbox] sent
     mail.smtp.deliver [mail.smtp]
       throttler.runner [throttler]
-  outbox.drain drained
-    outbox.sendOne idle
+  outbox.drain [outbox] drained
+    outbox.sendOne [outbox] idle
 ```
 
 `scope.capsules` lists each install: its

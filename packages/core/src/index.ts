@@ -2420,7 +2420,8 @@ function openSpan(
 ): SpanImpl | undefined {
   if (!obs.on) return undefined;
   if (chain?.[0]?.observe === false) return undefined;
-  return Capsules.mark(new SpanImpl(obs, layer, up, name, kind), unit);
+  const above = (up ? up.attributes : Capsules).capsule;
+  return Capsules.mark(new SpanImpl(obs, layer, up, name, kind), unit, above);
 }
 
 /** Bits are drawn at open. Text is made only on read; children share the trace cache.
@@ -6531,8 +6532,15 @@ class HookCtx implements Capsule.Ctx {
   ): unknown {
     const layer = this.layer;
     const span = this.flight?.span;
-    if (layer.exts.run === undefined) return runOnce(layer, op, span, this.ns, caller, false, call);
-    return runHookCall(layer, op, span, this.ns, caller, op, call);
+    Capsules.capsule = this.ext.label;
+    try {
+      if (layer.exts.run === undefined) {
+        return runOnce(layer, op, span, this.ns, caller, false, call);
+      }
+      return runHookCall(layer, op, span, this.ns, caller, op, call);
+    } finally {
+      Capsules.capsule = undefined;
+    }
   }
   get run(): Capsule.Run {
     return (this.runner ??= ((
@@ -8134,6 +8142,8 @@ class Capsules {
   /** The last inline `depends` that passed, and its routes: a loop over one inline pays two
    * compares. */
   static lastDepends: Scope.Depends | undefined = undefined;
+  /** The label of the capsule whose hook runs now: a span with no parent takes it (#79). */
+  declare static capsule: string | undefined;
   static lastRoutes: ExtRoutes | undefined = undefined;
 
   static inlineFirst(routes: ExtRoutes, depends: Scope.Depends): ExtRoutes {
@@ -8150,10 +8160,11 @@ class Capsules {
     return routes;
   }
 
-  /** Mark a span of an exported unit with its capsule's label. */
-  static mark(span: SpanImpl, unit: object | undefined): SpanImpl {
-    const owner = (unit as Exported | undefined)?.capsule;
-    if (owner !== undefined) span.attributes.capsule = owner.label;
+  /** Mark a span with its unit's capsule. A unit no capsule exports takes its parent span's, or,
+   * with no parent, the capsule whose hook runs it (#79). */
+  static mark(span: SpanImpl, unit: object | undefined, above: unknown): SpanImpl {
+    const owner = (Object(unit) as Exported).capsule?.label ?? above;
+    if (owner !== undefined) span.attributes.capsule = owner;
 
     const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
     if (facts === undefined) return span;
