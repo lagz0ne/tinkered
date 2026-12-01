@@ -7990,7 +7990,6 @@ function nanosFromMillis(ms: number): bigint {
   return BigInt(whole) * 1_000_000n + BigInt(Math.round((ms - whole) * 1_000_000));
 }
 
-/** Only writes with capsule hooks need the onion's closures. */
 /** Whether a run or write event is for `unit` (ADR 0187), by identity, never by a name: the op,
  * the cell (or a capsule's view of it), or a marker the event's unit carries. A true answer
  * narrows the event to that unit's types, as Redux Toolkit's `isAnyOf` narrows an action; a
@@ -7998,16 +7997,18 @@ function nanosFromMillis(ms: number): bigint {
 export function isEventFor<E extends { readonly target: unknown }, X extends Capsule.Governable>(
   event: E,
   unit: X,
-): event is Capsule.For<E, X>;
+): event is Capsule.For<E, X> {
+  const target = event.target;
+  if (target === (Capsules.cells.get(unit) ?? unit)) return true;
+  if (!isTag(unit) || !(isOperation(target) || isData(target))) return false;
 
-export function isEventFor(
-  event: { readonly target: Operation.Handle<unknown, unknown> | Data.Cell<unknown> },
-  unit: object,
-): boolean {
-  if (event.target === (Capsules.cells.get(unit) ?? unit)) return true;
-  return isTag(unit) && event.target.tags?.some((fact) => fact.tag === unit) === true;
+  for (const fact of target.tags) {
+    if (fact.tag === unit) return true;
+  }
+  return false;
 }
 
+/** Only writes with capsule hooks need the onion's closures. */
 function runWriteHooks<T>(
   layer: Layer,
   target: Data.Cell<T>,
@@ -8143,7 +8144,7 @@ class Capsules {
 
     const governed = new Set<unknown>();
     for (const each of [...Object.values(exports), ...Object.values(govern)]) {
-      governed.add(Capsules.cells.get(each as object) ?? each);
+      governed.add(isReader(each) ? (Capsules.cells.get(each) ?? each) : each);
     }
 
     Capsules.assertGoverns(def.label, hooks, governed);
@@ -8186,8 +8187,12 @@ class Capsules {
   static sees(ext: Capsule.Binding, unit: object): boolean {
     const governed = Capsules.wired.get(ext)!.governed;
     if (governed === undefined || governed.has(unit)) return true;
-    const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] }).tags;
-    return facts?.some((fact) => governed.has(fact.tag)) === true;
+    if (!isOperation(unit) && !isData(unit)) return false;
+
+    for (const fact of unit.tags) {
+      if (governed.has(fact.tag)) return true;
+    }
+    return false;
   }
 
   /** A span for a capsule's start or close hook, named `<name>.start` with the attribute
