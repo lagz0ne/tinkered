@@ -499,6 +499,7 @@ New sections are lists, one term per item (vertical layout,
 - **stage from outside** — A command of a package that `tinker check` starts after its own stages, because `tinker.json` lists its name in `stages`. It reads `tinker.graph` and prints its findings, one per line (ADR 0179).
 - **mark line** — A line of `tinker.graph` for one fact of a marker on a unit: `mark`, the unit's label, where the marker is declared with its name, then the value as parts (ADR 0178).
 - **capsule line** — A line of `tinker.graph` for one capsule: `capsule`, its label, then `exports{key=label}`, `governs{…}`, `config{…}` and `hooks{…}`. A capsule that an exported rpc or remoteData makes is named by the export's path, `sea.api`; a remoteData's rpc is its **wire**, `sea.board.wire` (ADR 0187).
+- **wire** — The rpc capsule a remoteData makes. Its line is `<path>.wire` (ADR 0187).
 - **marker** — A tag made with `on` (ADR 0177). Its fact fits only the unit kinds that `on` names. Nothing binds it, and nothing reads it as a dep.
 - **flow file** — A file whose name ends in `.flow.ts` or `.flow.server.ts`. In it, a function whose body starts with `"use workflow"` or `"use step"` (a Workflow SDK workflow or step) passes `tinker/plain` (ADR 0148).
 

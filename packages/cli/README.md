@@ -403,8 +403,8 @@ capsule sea.board.wire exports{…,
   (`sea.board`) and its rpc, the wire
   (`sea.board.wire`).
 - Their parts are what Core's `rpc` and
-  `remoteData` make: the config keys and hooks
-  that Core's own capsules hold.
+  `remoteData` make: the exports, config keys
+  and hooks that Core's own capsules hold.
 - `answer` and `stream` name the rpc's label:
   `rpc.answer`, or `remoteData.answer` on a
   wire.

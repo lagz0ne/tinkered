@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { remoteData, rpc } from "@tinkered/core";
+import { createScope, remoteData, rpc } from "@tinkered/core";
 import { afterAll, expect, test } from "vite-plus/test";
 
 import { main } from "@/index";
@@ -164,19 +164,31 @@ test(
 );
 
 test(
-  "the rpc and remoteData lines name the config keys and hooks Core's own capsules hold",
+  "the rpc and remoteData lines name the exports, config keys and hooks Core's own capsules hold",
   { timeout: 60_000 },
-  () => {
+  async () => {
     const api = rpc({});
     const board = remoteData({});
+    const scope = createScope({ capsules: [api({ implement: {} }), board({ serve: true })] });
+    const [served, wire, cells] = scope.capsules.map(({ exports, config }) => [
+      [...exports].sort().join(","),
+      Object.keys(config).sort().join(","),
+    ]);
+    await scope.close();
 
-    const said = (name: string) => / config\{([^}]*)\} hooks\{([^}]*)\}$/.exec(lineOf(name) ?? "");
-    const held = (handle: { config: object; hooks: object }) => [
-      Object.keys(handle.config).sort().join(","),
-      Object.keys(handle.hooks).sort().join(","),
-    ];
+    const said = (name: string, own: string[]) => {
+      const parts = / exports\{([^}]*)\} governs\{[^}]*\} config\{([^}]*)\} hooks\{([^}]*)\}$/;
+      const [, exports = "", config, hooks] = parts.exec(lineOf(name) ?? "") ?? [];
+      const keys = exports.split(",").map((item) => item.split("=")[0]);
+      return [keys.filter((key) => !own.includes(key)).join(","), config, hooks];
+    };
+    const hooksOf = (handle: { hooks: object }) => Object.keys(handle.hooks).sort().join(",");
 
-    expect(said("mail.api")?.slice(1)).toEqual(held(api));
-    expect(said("mail.board")?.slice(1)).toEqual(held(board));
+    expect(said("mail.api", ["todo.add"])).toEqual([...served, hooksOf(api)]);
+    expect(said("mail.board.wire", ["count", "todos", "todos.ask"])).toEqual([
+      ...wire,
+      hooksOf(api),
+    ]);
+    expect(said("mail.board", ["count", "todos"])).toEqual([...cells, hooksOf(board)]);
   },
 );
