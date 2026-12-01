@@ -2,16 +2,20 @@
 name: performance
 description: >
   Use when you add a library, a schema or a
-  route to a Tinker app, or when the page or a
-  cmd starts slow, or a check prints
+  route to a Tinker app, when the page or a
+  cmd starts slow, when a far user waits for
+  the first screen, or a check prints
   tinker/budget. Loads a heavy library on
-  first use through a resource, by side.
+  first use through a resource, by side; puts
+  the first data in the HTML; opens the
+  socket early.
 metadata:
   purpose: >
     Keep the page and each cmd small at start:
     a library loads when an action needs it,
     schemas use zod/mini; a server loads at
-    start.
+    start. The first screen waits for no
+    socket.
   type: sub-skill
   library: '@tinkered/core'
   library_version: '0.36.12'
@@ -106,6 +110,12 @@ const live = await createScope({
 - An operation that runs at start loads the
   library at start. Depend on it only from the
   action that needs it.
+- easel (#107) put its menu library
+  (`@base-ui/react/menu`) behind a resource:
+  start JS 277.4 KB to 235 KB gzip. A plain
+  trigger shows until the code comes.
+- Test trap: after a click, wait for the
+  result. The code can come after the click.
 
 ## Pick by side
 
@@ -129,6 +139,131 @@ const markdown = resource({
   }),
 });
 ```
+
+## Measure one page load as one trace
+
+Find the slow step before you change code.
+
+- Send one span `page.load` for each load.
+  Its children: the document (`dns`,
+  `connect`, `tls`, `firstByte`, `download`),
+  each file, the parse, and the app start.
+- End it at an app mark: the first screen is
+  shown.
+- Send it in idle time
+  (`requestIdleCallback`), not on the hot path.
+- Read the route when the page loads, not when
+  the span goes. The user can click on before
+  it goes.
+- Use the trace of a real, far user. A browser
+  on the server host shows other costs.
+
+easel (#107), a user at 250 to 400 ms round
+trip: a route answered in 5 ms, a socket ask
+in 2 ms. The wire was the cost, not the server.
+
+## Put the first data in the HTML
+
+A far user waits for the socket. The page
+waits for no socket if the HTML holds the
+first answers. The socket keeps the data live
+after that. Prior art: TanStack Query
+`dehydrate`/`hydrate`, Remix loaders, Meteor
+fast-render.
+
+easel (#107): a canvas page opened in 1.2 to
+1.3 s, not 4.9 s. The home page showed in 0.5
+to 1.0 s, not 4.7 s.
+
+Server:
+
+- Answer the page's asks through the same
+  guards as the socket. Do not write a second
+  read path.
+- A capsule loads `transport.protocol` at
+  start, keeps `protocol.routesOf(...)`, and
+  calls `protocol.answer(...)` for each ask.
+- Keep only the `ok` replies. A refused part
+  is left out.
+- Run it in the session of the request
+  (`transport.request`), so the cookie guard
+  applies.
+- Write the replies in
+  `<script type="application/json">`, with
+  `<` escaped.
+- Send `cache-control: no-store`: the data is
+  for one user.
+
+Browser: a link capsule wraps `ws.client` and
+exports `{ call, watch }`
+(`transport.Call`, `transport.Watch`). A board
+takes it as `read`, an rpc as `remote`. The
+board does not change.
+
+- Key each reply by the address and the
+  value, with the object keys sorted.
+- `call`: a reply from the page answers once,
+  with no network. Each other call goes to
+  `ws.client`.
+- `watch` of a part from the page: push the
+  ask signal at once, then start the inner
+  watch.
+- Put in the HTML each page that people land
+  on, and the next common step. easel put each
+  page of a canvas in: about 260 B a frame,
+  and a page switch needs no socket.
+
+Board support for first data is #106.
+
+## Open the socket early
+
+On a far link, a socket open took 1.2 to 2.6 s.
+An HTTP first byte took 0.3 to 0.8 s.
+
+- Nothing that the first screen needs waits
+  for the socket.
+- Each part that is not in the HTML costs 2
+  round trips: the server's signal, then the
+  ask. A chain of parts pays 2 for each step.
+- `ws.client` opens at the first call. Open it
+  at the scope's start, or hand it a socket
+  that the page head opened:
+
+```ts no-check
+ws.client({ url, connect: "eager" });
+
+ws.client({
+  url,
+  socket: (url) => early ?? new WebSocket(url),
+});
+```
+
+The `@tinkered/bun` README shows the head
+script.
+
+## Render while the scope starts
+
+- Do not wait for `ready` before the first
+  render. The React skill shows the root.
+- A router context takes the scope as
+  `Scope.Starting`, not a union with
+  `Scope.Handle`: a union of the two fails to
+  call `run` (TS2349).
+- On a route that shows its own opening view,
+  set `pendingMs: 0, pendingMinMs: 0`. The
+  default hold cost easel 500 ms.
+
+## A heavy page loads as its own document
+
+A client move from a light page to a heavy
+page reads each part on the socket, one after
+the other (easel: 3.3 s). A TanStack Router
+link with `reloadDocument` loads the heavy
+page with its data in the HTML.
+
+- Test: a document load in the vitest browser
+  frame breaks the run. Block it with
+  `history.block({ blockerFn })`.
 
 ## Schemas
 
@@ -165,6 +300,19 @@ reason:
 Check: `tinker check` prints each entry over its
 limit, its size, and its 3 biggest packages.
 
+### HIGH: the first screen waits for the socket
+
+Wrong: the first page reads its parts over a
+socket that opens at the first call.
+
+Right: put the first answers in the HTML, and
+open the socket at the scope's start. See "Put
+the first data in the HTML" and "Open the
+socket early".
+
+Check: the `page.load` trace of a far user
+shows no socket wait before the app mark.
+
 ## Completion
 
 - A heavy library in page or cmd code sits
@@ -173,3 +321,5 @@ limit, its size, and its 3 biggest packages.
   code: `import type` only.
 - Server code imports it at the top.
 - `tinker check` prints no `tinker/budget`.
+- The first screen of each landing page reads
+  its data from the HTML.

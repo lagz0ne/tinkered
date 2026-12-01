@@ -9,6 +9,25 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+### Skill core/performance: the first screen (#107)
+
+easel's speed lessons, with its numbers. No
+code changed.
+
+- Measure one page load as one trace.
+- Put the first data in the HTML: the server
+  answers through `protocol.answer` and the
+  same guards; a link wraps `ws.client`.
+- Open the socket early (`connect: "eager"`,
+  `socket`).
+- Render while the scope starts;
+  `pendingMs: 0` on a route with its own view.
+- A heavy page loads as its own document.
+- A new mistake: the first screen waits for
+  the socket.
+
 ## 0.36.12
 
 `ws.client` takes its socket from the app (#96).
