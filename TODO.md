@@ -107,11 +107,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/capsule-line** — ADR 0187 decision 7: a capsule line in tinker.graph (format 4).
-  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: the lead reads the fix round (duplicate labels, spreads, cell mode, Core export pin).
-  Proof: build, vp check, cli tests, welcome and site `tinker check` (`--write` changed no line), prose, skills: all exit 0.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -148,6 +143,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/capsule-line** — done 2026-12-01 (ADR 0187 decision 7). `tinker.graph` format 4 gains one `capsule` line per capsule: `exports`, `governs`, `config`, `hooks`; an exported rpc or remoteData gets its own line by path, a remoteData also its wire.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer, Opus reviewer (one fix round, head `8b6f2b2b`).
+  Verify: cli tests; every committed tinker.graph rewritten with --write and its diff read; vp check; skills.
+  Proof: rebased on main `6ebba031`; gates at `e4275536`, each exit 0:
+  - `vp install`, `vp run -r build`;
+  - cli `vp run test` (299 tests);
+  - `vp check` (0 errors, 97 warnings);
+  - `vp run prose`, `vp run skills`;
+  - site and welcome `tinker check` under Bun: `tinker check: OK`, no `--write` needed.
+    No version bump: the CHANGELOG part waits under "Unreleased".
+    The `mutation` run is pending on CI.
 
 - **docs/readme-home** — done 2026-12-01. Root README and site home: capsule patterns, tinker CLI, performance. The README goes from 624 to 325 lines; the site home reads the README.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer, Opus reviewer (one fix round).
