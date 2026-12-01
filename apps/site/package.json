@@ -15,7 +15,7 @@
     "test": "bun --bun vp test",
     "check": "bun run typecheck && bun run test && bun run build",
     "check:style": "bun --bun vp check",
-    "check:plain": "bun node_modules/@tinkered/cli/dist/cli.mjs check",
+    "check:plain": "node node_modules/@tinkered/cli/dist/cli.mjs check",
     "vendor": "bun scripts/vendor.ts"
   },
   "dependencies": {

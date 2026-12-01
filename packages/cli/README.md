@@ -27,11 +27,9 @@ tinker skill list
 tinker skill load <skill>
 ```
 
-Where only Bun may run, call it with `--bun`:
-
-```bash
-bun --bun tinker check
-```
+Run it with Node, not `bun --bun`.
+It reads types through the TypeScript 7 API,
+which cannot run under Bun (ADR 0190).
 
 ## The check loop
 

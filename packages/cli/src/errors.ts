@@ -4,6 +4,11 @@ type Payloads = {
   BadConfig: { path: string; reason: string };
   /** The app has a tool's config, but not the tool. */
   MissingTool: { tool: string; reason: string };
+  /**
+   * The command runs under Bun, and the TypeScript 7 API it reads types through runs only
+   * under Node (ADR 0190).
+   */
+  NeedsNode: { runtime: string };
   /** A tool failed and printed no finding: its own output says why. */
   ToolFailed: { tool: string; output: string };
   /** A `fail` mutant of `tinker pins`: the run of `callee` inside `op` throws (ADR 0173). */

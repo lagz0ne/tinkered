@@ -526,7 +526,18 @@ function flagsOf(command: string): readonly string[] {
  */
 export function main(argv: readonly string[], cwd: string): Main.Result {
   const [command, ...args] = argv;
-  return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
+  try {
+    return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
+  } catch (error) {
+    if (!isError(error, "NeedsNode")) throw error;
+    const ran = `tinker ${argv.find((arg) => !arg.startsWith("-"))}`;
+    const why = `the TypeScript 7 API cannot run under ${error.payload.runtime}`;
+    return {
+      code: 2,
+      out: "",
+      err: `${ran} needs Node: ${why}. Run \`${ran}\` without \`--bun\`.\n`,
+    };
+  }
 }
 
 /** The commands that take only their own flags, and no value after one. */

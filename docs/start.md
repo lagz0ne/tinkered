@@ -102,7 +102,7 @@ lint: {
 
 ```json
 "scripts": {
-  "check:tinker": "bun --bun tinker check"
+  "check:tinker": "tinker check"
 }
 ```
 

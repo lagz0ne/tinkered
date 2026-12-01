@@ -20,6 +20,8 @@ import {
 import { API } from "typescript-api/sync";
 import type { Checker as TsChecker, Project, Symbol as TsSymbol } from "typescript-api/sync";
 
+import { raise } from "./errors";
+
 export declare namespace Typed {
   /**
    * The app as TS 7 reads it, for one run (ADR 0190). `project` is the app's `tsconfig.json`,
@@ -51,8 +53,12 @@ export declare namespace Typed {
 /**
  * Open TS 7 at the app's root, give `read` the app, then close TS 7's process, also on a
  * throw: one process serves one run (ADR 0190).
+ *
+ * @throws `NeedsNode` under Bun, before any work: TS 7's sync API reads `stdout._handle.fd`,
+ * which Bun does not have.
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
+  if (process.versions.bun) raise("NeedsNode", { runtime: "Bun" });
   const api = new API({ cwd: root });
   try {
     return read(openApp(root, api));
