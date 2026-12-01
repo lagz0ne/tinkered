@@ -133,6 +133,8 @@ line per operation (ADR 0161), then one per view
 - `uses`: each resource its `depends` names;
 - `tree`: its branches, callbacks and op calls
   (see Tree, depth and weight);
+- `own`: the Cognitive Complexity of its own
+  tree alone;
 - `depth`: its deepest nesting, through calls;
 - `weight`: its Cognitive Complexity, through
   calls.
@@ -141,11 +143,11 @@ line per operation (ADR 0161), then one per view
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
   calls{issues.inTeam} uses{}
-  tree{issues.inTeam ?: if if} depth{1}
-  weight{3}
+  tree{issues.inTeam ?: if if} own{3}
+  depth{1} weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
-  tree{} depth{0} weight{0}
+  tree{} own{0} depth{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -415,7 +417,7 @@ order of the code (ADR 0186):
 ```text
 order.place … tree{if(order.capture
   if(stock.reorder)) else(cart.hold)}
-  depth{3} weight{11}
+  own{8} depth{3} weight{11}
 ```
 
 - Children are in `( )`. Other code is left
@@ -435,11 +437,14 @@ order.place … tree{if(order.capture
   The walk does not go round again.
 - A call the graph cannot follow (`?`) adds its
   depth at each place.
+- `own` weighs the op's own tree alone: each
+  call of an op adds its depth, at each place,
+  and no callee tree adds.
 - `depth` is the deepest nesting through calls,
   with each op at the depth it is first reached.
 - A `run` passed by name prints
-  `tree{?} depth{?} weight{?}`. A caller adds
-  nothing for it.
+  `tree{?} own{?} depth{?} weight{?}`. A caller
+  adds nothing for it.
 - The facts never fail the check. Move a check
   to its own op: the op's own tree gets
   smaller; its `weight` stays, now named.

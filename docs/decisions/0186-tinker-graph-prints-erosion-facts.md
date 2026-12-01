@@ -86,14 +86,15 @@ score that fails. The reader of the diff judges.
 ## Decision
 
 1. Each operation line ends with its own tree,
-   then two sums through its calls:
+   its own weight, then two sums through its
+   calls:
 
    ```text
    order.place exits{done} faults{}
      reads{} writes{} calls{…} uses{…}
      tree{if(order.capture if(stock.reorder))
        else(cart.hold)}
-     depth{3} weight{11}
+     own{8} depth{3} weight{11}
    ```
 
 2. The tree holds only these nodes, in the order
@@ -161,6 +162,15 @@ score that fails. The reader of the diff judges.
    8 of its own, and `stock.reorder` has one
    `if` at depth 2: 3 more.
 
+   `own` is the weight of the op's own tree
+   alone: its branches as above, and each call
+   of an op adds its depth, at each place. No
+   callee tree adds. In the example: `own{8}`.
+   It is the number to hold against
+   SonarQube's bar for one function (rule
+   S3776: 15 by default in JS and TS). The
+   skill names the bar; no check reads it.
+
    Changed in the review round (2026-12-01;
    Duke decides): the first build added a
    callee's tree once for each path to it. On
@@ -174,7 +184,8 @@ score that fails. The reader of the diff judges.
 
 4. When the graph cannot see the body (`run` is
    a name, not a function written in place),
-   it prints `tree{?} depth{?} weight{?}`. A
+   it prints
+   `tree{?} own{?} depth{?} weight{?}`. A
    caller of it adds nothing for it.
 5. A copy is a subtree that is in two places or
    more (two ops, or twice in one op). It has
@@ -266,8 +277,9 @@ it has no span.
 ## Consequences
 
 - Each app runs `tinker check --write` once on
-  upgrade. The diff adds `tree{…}`, `depth{n}`
-  and `weight{n}` to each operation line, and
+  upgrade. The diff adds `tree{…}`, `own{n}`,
+  `depth{n}` and `weight{n}` to each operation
+  line, and
   the `copy` and `outside` lines.
 - An edit that changes a branch or a call
   changes the op's line, and the `weight` of

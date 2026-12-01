@@ -1083,6 +1083,7 @@ function weighed(line: Graph.Line, trees: Weight.Trees, scales: Scales): Graph.L
   const sum = scales.sumOf(line.label);
   const own = [
     `tree{${tree ? treeText(tree) : unseen}}`,
+    `own{${sum?.own ?? unseen}}`,
     `depth{${sum?.depth ?? unseen}}`,
     `weight{${sum?.weight ?? unseen}}`,
   ];

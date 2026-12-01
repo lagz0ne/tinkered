@@ -17,8 +17,11 @@ export declare namespace Weight {
     nests: boolean;
     call?: string;
   };
-  /** An op's weight and depth through its calls. */
-  type Sum = { weight: number; depth: number };
+  /**
+   * An op's own weight (its own tree: each call of an op adds its depth, no callee tree), and its
+   * weight and depth through its calls.
+   */
+  type Sum = { own: number; weight: number; depth: number };
   /** An op's own tree, by its label: `undefined` when the graph cannot see its `run`. */
   type Trees = Map<string, Node[] | undefined>;
   /** Each call site of an op in a `run`, by its node: the call, or a `run` handed on. */
@@ -332,12 +335,21 @@ export class Scales {
     this.trees = trees;
   }
 
-  /** An op's weight and depth through its calls; `undefined` when its `run` is not seen. */
+  /**
+   * An op's own weight, and its weight and depth through its calls; `undefined` when its `run`
+   * is not seen. The own weight is Sonar's for the op's own tree: each call of an op adds its
+   * depth, at each place.
+   */
   sumOf(label: string): Weight.Sum | undefined {
     const own = this.ownOf(label);
     if (!own) return undefined;
 
-    const sum = { weight: own.points + this.cycled(label), depth: own.depth };
+    const called = own.calls.reduce((total, { level }) => total + level, 0);
+    const sum = {
+      own: own.points + called,
+      weight: own.points + this.cycled(label),
+      depth: own.depth,
+    };
     for (const [other, level] of this.reachOf(label)) {
       if (other === label) sum.weight += level;
       else this.add(sum, other, level);

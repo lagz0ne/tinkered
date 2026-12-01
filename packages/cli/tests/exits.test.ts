@@ -58,8 +58,8 @@ const configs = {
   ].join("\n"),
   "tinker.graph": [
     "# tinker.graph 4",
-    "guard exits{refused,value} faults{} reads{} writes{} calls{} uses{} tree{?:} depth{1} weight{1}",
-    "move.do exits{gone,moved} faults{} reads{} writes{} calls{} uses{} tree{?:} depth{1} weight{1}",
+    "guard exits{refused,value} faults{} reads{} writes{} calls{} uses{} tree{?:} own{1} depth{1} weight{1}",
+    "move.do exits{gone,moved} faults{} reads{} writes{} calls{} uses{} tree{?:} own{1} depth{1} weight{1}",
     "outside . files{2} lines{13}",
     "",
   ].join("\n"),
