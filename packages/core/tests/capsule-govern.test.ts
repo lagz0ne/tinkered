@@ -110,7 +110,7 @@ test("a run hook never sees the op in its capsule's config slot (ADR 0187 5b)", 
   });
   const scope = await createScope({ capsules: [greeter({ say: shout })] }).ready;
 
-  const said = await scope.run(greeter.greet);
+  const said = scope.run(greeter.greet);
 
   expect(said).toBe("HI");
   expect(seen).toEqual(["slot.greet"]);
