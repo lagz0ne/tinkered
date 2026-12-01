@@ -99,7 +99,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **core/capsule-govern** — ADR 0187. A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: reviewer reads the diff. Duke picks the Core size cap: no-rpc is 24,438 B vs cap 23,610 B (+828 B).
+  Files outside the brief's scope, forced by `GovernsNothing` or the new spans: root README, `examples/welcome`, `bench/core-probe.mjs`, `packages/entry` tests, `tools/flight-trial` tests, `apps/site` (tide and tests), `tools/jev` labels.
+  Next: reviewer re-checks the fix round. Duke picks the Core size: trimmed, still over the cap (see the report).
   Verify: gate EXIT 0 except Core size; queued bench vs main: no slowdown in 10 scenarios.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.

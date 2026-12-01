@@ -322,8 +322,9 @@ Duke, 08:19: no split. So:
   `isEventFor` does. A hook that governs one
   op keeps its false branch.
 - Devtools names the innermost failed start
-  as `scope.cause`. Its state list repeats a
-  state when a start or close span arrives.
+  as `scope.cause`. It does not keep its own
+  start and close spans, so its state does
+  not repeat.
 - A wire tap on a slot's op (decision 5b) uses
   `governance: true` and checks the op itself:
   `examples/welcome` audit, the README's step

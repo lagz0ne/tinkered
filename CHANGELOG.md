@@ -68,6 +68,8 @@ code changed.
   index: `pool[2]`.
 - core: `scope.capsules[n].governs` lists the
   `govern` keys (`["*"]` for all).
+- core: a false `event.is(op)` now narrows
+  nothing, as `isEventFor` does.
 - core: a capsule's `start` and `close` are
   spans. An op span names the capsules that saw
   it, and marks a body a hook `replaced`.
