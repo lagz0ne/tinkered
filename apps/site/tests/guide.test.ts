@@ -52,8 +52,6 @@ const get = (path: string) => fetch(new URL(path, base));
 const file = (slug: string) =>
   Bun.file(new URL(`../src/guide/pages/${slug}.md`, import.meta.url)).text();
 
-const readme = Bun.file(new URL("../../../README.md", import.meta.url)).text();
-
 test("the list names every page in reading order, each with its first paragraph, as plain text", async () => {
   const pages = await client.run(guide.api["guide.list"], { input: null });
 
@@ -97,10 +95,12 @@ test("a page comes as HTML with the pages on each side; an unknown one is gone",
 
 test("the home shows three parts of the README, by its own headings, with its links on GitHub", async () => {
   const parts = await client.run(guide.api["guide.home"], { input: null });
-  const headings = (await readme)
-    .split("\n")
-    .filter((line) => line.startsWith("## "))
-    .map((line) => line.slice(3));
+  const readme = await Bun.file(new URL("../../../README.md", import.meta.url)).text();
+  const firsts = parts.map((part) => {
+    const body = readme.split(`\n## ${part.title}\n`)[1] ?? "";
+    const first = body.split("\n").find((line) => line.trim()) ?? "";
+    return Bun.markdown.html(first).replace(/^<p>|<\/p>\n?$/g, "");
+  });
   const html = parts.map((part) => part.html).join("");
 
   expect(parts.map((part) => part.title)).toEqual([
@@ -108,7 +108,9 @@ test("the home shows three parts of the README, by its own headings, with its li
     "tinker CLI",
     "Performance",
   ]);
-  expect(headings).toEqual(expect.arrayContaining(parts.map((part) => part.title)));
+  expect(parts.map((part) => part.html)).toEqual(
+    firsts.map((first) => expect.stringContaining(first)),
+  );
   expect(html).toContain(
     'href="https://github.com/lagz0ne/tinkered/blob/main/packages/core/skills/core/performance/SKILL.md"',
   );

@@ -18,7 +18,6 @@ export function GuideHome({ pages, parts }: { pages: readonly Entry[]; parts: re
           traces each call, and closes them.
         </p>
       </header>
-      {/* The repo's README, by part: the server reads it at build time, so the two cannot drift. */}
       {parts.map((part, at) => (
         <section className="grid-row" key={part.title}>
           <h2>
