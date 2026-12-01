@@ -92,7 +92,7 @@ own weight, its depth and its weight:
 ```text
 order.place … tree{if(order.capture
   if(stock.reorder)) else(cart.hold)}
-  own{8} depth{3} weight{11}
+  own{4} depth{3} weight{11}
 ```
 
 - `tree`: the branches, callbacks and op calls
@@ -101,7 +101,9 @@ order.place … tree{if(order.capture
   Each op the calls reach counts once: the
   depth of its first call, and its own tree at
   that depth.
-- `own`: the weight of the op's own tree alone.
+- `own`: SonarSource Cognitive Complexity of
+  the op's own tree alone. A call adds nothing,
+  so `own` is never more than `weight`.
 - `depth`: the deepest nesting, through calls.
 - A `copy` line names a subtree with an op call
   that is in two places or more.

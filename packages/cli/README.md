@@ -133,8 +133,8 @@ line per operation (ADR 0161), then one per view
 - `uses`: each resource its `depends` names;
 - `tree`: its branches, callbacks and op calls
   (see Tree, depth and weight);
-- `own`: the Cognitive Complexity of its own
-  tree alone;
+- `own`: Sonar's Cognitive Complexity of its
+  own tree alone (a call adds nothing);
 - `depth`: its deepest nesting, through calls;
 - `weight`: its Cognitive Complexity, through
   calls.
@@ -417,7 +417,7 @@ order of the code (ADR 0186):
 ```text
 order.place … tree{if(order.capture
   if(stock.reorder)) else(cart.hold)}
-  own{8} depth{3} weight{11}
+  own{4} depth{3} weight{11}
 ```
 
 - Children are in `( )`. Other code is left
@@ -437,9 +437,11 @@ order.place … tree{if(order.capture
   The walk does not go round again.
 - A call the graph cannot follow (`?`) adds its
   depth at each place.
-- `own` weighs the op's own tree alone: each
-  call of an op adds its depth, at each place,
-  and no callee tree adds.
+- `own` is Sonar's number for the op's own
+  tree alone: its branches, and 1 when its
+  calls come back to it. A call adds nothing,
+  and no callee tree adds. So `own` is never
+  more than `weight`.
 - `depth` is the deepest nesting through calls,
   with each op at the depth it is first reached.
 - A `run` passed by name prints

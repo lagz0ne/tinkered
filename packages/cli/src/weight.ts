@@ -18,8 +18,8 @@ export declare namespace Weight {
     call?: string;
   };
   /**
-   * An op's own weight (its own tree: each call of an op adds its depth, no callee tree), and its
-   * weight and depth through its calls.
+   * An op's own weight (Sonar's Cognitive Complexity of its own tree: a call adds nothing), and
+   * its weight and depth through its calls. `own` is never more than `weight`.
    */
   type Sum = { own: number; weight: number; depth: number };
   /** An op's own tree, by its label: `undefined` when the graph cannot see its `run`. */
@@ -46,7 +46,7 @@ const plain = { points: 0, nested: false, nests: false };
 /** A callback adds a level, not a point (Sonar: a lambda nests). */
 const callback = { points: 0, nested: false, nests: true };
 
-/** A call of an operation adds its depth (ADR 0186). */
+/** A call of an operation adds its depth to the weight, not to `own` (ADR 0186). */
 const opCall = { points: 0, nested: true, nests: false };
 
 type Shape = Omit<Node, "name" | "children">;
@@ -289,8 +289,9 @@ type Site = { label: string; level: number };
 /**
  * An op's own tree, measured once: its points at depth 0, how many of its nodes add their depth
  * (so at depth `d` it weighs `points + nested * d`), its deepest level, and its calls of ops.
+ * `branches` is the part of `points` that no call adds: Sonar's number for the tree.
  */
-type Own = { points: number; nested: number; depth: number; calls: Site[] };
+type Own = { points: number; branches: number; nested: number; depth: number; calls: Site[] };
 
 /** The name of a call the graph cannot follow: it adds its depth where it is, as a branch does. */
 const unfollowed = "?";
@@ -302,7 +303,9 @@ function callsOp(at: Node): at is Node & { call: string } {
 
 /** Adds a node's own increment to an op's measure. */
 function addPoints(own: Own, at: Node, level: number) {
-  own.points += at.points + (at.nested ? level : 0);
+  const points = at.points + (at.nested ? level : 0);
+  own.points += points;
+  if (at.call === undefined) own.branches += points;
   if (at.nested) own.nested += 1;
 }
 
@@ -337,17 +340,17 @@ export class Scales {
 
   /**
    * An op's own weight, and its weight and depth through its calls; `undefined` when its `run`
-   * is not seen. The own weight is Sonar's for the op's own tree: each call of an op adds its
-   * depth, at each place.
+   * is not seen. The own weight is Sonar's for the op's own tree: its branches, and 1 when its
+   * calls come back to it. A call adds nothing to it, so it is never more than the weight.
    */
   sumOf(label: string): Weight.Sum | undefined {
     const own = this.ownOf(label);
     if (!own) return undefined;
 
-    const called = own.calls.reduce((total, { level }) => total + level, 0);
+    const cycled = this.cycled(label);
     const sum = {
-      own: own.points + called,
-      weight: own.points + this.cycled(label),
+      own: own.branches + cycled,
+      weight: own.points + cycled,
       depth: own.depth,
     };
     for (const [other, level] of this.reachOf(label)) {
@@ -373,7 +376,8 @@ export class Scales {
   private ownOf(label: string): Own | undefined {
     if (this.owns.has(label)) return this.owns.get(label);
     const tree = this.trees.get(label);
-    const own = tree && measureOwn(tree, 0, { points: 0, nested: 0, depth: 0, calls: [] });
+    const own =
+      tree && measureOwn(tree, 0, { points: 0, branches: 0, nested: 0, depth: 0, calls: [] });
     this.owns.set(label, own);
     return own;
   }

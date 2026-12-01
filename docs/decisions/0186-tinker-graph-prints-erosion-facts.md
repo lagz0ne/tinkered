@@ -94,7 +94,7 @@ score that fails. The reader of the diff judges.
      reads{} writes{} calls{…} uses{…}
      tree{if(order.capture if(stock.reorder))
        else(cart.hold)}
-     own{8} depth{3} weight{11}
+     own{4} depth{3} weight{11}
    ```
 
 2. The tree holds only these nodes, in the order
@@ -159,15 +159,18 @@ score that fails. The reader of the diff judges.
    `depth` is the deepest nesting through
    calls, with each op at the depth it is first
    reached. In the example, `order.place` has
-   8 of its own, and `stock.reorder` has one
-   `if` at depth 2: 3 more.
+   4 for its branches, and 4 for the depths of
+   its three calls (1, 2 and 1).
+   `stock.reorder` has one `if` at depth 2: 3
+   more. 4 + 4 + 3 = 11.
 
-   `own` is the weight of the op's own tree
-   alone: its branches as above, and each call
-   of an op adds its depth, at each place. No
-   callee tree adds. In the example: `own{8}`.
-   It is the number to hold against
-   SonarQube's bar for one function (rule
+   `own` is Sonar's Cognitive Complexity of
+   the op's own tree alone: its branches as
+   above, and 1 when its calls come back to it.
+   A call adds nothing, and no callee tree adds.
+   In the example: `own{4}`. So `own` is never
+   more than `weight`. It is the number to
+   hold against SonarQube's bar for one function (rule
    S3776: 15 by default in JS and TS). The
    skill names the bar; no check reads it.
 

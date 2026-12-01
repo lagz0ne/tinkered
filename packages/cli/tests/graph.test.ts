@@ -215,7 +215,7 @@ const filed = (lines: string) => `# tinker.graph 4\n${lines}`;
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
   "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} tree{if .update} own{1} depth{1} weight{1}",
-  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?:(issues.inTeam)} own{3} depth{1} weight{3}",
+  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?:(issues.inTeam)} own{2} depth{1} weight{3}",
   "issue.boxed exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{slot:box} own{0} depth{0} weight{0}",
   "issue.boxes exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} own{0} depth{0} weight{0}",
   "issue.clear.do exits{cleared,kept} faults{} reads{} writes{issues.list.delete} " +
@@ -806,7 +806,7 @@ test(
 
     const lines = out.split("\n");
     expect(lines.find((line) => line.startsWith("order.place "))).toMatch(
-      / tree\{if\(order\.capture if\(stock\.reorder\)\) else\(cart\.hold\)\} own\{8\} depth\{3\} weight\{11\}$/,
+      / tree\{if\(order\.capture if\(stock\.reorder\)\) else\(cart\.hold\)\} own\{4\} depth\{3\} weight\{11\}$/,
     );
     expect(lines.find((line) => line.startsWith("stock.reorder "))).toMatch(
       / tree\{if\} own\{1\} depth\{1\} weight\{1\}$/,
@@ -835,7 +835,7 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out.split("\n").find((line) => line.startsWith("stock.all "))).toMatch(
-      / tree\{\.map\(stock\.r\)\} own\{1\} depth\{1\} weight\{1\}$/,
+      / tree\{\.map\(stock\.r\)\} own\{0\} depth\{1\} weight\{1\}$/,
     );
     expect(code).toBe(0);
   },
@@ -887,7 +887,7 @@ test(
     const line = out.split("\n").find((each) => each.startsWith("k.rules ")) ?? "";
     expect(line.slice(line.indexOf(" tree{"))).toBe(
       " tree{?? if(k.leaf) else(k.leaf) else(k.leaf) k.leaf catch(k.leaf) while while" +
-        " for(for(if(continue) if(break))) fn(k.leaf) .catch(k.leaf) && ||} own{25} depth{3} weight{19}",
+        " for(for(if(continue) if(break))) fn(k.leaf) .catch(k.leaf) && ||} own{19} depth{3} weight{19}",
     );
     expect(code).toBe(0);
   },
@@ -917,7 +917,7 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out.split("\n").find((line) => line.startsWith("stock.all "))).toMatch(
-      / tree\{fn\(stock\.r\) setTimeout\(stock\.r\) \.catch\(stock\.r\)\} own\{3\} depth\{1\} weight\{1\}$/,
+      / tree\{fn\(stock\.r\) setTimeout\(stock\.r\) \.catch\(stock\.r\)\} own\{0\} depth\{1\} weight\{1\}$/,
     );
     expect(code).toBe(0);
   },
@@ -1218,7 +1218,7 @@ test(
       / tree\{\?\} own\{\?\} depth\{\?\} weight\{\?\}$/,
     );
     expect(lines.find((line) => line.startsWith("stock.caller "))).toMatch(
-      / tree\{\?:\(stock\.named\)\} own\{2\} depth\{1\} weight\{2\}$/,
+      / tree\{\?:\(stock\.named\)\} own\{1\} depth\{1\} weight\{2\}$/,
     );
     expect(code).toBe(0);
   },
