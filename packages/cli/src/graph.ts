@@ -1035,9 +1035,22 @@ function entriesOf(record: ts.Expression | undefined) {
   });
 }
 
+/**
+ * The property the options hold under `key`: the last one written, as in JS. A spread after it,
+ * or any spread when no key is written, may write the key: that is `?`, never a guess.
+ */
+function writtenAt(options: ts.ObjectLiteralExpression, key: string) {
+  for (const property of [...options.properties].reverse()) {
+    if (ts.isSpreadAssignment(property)) return unseen;
+    if (property.name && keyText(property.name) === key) return property;
+  }
+  return undefined;
+}
+
 /** The keys of a capsule's `exports`, `govern`, `config` or `hooks`: none when it has none. */
 function recordOf(options: ts.ObjectLiteralExpression, name: string) {
-  const property = propertyAt(options, name);
+  const property = writtenAt(options, name);
+  if (property === unseen) return [{ key: unseen }];
   if (!property) return [];
   return entriesOf(ts.isPropertyAssignment(property) ? property.initializer : undefined);
 }
@@ -1050,7 +1063,8 @@ const keysOf = (options: ts.ObjectLiteralExpression, name: string) =>
  * Only the literal counts, as in Core: any other value is `?`.
  */
 function governsOf(options: ts.ObjectLiteralExpression) {
-  const governance = propertyAt(options, "governance");
+  const governance = writtenAt(options, "governance");
+  if (governance === unseen) return [unseen];
   if (!governance) return keysOf(options, "govern");
 
   const all = ts.isPropertyAssignment(governance) ? governance.initializer.kind : undefined;
@@ -1110,7 +1124,10 @@ function rpcLabel(call: ts.CallExpression) {
   const [, options] = call.arguments;
   if (!options) return "rpc";
   if (!ts.isObjectLiteralExpression(options)) return unseen;
-  return propertyAt(options, "label") ? (labelOf(options) ?? unseen) : "rpc";
+
+  const label = writtenAt(options, "label");
+  if (label === unseen) return unseen;
+  return label ? (labelOf(options) ?? unseen) : "rpc";
 }
 
 /**

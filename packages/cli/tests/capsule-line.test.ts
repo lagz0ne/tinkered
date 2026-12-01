@@ -17,8 +17,8 @@ afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-/** Capsules in each form ADR 0187 names: a governing one, one that sees all, a bare one, and
- * one whose exports are an rpc and a remoteData. */
+/** Capsules in each form ADR 0187 names: a governing one, one that sees all, a bare one, one
+ * whose exports are an rpc and a remoteData, and one whose options hold a spread. */
 const units = [
   `import { capsule, data, operation, remoteData, rpc, tag } from "@tinkered/core";`,
   `import { z } from "zod";`,
@@ -49,6 +49,11 @@ const units = [
   `const api = rpc({ "todo.add": { input: z.string(), output: z.null() } }, { label: "todo" });`,
   ``,
   `export const mail = capsule({ label: "mail", exports: { api, board: remoteData({ todos, count }) } });`,
+  ``,
+  `const extra = { hooks: {} };`,
+  `const named = { label: "far" };`,
+  `const far = rpc({ "far.ask": { input: z.string(), output: z.null() } }, { ...named });`,
+  `export const wide = capsule({ label: "wide", config: { waitAtMost }, ...extra, exports: { send, far } });`,
 ].join("\n");
 
 const tsconfig = JSON.stringify({
@@ -121,6 +126,20 @@ test(
       "capsule mail.board.wire exports{addresses,answer=remoteData.answer,contracts," +
         "count=mail.board.wire/count,fault,stream=remoteData.stream," +
         `todos.ask=mail.board.wire/todos.ask,todos=mail.board.wire/todos,uploads} ${rpcTail}`,
+    ]);
+  },
+);
+
+test(
+  "a spread in the options gives ? for each part the literal does not write after it",
+  { timeout: 60_000 },
+  () => {
+    const lines = ["wide", "wide.far"].map(lineOf);
+
+    expect(lines).toEqual([
+      "capsule wide exports{far=wide.far,send=audit.send} governs{?} config{?} hooks{?}",
+      "capsule wide.far exports{addresses,answer=?,contracts,far.ask=wide.far/far.ask,fault,stream=?," +
+        `uploads} ${rpcTail}`,
     ]);
   },
 );

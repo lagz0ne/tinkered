@@ -367,6 +367,9 @@ The file holds each part, empty too:
 - `hooks`: the name of each hook.
 - A record not written in place, a spread, or a
   key the graph cannot read gives `?`.
+- A spread in the options may write any part.
+  A part not written after the last spread
+  gives `?`: `config{?}`.
 - No graph rule reads a capsule line.
 - Two capsules with one label give two lines
   with one name. The check matches each by its
@@ -405,6 +408,8 @@ capsule sea.board.wire exports{…,
 - `answer` and `stream` name the rpc's label:
   `rpc.answer`, or `remoteData.answer` on a
   wire.
+- A spread in the rpc's options may write its
+  label: then `answer=?` and `stream=?`.
 - An rpc or a remoteData that no capsule
   exports gives no line: one handle could have
   two names.

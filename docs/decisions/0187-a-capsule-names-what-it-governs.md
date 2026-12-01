@@ -367,6 +367,10 @@ Duke, 08:19: no split. So:
 - Lines with one name are sorted by the whole
   line, so `--write` gives the same file each
   run.
+- A spread in the options may write any part.
+  A part not written after the last spread is
+  `?`: `config{?}`. On an rpc, a spread that
+  may write the label gives `answer=?`.
 - The parts of those lines are what Core's
   `rpc` and `remoteData` make. The CLI holds
   them by name, as it holds contract members. A
