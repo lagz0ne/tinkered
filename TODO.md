@@ -109,8 +109,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/capsule-line** — ADR 0187 decision 7: a capsule line in tinker.graph (format 4).
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: reviewer reads `cli/capsule-line`; the lead checks the naming of rpc and remoteData lines (ADR 0187 "As built").
-  Proof: build, vp check, cli 296 tests, welcome and site tests and `tinker check`, prose, skills: all exit 0.
+  Next: the lead reads the fix round (duplicate labels, spreads, cell mode, Core export pin).
+  Proof: build, vp check, cli tests, welcome and site `tinker check` (`--write` changed no line), prose, skills: all exit 0.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
