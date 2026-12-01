@@ -129,6 +129,7 @@ test.each(replies)(
     const recorded: unknown[] = [];
     const outcomes = capsule({
       label: "read webhook outcomes",
+      governance: true,
       hooks: {
         run(event) {
           if (event.op.label !== "deliver signed webhook") return event.next();

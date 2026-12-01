@@ -21,6 +21,7 @@ const observed = resource({
 const observeMeta = { role: "state", explain: "Records each boundary call" } as const;
 const observe = capsule({
   label: "observe protocol boundary",
+  governance: true,
   hooks: {
     run(event) {
       const value = event.next();

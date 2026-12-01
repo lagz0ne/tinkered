@@ -32,6 +32,7 @@ const faultMeta = { role: "state", explain: "Counts the calls left to fail" } as
 const driverMeta = { role: "handler", explain: "Fails one routed call" } as const;
 const failingCalls = capsule({
   label: "routing failure driver",
+  governance: true,
   hooks: {
     run(event) {
       if (event.op.label === "create payment intent" || event.op.label === "read supplier offer") {
