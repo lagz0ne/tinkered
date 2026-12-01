@@ -9,6 +9,7 @@ import { graphOf, slotMark, unseen } from "./graph";
 import type { Graph } from "./graph";
 import { emptyOf, none } from "./mutant";
 import type { Mutant } from "./mutant";
+import { withTypes } from "./typed";
 
 export declare namespace Pins {
   /**
@@ -274,7 +275,7 @@ export function readPins(root: string, since?: string): Pins.Report {
     .map((path) => path.replaceAll("\\", "/"))
     .filter((path) => testFile.test(path))
     .sort();
-  const { ops, hooks } = graphOf(root);
+  const { ops, hooks } = withTypes(root, graphOf);
   const chosen = since === undefined ? ops : opsSince(root, ops, since);
   if (!chosen.length) {
     return { kind: "ran", mutants: 0, files: files.length, untraced: [], live: [] };

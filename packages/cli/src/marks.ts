@@ -1,11 +1,31 @@
 import { relative } from "node:path";
 
-import ts from "typescript-api";
+import { SyntaxKind } from "typescript-api/ast";
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
+} from "typescript-api/ast";
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isCallExpression,
+  isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+} from "typescript-api/ast/is";
 
-import { coreName, isCoreFile, ownSymbol } from "./core-code";
+import { coreName, isCoreSymbol, ownSymbol } from "./core-code";
 import { labelOf } from "./exits";
 import type { Exits } from "./exits";
 import type { Graph } from "./graph";
+import { isStringLiteralLike, memberName } from "./typed";
+import type { Typed } from "./typed";
 
 /** The Core calls that make a unit with `tags`: its facts (ADR 0129). */
 const makers = new Set(["operation", "resource", "data"]);
@@ -14,34 +34,34 @@ const makers = new Set(["operation", "resource", "data"]);
 const word = /^[^\s{},]+$/;
 
 /** A literal as a word: text and numbers as written, `?` for what the code does not say. */
-function wordOf(node: ts.Expression) {
-  if (ts.isStringLiteralLike(node)) {
+function wordOf(node: Expression) {
+  if (isStringLiteralLike(node)) {
     return word.test(node.text) ? node.text : JSON.stringify(node.text);
   }
-  if (ts.isNumericLiteral(node)) return node.text;
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return "true";
-  return node.kind === ts.SyntaxKind.FalseKeyword ? "false" : "?";
+  if (isNumericLiteral(node)) return node.text;
+  if (node.kind === SyntaxKind.TrueKeyword) return "true";
+  return node.kind === SyntaxKind.FalseKeyword ? "false" : "?";
 }
 
 /** The value under `as const`, `satisfies` or brackets: these say nothing of the value. */
-function bare(node: ts.Expression): ts.Expression {
+function bare(node: Expression): Expression {
   const wrapped =
-    ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node);
+    isAsExpression(node) || isSatisfiesExpression(node) || isParenthesizedExpression(node);
   return wrapped ? bare(node.expression) : node;
 }
 
 /** One part: `to{kept}`, or `from{claimed,asked}` for a list, in the order it is written. */
-function partOf(name: string, value: ts.Expression) {
-  const items = ts.isArrayLiteralExpression(value)
+function partOf(name: string, value: Expression) {
+  const items = isArrayLiteralExpression(value)
     ? value.elements.map((item) => wordOf(bare(item)))
     : [wordOf(value)];
   return `${name}{${items.join(",")}}`;
 }
 
 /** The parts of one key of an object. A key with no value written beside it says `?`. */
-function keyParts(prefix: string, property: ts.ObjectLiteralElementLike): string[] {
-  const name = `${prefix}${property.name?.getText() ?? "?"}`;
-  return ts.isPropertyAssignment(property) ? partsAt(name, property.initializer) : [`${name}{?}`];
+function keyParts(prefix: string, property: ObjectLiteralElementLike): string[] {
+  const name = `${prefix}${memberName(property)?.getText() ?? "?"}`;
+  return isPropertyAssignment(property) ? partsAt(name, property.initializer) : [`${name}{?}`];
 }
 
 /**
@@ -49,32 +69,29 @@ function keyParts(prefix: string, property: ts.ObjectLiteralElementLike): string
  * object in an object, `from.0.live{false}` for an object in a list. The line keeps one
  * level of braces, so a reader splits it as it splits each line of the graph.
  */
-function partsAt(name: string, written: ts.Expression): string[] {
+function partsAt(name: string, written: Expression): string[] {
   const value = bare(written);
-  if (ts.isObjectLiteralExpression(value)) {
+  if (isObjectLiteralExpression(value)) {
     const parts = value.properties.flatMap((property) => keyParts(`${name}.`, property));
     return parts.length ? parts : [`${name}{}`];
   }
-  const items = ts.isArrayLiteralExpression(value) ? value.elements.map(bare) : [];
-  if (!items.some(ts.isObjectLiteralExpression)) return [partOf(name, value)];
+  const items = isArrayLiteralExpression(value) ? value.elements.map(bare) : [];
+  if (!items.some(isObjectLiteralExpression)) return [partOf(name, value)];
   return items.flatMap((item, index) => partsAt(`${name}.${index}`, item));
 }
 
 /** A fact's value as parts: one for each key of an object, else one `value{…}`. */
-function partsOf(written: ts.Expression | undefined) {
+function partsOf(written: Expression | undefined) {
   if (!written) return [];
   const value = bare(written);
-  if (!ts.isObjectLiteralExpression(value)) return partsAt("value", value);
+  if (!isObjectLiteralExpression(value)) return partsAt("value", value);
   return value.properties.flatMap((property) => keyParts("", property));
 }
 
 /** A tag made with `on`: its type is Core's `Tag.Marker` (ADR 0177). */
-function isMarker(checker: ts.TypeChecker, made: ts.Expression) {
-  const alias = checker.getTypeAtLocation(made).aliasSymbol;
-  return (
-    alias?.name === "Marker" &&
-    alias.declarations?.some((each) => isCoreFile(each.getSourceFile())) === true
-  );
+function isMarker(checker: Typed.Checker, made: Expression) {
+  const alias = checker.getTypeAtLocation(made).getAliasSymbol();
+  return alias?.name === "Marker" && isCoreSymbol(alias);
 }
 
 /** The package of a file under `node_modules`: `@easel/world`, or `zod`. */
@@ -92,35 +109,35 @@ const whereOf = (root: string, file: string) =>
  * package, `src/marks.ts#state` for one of the app. A package ships types, so its label is not
  * in the code: the declaration is the one name the code gives each marker.
  */
-function nameOf(checker: ts.TypeChecker, root: string, made: ts.Expression) {
-  const symbol = ownSymbol(checker, ts.isPropertyAccessExpression(made) ? made.name : made);
+function nameOf(checker: Typed.Checker, root: string, made: Expression) {
+  const symbol = ownSymbol(checker, isPropertyAccessExpression(made) ? made.name : made);
   const [declared] = symbol?.declarations ?? [];
   if (!symbol || !declared) return "?";
-  return `${whereOf(root, declared.getSourceFile().fileName)}#${symbol.name}`;
+  return `${whereOf(root, declared.path)}#${symbol.name}`;
 }
 
 /** Each call in a unit's `tags`, through a list written in place. */
-function factsIn(tags: ts.Expression): ts.CallExpression[] {
-  if (ts.isCallExpression(tags)) return [tags];
-  return ts.isArrayLiteralExpression(tags) ? tags.elements.flatMap(factsIn) : [];
+function factsIn(tags: Expression): CallExpression[] {
+  if (isCallExpression(tags)) return [tags];
+  return isArrayLiteralExpression(tags) ? tags.elements.flatMap(factsIn) : [];
 }
 
 /** A call that makes a unit with `tags`: its options, and what `tags` holds. */
-function taggedUnit(checker: ts.TypeChecker, node: ts.Node) {
-  if (!ts.isCallExpression(node) || !makers.has(coreName(checker, node.expression) ?? "")) return;
+function taggedUnit(checker: Typed.Checker, node: Node) {
+  if (!isCallExpression(node) || !makers.has(coreName(checker, node.expression) ?? "")) return;
   const [options] = node.arguments;
-  if (!options || !ts.isObjectLiteralExpression(options)) return;
+  if (!options || !isObjectLiteralExpression(options)) return;
 
-  const tags = options.properties.find((each) => each.name?.getText() === "tags");
-  return tags && ts.isPropertyAssignment(tags) ? { options, tags: tags.initializer } : undefined;
+  const tags = options.properties.find((each) => memberName(each)?.getText() === "tags");
+  return tags && isPropertyAssignment(tags) ? { options, tags: tags.initializer } : undefined;
 }
 
 /** The mark lines of one unit, at the line of its call. */
 function rowsOf(
-  checker: ts.TypeChecker,
+  checker: Typed.Checker,
   root: string,
   at: { path: string; line: number },
-  unit: { options: ts.ObjectLiteralExpression; tags: ts.Expression },
+  unit: { options: ObjectLiteralExpression; tags: Expression },
 ): Graph.Row[] {
   const label = labelOf(unit.options) ?? "?";
   const facts = factsIn(unit.tags).filter((fact) => isMarker(checker, fact.expression));
@@ -137,16 +154,16 @@ function rowsOf(
  * twice. A plain tag's fact gives no line.
  */
 export function marksIn(
-  checker: ts.TypeChecker,
+  checker: Typed.Checker,
   root: string,
   { path, source }: Exits.File,
 ): Graph.Row[] {
   const rows: Graph.Row[] = [];
-  const visit = (node: ts.Node) => {
+  const visit = (node: Node) => {
     const unit = taggedUnit(checker, node);
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     if (unit) rows.push(...rowsOf(checker, root, { path, line }, unit));
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return rows;

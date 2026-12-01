@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import ts from "typescript-api";
+import { SyntaxKind } from "typescript-api/ast";
+import type { Node } from "typescript-api/ast";
+
+import { sourceOf } from "./typed";
+import type { Typed } from "./typed";
 
 /** The top-level folders whose code the graph reads: no `outside` line names them. */
 const graphed = new Set(["src", "cmds", "tinker"]);
@@ -38,22 +42,18 @@ function walked(root: string, folder: string): string[] {
   });
 }
 
-/** How a code file is parsed: its doc comments are comments, not nodes, so no line counts them. */
-const parsing = {
-  languageVersion: ts.ScriptTarget.Latest,
-  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-};
-
 /**
  * The lines of a file that hold code, as cloc counts them: a line that is not blank and not only
  * a comment. It reads the parsed tokens, so a `//` inside a string is code, and a blank line
- * inside a template string is not.
+ * inside a template string is not. TS 7 parses a doc comment into a `JSDoc` node: it is a
+ * comment still, so its lines count only where code shares them.
  */
-function codeLines(path: string, text: string) {
-  const source = ts.createSourceFile(path, text, parsing, true);
+function codeLines(app: Typed.App, path: string, text: string) {
+  const source = sourceOf(app, path, text);
 
   const lines = new Set<number>();
-  const visit = (node: ts.Node) => {
+  const visit = (node: Node) => {
+    if (node.kind === SyntaxKind.JSDoc) return;
     const children = node.getChildren(source);
     if (children.length) return children.forEach(visit);
 
@@ -87,7 +87,8 @@ function isOutsideCode(root: string, path: string) {
  * Each top-level folder that holds code outside `src/`, `cmds/` and `tinker/`, sorted by name
  * (ADR 0186): its code files and their code lines.
  */
-export function outsideCounts(root: string) {
+export function outsideCounts(app: Typed.App) {
+  const { root } = app;
   const counts = new Map<string, { files: number; lines: number }>();
   for (const path of gitFiles(root) ?? walked(root, "")) {
     if (!isOutsideCode(root, path)) continue;
@@ -95,7 +96,7 @@ export function outsideCounts(root: string) {
     const folder = folderOf(path);
     const count = counts.get(folder) ?? { files: 0, lines: 0 };
     count.files += 1;
-    count.lines += codeLines(path, readFileSync(join(root, path), "utf8"));
+    count.lines += codeLines(app, path, readFileSync(join(root, path), "utf8"));
     counts.set(folder, count);
   }
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1));

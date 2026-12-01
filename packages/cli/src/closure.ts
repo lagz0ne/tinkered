@@ -1,30 +1,44 @@
-import ts from "typescript-api";
+import { SyntaxKind } from "typescript-api/ast";
+import type { BindingName, Identifier, Node } from "typescript-api/ast";
+import {
+  isBindingElement,
+  isFunctionDeclaration,
+  isIdentifier,
+  isJsxAttribute,
+  isMethodDeclaration,
+  isOmittedExpression,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isTypeNode,
+  isVariableDeclaration,
+} from "typescript-api/ast/is";
 
 import { enclosingFn, isFn, walk } from "./tree";
 import type { Fn } from "./tree";
 
 /** The names a binding declares: `a`, `{ a, b: c }`, `[a, ...b]`. */
-export function bindingNames(binding: ts.BindingName, into: Set<string>) {
-  if (ts.isIdentifier(binding)) {
+export function bindingNames(binding: BindingName, into: Set<string>) {
+  if (isIdentifier(binding)) {
     into.add(binding.text);
     return;
   }
   for (const item of binding.elements) {
-    if (!ts.isOmittedExpression(item)) bindingNames(item.name, into);
+    if (!isOmittedExpression(item) && item.name) bindingNames(item.name, into);
   }
 }
 
-function declares(node: ts.Node, into: Set<string>) {
-  if (ts.isParameter(node) || ts.isVariableDeclaration(node)) bindingNames(node.name, into);
-  if (ts.isFunctionDeclaration(node) && node.name) into.add(node.name.text);
+function declares(node: Node, into: Set<string>) {
+  if (isParameterDeclaration(node) || isVariableDeclaration(node)) bindingNames(node.name, into);
+  if (isFunctionDeclaration(node) && node.name) into.add(node.name.text);
 }
 
 /** The names a function declares for itself: its parameters, its locals, its inner functions. */
 function ownNames(fn: Fn) {
   const names = new Set<string>();
-  const visit = (node: ts.Node) => {
+  const visit = (node: Node) => {
     declares(node, names);
-    if (!isFn(node)) ts.forEachChild(node, visit);
+    if (!isFn(node)) node.forEachChild(visit);
   };
   for (const parameter of fn.parameters) bindingNames(parameter.name, names);
   if (fn.body) visit(fn.body);
@@ -49,18 +63,18 @@ function outerNames(fn: Fn) {
 }
 
 /** A name in a place that reads no value: a property's name, a member's key, a JSX attribute. */
-function keyOnly(node: ts.Identifier) {
+function keyOnly(node: Identifier) {
   const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
-  if (ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent)) {
+  if (isPropertyAccessExpression(parent)) return parent.name === node;
+  if (isPropertyAssignment(parent) || isMethodDeclaration(parent)) {
     return parent.name === node;
   }
-  return ts.isJsxAttribute(parent) || (ts.isBindingElement(parent) && parent.propertyName === node);
+  return isJsxAttribute(parent) || (isBindingElement(parent) && parent.propertyName === node);
 }
 
 /** A name read as a value. */
-function reads(node: ts.Node): node is ts.Identifier {
-  return ts.isIdentifier(node) && !keyOnly(node);
+function reads(node: Node): node is Identifier {
+  return isIdentifier(node) && !keyOnly(node);
 }
 
 /**
@@ -75,11 +89,11 @@ export function closes(fn: Fn) {
 
   const inner = innerNames(fn);
   let found = false;
-  const visit = (node: ts.Node) => {
-    if (found || ts.isTypeNode(node)) return;
-    found = node.kind === ts.SyntaxKind.ThisKeyword;
+  const visit = (node: Node) => {
+    if (found || isTypeNode(node)) return;
+    found = node.kind === SyntaxKind.ThisKeyword;
     found ||= reads(node) && around.has(node.text) && !inner.has(node.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn.body);
 

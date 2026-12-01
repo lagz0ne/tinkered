@@ -1,0 +1,149 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import type {
+  Identifier,
+  Node,
+  NoSubstitutionTemplateLiteral,
+  ObjectLiteralElementLike,
+  PropertyName,
+  ScriptKind,
+  SourceFile,
+  StringLiteral,
+} from "typescript-api/ast";
+import {
+  isIdentifier,
+  isNoSubstitutionTemplateLiteral,
+  isSpreadAssignment,
+  isStringLiteral,
+} from "typescript-api/ast/is";
+import { API } from "typescript-api/sync";
+import type { Checker as TsChecker, Project, Symbol as TsSymbol } from "typescript-api/sync";
+
+export declare namespace Typed {
+  /**
+   * The app as TS 7 reads it, for one run (ADR 0190). `project` is the app's `tsconfig.json`,
+   * when it has one; `held` are the files its program holds, by full path.
+   */
+  type App = { root: string; api: API; project?: Project; held: ReadonlySet<string> };
+  /**
+   * The checker calls the CLI makes. One call is one round trip to TS 7's process, so
+   * `getSymbolAtLocation` reads each name of the app's files from one batch per file, asked
+   * before the walk (ADR 0190 decision 3). Any other node it asks for on its own.
+   */
+  type Checker = Pick<
+    TsChecker,
+    | "getAwaitedType"
+    | "getNonNullableType"
+    | "getShorthandAssignmentValueSymbol"
+    | "getSignatureFromDeclaration"
+    | "getTypeAtLocation"
+    | "getTypeOfSymbol"
+    | "getTypeOfSymbolAtLocation"
+    | "getTypePredicateOfSignature"
+    | "typeToString"
+  > & {
+    getSymbolAtLocation(node: Node): TsSymbol | undefined;
+    getAliasedSymbol(symbol: TsSymbol): TsSymbol;
+  };
+}
+
+/**
+ * Open TS 7 at the app's root, give `read` the app, then close TS 7's process, also on a
+ * throw: one process serves one run (ADR 0190).
+ */
+export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
+  const api = new API({ cwd: root });
+  try {
+    return read(openApp(root, api));
+  } finally {
+    api.close();
+  }
+}
+
+/** The app with its `tsconfig.json` open: TS 7 reads the config, as `tsc` does. */
+function openApp(root: string, api: API): Typed.App {
+  const config = join(root, "tsconfig.json");
+  if (!existsSync(config)) return { root, api, held: new Set() };
+
+  const [project] = api.createSnapshot({ openProjects: [config] }).getProjects();
+  return { root, api, project, held: new Set(project?.program.getSourceFileNames()) };
+}
+
+/**
+ * The parse of a file of the app, by its path from the root: the program's own, so no file is
+ * parsed twice, or a parse of `text` for a file the program does not hold.
+ */
+export function sourceOf(
+  { root, api, project, held }: Typed.App,
+  path: string,
+  text: string,
+  scriptKind?: ScriptKind,
+): SourceFile {
+  const name = join(root, path);
+  const file = held.has(name) ? project?.program.getSourceFile(name) : undefined;
+  return file ?? api.createSourceFile(name, text, { scriptKind }).sourceFile;
+}
+
+/** Every name in a file, in code order. */
+function namesIn(file: SourceFile) {
+  const names: Identifier[] = [];
+  const visit = (node: Node): void => {
+    if (isIdentifier(node)) names.push(node);
+    node.forEachChild(visit);
+  };
+  visit(file);
+  return names;
+}
+
+/**
+ * The project's checker, with the symbol of each name in `files` asked first, one batch per
+ * file. An alias's target is asked once per symbol: the checker interns symbols, so one symbol
+ * is one object. The answers are the checker's own: only the round trips are fewer.
+ */
+export function checkerOf({ checker }: Project, files: readonly SourceFile[]): Typed.Checker {
+  const symbols = new Map<Node, TsSymbol | undefined>();
+  for (const file of files) {
+    const names = namesIn(file);
+    if (!names.length) continue;
+    const found = checker.getSymbolAtLocation(names);
+    names.forEach((name, at) => symbols.set(name, found[at]));
+  }
+
+  const targets = new Map<TsSymbol, TsSymbol>();
+  const aliasedOf = (symbol: TsSymbol) => {
+    const target = targets.get(symbol) ?? checker.getAliasedSymbol(symbol);
+    targets.set(symbol, target);
+    return target;
+  };
+
+  return {
+    getSymbolAtLocation: (node) =>
+      symbols.has(node) ? symbols.get(node) : checker.getSymbolAtLocation(node),
+    getAliasedSymbol: aliasedOf,
+    getAwaitedType: checker.getAwaitedType,
+    getNonNullableType: checker.getNonNullableType,
+    getShorthandAssignmentValueSymbol: checker.getShorthandAssignmentValueSymbol,
+    getSignatureFromDeclaration: checker.getSignatureFromDeclaration,
+    getTypeAtLocation: checker.getTypeAtLocation,
+    getTypeOfSymbol: checker.getTypeOfSymbol,
+    getTypeOfSymbolAtLocation: checker.getTypeOfSymbolAtLocation,
+    getTypePredicateOfSignature: checker.getTypePredicateOfSignature,
+    typeToString: checker.typeToString,
+  };
+}
+
+/**
+ * The name of an object literal's member. TS 7 types a spread with no `name`; TS 5.9 gave it an
+ * absent one.
+ */
+export function memberName(member: ObjectLiteralElementLike): PropertyName | undefined {
+  return isSpreadAssignment(member) ? undefined : member.name;
+}
+
+/** A string written as a literal: `"a"`, or a template with no `\${}`. TS 7 has no such guard. */
+export function isStringLiteralLike(
+  node: Node,
+): node is StringLiteral | NoSubstitutionTemplateLiteral {
+  return isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node);
+}

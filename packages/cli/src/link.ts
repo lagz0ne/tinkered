@@ -1,9 +1,21 @@
-import ts from "typescript-api";
+import { ScriptKind } from "typescript-api/ast";
+import type { JsxAttributeValue, JsxOpeningLikeElement, Node } from "typescript-api/ast";
+import {
+  isJsxAttribute,
+  isJsxExpression,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isNoSubstitutionTemplateLiteral,
+  isStringLiteral,
+  isTemplateExpression,
+} from "typescript-api/ast/is";
 
 import type { Check } from "./check";
+import { sourceOf } from "./typed";
+import type { Typed } from "./typed";
 
 /** What one `<a>` says, by attribute name: the value as written, or none for a bare name. */
-type Attributes = ReadonlyMap<string, ts.JsxAttributeValue | undefined>;
+type Attributes = ReadonlyMap<string, JsxAttributeValue | undefined>;
 
 /** A scheme, as in `https:`, `mailto:` or `tel:`: the link leaves the app. */
 const scheme = /^[a-z][\w+.-]*:/i;
@@ -19,14 +31,14 @@ const file = /^[^?#]*\.\w+(?:[?#]|$)/;
  * The text of a value written out: a string, in braces or not, or a template literal with `…` for
  * each substitution. A template that starts with a substitution cannot be read: no text.
  */
-function textOf(value: ts.JsxAttributeValue | undefined) {
-  const written = value && ts.isJsxExpression(value) ? value.expression : value;
+function textOf(value: JsxAttributeValue | undefined) {
+  const written = value && isJsxExpression(value) ? value.expression : value;
   if (!written) return;
 
-  if (ts.isStringLiteral(written) || ts.isNoSubstitutionTemplateLiteral(written)) {
+  if (isStringLiteral(written) || isNoSubstitutionTemplateLiteral(written)) {
     return written.text;
   }
-  if (!ts.isTemplateExpression(written) || !written.head.text) return;
+  if (!isTemplateExpression(written) || !written.head.text) return;
   return (
     written.head.text + written.templateSpans.map(({ literal }) => `…${literal.text}`).join("")
   );
@@ -68,18 +80,18 @@ function leaves(attributes: Attributes) {
  * The attributes of one `<a>`, or none when it has a spread: the spread may hold a `target` or
  * `rel` the rule cannot read.
  */
-function attributesOf(link: ts.JsxOpeningLikeElement) {
-  const attributes = new Map<string, ts.JsxAttributeValue | undefined>();
+function attributesOf(link: JsxOpeningLikeElement) {
+  const attributes = new Map<string, JsxAttributeValue | undefined>();
   for (const attribute of link.attributes.properties) {
-    if (!ts.isJsxAttribute(attribute)) return;
+    if (!isJsxAttribute(attribute)) return;
     attributes.set(attribute.name.getText(), attribute.initializer);
   }
   return attributes;
 }
 
 /** The `href` of an `<a>` that is a finding: written out, a page inside the app, and it stays. */
-function inAppHref(node: ts.Node) {
-  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+function inAppHref(node: Node) {
+  if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
   if (node.tagName.getText() !== "a") return;
 
   const attributes = attributesOf(node);
@@ -94,10 +106,10 @@ function inAppHref(node: ts.Node) {
  * the scope of Next.js `no-html-link-for-pages`: only a link to a page of the app, so a link to a
  * file passes. What the rule cannot read is no finding: the rule does not guess.
  */
-export function findLink({ path, text }: Check.Source): Check.Finding[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+export function findLink(app: Typed.App, { path, text }: Check.Source): Check.Finding[] {
+  const source = sourceOf(app, path, text, ScriptKind.TSX);
   const findings: Check.Finding[] = [];
-  const visit = (node: ts.Node) => {
+  const visit = (node: Node) => {
     const href = inAppHref(node);
     if (href !== undefined) {
       findings.push({
@@ -107,7 +119,7 @@ export function findLink({ path, text }: Check.Source): Check.Finding[] {
         what: `\`${href}\`: a plain <a href> to an in-app path reloads the page`,
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(source);

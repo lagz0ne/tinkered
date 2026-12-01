@@ -9,6 +9,8 @@ import { findLink } from "./link";
 import { findPage } from "./page";
 import { findPlain } from "./plain";
 import type { own } from "./rules";
+import { withTypes } from "./typed";
+import type { Typed } from "./typed";
 
 export declare namespace Check {
   /** A rule id, as the skills name it (ADR 0143 decision 4). */
@@ -240,18 +242,19 @@ function gapsDoc(root: string, path: string): Check.Source {
  *
  * @throws `BadConfig` when `tinker.json` is not the shape `Check.Config` names.
  */
-export function readApp(root: string) {
+export function readApp(app: Typed.App) {
+  const { root } = app;
   const config = configOf(root);
-  const app = sourcesOf(root, appFiles, appFile);
+  const code = sourcesOf(root, appFiles, appFile);
   const page = pageSources(root, config.page ?? {});
 
   const found = [
-    ...findPlain(app, config.plain?.entries ?? {}),
-    ...page.flatMap(findPage),
-    ...page.filter(({ path }) => path.endsWith("x")).flatMap(findLink),
-    ...app.filter(({ path }) => appCode.test(path)).flatMap(findBarrel),
+    ...findPlain(app, code, config.plain?.entries ?? {}),
+    ...page.flatMap((source) => findPage(app, source)),
+    ...page.filter(({ path }) => path.endsWith("x")).flatMap((source) => findLink(app, source)),
+    ...code.filter(({ path }) => appCode.test(path)).flatMap((source) => findBarrel(app, source)),
   ];
-  const sources = [...new Map([...app, ...page].map((source) => [source.path, source])).values()];
+  const sources = [...new Map([...code, ...page].map((source) => [source.path, source])).values()];
   return {
     sources,
     found,
@@ -271,7 +274,7 @@ export function readApp(root: string) {
  * @throws `BadConfig` when that file is not the shape `Check.Config` names.
  */
 export function check(root: string): Check.Report {
-  const { sources, found, doc } = readApp(root);
+  const { sources, found, doc } = withTypes(root, readApp);
   const { findings, gaps } = doc ? applyGaps(found, sources, doc) : { findings: found, gaps: [] };
 
   findings.sort(

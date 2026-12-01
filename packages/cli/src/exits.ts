@@ -1,9 +1,28 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import ts from "typescript-api";
+import type {
+  Node,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
+  SourceFile,
+} from "typescript-api/ast";
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isMethodDeclaration,
+  isNamedImports,
+  isObjectLiteralExpression,
+  isPropertyAssignment,
+  isStringLiteral,
+} from "typescript-api/ast/is";
+import { TypeFlags } from "typescript-api/sync";
+import type { Type } from "typescript-api/sync";
 
 import type { Tools } from "./tools";
+import { checkerOf, isStringLiteralLike, memberName } from "./typed";
+import type { Typed } from "./typed";
 
 export declare namespace Exits {
   /**
@@ -20,17 +39,17 @@ export declare namespace Exits {
     line: number;
     end: number;
     label: string;
-    options: ts.ObjectLiteralExpression;
-    run: ts.ObjectLiteralElementLike;
+    options: ObjectLiteralExpression;
+    run: ObjectLiteralElementLike;
     exits: string[];
   };
   /** A file of the app's own code, and its path from the app's root. */
-  type File = { path: string; source: ts.SourceFile };
+  type File = { path: string; source: SourceFile };
   /**
    * The app's own files, its operations, and the checker that read them: it resolves the names
    * they use.
    */
-  type App = { checker: ts.TypeChecker; files: File[]; operations: Operation[] };
+  type App = { checker: Typed.Checker; files: File[]; operations: Operation[] };
 }
 
 /** The exit of a return with no `kind` of its own. */
@@ -48,22 +67,25 @@ export const appCode = /^(?:src|cmds)\//;
 /** A test file declares no exit: its operations are fixtures. */
 const testFile = /\.test\.[mc]?tsx?$/;
 
-function kindsOf(checker: ts.TypeChecker, type: ts.Type) {
+/** A union's members, or the type alone. */
+const partsOf = (type: Type) => (type.isUnionType() ? type.getTypes() : undefined) ?? [type];
+
+function kindsOf(checker: Typed.Checker, type: Type) {
   const kind = type.getProperty("kind");
   if (!kind) return [];
 
   const of = checker.getTypeOfSymbol(kind);
-  const parts = of.isUnion() ? of.types : [of];
-  return parts.every((part) => part.isStringLiteral()) ? parts.map((part) => part.value) : [];
+  const parts = partsOf(of);
+  return parts.every((part) => part.isStringLiteralType()) ? parts.map((part) => part.value) : [];
 }
 
 /** Each exit a return type holds: a union gives one per member, and a promise gives its value's. */
-function exitsOf(checker: ts.TypeChecker, returned: ts.Type) {
+function exitsOf(checker: Typed.Checker, returned: Type) {
   const type = checker.getAwaitedType(returned) ?? returned;
-  if (type.flags & ts.TypeFlags.Never) return [];
+  if (type.flags & TypeFlags.Never) return [];
 
   const exits = new Set<string>();
-  for (const part of type.isUnion() ? type.types : [type]) {
+  for (const part of partsOf(type)) {
     if (checker.typeToString(part) === refusal) {
       exits.add("refused");
       continue;
@@ -75,64 +97,65 @@ function exitsOf(checker: ts.TypeChecker, returned: ts.Type) {
 }
 
 /** The names a file imports from a package, by name: `import { a, b as c } from "…"`. */
-export function importsOf(source: ts.SourceFile, from: string) {
+export function importsOf(source: SourceFile, from: string) {
   return source.statements.flatMap((statement) => {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
+    if (!isImportDeclaration(statement) || !isStringLiteral(statement.moduleSpecifier)) {
       return [];
     }
     const names = statement.importClause?.namedBindings;
     const named = statement.moduleSpecifier.text === from;
-    return named && names && ts.isNamedImports(names) ? [...names.elements] : [];
+    return named && names && isNamedImports(names) ? [...names.elements] : [];
   });
 }
 
 /** The names a file imports from Core. */
-export const coreImports = (source: ts.SourceFile) => importsOf(source, "@tinkered/core");
+export const coreImports = (source: SourceFile) => importsOf(source, "@tinkered/core");
 
 /** The name `operation` has in this file, when it comes from Core. */
-function coreOperation(source: ts.SourceFile) {
+function coreOperation(source: SourceFile) {
   return coreImports(source).find(
     (element) => (element.propertyName ?? element.name).text === "operation",
   )?.name.text;
 }
 
-function member(options: ts.ObjectLiteralExpression, name: string) {
-  return options.properties.find(
-    (property) => property.name && ts.isIdentifier(property.name) && property.name.text === name,
-  );
+function member(options: ObjectLiteralExpression, name: string) {
+  return options.properties.find((property) => {
+    const key = memberName(property);
+    return key && isIdentifier(key) && key.text === name;
+  });
 }
 
 /** The return type of an operation's `run`, written as a property or as a method. */
-function returnOf(checker: ts.TypeChecker, run: ts.ObjectLiteralElementLike) {
-  if (ts.isMethodDeclaration(run)) {
+function returnOf(checker: Typed.Checker, run: ObjectLiteralElementLike) {
+  if (isMethodDeclaration(run)) {
     return checker.getSignatureFromDeclaration(run)?.getReturnType();
   }
-  if (!ts.isPropertyAssignment(run)) return undefined;
+  if (!isPropertyAssignment(run)) return undefined;
   return checker.getTypeAtLocation(run.initializer).getCallSignatures()[0]?.getReturnType();
 }
 
 /** The options of a call of `operation`, when the call has them as a literal. */
-function optionsOf(node: ts.Node, operation: string) {
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return undefined;
+function optionsOf(node: Node, operation: string) {
+  if (!isCallExpression(node) || !isIdentifier(node.expression)) return undefined;
   const [options] = node.arguments;
   if (node.expression.text !== operation || !options) return undefined;
-  return ts.isObjectLiteralExpression(options) ? options : undefined;
+  return isObjectLiteralExpression(options) ? options : undefined;
 }
 
 /** An operation's label, when it is a literal: a tool cannot name a label made at run time. */
-export function labelOf(options: ts.ObjectLiteralExpression) {
+export function labelOf(options: ObjectLiteralExpression) {
   const label = member(options, "label");
-  if (!label || !ts.isPropertyAssignment(label)) return undefined;
-  return ts.isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
+  if (!label || !isPropertyAssignment(label)) return undefined;
+  return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
-function operationsIn(checker: ts.TypeChecker, source: ts.SourceFile, path: string) {
+function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) {
   const operation = coreOperation(source);
   const found: Exits.Operation[] = [];
   if (!operation) return found;
 
-  const visit = (node: ts.Node) => {
-    ts.forEachChild(node, visit);
+  const visit = (node: Node) => {
+    node.forEachChild(visit);
     const options = optionsOf(node, operation);
     const label = options && labelOf(options);
     const run = options && member(options, "run");
@@ -150,26 +173,21 @@ function operationsIn(checker: ts.TypeChecker, source: ts.SourceFile, path: stri
 
 /**
  * The app's own files and its operations, read with the types of the app's own `tsconfig.json`.
- * An app with no `tsconfig.json` has none.
+ * An app with no `tsconfig.json` has none. Only an app file's tree is fetched from TS 7.
  */
-export function readOperations(root: string): Exits.App | undefined {
-  const config = join(root, "tsconfig.json");
-  if (!existsSync(config)) return undefined;
+export function readOperations({ root, project, held }: Typed.App): Exits.App | undefined {
+  if (!project) return undefined;
 
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    config,
-    {},
-    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined },
-  );
-  if (!parsed) return undefined;
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
-  const checker = program.getTypeChecker();
-
-  const files = program.getSourceFiles().flatMap((source): Exits.File[] => {
-    const path = relative(root, source.fileName).replaceAll("\\", "/");
-    if (source.isDeclarationFile || !appCode.test(path) || testFile.test(path)) return [];
-    return [{ path, source }];
+  const files = [...held].flatMap((name): Exits.File[] => {
+    const path = relative(root, name).replaceAll("\\", "/");
+    if (!appCode.test(path) || testFile.test(path)) return [];
+    const source = project.program.getSourceFile(name);
+    return source && !source.isDeclarationFile ? [{ path, source }] : [];
   });
+  const checker = checkerOf(
+    project,
+    files.map(({ source }) => source),
+  );
   const operations = files.flatMap(({ path, source }) => operationsIn(checker, source, path));
   return { checker, files, operations };
 }

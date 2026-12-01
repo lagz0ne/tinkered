@@ -21,6 +21,8 @@ import { fixOf, listSkills, loadSkill, sectionsOf } from "./skills";
 import type { Skills } from "./skills";
 import { runStage, runTests, runTools } from "./tools";
 import type { Tools } from "./tools";
+import type { Typed } from "./typed";
+import { withTypes } from "./typed";
 
 export declare namespace Main {
   /** What the command would print and exit with. Nothing is printed here. */
@@ -131,18 +133,10 @@ function failed(
  * error; its own findings are rules. The graph stage runs no app code, so it comes before the
  * tests (ADR 0161); no gap allows a graph finding.
  */
-function stages(root: string, write: boolean, quick: boolean): Main.Report {
-  const {
-    sources,
-    found,
-    doc,
-    tests,
-    graphRules,
-    outside,
-    budgets = {},
-    typesTool,
-  } = readApp(root);
-  const tools = runTools(root, sources, typesTool);
+function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
+  const { root } = app;
+  const { sources, found, doc, tests, graphRules, outside, budgets = {}, typesTool } = readApp(app);
+  const tools = runTools(app, sources, typesTool);
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
   const own = all.filter(isOwn);
@@ -159,7 +153,7 @@ function stages(root: string, write: boolean, quick: boolean): Main.Report {
   if (broken.length) return failed(root, "rules", broken, gaps);
 
   const ran = [...tools.ran, `rules (${sources.length} files)`];
-  const clean = afterRules(root, write, {
+  const clean = afterRules(app, write, {
     ran,
     skipped: tools.skipped,
     gaps,
@@ -239,7 +233,7 @@ function afterExits(root: string, write: boolean, lines: string[], ops: Graph.Li
  * `tinker.effects` once the tests pass (ADR 0175 point 14).
  */
 function afterRules(
-  root: string,
+  app: Typed.App,
   write: boolean,
   {
     ran,
@@ -257,7 +251,8 @@ function afterRules(
     tests?: string;
   },
 ): Main.Report {
-  const graph = graphOf(root);
+  const { root } = app;
+  const graph = graphOf(app);
   const changed = graphStage(root, write, graph, graphRules);
   if (changed.length) return failed(root, "graph", changed, gaps);
 
@@ -398,7 +393,7 @@ const codes: Readonly<Record<Main.Report["kind"], number>> = {
 function checkCommand(root: string, json: boolean, write: boolean, quick: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker check: no folder at ${root}\n` };
   try {
-    const report = stages(root, write, quick);
+    const report = withTypes(root, (app) => stages(app, write, quick));
     const out = json ? `${JSON.stringify(report)}\n` : text(report);
     return { code: codes[report.kind], out, err: "" };
   } catch (error) {
@@ -419,7 +414,7 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
-  const graph = graphOf(root);
+  const graph = withTypes(root, graphOf);
   const rows = [
     ...graph.ops,
     ...graph.views,

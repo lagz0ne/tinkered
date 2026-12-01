@@ -1,0 +1,27 @@
+diff --git a/lib/getExePath.js b/lib/getExePath.js
+index 0bb4ab39e13e7ecb504e87660ebc72ac634d32f3..8c253b0a3ea6211b0f7f91fc364628b929873432 100644
+--- a/lib/getExePath.js
++++ b/lib/getExePath.js
+@@ -13,7 +13,7 @@ export default function getExePath() {
+     const baseName = pkgName.startsWith("@") ? pkgName.split("/")[1] : pkgName;
+     const expectedBinName = baseName === "typescript" ? "tsc" : "tsgo";
+     const binNames = pkg.bin && typeof pkg.bin === "object" ? Object.keys(pkg.bin) : [];
+-    if (binNames.length !== 1 || binNames[0] !== expectedBinName) {
++    if (binNames.length > 1 || (binNames.length === 1 && binNames[0] !== expectedBinName)) {
+         throw new Error(`Expected ${pkgName} to declare exactly one bin entry named ${expectedBinName}.`);
+     }
+     let binName = expectedBinName;
+diff --git a/package.json b/package.json
+index 35eb74baa0c6b810e5d819f9f6ef52fae1207cec..96b6f7b21c93f7ec55a48a3df242758cb3755e10 100644
+--- a/package.json
++++ b/package.json
+@@ -32,9 +32,6 @@
+         "vendor",
+         "NOTICE.txt"
+     ],
+-    "bin": {
+-        "tsc": "./bin/tsc"
+-    },
+     "exports": {
+         "./package.json": "./package.json",
+         "./schemas/tsconfig.schema.json": "./schemas/tsconfig.schema.json",

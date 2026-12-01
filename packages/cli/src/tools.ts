@@ -4,13 +4,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import ts from "typescript-api";
+import { getLeadingCommentRanges, getTrailingCommentRanges } from "typescript-api/ast";
+import type { CommentRange, Node, SourceFile, SwitchStatement } from "typescript-api/ast";
+import {
+  isArrowFunction,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isMethodDeclaration,
+  isSwitchStatement,
+} from "typescript-api/ast/is";
 
 import type { Check } from "./check";
 import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
 import { gates, taught } from "./rules";
+import { sourceOf } from "./typed";
+import type { Typed } from "./typed";
 
 export declare namespace Tools {
   /**
@@ -234,12 +244,12 @@ const gateNames = Object.keys(gates).map((code) => code.replace(/^.+\((.+)\)$/, 
  * Each comment of a file, as the parser reads it: a `//` in a string is no comment. It reads
  * around every token, so a comment after a `,` counts too.
  */
-function commentsOf({ path, text }: Check.Source) {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const ranges = new Map<number, ts.CommentRange>();
-  const visit = (node: ts.Node): void => {
-    const leading = ts.getLeadingCommentRanges(text, node.pos) ?? [];
-    for (const range of [...leading, ...(ts.getTrailingCommentRanges(text, node.end) ?? [])]) {
+function commentsOf(app: Typed.App, { path, text }: Check.Source) {
+  const source = sourceOf(app, path, text);
+  const ranges = new Map<number, CommentRange>();
+  const visit = (node: Node): void => {
+    const leading = getLeadingCommentRanges(text, node.pos) ?? [];
+    for (const range of [...leading, ...(getTrailingCommentRanges(text, node.end) ?? [])]) {
       ranges.set(range.pos, range);
     }
     for (const child of node.getChildren(source)) visit(child);
@@ -256,9 +266,9 @@ function commentsOf({ path, text }: Check.Source) {
  * A comment in the app's code that turns a gate off. The lint then reports nothing there, so
  * the check reports the comment, once: an exception to a gate is a gap row (ADR 0156).
  */
-function turnedOff(source: Check.Source): Tools.Found[] {
+function turnedOff(app: Typed.App, source: Check.Source): Tools.Found[] {
   if (!/lint-disable/.test(source.text)) return [];
-  return commentsOf(source).flatMap(({ line, text }) => {
+  return commentsOf(app, source).flatMap(({ line, text }) => {
     const match = disable.exec(text);
     if (!match) return [];
     const [list = ""] = (match[1] ?? "").replace(/\*\/$/, "").split("--");
@@ -274,20 +284,20 @@ function turnedOff(source: Check.Source): Tools.Found[] {
 }
 
 /** The `switch` that starts on 1-based `line`, as the parser reads it. */
-function switchAt(source: ts.SourceFile, line: number): ts.SwitchStatement | undefined {
-  const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart()).line;
-  const visit = (node: ts.Node): ts.SwitchStatement | undefined =>
-    ts.isSwitchStatement(node) && lineOf(node) === line - 1 ? node : ts.forEachChild(node, visit);
+function switchAt(source: SourceFile, line: number): SwitchStatement | undefined {
+  const lineOf = (node: Node) => source.getLineAndCharacterOfPosition(node.getStart()).line;
+  const visit = (node: Node): SwitchStatement | undefined =>
+    isSwitchStatement(node) && lineOf(node) === line - 1 ? node : node.forEachChild(visit);
   return visit(source);
 }
 
 /** A function's body, when the node is a function that has one. */
-function bodyOf(node: ts.Node): ts.Node | undefined {
+function bodyOf(node: Node): Node | undefined {
   const isFunction =
-    ts.isFunctionDeclaration(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node);
+    isFunctionDeclaration(node) ||
+    isFunctionExpression(node) ||
+    isArrowFunction(node) ||
+    isMethodDeclaration(node);
   return isFunction ? node.body : undefined;
 }
 
@@ -295,10 +305,10 @@ function bodyOf(node: ts.Node): ts.Node | undefined {
  * The lines from the start of the function around the `switch` on `line` to the start of its
  * body. `tsc` puts TS7030 there: on the name, or on the arrow.
  */
-function headOf(root: string, { path, line }: Tools.Found) {
-  const text = readFileSync(join(root, path), "utf8");
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  let node: ts.Node | undefined = switchAt(source, line);
+function headOf(app: Typed.App, { path, line }: Tools.Found) {
+  const text = readFileSync(join(app.root, path), "utf8");
+  const source = sourceOf(app, path, text);
+  let node: Node | undefined = switchAt(source, line);
   while (node && !bodyOf(node)) node = node.parent;
   const body = node && bodyOf(node);
   if (!node || !body) return undefined;
@@ -312,11 +322,11 @@ function headOf(root: string, { path, line }: Tools.Found) {
  * TS7030 (or TS2366, with a return type) at the head of the function around it. Keep the one
  * that names the kind.
  */
-function once(root: string, found: readonly Tools.Found[]) {
+function once(app: Typed.App, found: readonly Tools.Found[]) {
   const heads = found
     .filter(({ rule }) => rule === "tinker/kind")
     .flatMap((kind) => {
-      const head = headOf(root, kind);
+      const head = headOf(app, kind);
       return head ? [head] : [];
     });
   const isHead = ({ path, line, rule }: Tools.Found) =>
@@ -343,10 +353,11 @@ function once(root: string, found: readonly Tools.Found[]) {
  * @throws `ToolFailed` when a tool fails and prints no finding.
  */
 export function runTools(
-  root: string,
+  app: Typed.App,
   sources: readonly Check.Source[],
   tool: Check.Types = "tsc",
 ): Tools.Report {
+  const { root } = app;
   const ran: string[] = [];
   const skipped: string[] = [];
   const types: Tools.Found[] = [];
@@ -359,7 +370,7 @@ export function runTools(
 
   if (globSync(viteConfig, { cwd: root }).length) {
     const found = lint(root);
-    types.push(...found.types, ...sources.flatMap(turnedOff));
+    types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
     rules.push(...found.rules);
     ran.push("lint");
     if (found.off.length) {
@@ -367,7 +378,7 @@ export function runTools(
     }
   } else skipped.push("lint (no vite.config)");
 
-  return { types: once(root, types), rules, ran, skipped };
+  return { types: once(app, types), rules, ran, skipped };
 }
 
 /** A finding line of a stage from outside. A `tinker/` id is never a stage's own. */

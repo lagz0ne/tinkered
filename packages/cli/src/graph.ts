@@ -1,8 +1,47 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import ts from "typescript-api";
+import { SyntaxKind } from "typescript-api/ast";
+import type {
+  BindingElement,
+  BindingName,
+  CallExpression,
+  Declaration,
+  Expression,
+  Identifier,
+  Node,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
+  ParameterDeclaration,
+  PropertyName,
+  SourceFile,
+  VariableDeclaration,
+} from "typescript-api/ast";
+import {
+  isArrowFunction,
+  isBindingElement,
+  isCallExpression,
+  isClassDeclaration,
+  isElementAccessExpression,
+  isExportAssignment,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isMethodDeclaration,
+  isObjectBindingPattern,
+  isObjectLiteralExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isShorthandPropertyAssignment,
+  isSpreadAssignment,
+  isStringLiteral,
+  isVariableDeclaration,
+  isVariableStatement,
+} from "typescript-api/ast/is";
+import { SymbolFlags } from "typescript-api/sync";
+import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
+import { isCoreSymbol } from "./core-code";
 import { coreImports, importsOf, labelOf, readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { marksIn } from "./marks";
@@ -10,6 +49,8 @@ import { findModuleState } from "./module-state";
 import { outsideCounts } from "./outside";
 import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
+import { isStringLiteralLike, memberName } from "./typed";
+import type { Typed } from "./typed";
 import { findWatches } from "./watch";
 import { copiesOf, Scales, treeOf, treeText } from "./weight";
 import type { Weight } from "./weight";
@@ -84,7 +125,7 @@ const formatLine = `# ${graphFile} ${graphFormat}`;
 type Unit = {
   made: string;
   label: string;
-  call: ts.CallExpression;
+  call: CallExpression;
   read?: string;
   bare?: true;
   faults?: string[];
@@ -109,40 +150,45 @@ const partKinds = ["of", "where"];
 /** The call kinds that run an operation a dep names. */
 const runKinds = ["run", "settle"];
 
-/** The `const` a name stands for, through an import. */
-function declarationOf(checker: ts.TypeChecker, symbol: ts.Symbol | undefined) {
+/**
+ * The `const` a name stands for, through an import. TS 7's process stops on `getAliasedSymbol`
+ * of a symbol that is no alias, so the flag goes first. Only a variable's handle is resolved.
+ */
+function declarationOf(checker: Typed.Checker, symbol: TsSymbol | undefined) {
   if (!symbol) return undefined;
-  const own = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  const declaration = own.valueDeclaration;
-  return declaration && ts.isVariableDeclaration(declaration) ? declaration : undefined;
+  const own = symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const handle = own.valueDeclaration;
+  const declaration =
+    handle?.kind === SyntaxKind.VariableDeclaration ? handle.resolve() : undefined;
+  return declaration && isVariableDeclaration(declaration) ? declaration : undefined;
 }
 
 /** The Core function a call names, by Core's own name for it: `data`, `operation`. */
-function coreName({ expression }: ts.CallExpression) {
+function coreName({ expression }: CallExpression) {
   const local = expression.getText();
   const item = coreImports(expression.getSourceFile()).find(({ name }) => name.text === local);
   return item && (item.propertyName ?? item.name).text;
 }
 
 /** The call a name holds, when it is a `const` made by a call. */
-function callAt(checker: ts.TypeChecker, symbol: ts.Symbol | undefined) {
+function callAt(checker: Typed.Checker, symbol: TsSymbol | undefined) {
   const call = declarationOf(checker, symbol)?.initializer;
-  return call && ts.isCallExpression(call) ? call : undefined;
+  return call && isCallExpression(call) ? call : undefined;
 }
 
 /** The label an options argument writes, when it is an object literal. */
-function labelIn(options: ts.Expression | undefined) {
-  return options && ts.isObjectLiteralExpression(options) ? labelOf(options) : undefined;
+function labelIn(options: Expression | undefined) {
+  return options && isObjectLiteralExpression(options) ? labelOf(options) : undefined;
 }
 
 /** The unit a name holds, when it is a `const` made by a Core call with a literal label. */
-function unitAt(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): Unit | undefined {
+function unitAt(checker: Typed.Checker, symbol: TsSymbol | undefined): Unit | undefined {
   const call = callAt(checker, symbol);
   return call && unitIn(call);
 }
 
 /** The unit a Core call makes, when its label is written as a string. */
-function unitIn(call: ts.CallExpression): Unit | undefined {
+function unitIn(call: CallExpression): Unit | undefined {
   const [options] = call.arguments;
   const label = labelIn(options);
   const made = coreName(call);
@@ -150,14 +196,14 @@ function unitIn(call: ts.CallExpression): Unit | undefined {
 }
 
 /** What a tag holds: the `T` of the `Tag.Handle<T>` its call makes, which `def` carries. */
-function heldOf(checker: ts.TypeChecker, call: ts.CallExpression) {
+function heldOf(checker: Typed.Checker, call: CallExpression) {
   const def = checker.getTypeAtLocation(call).getProperty("def");
   return def && checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(def, call));
 }
 
 /** The unit a dep reads a part of: `issues.where({ teamId })`. */
-function partOf(checker: ts.TypeChecker, value: ts.CallExpression) {
-  if (!ts.isPropertyAccessExpression(value.expression)) return undefined;
+function partOf(checker: Typed.Checker, value: CallExpression) {
+  if (!isPropertyAccessExpression(value.expression)) return undefined;
   const read = value.expression.name.text;
   const on = value.expression.expression;
   const unit = unitAt(checker, checker.getSymbolAtLocation(on)) ?? boardMember(checker, on);
@@ -169,7 +215,7 @@ function partOf(checker: ts.TypeChecker, value: ts.CallExpression) {
  * that `remoteData({ todos })` names (#101). Its name is the cell's label, whichever handle
  * reads it, so a bare board names it too.
  */
-function boardMember(checker: ts.TypeChecker, value: ts.Expression): Unit | undefined {
+function boardMember(checker: Typed.Checker, value: Expression): Unit | undefined {
   const member = memberOf(value);
   const board = member && resourceCall(checker, member.on);
   if (!board || coreName(board) !== "remoteData") return undefined;
@@ -177,12 +223,12 @@ function boardMember(checker: ts.TypeChecker, value: ts.Expression): Unit | unde
 }
 
 /** The cell a property of an object literal names: `{ todos }` or `{ todos: list }`. */
-function cellAt(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLike | undefined) {
-  if (property && ts.isShorthandPropertyAssignment(property)) {
+function cellAt(checker: Typed.Checker, property: ObjectLiteralElementLike | undefined) {
+  if (property && isShorthandPropertyAssignment(property)) {
     return unitAt(checker, checker.getShorthandAssignmentValueSymbol(property));
   }
-  const named = property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
-  return named && ts.isIdentifier(named)
+  const named = property && isPropertyAssignment(property) ? property.initializer : undefined;
+  return named && isIdentifier(named)
     ? unitAt(checker, checker.getSymbolAtLocation(named))
     : undefined;
 }
@@ -190,38 +236,38 @@ function cellAt(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLike |
 const bareOf = (unit: Unit | undefined): Unit | undefined => unit && { ...unit, bare: true };
 
 /** A member read by a key written in the code: `user.list` or `user["users.me"]`. */
-function memberOf(value: ts.Expression) {
-  if (ts.isPropertyAccessExpression(value)) return { on: value.expression, key: value.name.text };
-  if (!ts.isElementAccessExpression(value)) return undefined;
+function memberOf(value: Expression) {
+  if (isPropertyAccessExpression(value)) return { on: value.expression, key: value.name.text };
+  if (!isElementAccessExpression(value)) return undefined;
   const key = value.argumentExpression;
-  return ts.isStringLiteralLike(key) ? { on: value.expression, key: key.text } : undefined;
+  return isStringLiteralLike(key) ? { on: value.expression, key: key.text } : undefined;
 }
 
 /** The property of an object literal under this key: a name or a string. */
-function propertyAt(object: ts.Expression | undefined, key: string) {
-  if (!object || !ts.isObjectLiteralExpression(object)) return undefined;
-  return object.properties.find(({ name }) => name && keyText(name) === key);
+function propertyAt(object: Expression | undefined, key: string) {
+  if (!object || !isObjectLiteralExpression(object)) return undefined;
+  return object.properties.find((property) => keyText(memberName(property)) === key);
 }
 
 /** The call a capsule's export is: a `const` it names, or a call written in place. */
-function exportCall(checker: ts.TypeChecker, exported: ts.ObjectLiteralElementLike | undefined) {
-  if (exported && ts.isShorthandPropertyAssignment(exported)) {
+function exportCall(checker: Typed.Checker, exported: ObjectLiteralElementLike | undefined) {
+  if (exported && isShorthandPropertyAssignment(exported)) {
     return callAt(checker, checker.getShorthandAssignmentValueSymbol(exported));
   }
-  if (!exported || !ts.isPropertyAssignment(exported)) return undefined;
+  if (!exported || !isPropertyAssignment(exported)) return undefined;
   const value = exported.initializer;
-  if (ts.isCallExpression(value)) return value;
-  return ts.isIdentifier(value) ? callAt(checker, checker.getSymbolAtLocation(value)) : undefined;
+  if (isCallExpression(value)) return value;
+  return isIdentifier(value) ? callAt(checker, checker.getSymbolAtLocation(value)) : undefined;
 }
 
 /** A capsule's export under `key`: the call it is, and the capsule's label when it is written. */
-function exportOf(checker: ts.TypeChecker, on: ts.Identifier, key: string) {
+function exportOf(checker: Typed.Checker, on: Identifier, key: string) {
   const capsule = callAt(checker, checker.getSymbolAtLocation(on));
   if (!capsule || coreName(capsule) !== "capsule") return undefined;
 
   const [options] = capsule.arguments;
   const exports = propertyAt(options, "exports");
-  const value = exports && ts.isPropertyAssignment(exports) ? exports.initializer : undefined;
+  const value = exports && isPropertyAssignment(exports) ? exports.initializer : undefined;
   const call = exportCall(checker, propertyAt(value, key));
   return call && { call, capsule: labelIn(options) };
 }
@@ -230,10 +276,10 @@ function exportOf(checker: ts.TypeChecker, on: ts.Identifier, key: string) {
  * The unit a capsule exports under a key written in the code: `mail.send` is the op `send`
  * that `mail` exports, as an import of `send` is (#69).
  */
-function exportedUnit(checker: ts.TypeChecker, value: ts.Expression) {
+function exportedUnit(checker: Typed.Checker, value: Expression) {
   const member = memberOf(value);
   const found =
-    member && ts.isIdentifier(member.on) ? exportOf(checker, member.on, member.key) : undefined;
+    member && isIdentifier(member.on) ? exportOf(checker, member.on, member.key) : undefined;
   return found && unitIn(found.call);
 }
 
@@ -241,7 +287,7 @@ function exportedUnit(checker: ts.TypeChecker, value: ts.Expression) {
  * A capsule's export: its members take the capsule's label and the export's key. Both are
  * read from the capsule's call: its `label` written as a string, its `exports` as an object.
  */
-function exportedContract(checker: ts.TypeChecker, on: ts.Identifier, key: string) {
+function exportedContract(checker: Typed.Checker, on: Identifier, key: string) {
   const found = exportOf(checker, on, key);
   return found?.capsule ? { call: found.call, name: `${found.capsule}.${key}` } : undefined;
 }
@@ -250,20 +296,15 @@ function exportedContract(checker: ts.TypeChecker, on: ts.Identifier, key: strin
  * An rpc contract a capsule exports, and the name its members take: `access.user`. A bare
  * `rpc` const has no name to read: one handle could have two.
  */
-function contractOf(checker: ts.TypeChecker, value: ts.Expression) {
+function contractOf(checker: Typed.Checker, value: Expression) {
   const member = memberOf(value);
-  return member && ts.isIdentifier(member.on)
+  return member && isIdentifier(member.on)
     ? exportedContract(checker, member.on, member.key)
     : undefined;
 }
 
 /** The type of a property of `type`, at `at`. */
-function propertyType(
-  checker: ts.TypeChecker,
-  type: ts.Type | undefined,
-  key: string,
-  at: ts.Node,
-) {
+function propertyType(checker: Typed.Checker, type: Type | undefined, key: string, at: Node) {
   const property = type?.getProperty(key);
   return property && checker.getTypeOfSymbolAtLocation(property, at);
 }
@@ -273,22 +314,22 @@ function propertyType(
  * `fault.is` guards an `RpcFault`, whose `fault` is Core's `Fault`, a union of words. A type the
  * graph cannot read is `?`.
  */
-function faultsOf(checker: ts.TypeChecker, rpc: ts.CallExpression) {
+function faultsOf(checker: Typed.Checker, rpc: CallExpression) {
   const handle = checker.getTypeAtLocation(rpc);
   const is = propertyType(checker, propertyType(checker, handle, "fault", rpc), "is", rpc);
   const [signature] = is ? is.getCallSignatures() : [];
   const guarded = signature && checker.getTypePredicateOfSignature(signature)?.type;
 
   const fault = propertyType(checker, guarded, "fault", rpc);
-  const words = fault?.isUnion() ? fault.types : [fault];
-  return words.map((word) => (word?.isStringLiteral() ? word.value : unseen));
+  const words = (fault?.isUnionType() ? fault.getTypes() : undefined) ?? [fault];
+  return words.map((word) => (word?.isStringLiteralType() ? word.value : unseen));
 }
 
 /**
  * The operation an rpc contract's member is: `access.user["users.me"]` is `access.user/users.me`,
  * the capsule path, `/`, then the contract key. A key the contract does not write is not one.
  */
-function contractMember(checker: ts.TypeChecker, value: ts.Expression): Unit | undefined {
+function contractMember(checker: Typed.Checker, value: Expression): Unit | undefined {
   const member = memberOf(value);
   const contract = member && contractOf(checker, member.on);
   if (!contract || coreName(contract.call) !== "rpc") return undefined;
@@ -307,10 +348,10 @@ function contractMember(checker: ts.TypeChecker, value: ts.Expression): Unit | u
 const placements = ["atScope", "atNamespace"];
 
 /** The unit an edge is on: a `const`, a cell through its placement, or an rpc contract's member. */
-function edgeOf(checker: ts.TypeChecker, on: ts.Expression) {
-  const placed = ts.isPropertyAccessExpression(on) && placements.includes(on.name.text);
+function edgeOf(checker: Typed.Checker, on: Expression) {
+  const placed = isPropertyAccessExpression(on) && placements.includes(on.name.text);
   const unit = placed ? on.expression : on;
-  if (ts.isIdentifier(unit)) return unitAt(checker, checker.getSymbolAtLocation(unit));
+  if (isIdentifier(unit)) return unitAt(checker, checker.getSymbolAtLocation(unit));
   return contractMember(checker, on) ?? exportedUnit(checker, unit);
 }
 
@@ -319,23 +360,23 @@ function edgeOf(checker: ts.TypeChecker, on: ts.Expression) {
  * cell's `controller`, a tag's `required`), or a part of a cell. `record` keeps only the calls
  * each kind of unit has.
  */
-function unitOf(checker: ts.TypeChecker, value: ts.Expression): Unit | undefined {
-  if (ts.isIdentifier(value)) return bareOf(unitAt(checker, checker.getSymbolAtLocation(value)));
-  if (ts.isCallExpression(value)) return partOf(checker, value);
+function unitOf(checker: Typed.Checker, value: Expression): Unit | undefined {
+  if (isIdentifier(value)) return bareOf(unitAt(checker, checker.getSymbolAtLocation(value)));
+  if (isCallExpression(value)) return partOf(checker, value);
 
   const member = contractMember(checker, value) ?? boardMember(checker, value);
   if (member) return member;
   const exported = exportedUnit(checker, value);
   if (exported) return bareOf(exported);
-  return ts.isPropertyAccessExpression(value) ? edgeOf(checker, value.expression) : undefined;
+  return isPropertyAccessExpression(value) ? edgeOf(checker, value.expression) : undefined;
 }
 
 /** The unit a dep's declaration names: `list: issues.controller`, or `{ inTeam }`. */
-function depUnit(checker: ts.TypeChecker, declaration: ts.Declaration | undefined) {
-  if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
+function depUnit(checker: Typed.Checker, declaration: Declaration | undefined) {
+  if (declaration && isShorthandPropertyAssignment(declaration)) {
     return bareOf(unitAt(checker, checker.getShorthandAssignmentValueSymbol(declaration)));
   }
-  return declaration && ts.isPropertyAssignment(declaration)
+  return declaration && isPropertyAssignment(declaration)
     ? unitOf(checker, declaration.initializer)
     : undefined;
 }
@@ -344,21 +385,21 @@ function depUnit(checker: ts.TypeChecker, declaration: ts.Declaration | undefine
  * The call a resource dep's value is made by: a `const` it names, the keyed resource a call reads
  * (`row({ id })`), or a capsule's export (`db.pool`).
  */
-function resourceCall(checker: ts.TypeChecker, value: ts.Expression) {
-  const unit = ts.isCallExpression(value) ? value.expression : value;
-  if (ts.isIdentifier(unit)) return callAt(checker, checker.getSymbolAtLocation(unit));
+function resourceCall(checker: Typed.Checker, value: Expression) {
+  const unit = isCallExpression(value) ? value.expression : value;
+  if (isIdentifier(unit)) return callAt(checker, checker.getSymbolAtLocation(unit));
   const member = memberOf(unit);
-  return member && ts.isIdentifier(member.on)
+  return member && isIdentifier(member.on)
     ? exportOf(checker, member.on, member.key)?.call
     : undefined;
 }
 
 /** The label of the resource a dep's declaration names, when the label is written. */
-function resourceLabel(checker: ts.TypeChecker, declaration: ts.Declaration | undefined) {
-  let call: ts.CallExpression | undefined;
-  if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
+function resourceLabel(checker: Typed.Checker, declaration: Declaration | undefined) {
+  let call: CallExpression | undefined;
+  if (declaration && isShorthandPropertyAssignment(declaration)) {
     call = callAt(checker, checker.getShorthandAssignmentValueSymbol(declaration));
-  } else if (declaration && ts.isPropertyAssignment(declaration)) {
+  } else if (declaration && isPropertyAssignment(declaration)) {
     call = resourceCall(checker, declaration.initializer);
   }
   if (!call || coreName(call) !== "resource") return undefined;
@@ -367,17 +408,17 @@ function resourceLabel(checker: ts.TypeChecker, declaration: ts.Declaration | un
 }
 
 /** A keyed resource read: what a keyed resource's call makes (ADR 0150). */
-function isBuilt(checker: ts.TypeChecker, type: ts.Type) {
+function isBuilt(checker: Typed.Checker, type: Type) {
   const kind = type.getProperty("kind");
   const value = kind && checker.getTypeOfSymbol(kind);
-  return value?.isStringLiteral() === true && value.value === "built";
+  return value?.isStringLiteralType() === true && value.value === "built";
 }
 
 /** The keys a resource handle has, beside its label (`Resource.Handle`). */
 const handleKeys = ["factory", "target", "depends"];
 
 /** A resource, by its type: a handle has all its keys; a keyed one is a read, or makes one. */
-function isResource(checker: ts.TypeChecker, type: ts.Type | undefined) {
+function isResource(checker: Typed.Checker, type: Type | undefined) {
   if (!type) return false;
   if (handleKeys.every((key) => type.getProperty(key)) || isBuilt(checker, type)) return true;
   return type.getCallSignatures().some((call) => isBuilt(checker, call.getReturnType()));
@@ -390,7 +431,7 @@ function isOtherUnit(unit: Unit | undefined) {
 }
 
 /** Each dep an operation's `depends` names, by key: written in place, in a `const`, or spread. */
-function dependsOf(checker: ts.TypeChecker, options: ts.ObjectLiteralExpression) {
+function dependsOf(checker: Typed.Checker, options: ObjectLiteralExpression) {
   const depends = checker.getTypeAtLocation(options).getProperty("depends");
   return depends ? checker.getTypeOfSymbolAtLocation(depends, options).getProperties() : [];
 }
@@ -400,11 +441,12 @@ function dependsOf(checker: ts.TypeChecker, options: ts.ObjectLiteralExpression)
  * graph cannot name (by its type, or by what its tag holds). A cell, an operation, a whole
  * capsule, or any other dep adds nothing.
  */
-function useOf(checker: ts.TypeChecker, key: ts.Symbol, options: ts.ObjectLiteralExpression) {
-  const label = resourceLabel(checker, key.valueDeclaration);
+function useOf(checker: Typed.Checker, key: TsSymbol, options: ObjectLiteralExpression) {
+  const declaration = key.valueDeclaration?.resolve();
+  const label = resourceLabel(checker, declaration);
   if (label) return [label];
 
-  const unit = depUnit(checker, key.valueDeclaration);
+  const unit = depUnit(checker, declaration);
   if (isOtherUnit(unit)) return [];
   const type =
     unit?.made === "tag"
@@ -414,7 +456,7 @@ function useOf(checker: ts.TypeChecker, key: ts.Symbol, options: ts.ObjectLitera
 }
 
 /** The resources an operation's `depends` names: a fact from `depends` alone, not from `run`. */
-function usesOf(checker: ts.TypeChecker, { options }: Exits.Operation) {
+function usesOf(checker: Typed.Checker, { options }: Exits.Operation) {
   return new Set(dependsOf(checker, options).flatMap((key) => useOf(checker, key, options)));
 }
 
@@ -462,16 +504,16 @@ function touchesOf({ made, label, read, faults = [] }: Unit) {
  * The sets a dep the graph cannot name may hide facts in, by its type in `run`: `settle` runs an
  * operation, `set` writes a cell, `get` reads one.
  */
-function hidesOf(type: ts.Type | undefined): Hide[] {
+function hidesOf(type: Type | undefined): Hide[] {
   if (type?.getProperty("settle")) return ["calls"];
   if (type?.getProperty("set")) return ["reads", "writes"];
   return type?.getProperty("get") ? ["reads"] : [];
 }
 
 /** The type a dep has in `run`: a controller, a reader, or a value. */
-function slotOf(checker: ts.TypeChecker, param: ts.ParameterDeclaration | undefined, key: string) {
+function slotOf(checker: Typed.Checker, param: ParameterDeclaration | undefined, key: string) {
   const slot = param && checker.getTypeAtLocation(param).getProperty(key);
-  return slot && checker.getTypeOfSymbolAtLocation(slot, slot.valueDeclaration ?? param);
+  return slot && checker.getTypeOfSymbolAtLocation(slot, slot.valueDeclaration?.resolve() ?? param);
 }
 
 /**
@@ -479,7 +521,7 @@ function slotOf(checker: ts.TypeChecker, param: ts.ParameterDeclaration | undefi
  * read and written, an operation run, a view or a read read. A plain value or a resource holds
  * no fact the graph reads: a resource's own code is not read.
  */
-function heldHides(held: ts.Type | undefined): Hide[] {
+function heldHides(held: Type | undefined): Hide[] {
   if (held?.getProperty("mode")) return ["reads", "writes"];
   if (held?.getProperty("run")) return ["calls"];
   return held?.getProperty("kind") ? ["reads"] : [];
@@ -514,17 +556,20 @@ function namedDep(unit: Unit): Dep {
   return { touches, hides: allSets.filter((set) => sets.includes(set)), named: true };
 }
 
+/** A tag's dep hides by what the tag holds. A tag that holds an op is a slot. */
+function tagDep(checker: Typed.Checker, unit: Unit) {
+  const hides = heldHides(heldOf(checker, unit.call));
+  return hides.includes("calls") ? slotDep(unit) : unnamed(hides);
+}
+
 /**
  * A dep, from the declaration that names its unit. A tag hides by what it holds, through any
  * edge. Any other dep but an operation or a cell is read by its type in `run`: a dep the graph
  * cannot name may be anything.
  */
-function depOf(checker: ts.TypeChecker, key: ts.Symbol, param?: ts.ParameterDeclaration): Dep {
-  const unit = depUnit(checker, key.valueDeclaration);
-  if (unit?.made === "tag") {
-    const hides = heldHides(heldOf(checker, unit.call));
-    return hides.includes("calls") ? slotDep(unit) : unnamed(hides);
-  }
+function depOf(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclaration): Dep {
+  const unit = depUnit(checker, key.valueDeclaration?.resolve());
+  if (unit?.made === "tag") return tagDep(checker, unit);
   const named = unit?.made === "operation" || unit?.made === "data";
   return named ? namedDep(unit) : unnamed(hidesOf(slotOf(checker, param, key.name)));
 }
@@ -535,9 +580,9 @@ function depOf(checker: ts.TypeChecker, key: ts.Symbol, param?: ts.ParameterDecl
  * unit. `param` is `run`'s first parameter: its type says what each dep is.
  */
 function depsOf(
-  checker: ts.TypeChecker,
-  options: ts.ObjectLiteralExpression,
-  param: ts.ParameterDeclaration | undefined,
+  checker: Typed.Checker,
+  options: ObjectLiteralExpression,
+  param: ParameterDeclaration | undefined,
 ) {
   const deps = new Map<string, Dep>();
   for (const key of dependsOf(checker, options)) deps.set(key.name, depOf(checker, key, param));
@@ -545,32 +590,30 @@ function depsOf(
 }
 
 /** A binding's key as text: a name or a string. Any other key the graph cannot read. */
-function keyText(key: ts.PropertyName | ts.BindingName) {
-  return ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
+function keyText(key: PropertyName | BindingName | undefined) {
+  return key && (isIdentifier(key) || isStringLiteral(key)) ? key.text : undefined;
 }
 
 /** `name` is the value a `const { … } = name` takes apart. */
-function destructured(
-  name: ts.Identifier,
-): name is ts.Identifier & { parent: ts.VariableDeclaration } {
+function destructured(name: Identifier): name is Identifier & { parent: VariableDeclaration } {
   const { parent } = name;
-  return ts.isVariableDeclaration(parent) && parent.initializer === name;
+  return isVariableDeclaration(parent) && parent.initializer === name;
 }
 
 /** Call `see` on every name in the node's code, a callback's body too. */
-function eachName(node: ts.Node, see: (name: ts.Identifier) => void) {
-  const visit = (child: ts.Node) => {
-    if (ts.isIdentifier(child)) see(child);
-    ts.forEachChild(child, visit);
+function eachName(node: Node, see: (name: Identifier) => void) {
+  const visit = (child: Node) => {
+    if (isIdentifier(child)) see(child);
+    child.forEachChild(visit);
   };
   visit(node);
 }
 
 /** The method a call names on `node`: `list.set(…)` gives `set`. */
-function calledOn(node: ts.Expression) {
+function calledOn(node: Expression) {
   const { parent } = node;
-  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== node) return undefined;
-  return ts.isCallExpression(parent.parent) && parent.parent.expression === parent
+  if (!isPropertyAccessExpression(parent) || parent.expression !== node) return undefined;
+  return isCallExpression(parent.parent) && parent.parent.expression === parent
     ? parent.name.text
     : undefined;
 }
@@ -579,9 +622,9 @@ function calledOn(node: ts.Expression) {
  * A dep's `run` or `settle` handed on as a value: `startViewTransition(flip.run)`. Whoever
  * calls it runs that op, so it is a call (#80).
  */
-function runHandedOn(node: ts.Expression) {
+function runHandedOn(node: Expression) {
   const { parent } = node;
-  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== node) return undefined;
+  if (!isPropertyAccessExpression(parent) || parent.expression !== node) return undefined;
   return runKinds.includes(parent.name.text) ? parent.name.text : undefined;
 }
 
@@ -596,16 +639,16 @@ class Reader {
   /** Each place `run` calls an op: the call, or the `run` it hands on (ADR 0186). */
   sites: Weight.Sites = new Map();
 
-  private checker: ts.TypeChecker;
+  private checker: Typed.Checker;
   private deps: Map<string, Dep>;
-  private bound = new Map<ts.Symbol, Dep>();
-  private whole: ts.Symbol | undefined;
+  private bound = new Map<TsSymbol, Dep>();
+  private whole: TsSymbol | undefined;
 
-  constructor(checker: ts.TypeChecker, deps: Map<string, Dep>, param?: ts.ParameterDeclaration) {
+  constructor(checker: Typed.Checker, deps: Map<string, Dep>, param?: ParameterDeclaration) {
     this.checker = checker;
     this.deps = deps;
     for (const { value } of deps.values()) if (value) this.facts.reads.add(value);
-    if (param && ts.isIdentifier(param.name)) this.whole = checker.getSymbolAtLocation(param.name);
+    if (param && isIdentifier(param.name)) this.whole = checker.getSymbolAtLocation(param.name);
     else if (param) this.bind(param.name);
   }
 
@@ -632,8 +675,8 @@ class Reader {
   }
 
   /** Bind each name a destructure of the deps gives. */
-  private bind(name: ts.BindingName) {
-    if (!ts.isObjectBindingPattern(name)) return this.hideAll();
+  private bind(name: BindingName) {
+    if (!isObjectBindingPattern(name)) return this.hideAll();
     for (const element of name.elements) this.bindElement(element);
   }
 
@@ -641,18 +684,18 @@ class Reader {
    * A rest takes every dep, and the graph cannot read a computed key: both hide every dep. A
    * nested pattern takes its dep apart.
    */
-  private bindElement({ dotDotDotToken, propertyName, name }: ts.BindingElement) {
+  private bindElement({ dotDotDotToken, propertyName, name }: BindingElement) {
     const key = keyText(propertyName ?? name);
     if (dotDotDotToken || key === undefined) return this.hideAll();
     const dep = this.deps.get(key);
     if (!dep) return;
 
-    const symbol = ts.isIdentifier(name) ? this.checker.getSymbolAtLocation(name) : undefined;
+    const symbol = name && isIdentifier(name) ? this.checker.getSymbolAtLocation(name) : undefined;
     if (symbol) this.bound.set(symbol, dep);
     else this.hide(dep);
   }
 
-  private useDep(node: ts.Expression, dep: Dep | undefined) {
+  private useDep(node: Expression, dep: Dep | undefined) {
     if (!dep) return;
     const kind = calledOn(node) ?? runHandedOn(node);
     const touch = kind === undefined ? undefined : dep.touches.get(kind);
@@ -667,7 +710,7 @@ class Reader {
    * A use of a dep the graph cannot follow. A call of `run` or `settle` on a dep that may hide a
    * call is a call site still: the fact `calls{}` gets for it.
    */
-  private hideAt(node: ts.Expression, dep: Dep, kind: string | undefined) {
+  private hideAt(node: Expression, dep: Dep, kind: string | undefined) {
     if (kind !== undefined && runKinds.includes(kind) && dep.hides.includes("calls")) {
       this.site(node, dep.hidden ?? unseen);
     }
@@ -675,30 +718,30 @@ class Reader {
   }
 
   /** The call of an op at a use of its dep: `list.run(…)`, or `flip.run` handed on. */
-  private site(node: ts.Expression, fact: string) {
+  private site(node: Expression, fact: string) {
     const member = node.parent;
-    const call = ts.isCallExpression(member.parent) ? member.parent : member;
+    const call = isCallExpression(member.parent) ? member.parent : member;
     this.sites.set(call, fact);
   }
 
   /** A use of the deps param: a member, a destructure (bound first), or a hand-off. */
-  private useWhole(name: ts.Identifier) {
+  private useWhole(name: Identifier) {
     const { parent } = name;
-    if (ts.isPropertyAccessExpression(parent) && parent.expression === name) {
+    if (isPropertyAccessExpression(parent) && parent.expression === name) {
       return this.useDep(parent, this.deps.get(parent.name.text));
     }
     if (!destructured(name)) this.hideAll();
   }
 
-  private isWhole(name: ts.Identifier) {
+  private isWhole(name: Identifier) {
     const symbol = this.checker.getSymbolAtLocation(name);
     return symbol !== undefined && symbol === this.whole;
   }
 
-  private use(name: ts.Identifier) {
+  private use(name: Identifier) {
     const { parent } = name;
-    if (ts.isBindingElement(parent)) return;
-    const symbol = ts.isShorthandPropertyAssignment(parent)
+    if (isBindingElement(parent)) return;
+    const symbol = isShorthandPropertyAssignment(parent)
       ? this.checker.getShorthandAssignmentValueSymbol(parent)
       : this.checker.getSymbolAtLocation(name);
 
@@ -711,7 +754,7 @@ class Reader {
    * Every use in the node's code, a callback's body too. Each destructure of the deps binds
    * first, so a use the code reads before it (in a callback) still counts.
    */
-  read(node: ts.Node) {
+  read(node: Node) {
     eachName(node, (name) => {
       if (destructured(name) && this.isWhole(name)) this.bind(name.parent.name);
     });
@@ -721,18 +764,18 @@ class Reader {
 }
 
 /** The function an operation's `run` is, when it is written in place. */
-function functionOf(run: ts.ObjectLiteralElementLike) {
-  if (ts.isMethodDeclaration(run)) return run;
-  if (!ts.isPropertyAssignment(run)) return undefined;
+function functionOf(run: ObjectLiteralElementLike) {
+  if (isMethodDeclaration(run)) return run;
+  if (!isPropertyAssignment(run)) return undefined;
   const value = run.initializer;
-  return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : undefined;
+  return isArrowFunction(value) || isFunctionExpression(value) ? value : undefined;
 }
 
 /**
  * What one operation's `run` touches, and its own tree (ADR 0186). A `run` written elsewhere
  * may touch any of its deps, and has no tree the graph can see.
  */
-function factsOf(checker: ts.TypeChecker, { options, run }: Exits.Operation) {
+function factsOf(checker: Typed.Checker, { options, run }: Exits.Operation) {
   const fn = functionOf(run);
   const [param] = fn?.parameters ?? [];
   const reader = new Reader(checker, depsOf(checker, options, param), param);
@@ -765,8 +808,8 @@ const viewHooks = new Map<string, Hook>([
 ]);
 
 /** Each hook a file imports from `@tinkered/react`, by the symbol of its name in the file. */
-function hooksIn(checker: ts.TypeChecker, source: ts.SourceFile) {
-  const hooks = new Map<ts.Symbol, Hook>();
+function hooksIn(checker: Typed.Checker, source: SourceFile) {
+  const hooks = new Map<TsSymbol, Hook>();
   for (const { propertyName, name } of importsOf(source, "@tinkered/react")) {
     const hook = viewHooks.get((propertyName ?? name).text);
     const symbol = checker.getSymbolAtLocation(name);
@@ -779,15 +822,15 @@ function hooksIn(checker: ts.TypeChecker, source: ts.SourceFile) {
  * Each top-level declaration of a file, by its name: a function, a class, each `const`, or a
  * default export. A default export with no name is `default`.
  */
-function declarationsIn(source: ts.SourceFile) {
-  return source.statements.flatMap((statement): { name: string; node: ts.Node }[] => {
-    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
+function declarationsIn(source: SourceFile) {
+  return source.statements.flatMap((statement): { name: string; node: Node }[] => {
+    if (isFunctionDeclaration(statement) || isClassDeclaration(statement)) {
       return [{ name: statement.name?.text ?? "default", node: statement }];
     }
-    if (ts.isExportAssignment(statement)) return [{ name: "default", node: statement }];
-    if (!ts.isVariableStatement(statement)) return [];
+    if (isExportAssignment(statement)) return [{ name: "default", node: statement }];
+    if (!isVariableStatement(statement)) return [];
     return statement.declarationList.declarations.flatMap((node) =>
-      ts.isIdentifier(node.name) ? [{ name: node.name.text, node }] : [],
+      isIdentifier(node.name) ? [{ name: node.name.text, node }] : [],
     );
   });
 }
@@ -796,7 +839,7 @@ function declarationsIn(source: ts.SourceFile) {
  * The fact one hook call gives: the read a `get` makes on the cell or part its first argument
  * names, or the op it runs. An argument the graph cannot name gives `?`.
  */
-function hookFact(checker: ts.TypeChecker, { made, kind }: Hook, call: ts.CallExpression) {
+function hookFact(checker: Typed.Checker, { made, kind }: Hook, call: CallExpression) {
   const [first] = call.arguments;
   const unit = first && unitOf(checker, first);
   const fact = unit?.made === made ? touchesOf(unit).get(kind)?.fact : undefined;
@@ -804,22 +847,22 @@ function hookFact(checker: ts.TypeChecker, { made, kind }: Hook, call: ts.CallEx
 }
 
 /** The React hook a call names, by its symbol: `read(…)` is `useData` when it is an alias. */
-function hookAt(checker: ts.TypeChecker, hooks: Map<ts.Symbol, Hook>, call: ts.CallExpression) {
-  if (!ts.isIdentifier(call.expression)) return undefined;
+function hookAt(checker: Typed.Checker, hooks: Map<TsSymbol, Hook>, call: CallExpression) {
+  if (!isIdentifier(call.expression)) return undefined;
   const symbol = checker.getSymbolAtLocation(call.expression);
   return symbol && hooks.get(symbol);
 }
 
 /** The facts of one view: what each call of a React hook in its code adds, a callback's too. */
-function viewFacts(checker: ts.TypeChecker, hooks: Map<ts.Symbol, Hook>, node: ts.Node) {
+function viewFacts(checker: Typed.Checker, hooks: Map<TsSymbol, Hook>, node: Node) {
   const facts = { reads: new Set<string>(), runs: new Set<string>() };
-  const see = (call: ts.CallExpression) => {
+  const see = (call: CallExpression) => {
     const hook = hookAt(checker, hooks, call);
     if (hook) facts[hook.part].add(hookFact(checker, hook, call));
   };
-  const visit = (child: ts.Node) => {
-    if (ts.isCallExpression(child)) see(child);
-    ts.forEachChild(child, visit);
+  const visit = (child: Node) => {
+    if (isCallExpression(child)) see(child);
+    child.forEachChild(visit);
   };
   visit(node);
   return facts;
@@ -830,7 +873,7 @@ function viewFacts(checker: ts.TypeChecker, hooks: Map<ts.Symbol, Hook>, node: t
  * or `useRun` from `@tinkered/react`. The hooks are found by their import, so an alias counts
  * and a local function of the same name does not.
  */
-function viewsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Graph.Row[] {
+function viewsIn(checker: Typed.Checker, { path, source }: Exits.File): Graph.Row[] {
   const hooks = hooksIn(checker, source);
   if (!hooks.size) return [];
 
@@ -851,12 +894,8 @@ const runMembers = ["run", "settle"];
 
 const loadMembers = ["load", "controller"];
 
-/** A declaration Core's own code makes: its source, or its built types in `dist`. */
-const isCoreFile = ({ fileName }: ts.SourceFile) =>
-  /[/\\](@tinkered[/\\]core|packages[/\\]core)[/\\]/.test(fileName);
-
 /** The property a destructured name takes: `run` in `start({ next, run })`. */
-function boundProperty(checker: ts.TypeChecker, declaration: ts.BindingElement) {
+function boundProperty(checker: Typed.Checker, declaration: BindingElement) {
   const key = keyText(declaration.propertyName ?? declaration.name);
   return key === undefined
     ? undefined
@@ -864,17 +903,18 @@ function boundProperty(checker: ts.TypeChecker, declaration: ts.BindingElement) 
 }
 
 /** The symbol a name stands for: in `{ run }`, the `run` it holds, not the new key. */
-function symbolOf(checker: ts.TypeChecker, name: ts.Node) {
+function symbolOf(checker: Typed.Checker, name: Node) {
   const { parent } = name;
-  return ts.isShorthandPropertyAssignment(parent)
+  return isShorthandPropertyAssignment(parent)
     ? checker.getShorthandAssignmentValueSymbol(parent)
     : checker.getSymbolAtLocation(name);
 }
 
 /** The property a name is: itself, or for a destructured name the property it takes. */
-function propertyOf(checker: ts.TypeChecker, symbol: ts.Symbol | undefined) {
-  const declaration = symbol?.valueDeclaration;
-  return declaration && ts.isBindingElement(declaration)
+function propertyOf(checker: Typed.Checker, symbol: TsSymbol | undefined) {
+  const handle = symbol?.valueDeclaration;
+  const declaration = handle?.kind === SyntaxKind.BindingElement ? handle.resolve() : undefined;
+  return declaration && isBindingElement(declaration)
     ? boundProperty(checker, declaration)
     : symbol;
 }
@@ -883,16 +923,15 @@ function propertyOf(checker: ts.TypeChecker, symbol: ts.Symbol | undefined) {
  * The member of Core's API a name is: `event.run`, a `run` taken from the event (also as
  * `{ run }`), or `scope.run` on a handle a callback gets. Any other name is none.
  */
-function coreMember(checker: ts.TypeChecker, node: ts.Expression) {
-  const at = ts.isPropertyAccessExpression(node) ? node.name : node;
+function coreMember(checker: Typed.Checker, node: Expression) {
+  const at = isPropertyAccessExpression(node) ? node.name : node;
   const symbol = propertyOf(checker, symbolOf(checker, at));
 
-  const core = symbol?.declarations?.some((each) => isCoreFile(each.getSourceFile()));
-  return core ? symbol?.name : undefined;
+  return isCoreSymbol(symbol) ? symbol?.name : undefined;
 }
 
 /** The op a run names, or `?` when the graph cannot name it: an op a hook got as a value. */
-function opFact(checker: ts.TypeChecker, value: ts.Expression | undefined) {
+function opFact(checker: Typed.Checker, value: Expression | undefined) {
   const unit = value && unitOf(checker, value);
   return unit?.made === "operation" ? unit.label : unseen;
 }
@@ -902,7 +941,7 @@ function opFact(checker: ts.TypeChecker, value: ts.Expression | undefined) {
  * `tide.shore`. A cell's controller gives the call made on it at once:
  * `load(seen, kept).update(…)` writes `tap.seen.update`. Any other use may read or write it.
  */
-function loadFacts(checker: ts.TypeChecker, call: ts.CallExpression, facts: HookFacts) {
+function loadFacts(checker: Typed.Checker, call: CallExpression, facts: HookFacts) {
   const [first] = call.arguments;
   if (!first) return mayTouchCells(facts);
 
@@ -922,13 +961,13 @@ function mayTouchCells(facts: HookFacts) {
 }
 
 /** The resource a load builds: its label, `?` for one the graph cannot name, or none. */
-function useIn(checker: ts.TypeChecker, value: ts.Expression, unit: Unit | undefined) {
+function useIn(checker: Typed.Checker, value: Expression, unit: Unit | undefined) {
   if (unit?.made === "resource") return unit.label;
   return !unit && isResource(checker, checker.getTypeAtLocation(value)) ? unseen : undefined;
 }
 
 /** The read or write a call made at once on a loaded cell gives: `.update(…)`, `.get()`. */
-function cellTouch(call: ts.CallExpression, unit: Unit | undefined) {
+function cellTouch(call: CallExpression, unit: Unit | undefined) {
   const kind = calledOn(call);
   const touch = unit && kind !== undefined ? touchesOf(unit).get(kind) : undefined;
   const set = touch?.set;
@@ -936,7 +975,7 @@ function cellTouch(call: ts.CallExpression, unit: Unit | undefined) {
 }
 
 /** The facts one call of a Core member adds to a hook line. */
-function memberFacts(checker: ts.TypeChecker, call: ts.CallExpression, facts: HookFacts) {
+function memberFacts(checker: Typed.Checker, call: CallExpression, facts: HookFacts) {
   const member = coreMember(checker, call.expression);
   const [first] = call.arguments;
   if (member === "is") facts.wraps.add(opFact(checker, first));
@@ -945,7 +984,7 @@ function memberFacts(checker: ts.TypeChecker, call: ts.CallExpression, facts: Ho
 }
 
 /** A Core member handed on as a value, not called: it may run or load any unit. */
-function handedOn(checker: ts.TypeChecker, name: ts.Identifier, facts: HookFacts) {
+function handedOn(checker: Typed.Checker, name: Identifier, facts: HookFacts) {
   if (!isValueUse(name)) return;
 
   const member = coreMember(checker, name) ?? "";
@@ -954,14 +993,14 @@ function handedOn(checker: ts.TypeChecker, name: ts.Identifier, facts: HookFacts
 }
 
 /** A name used as a value: not a call's callee, a destructure, or a member's name. */
-function isValueUse(name: ts.Identifier) {
+function isValueUse(name: Identifier) {
   const { parent } = name;
-  if (ts.isCallExpression(parent) && parent.expression === name) return false;
-  return !ts.isBindingElement(parent) && !ts.isPropertyAccessExpression(parent);
+  if (isCallExpression(parent) && parent.expression === name) return false;
+  return !isBindingElement(parent) && !isPropertyAccessExpression(parent);
 }
 
 /** What one hook's code touches, a callback's code too: each call of a Core member. */
-function hookFacts(checker: ts.TypeChecker, node: ts.Node): HookFacts {
+function hookFacts(checker: Typed.Checker, node: Node): HookFacts {
   const facts: HookFacts = {
     reads: new Set(),
     writes: new Set(),
@@ -969,37 +1008,37 @@ function hookFacts(checker: ts.TypeChecker, node: ts.Node): HookFacts {
     wraps: new Set(),
     uses: new Set(),
   };
-  const visit = (child: ts.Node) => {
-    if (ts.isCallExpression(child)) memberFacts(checker, child, facts);
-    if (ts.isIdentifier(child)) handedOn(checker, child, facts);
-    ts.forEachChild(child, visit);
+  const visit = (child: Node) => {
+    if (isCallExpression(child)) memberFacts(checker, child, facts);
+    if (isIdentifier(child)) handedOn(checker, child, facts);
+    child.forEachChild(visit);
   };
   visit(node);
   return facts;
 }
 
 /** The hooks a capsule call writes in place: `hooks: { start(…) {…} }`, each by its name. */
-function hooksOf(options: ts.ObjectLiteralExpression) {
+function hooksOf(options: ObjectLiteralExpression) {
   const property = propertyAt(options, "hooks");
-  const hooks = property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
-  if (!hooks || !ts.isObjectLiteralExpression(hooks)) return [];
+  const hooks = property && isPropertyAssignment(property) ? property.initializer : undefined;
+  if (!hooks || !isObjectLiteralExpression(hooks)) return [];
   return hooks.properties.flatMap((hook) => {
-    const name = hook.name && keyText(hook.name);
+    const name = keyText(memberName(hook));
     const fn = functionOf(hook);
     return name && fn ? [{ name, fn }] : [];
   });
 }
 
 /** Each `capsule(…)` call of a file, with a label written as a string and its options. */
-function capsulesIn(source: ts.SourceFile) {
-  const found: { label: string; options: ts.ObjectLiteralExpression }[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && coreName(node) === "capsule") {
+function capsulesIn(source: SourceFile) {
+  const found: { label: string; options: ObjectLiteralExpression }[] = [];
+  const visit = (node: Node) => {
+    if (isCallExpression(node) && coreName(node) === "capsule") {
       const [options] = node.arguments;
       const label = labelIn(options);
-      if (label && options && ts.isObjectLiteralExpression(options)) found.push({ label, options });
+      if (label && options && isObjectLiteralExpression(options)) found.push({ label, options });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;
@@ -1010,7 +1049,7 @@ function capsulesIn(source: ts.SourceFile) {
  * as a view line does for a view. A hook that touches none, or a `hooks` object written
  * elsewhere, gives no line.
  */
-function hookRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Graph.Row[] {
+function hookRowsIn(checker: Typed.Checker, { path, source }: Exits.File): Graph.Row[] {
   return capsulesIn(source).flatMap(({ label, options }) =>
     hooksOf(options).flatMap(({ name, fn }) => {
       const facts = hookFacts(checker, fn);
@@ -1027,10 +1066,10 @@ function hookRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Grap
  * Each key of a record written in place, with its property. A record not written in place, a
  * spread or a key the graph cannot read gives `?`: the graph never guesses a key.
  */
-function entriesOf(record: ts.Expression | undefined) {
-  if (!record || !ts.isObjectLiteralExpression(record)) return [{ key: unseen }];
+function entriesOf(record: Expression | undefined) {
+  if (!record || !isObjectLiteralExpression(record)) return [{ key: unseen }];
   return record.properties.map((property) => {
-    const key = property.name && keyText(property.name);
+    const key = keyText(memberName(property));
     return key === undefined ? { key: unseen } : { key, property };
   });
 }
@@ -1039,37 +1078,37 @@ function entriesOf(record: ts.Expression | undefined) {
  * The property the options hold under `key`: the last one written, as in JS. A spread after it,
  * or any spread when no key is written, may write the key: that is `?`, never a guess.
  */
-function writtenAt(options: ts.ObjectLiteralExpression, key: string) {
+function writtenAt(options: ObjectLiteralExpression, key: string) {
   for (const property of [...options.properties].reverse()) {
-    if (ts.isSpreadAssignment(property)) return unseen;
-    if (property.name && keyText(property.name) === key) return property;
+    if (isSpreadAssignment(property)) return unseen;
+    if (keyText(memberName(property)) === key) return property;
   }
   return undefined;
 }
 
 /** The keys of a capsule's `exports`, `govern`, `config` or `hooks`: none when it has none. */
-function recordOf(options: ts.ObjectLiteralExpression, name: string) {
+function recordOf(options: ObjectLiteralExpression, name: string) {
   const property = writtenAt(options, name);
   if (property === unseen) return [{ key: unseen }];
   if (!property) return [];
-  return entriesOf(ts.isPropertyAssignment(property) ? property.initializer : undefined);
+  return entriesOf(isPropertyAssignment(property) ? property.initializer : undefined);
 }
 
-const keysOf = (options: ts.ObjectLiteralExpression, name: string) =>
+const keysOf = (options: ObjectLiteralExpression, name: string) =>
   sorted(new Set(recordOf(options, name).map(({ key }) => key)));
 
 /**
  * What a capsule's hooks see (ADR 0187): `*` for `governance: true`, else the keys of `govern`.
  * Only the literal counts, as in Core: any other value is `?`.
  */
-function governsOf(options: ts.ObjectLiteralExpression) {
+function governsOf(options: ObjectLiteralExpression) {
   const governance = writtenAt(options, "governance");
   if (governance === unseen) return [unseen];
   if (!governance) return keysOf(options, "govern");
 
-  const all = ts.isPropertyAssignment(governance) ? governance.initializer.kind : undefined;
-  if (all === ts.SyntaxKind.TrueKeyword) return ["*"];
-  return all === ts.SyntaxKind.FalseKeyword ? keysOf(options, "govern") : [unseen];
+  const all = isPropertyAssignment(governance) ? governance.initializer.kind : undefined;
+  if (all === SyntaxKind.TrueKeyword) return ["*"];
+  return all === SyntaxKind.FalseKeyword ? keysOf(options, "govern") : [unseen];
 }
 
 /** The Core functions whose call makes a capsule: an export of one has lines of its own. */
@@ -1081,10 +1120,10 @@ const factories = ["rpc", "remoteData"];
  * line is: `mail.api`.
  */
 function exportedLabel(
-  checker: ts.TypeChecker,
+  checker: Typed.Checker,
   name: string,
   key: string,
-  property: ts.ObjectLiteralElementLike,
+  property: ObjectLiteralElementLike,
 ) {
   const call = exportCall(checker, property);
   const made = call && coreName(call);
@@ -1093,8 +1132,8 @@ function exportedLabel(
 }
 
 /** The unit an export written as a member names: `lib.tally`, another capsule's export. */
-function memberUnit(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLike) {
-  return ts.isPropertyAssignment(property) ? unitOf(checker, property.initializer) : undefined;
+function memberUnit(checker: Typed.Checker, property: ObjectLiteralElementLike) {
+  return isPropertyAssignment(property) ? unitOf(checker, property.initializer) : undefined;
 }
 
 /**
@@ -1103,10 +1142,10 @@ function memberUnit(checker: ts.TypeChecker, property: ts.ObjectLiteralElementLi
  * alone.
  */
 function exportItem(
-  checker: ts.TypeChecker,
+  checker: Typed.Checker,
   name: string,
   key: string,
-  property: ts.ObjectLiteralElementLike,
+  property: ObjectLiteralElementLike,
 ) {
   const label = exportedLabel(checker, name, key, property);
   if (label) return `${key}=${label}`;
@@ -1117,10 +1156,10 @@ function exportItem(
 const rpcConfig = ["implement", "onError", "onFinish", "onStart", "onSuccess", "remote", "retry"];
 
 /** The label of a capsule `rpc` makes: its `label` written as a string, else Core's `rpc`. */
-function rpcLabel(call: ts.CallExpression) {
+function rpcLabel(call: CallExpression) {
   const [, options] = call.arguments;
   if (!options) return "rpc";
-  if (!ts.isObjectLiteralExpression(options)) return unseen;
+  if (!isObjectLiteralExpression(options)) return unseen;
 
   const label = writtenAt(options, "label");
   if (label === unseen) return unseen;
@@ -1146,9 +1185,9 @@ function rpcParts(name: string, label: string, keys: string[]) {
 }
 
 /** The text of a property written as `key: "text"`; undefined for any other form. */
-function textOf(property: ts.ObjectLiteralElementLike) {
-  if (!ts.isPropertyAssignment(property)) return undefined;
-  return ts.isStringLiteralLike(property.initializer) ? property.initializer.text : undefined;
+function textOf(property: ObjectLiteralElementLike) {
+  if (!isPropertyAssignment(property)) return undefined;
+  return isStringLiteralLike(property.initializer) ? property.initializer.text : undefined;
 }
 
 /**
@@ -1159,7 +1198,7 @@ function modeOf({ call }: Unit) {
   const [options] = call.arguments;
   if (!options) return "plain";
 
-  const mode = ts.isObjectLiteralExpression(options) ? writtenAt(options, "mode") : unseen;
+  const mode = isObjectLiteralExpression(options) ? writtenAt(options, "mode") : unseen;
   if (!mode) return "plain";
   const text = mode === unseen ? undefined : textOf(mode);
   if (text === undefined) return unseen;
@@ -1175,7 +1214,7 @@ const boardUnits = ["drop", "faults", "invalidate", "states"];
  * `.ask` key per keyed cell). A cell the graph cannot read, or whose mode it cannot read, may be
  * keyed: its wire has `?`.
  */
-function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpression) {
+function boardParts(checker: Typed.Checker, name: string, call: CallExpression) {
   const [given] = call.arguments;
   const cells = entriesOf(given).map(({ key, property }) => ({
     key,
@@ -1209,7 +1248,7 @@ function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpressi
  * (`sea.api`), as the graph names a contract member. A remoteData call makes two: its cells, and
  * its wire (`sea.board.wire`).
  */
-function madeRows(checker: ts.TypeChecker, name: string, property: ts.ObjectLiteralElementLike) {
+function madeRows(checker: Typed.Checker, name: string, property: ObjectLiteralElementLike) {
   const call = exportCall(checker, property);
   const made = call && coreName(call);
   if (!call || !made || !factories.includes(made)) return [];
@@ -1231,8 +1270,8 @@ function madeRows(checker: ts.TypeChecker, name: string, property: ts.ObjectLite
  * string, then one for each capsule an rpc or remoteData call it exports makes. A line says what
  * the code writes: `exports{key=unit label}`, `governs{…}`, `config{…}` and `hooks{…}`.
  */
-function capsuleRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): Graph.Row[] {
-  const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+function capsuleRowsIn(checker: Typed.Checker, { path, source }: Exits.File): Graph.Row[] {
+  const lineOf = (node: Node) => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   return capsulesIn(source).flatMap(({ label, options }) => {
     const exports = recordOf(options, "exports");
     const items = exports.map(({ key, property }) =>
@@ -1276,8 +1315,9 @@ function byLabel(a: Graph.Row, b: Graph.Row) {
  * the same on every machine, then one line per view, per capsule and per hook, each sorted by
  * name. `exits` are the words of ADR 0159.
  */
-export function graphOf(root: string): Graph.Of {
-  const app = readOperations(root);
+export function graphOf(typed: Typed.App): Graph.Of {
+  const { root } = typed;
+  const app = readOperations(typed);
   if (!app) {
     return {
       ops: [],
@@ -1311,13 +1351,13 @@ export function graphOf(root: string): Graph.Of {
     hooks: hooks.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    outside: outsideRowsOf(root),
+    outside: outsideRowsOf(typed),
     found,
   };
 }
 
 /** One op's line, before its weight, and its own tree. */
-function opLineOf(checker: ts.TypeChecker, operation: Exits.Operation) {
+function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
   const { facts, tree } = factsOf(checker, operation);
   const { path, line, end, label, exits } = operation;
   const faults = faultsIn(facts);
@@ -1355,8 +1395,8 @@ function weighed(line: Graph.Line, trees: Weight.Trees, scales: Scales): Graph.L
  * The lines that end the graph: one per top-level folder with code outside the three the graph
  * reads (ADR 0186). No graph rule reads them: they are facts for the reader of the diff.
  */
-function outsideRowsOf(root: string): Graph.Row[] {
-  return outsideCounts(root).map(([folder, { files, lines }]) => ({
+function outsideRowsOf(app: Typed.App): Graph.Row[] {
+  return outsideCounts(app).map(([folder, { files, lines }]) => ({
     path: graphFile,
     line: 1,
     label: `outside ${folder}`,

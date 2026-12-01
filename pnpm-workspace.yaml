@@ -36,6 +36,7 @@ catalog:
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
+  "@voidzero-dev/vite-plus-core>typescript": "catalog:"
 peerDependencyRules:
   allowAny:
     - vite
@@ -45,3 +46,5 @@ peerDependencyRules:
     vitest: "*"
 allowBuilds:
   esbuild: true
+patchedDependencies:
+  typescript@7.1.0-beta: patches/typescript@7.1.0-beta.patch

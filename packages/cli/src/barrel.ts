@@ -1,19 +1,27 @@
-import ts from "typescript-api";
+import type { ExportDeclaration, ImportClause, SourceFile, Statement } from "typescript-api/ast";
+import {
+  isExportDeclaration,
+  isImportDeclaration,
+  isNamedExports,
+  isNamespaceImport,
+} from "typescript-api/ast/is";
 
 import type { Check } from "./check";
+import { sourceOf } from "./typed";
+import type { Typed } from "./typed";
 
 /** The names one import binds: its default, its namespace, and each named one. */
-function boundBy({ name, namedBindings }: ts.ImportClause) {
+function boundBy({ name, namedBindings }: ImportClause) {
   const names = name ? [name.text] : [];
   if (!namedBindings) return names;
-  if (ts.isNamespaceImport(namedBindings)) return [...names, namedBindings.name.text];
+  if (isNamespaceImport(namedBindings)) return [...names, namedBindings.name.text];
   return [...names, ...namedBindings.elements.map((element) => element.name.text)];
 }
 
-function importedNames(source: ts.SourceFile) {
+function importedNames(source: SourceFile) {
   return new Set(
     source.statements.flatMap((statement) =>
-      ts.isImportDeclaration(statement) && statement.importClause
+      isImportDeclaration(statement) && statement.importClause
         ? boundBy(statement.importClause)
         : [],
     ),
@@ -21,16 +29,16 @@ function importedNames(source: ts.SourceFile) {
 }
 
 /** `export { a, b as c }` with no `from`: it passes on an import when one local name is one. */
-function passesOn(imported: Set<string>, statement: ts.ExportDeclaration) {
+function passesOn(imported: Set<string>, statement: ExportDeclaration) {
   const list = statement.exportClause;
-  if (!list || !ts.isNamedExports(list)) return false;
+  if (!list || !isNamedExports(list)) return false;
 
   return list.elements.some(({ propertyName, name }) => imported.has((propertyName ?? name).text));
 }
 
 /** A statement that exports what another module declares. */
-function isBarrel(imported: Set<string>, statement: ts.Statement) {
-  if (!ts.isExportDeclaration(statement)) return false;
+function isBarrel(imported: Set<string>, statement: Statement) {
+  if (!isExportDeclaration(statement)) return false;
 
   return Boolean(statement.moduleSpecifier) || passesOn(imported, statement);
 }
@@ -41,8 +49,8 @@ function isBarrel(imported: Set<string>, statement: ts.Statement) {
  * values or of types, and `export { name }` of an imported name. A file that exports what it
  * declares passes, as `export const plus = add` does. Only top-level statements can export.
  */
-export function findBarrel({ path, text }: Check.Source): Check.Finding[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+export function findBarrel(app: Typed.App, { path, text }: Check.Source): Check.Finding[] {
+  const source = sourceOf(app, path, text);
   const imported = importedNames(source);
 
   return source.statements
