@@ -1268,8 +1268,12 @@ export declare namespace Capsule {
    * missing key into the compiler naming it. */
   export type Handle<C extends Scope.Config, E, T> = Binding<T, E> & {
     readonly config: C;
-    (...values: Args<C>): Binding<T, E>;
+    (...values: [...Args<C>, place?: Place]): Binding<T, E>;
   } & ([Scope.Unfilled<C>] extends [never] ? unknown : { readonly [unfilled]: Scope.Unfilled<C> });
+
+  /** Where an install keeps its config, cells and runs (ADR 0191): one namespace. A capsule
+   * installed twice names one for each install but the default. */
+  export type Place = { readonly ns?: Namespace };
 
   /** What `capsules` installs: a binding; an unfilled required key is refused by its marker. */
   export type Installable = Binding & { readonly [unfilled]?: never };
@@ -2216,7 +2220,8 @@ function tagFindNs(
   const hit = selectBucket(
     layer,
     chain,
-    (cur, key) => (cur.up === undefined ? findBinding(key.tags, target) : undefined),
+    (cur, key) =>
+      cur.up === undefined ? findBinding(Capsules.tagsIn(cur, key), target) : undefined,
     (cur) => topTag(cur, target),
   );
   if (hit) return hit;
@@ -2254,7 +2259,7 @@ function tagAllNs(
 ): unknown[] {
   const out: unknown[] = [];
   for (let cur: Layer | undefined = layer; cur; cur = cur.up) {
-    if (cur.up === undefined) appendNsTags(out, chain, target);
+    if (cur.up === undefined) appendNsTags(out, cur, chain, target);
     appendLayerTags(out, cur, target);
   }
   return out;
@@ -5518,10 +5523,12 @@ export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.S
   const exts = readMany(capsules);
   /** The config bindings a declared config mints; none at all for a scope without one, which
    * then reads its options exactly as before (ADR 0120). */
-  const wired = bindConfig(exts);
+  const bound = bindConfig(exts);
+  const wired = bound.get(undefined);
   const layer = makeRootLayer(
     wired === undefined ? options : { ...options, tags: [wired, options?.tags] },
   );
+  Capsules.place(layer, bound, exts);
   const plain = new ScopeHandle(layer);
   if (exts.length === 0 && signal === undefined) return startingHandle(plain, capsules);
   return startingHandle(extendHandle(layer, plain, exts, signal, startTimeout), capsules);
@@ -6751,7 +6758,7 @@ class CloseEvent extends HookCtx {
     next: () => Promise<Scope.Result>,
     own: SpanImpl | undefined,
   ) {
-    super(owner, ext, undefined, undefined, own);
+    super(owner, ext, Capsules.chainOf(owner, ext), undefined, own);
     this.kind = "close";
     this.options = options;
     this.released = false;
@@ -7638,7 +7645,10 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
   ext: Capsule.Binding,
   own: SpanImpl | undefined,
 ): Capsule.Ctx & D {
-  return Object.assign(new HookCtx(owner, ext, undefined, undefined, own), detail);
+  return Object.assign(
+    new HookCtx(owner, ext, Capsules.chainOf(owner, ext), undefined, own),
+    detail,
+  );
 }
 
 /** Run, write, resolve, and session events use one object with direct field writes; start and
@@ -7806,10 +7816,11 @@ function shadowsNamedChange(layer: Layer, target: Data.Cell<unknown>, key: Names
 
 function appendNsTags(
   out: unknown[],
+  root: Layer,
   chain: readonly Namespace[],
   target: Tag.Handle<unknown>,
 ): void {
-  for (const key of chain) appendBindings(out, key.tags, target);
+  for (const key of chain) appendBindings(out, Capsules.tagsIn(root, key), target);
 }
 
 function occupiedNsResource(state: NsResourceState): boolean {
@@ -8032,6 +8043,8 @@ function runWriteHooks<T>(
  * and its exports. Kept off the objects, so an export may take any name not reserved. */
 type Wired = {
   readonly config: Scope.Config | undefined;
+  /** The namespace its install named (ADR 0191); none for the default install. */
+  readonly ns?: Namespace;
   readonly tags: readonly Tag.Binding<unknown>[];
   readonly values: Readonly<Record<string, unknown>>;
   readonly of: object;
@@ -8058,6 +8071,41 @@ type Exported = { capsule?: Capsule.Binding; passed?: ExtRoutes };
  * names. */
 class Capsules {
   static readonly wired = new WeakMap<object, Wired>();
+  /** Each root's bindings by namespace: an install's config, then the namespace's own tags. */
+  static readonly nsTags = new WeakMap<Layer, Map<Namespace, readonly Tag.Binding<unknown>[]>>();
+
+  /** Keep the bindings of each install that named a namespace on its root, and start its
+   * exported cells there, so they never read the default install's values (ADR 0191). */
+  static place(
+    root: Layer,
+    bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
+    exts: readonly Capsule.Binding[],
+  ): void {
+    const byNs = new Map<Namespace, readonly Tag.Binding<unknown>[]>();
+    for (const [ns, tags] of bound) if (ns) byNs.set(ns, [...(tags ?? []), ...ns.tags]);
+    if (byNs.size > 0) Capsules.nsTags.set(root, byNs);
+
+    for (const ext of exts) Capsules.seed(root, Capsules.wired.get(ext)!);
+  }
+
+  /** Start each exported cell of an install that named a namespace in that namespace. */
+  static seed(root: Layer, { ns, exports }: Wired): void {
+    for (const each of Object.values(ns ? exports : NO_VALUES)) {
+      const unit = isReader(each) ? Capsules.cells.get(each) : each;
+      if (isData(unit)) ownNsCell(root, unit, ns!, unit.initial);
+    }
+  }
+
+  /** Where a start or close hook works: its install's namespace, else the root's. */
+  static chainOf(root: Layer, ext: Capsule.Binding): readonly Namespace[] | undefined {
+    const ns = Capsules.wired.get(ext)!.ns;
+    return ns ? [ns] : root.ns;
+  }
+
+  /** A namespace's bindings on a root: with an install's config when one named it. */
+  static tagsIn(root: Layer, key: Namespace): readonly Tag.Binding<unknown>[] {
+    return Capsules.nsTags.get(root)?.get(key) ?? key.tags;
+  }
   /** Each root's lines of `scope.capsules`, in `capsules` order. */
   static readonly lines = new WeakMap<Layer, Capsule.Record[]>();
   static readonly noLines: readonly Capsule.Record[] = Object.freeze([]);
@@ -8096,10 +8144,14 @@ class Capsules {
     }
 
     let shown: Capsule.Exports = NO_VALUES;
-    const fill = (values?: Readonly<Record<string, unknown>>): Capsule.Binding => {
+    const fill = (
+      values?: Readonly<Record<string, unknown>>,
+      place?: Capsule.Place,
+    ): Capsule.Binding => {
       const binding = { [capsuleSym]: true as const, label, hooks, ...shown };
       Capsules.wired.set(binding, {
         config,
+        ns: place?.ns,
         tags,
         values: values ?? NO_VALUES,
         of: fill,
@@ -8297,19 +8349,13 @@ class Capsules {
     const plain = new Set(exts.map((ext) => ext.label));
     const used = new Set<string>();
     for (const ext of exts) {
-      const { config = NO_VALUES, tags, of, exports, governs } = Capsules.wired.get(ext)!;
+      const { config = NO_VALUES, tags, of, exports, governs, ns } = Capsules.wired.get(ext)!;
       let name = ext.label;
       for (let n = 2; used.has(name) || (n > 2 && plain.has(name)); n++) {
         name = `${ext.label}[${n}]`;
       }
       used.add(name);
-      const values: Record<string, unknown> = {};
-      const shown: Record<string, unknown> = {};
-      for (const key of Object.keys(config)) {
-        const entry = config[key];
-        values[key] = scope.resolve(entry as Tag.Handle<unknown>);
-        shown[key] = Capsules.shown(entry, values[key]);
-      }
+      const [values, shown] = Capsules.configIn(scope, config, ns);
 
       const line = {
         label: name,
@@ -8328,9 +8374,26 @@ class Capsules {
         opens: undefined,
       };
       records.set(ext, rec);
-      records.set(of, rec);
+      if (!ns || !records.has(of)) records.set(of, rec);
     }
     return records;
+  }
+
+  /** An install's config values, read in its namespace, and the same values as its record shows
+   * them (ADR 0191). */
+  static configIn(
+    scope: Scope.Handle,
+    config: Scope.Config,
+    ns: Namespace | undefined,
+  ): [Record<string, unknown>, Record<string, unknown>] {
+    const values: Record<string, unknown> = {};
+    const shown: Record<string, unknown> = {};
+    for (const key of Object.keys(config)) {
+      const entry = config[key];
+      values[key] = scope.resolve(entry as Tag.Handle<unknown>, ns && { ns });
+      shown[key] = Capsules.shown(entry, values[key]);
+    }
+    return [values, shown];
   }
 
   /** A capsule's fixed tags as the record shows them, by tag label, as config values are. */
@@ -8480,23 +8543,30 @@ function needsConfig(entry: Scope.ConfigEntry): boolean {
   return "kind" in entry ? entry.kind === "required" : !entry.hasDefault;
 }
 
-/** Bind every capsule's fixed tags and filled values on the root, before the root layer is made
- * (ADR 0120, 0121). A filled key binds its tag, a list key binds one tag per item, and a missing
- * required key or a second copy of one library raises. Answers undefined when no capsule declares
- * config or tags, so such a scope reads its options exactly as before. */
-function bindConfig(exts: readonly Capsule.Binding[]): Tag.Binding<unknown>[] | undefined {
-  let out: Tag.Binding<unknown>[] | undefined;
-  const bases = new Set<object>();
+/** Bind every capsule's fixed tags and filled values, before the root layer is made (ADR 0120,
+ * 0121), by the namespace its install named: `undefined` is the root (ADR 0191). A filled key
+ * binds its tag, a list key binds one tag per item, and a missing required key or a second
+ * install in one namespace raises. The root has no entry when no capsule declares config or
+ * tags, so such a scope reads its options exactly as before. */
+function bindConfig(
+  exts: readonly Capsule.Binding[],
+): Map<Namespace | undefined, Tag.Binding<unknown>[] | undefined> {
+  const bound = new Map<Namespace | undefined, Tag.Binding<unknown>[] | undefined>();
+  const bases = new Map<object, Set<Namespace | undefined>>();
   for (const ext of exts) {
-    const { config, tags, of, values } = Capsules.wired.get(ext)!;
-    if (bases.has(of)) raise("DuplicateCapsule", { label: ext.label });
-    bases.add(of);
-    if (tags.length > 0) (out ??= []).push(...tags);
-    if (config === undefined) continue;
+    const { config, tags, of, values, ns } = Capsules.wired.get(ext)!;
+    const places = bases.get(of) ?? new Set();
+    if (places.has(ns)) raise("DuplicateCapsule", { label: ext.label });
+    bases.set(of, places.add(ns));
 
-    for (const key of Object.keys(config)) out = bindKey(out, ext, key, config[key], values[key]);
+    let out = bound.get(ns);
+    if (tags.length > 0) (out ??= []).push(...tags);
+    for (const key of Object.keys(config ?? NO_VALUES)) {
+      out = bindKey(out, ext, key, config![key], values[key]);
+    }
+    bound.set(ns, out);
   }
-  return out;
+  return bound;
 }
 
 /** One config key as a binding: a list key binds one tag per item, every other key one tag. An
