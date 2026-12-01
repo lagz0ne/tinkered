@@ -214,14 +214,14 @@ const filed = (lines: string) => `# tinker.graph 4\n${lines}`;
 
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
-  "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} tree{if update} depth{1} weight{1}",
+  "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} tree{if .update} depth{1} weight{1}",
   "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?:(issues.inTeam)} depth{1} weight{3}",
   "issue.boxed exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{slot:box} depth{0} weight{0}",
   "issue.boxes exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} depth{0} weight{0}",
   "issue.clear.do exits{cleared,kept} faults{} reads{} writes{issues.list.delete} " +
     "calls{issues.inTeam} uses{} tree{issues.inTeam ?: switch(case case)} depth{1} weight{2}",
   "issue.hand exits{value} faults{} reads{?} writes{?} calls{issues.inTeam} uses{} tree{issues.inTeam ?:} depth{1} weight{1}",
-  "issue.late exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} tree{then} depth{1} weight{0}",
+  "issue.late exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} tree{.then} depth{1} weight{0}",
   looked,
   "issue.maybe exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} depth{0} weight{0}",
   "issue.move.again exits{gone,moved,stale} faults{?} reads{?} writes{?} calls{?} uses{} tree{?} depth{?} weight{?}",
@@ -793,7 +793,7 @@ test(
 );
 
 test(
-  "a callback is named by the call that takes it, and adds depth but no point (ADR 0186)",
+  "a callback is named by the method that takes it, with a dot, and adds depth but no point (ADR 0186)",
   { timeout: 60_000 },
   () => {
     const ops = [
@@ -812,7 +812,37 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out.split("\n").find((line) => line.startsWith("stock.all "))).toMatch(
-      / tree\{map\(stock\.r\)\} depth\{1\} weight\{1\}$/,
+      / tree\{\.map\(stock\.r\)\} depth\{1\} weight\{1\}$/,
+    );
+    expect(code).toBe(0);
+  },
+);
+
+test(
+  "a callback a function takes is named by it, a held one is fn, and Object.freeze(v) reads as v (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const ops = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `export const r = operation({ label: "stock.r", run: (_, { input }: { input: number }) => input });`,
+      ``,
+      `export const all = operation({`,
+      `  label: "stock.all",`,
+      `  depends: { r },`,
+      `  run: (deps) => {`,
+      `    const f = Object.freeze(() => deps.r.run({ input: 1 }));`,
+      `    setTimeout(() => deps.r.run({ input: 2 }));`,
+      `    return Promise.resolve(f()).catch(() => deps.r.run({ input: 3 }));`,
+      `  },`,
+      `});`,
+    ].join("\n");
+    const folder = appOf({ "src/ops.ts": ops });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(out.split("\n").find((line) => line.startsWith("stock.all "))).toMatch(
+      / tree\{fn\(stock\.r\) setTimeout\(stock\.r\) \.catch\(stock\.r\)\} depth\{1\} weight\{1\}$/,
     );
     expect(code).toBe(0);
   },

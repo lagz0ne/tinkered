@@ -1,5 +1,7 @@
 import ts from "typescript-api";
 
+import { frozen } from "./plain";
+
 export declare namespace Weight {
   /**
    * One node of an op's tree (ADR 0186): a branch, a callback, or a call of an operation.
@@ -203,20 +205,22 @@ function isFunction(at: ts.Node): at is ts.FunctionLikeDeclaration {
   );
 }
 
-/** Wrappers that keep a value: parens and casts. */
+/** Wrappers that keep a value: parens, casts, and `Object.freeze(v)`, as `tinker/plain` reads it. */
 function outerOf(at: ts.Node): ts.Node {
   const { parent } = at;
   const keeps =
     ts.isParenthesizedExpression(parent) ||
     ts.isAsExpression(parent) ||
     ts.isSatisfiesExpression(parent) ||
-    ts.isNonNullExpression(parent);
+    ts.isNonNullExpression(parent) ||
+    (frozen(parent) && parent.arguments[0] === at);
   return keeps ? outerOf(parent) : at;
 }
 
 /**
- * A callback's name: the function or method that takes it, `map` in `items.map(…)`, `Promise`
- * in `new Promise(…)`. One held in a variable, or handed on any other way, is `fn`.
+ * A callback's name: the method that takes it, with a dot, `.map` in `items.map(…)`; or the
+ * function that takes it, `setTimeout`, `Promise` in `new Promise(…)`. So `.catch` is never
+ * the `catch` block. One held in a variable, or handed on any other way, is `fn`.
  */
 function takerOf(fn: ts.Node) {
   const held = outerOf(fn);
@@ -228,7 +232,7 @@ function takerOf(fn: ts.Node) {
 
   const callee = call.expression;
   if (ts.isIdentifier(callee)) return callee.text;
-  return ts.isPropertyAccessExpression(callee) ? callee.name.text : "fn";
+  return ts.isPropertyAccessExpression(callee) ? `.${callee.name.text}` : "fn";
 }
 
 /** `break label` or `continue label`: a jump to a label is one point (Sonar). */

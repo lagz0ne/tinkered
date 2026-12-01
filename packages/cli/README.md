@@ -404,8 +404,11 @@ order of the code (ADR 0186):
   `case`, `for`, `while`, `catch`, and a run
   of the same `&&`, `||` or `??`;
 - a callback: a function written in `run`,
-  named by the call that takes it, `map(…)`.
-  One held in a variable is `fn(…)`;
+  named by the call that takes it. A method
+  prints with a dot, `.map(…)`, `.catch(…)`; a
+  function prints its name, `setTimeout(…)`.
+  One held in a variable is `fn(…)`, frozen
+  (`Object.freeze`) or not;
 - a call of an op, as `calls{}` names it. A
   call the graph cannot follow is `?`.
 

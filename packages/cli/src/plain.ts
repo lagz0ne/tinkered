@@ -79,7 +79,7 @@ const logical = new Set([
  * `Object.freeze(v)`: it hands back `v`, so it names and calls `v` as parens do (ADR 0186).
  * A frozen function stays a function.
  */
-function frozen(node: ts.Node): node is ts.CallExpression {
+export function frozen(node: ts.Node): node is ts.CallExpression {
   return ts.isCallExpression(node) && node.expression.getText() === "Object.freeze";
 }
 

@@ -103,9 +103,15 @@ score that fails. The reader of the diff judges.
      (and `do`), `catch`, and a run of the same
      `&&`, `||` or `??`;
    - a callback: a function written inside
-     `run`, named by the call that takes it:
-     `map(…)`, `then(…)`. A callback held in a
-     variable is `fn(…)`;
+     `run`, named by the call that takes it.
+     A method prints with a dot: `.map(…)`,
+     `.then(…)`, `.catch(…)`. A function
+     prints its name: `setTimeout(…)`. A
+     callback held in a variable is `fn(…)`.
+     So `catch` with no dot is only the
+     block. `Object.freeze(v)` reads as `v`,
+     as in decision 10, so a frozen callback in
+     a variable is `fn(…)` too;
    - a call of an operation, by its label, as
      `calls{}` names it. A call the graph cannot
      follow is `?`.
