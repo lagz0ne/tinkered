@@ -43,5 +43,5 @@ test("a routed request's trace shows the row's operation, the request it sends, 
   await app.close();
 
   expect(answer?.status).toBe(200);
-  expect(shape(spans)).toEqual(["profile", "  http.request", "    http"]);
+  expect(shape(spans)).toEqual(["routes.start", "profile", "  http.request", "    http"]);
 });

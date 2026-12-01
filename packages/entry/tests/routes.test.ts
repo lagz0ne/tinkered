@@ -399,7 +399,7 @@ test("a row bound to a quiet namespace makes no span, even when it fails", async
   ];
 
   expect(statuses).toEqual([500, 200]);
-  expect(spans.map((span) => span.name)).toEqual(["loud"]);
+  expect(spans.map((span) => span.name)).toEqual(["routes.start", "loud"]);
   await app.close();
 });
 

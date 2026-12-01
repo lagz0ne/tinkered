@@ -197,6 +197,7 @@ A run hook's event is typed by what its capsule governs.
 A true answer gives `input`, `next()`, and `value` that unit's types.
 A false answer narrows nothing: an op of the same shape may still be the target.
 For a marker, it says if the op or cell carries the marker's fact.
+A capsule's view of an exported cell (`lib.tally`) matches the cell itself.
 On a `governance: true` event it gives the unit's own types too.
 Write the hook as `run(event)`: a destructured event cannot narrow.
 `event.is(op)` (ADR 0142) still works for a run; `isEventFor` replaces it.
