@@ -25,8 +25,9 @@ type Watch = transport.Watch;
 //   watch  {i, a, t, m, w: 1}                    pushes {i, t} ... then {i, end: 1}
 //   stop   {i, x: 1}
 //
-// The socket opens on the first message (wsLink lazy) and closes with the scope. When it drops,
-// every call and watch on it fails as a link fault; remoteData's back-off opens a new one.
+// The socket opens on the first message (wsLink lazy), or at the scope's start with
+// `connect: "eager"`, and closes with the scope. When it drops, every call and watch on it fails
+// as a link fault; remoteData's back-off opens a new one.
 
 type ClientConfig = {
   url: string;
@@ -35,7 +36,18 @@ type ClientConfig = {
   codec?: Codec;
   meta?: MetaOp;
   renew?: RenewOp;
+  /**
+   * Makes each socket, in place of `new WebSocket(url)` (graphql-ws `webSocketImpl`, tRPC
+   * `WebSocket`): a page can hand over a socket it opened before the app loaded (#96). The
+   * socket may still open, or be open; one already closing is spent, so the client asks once more.
+   */
+  socket?: Socket;
+  /** When the socket opens: at the first message (the default), or at the scope's start. */
+  connect?: "lazy" | "eager";
 };
+
+/** Makes one socket for the url. */
+type Socket = (url: string) => WebSocket;
 
 /** One message of a frame, client to server. */
 type Out = { i: number; a?: string; t?: string; m?: Record<string, string>; w?: 1; x?: 1 };
@@ -82,9 +94,12 @@ export function createWs() {
     codec: tag<Codec>({ label: "ws.codec", default: json }),
     meta: tag<MetaOp>({ label: "ws.meta" }).optional,
     renew: tag<RenewOp>({ label: "ws.renew" }).optional,
+    socket: tag<Socket>({ label: "ws.socket" }).optional,
+    connect: tag<"lazy" | "eager">({ label: "ws.connect", default: "lazy" }),
   };
 
-  /** The open sockets (one at most), the waiters by id, the next id, `post`. One per scope. */
+  /** The socket in use, open or still opening (one at most), the waiters by id, the next id,
+   * `post`. One per scope. */
   type Link = {
     sockets: Set<WebSocket>;
     waits: Map<number, Waiter>;
@@ -289,30 +304,52 @@ export function createWs() {
           gone.clear();
         };
 
+        const make: Socket = config.socket.present
+          ? config.socket.value
+          : (at) =>
+              Object.keys(config.headers).length
+                ? new WebSocket(at, { headers: config.headers } as never)
+                : new WebSocket(at);
+        /** A socket from `make`; one already closing is spent, so it asks once more (#96). */
+        const fresh = () => {
+          const socket = make(config.url);
+          return socket.readyState < WebSocket.CLOSING ? socket : make(config.url);
+        };
+
+        /** The socket in use, or a new one: it settles when the socket is open, or fails on its close. */
+        const connect = () => {
+          if (opening) return opening;
+          opening = new Promise<WebSocket>((done, broke) => {
+            const socket = fresh();
+            current = socket;
+            sockets.add(socket); // the scope's close closes it, even while it opens
+
+            const ready = () => done(socket);
+            if (socket.readyState === WebSocket.OPEN) ready();
+            else socket.addEventListener("open", ready);
+
+            socket.addEventListener("message", (event) => {
+              for (const m of JSON.parse(String(event.data)) as In[]) {
+                waits.get(m.i)?.(m);
+                if (!waits.has(m.i)) gone.delete(m.i);
+              }
+            });
+            socket.addEventListener("close", () => {
+              drop(socket);
+              broke(new Error("TransportFailed"));
+            });
+          });
+          opening.catch(() => undefined); // an eager socket's close has no waiter to fail
+          return opening;
+        };
+
         // The first message of a tick schedules the frame; the frame opens the socket if needed.
         const post = (message: Out) => {
           if (out.push(message) > 1) return;
           nextTick(() => {
             const sent = out.splice(0);
             if (!sent.length) return;
-            opening ??= new Promise<WebSocket>((done, broke) => {
-              const socket = Object.keys(config.headers).length
-                ? new WebSocket(config.url, { headers: config.headers } as never)
-                : new WebSocket(config.url);
-              current = socket;
-              socket.addEventListener("open", () => done((sockets.add(socket), socket)));
-              socket.addEventListener("message", (event) => {
-                for (const m of JSON.parse(String(event.data)) as In[]) {
-                  waits.get(m.i)?.(m);
-                  if (!waits.has(m.i)) gone.delete(m.i);
-                }
-              });
-              socket.addEventListener("close", () => {
-                drop(socket);
-                broke(new Error("TransportFailed"));
-              });
-            });
-            void opening.then(
+            void connect().then(
               (socket) => {
                 // A send on a socket that is closing drops the data with no error (WHATWG
                 // `send()`): those messages did not leave, and the close fails them as unsent.
@@ -336,6 +373,7 @@ export function createWs() {
         };
 
         load(link, kept).set({ sockets, waits, next: 1, post, drop, reset });
+        if (config.connect === "eager") void connect();
         load(held, kept).set({
           protocol: p,
           side: { send, open, meta: p.given(config.meta), renew: p.given(config.renew) },

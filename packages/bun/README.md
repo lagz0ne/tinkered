@@ -181,6 +181,40 @@ const tab = await createScope({
 }).ready;
 ```
 
+The socket opens at the first call.
+Two options change how it opens:
+
+- `connect: "eager"` opens it at the
+  scope's start.
+- `socket` makes each socket, in place of
+  `new WebSocket(url)`.
+
+The page can open the socket before the
+app code loads. The app then takes it:
+
+```ts
+// in the page head
+window.early = new WebSocket("wss://host/rpc");
+
+// in the app
+let early = window.early;
+const socket = (url: string) => {
+  const s = early ?? new WebSocket(url);
+  early = undefined;
+  return s;
+};
+
+ws.client({ url: "wss://host/rpc", socket });
+```
+
+- A socket that still opens is used when it
+  opens.
+- An open socket is used at once.
+- A closed socket is spent: the client asks
+  `socket` once more.
+- After `reset`, the client asks `socket`
+  for a new one.
+
 ## Databases
 
 Each gives a Drizzle connection.

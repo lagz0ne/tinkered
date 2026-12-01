@@ -9,6 +9,23 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.12
+
+`ws.client` takes its socket from the app (#96).
+
+- `socket`: makes each socket, in place of
+  `new WebSocket(url)`. A page can open the
+  socket before its app code loads, and hand
+  it over.
+- A socket that still opens waits for `open`.
+  An open socket serves at once. A closed one
+  is spent: the client asks once more.
+- `connect: "eager"` opens the socket at the
+  scope's start. `"lazy"` (the default) opens
+  it at the first call.
+- A socket that still opens now closes with
+  the scope.
+
 ## 0.36.11
 
 The page starts its scope and React at the same

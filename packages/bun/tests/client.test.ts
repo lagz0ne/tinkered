@@ -545,3 +545,74 @@ test("a watch takes the next id and carries the traceparent; a call after it tak
   expect([watch?.i, call?.i]).toEqual([1, 2]);
   expect(String(Object(watch).m.traceparent)).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
 });
+
+// #96: the socket is a part the app can swap (graphql-ws `webSocketImpl`, tRPC `WebSocket`).
+const opened = (socket: WebSocket) =>
+  new Promise<WebSocket>((done) => socket.addEventListener("open", () => done(socket)));
+
+test("a socket factory makes each socket: one still opening serves the call; reset asks again (#96)", async () => {
+  const { url } = await serve();
+  const asked: string[] = [];
+  const client = await tab(url, { socket: (at: string) => (asked.push(at), new WebSocket(at)) });
+
+  expect(await client.run(api.echo, { input: { n: 1 } })).toEqual({ n: 1 });
+  client.run(ws.client.reset);
+  expect(await client.run(api.echo, { input: { n: 2 } })).toEqual({ n: 2 });
+
+  expect(asked).toEqual([url, url]);
+});
+
+test("a factory socket that is already open serves the first call at once (#96)", async () => {
+  const { url } = await serve();
+  const early = await opened(new WebSocket(url));
+  const frames = spy();
+  const client = await tab(url, { socket: () => early });
+
+  expect(await client.run(api.echo, { input: { n: 3 } })).toEqual({ n: 3 });
+  expect(frames.opened).toEqual([]);
+});
+
+test("a factory socket that is already closed: the client asks the factory once more (#96)", async () => {
+  const { url } = await serve();
+  const early = await opened(new WebSocket(url));
+  early.close();
+  const frames = spy();
+  const made: WebSocket[] = [early];
+  const client = await tab(url, {
+    socket: (at: string) => made.shift() ?? new WebSocket(at),
+  });
+
+  expect(await client.run(api.echo, { input: { n: 4 } })).toEqual({ n: 4 });
+  expect(frames.opened.length).toBe(1);
+  expect(made).toEqual([]);
+});
+
+test("connect eager opens the socket at the scope's start, before any call (#96)", async () => {
+  const { url } = await serve();
+  const frames = spy();
+  const client = await tab(url, { connect: "eager" });
+
+  expect(frames.opened.map((o) => o.url)).toEqual([url]);
+  expect(await client.run(api.echo, { input: { n: 5 } })).toEqual({ n: 5 });
+  expect(frames.opened.length).toBe(1);
+});
+
+test("connect lazy is the default: no socket before the first call (#96)", async () => {
+  const { url } = await serve();
+  const frames = spy();
+  await tab(url);
+  await tick();
+
+  expect(frames.opened).toEqual([]);
+});
+
+test("a socket still opening closes with the scope (#96)", async () => {
+  const hung = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) });
+  closers.push(() => hung.stop(true));
+  const frames = spy();
+  const client = await tab(`ws://localhost:${hung.port}/rpc`, { connect: "eager" });
+
+  await client.close();
+
+  expect(frames.closed).toEqual([1000]);
+});
