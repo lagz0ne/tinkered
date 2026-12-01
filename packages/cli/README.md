@@ -522,8 +522,11 @@ tinker.graph says writes{}
 - `tinker check --write` writes it too, then
   runs the graph rules and the later stages.
 - Did not mean it? Fix the code.
-- No `tinker.graph` is one finding, when the app
-  has an operation or a view.
+- No `tinker.graph` is one finding, when the
+  graph has any line: an op, a view, a hook, a
+  mark, a copy or an outside line. A root
+  `vite.config.ts` gives an `outside .` line, so
+  an app with no op needs the file too.
 - The file's first line names its format:
   `# tinker.graph 4`.
 - A file of an older format, such as 3, is one

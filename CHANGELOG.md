@@ -114,6 +114,10 @@ order.place … tree{if(order.capture
 - Upgrade: a format 3 file is one finding. Run
   `tinker check --write` once, read the diff,
   and commit it.
+- Upgrade: an app with no op now needs a
+  `tinker.graph` too. Its root config files
+  (`vite.config.ts`) give an `outside .` line.
+  Run `tinker graph --write` and commit it.
 
 `tinker/plain`: `Object.freeze(v)` reads as `v`,
 as parens do. So
