@@ -298,7 +298,8 @@ Duke, 08:19: no split. So:
 ## As built (core/capsule-govern)
 
 - Decisions 1 to 6 are in Core. Decision 7,
-  the graph line, waits for graph format 4.
+  the graph line, is built: see "As built
+  (cli/capsule-line)".
 - `event.op`, `event.cell` and `event.is`
   stay until the codemod ticket.
 - Each op's run hooks are found on its first
@@ -332,3 +333,32 @@ Duke, 08:19: no split. So:
 - A run started in `start` is a child of the
   start span, so a long watch begun there
   shares its trace (the site's O3 test).
+
+## As built (cli/capsule-line)
+
+- Decision 7 is built, in graph format 4.
+- The line comes after the view lines and
+  before the hook lines, sorted by name.
+- `exports{}`: `key=label` for a unit the
+  graph names. `key=?` for a value whose type
+  has a label, but whose unit the graph cannot
+  name. A key alone holds no unit (a
+  component).
+- `governs{?}`: `governance` is not the
+  literal `true` or `false`.
+- The decision did not say how to name the
+  capsules rpc and remoteData make. Core labels
+  them `rpc` (or the rpc's `label`) and
+  `remoteData`, so two can share a label. The
+  line names each by the export's path, as the
+  graph names a contract member: `sea.api`.
+- A remoteData makes two capsules. The line
+  names its rpc `<path>.wire`:
+  `sea.board.wire`.
+- An rpc or a remoteData no capsule exports has
+  no path, so it gets no line.
+- The parts of those lines are what Core's
+  `rpc` and `remoteData` make. The CLI holds
+  them by name, as it holds contract members. A
+  CLI test checks its config keys and hooks
+  against Core's own handles.

@@ -11,6 +11,31 @@ They move to one version together.
 
 ## Unreleased
 
+### tinker.graph: capsule lines (ADR 0187)
+
+`@tinkered/cli`: `tinker.graph` has one line
+per capsule. It joins format 4, which is not
+released yet, so the format number stays 4.
+
+```text
+capsule mail.warm exports{held=mail.held}
+  governs{} config{waitAtMost} hooks{start}
+```
+
+- `exports`: each key and the label of its
+  unit.
+- `governs`: the keys of `govern`. It is `*`
+  for `governance: true`.
+- `config` and `hooks`: their keys.
+- An rpc or a remoteData that a capsule exports
+  gets its own line, named by its path:
+  `sea.api`.
+- A remoteData gets two: `sea.board` and its
+  wire, `sea.board.wire`.
+- No graph rule reads them.
+- Upgrade: run `tinker check --write` once,
+  read the diff, and commit it.
+
 ### Skill core/data: a read that cannot write (#110)
 
 - To let other code read a root cell but never

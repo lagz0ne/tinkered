@@ -120,7 +120,8 @@ run of every stage can say OK.
 
 `tinker graph` prints the app's graph. It has one
 line per operation (ADR 0161), then one per view
-(see View lines). It ends with the outside lines
+(see View lines), then one per capsule (see
+Capsule lines). It ends with the outside lines
 (see Outside lines). An op line holds facts:
 
 - `exits`: each way out, as the exit stage names
@@ -333,11 +334,77 @@ view src/home/home.tsx#SignIn
   runs which op.
 - No graph rule reads a view line.
 
-### Hook lines
+### Capsule lines
 
 After the view lines comes one line per capsule
-hook whose code touches a unit (#72). The lines
-are sorted by name.
+(ADR 0187). The lines are sorted by name.
+
+```text
+capsule mail.warm exports{held=mail.held}
+  governs{} config{waitAtMost} hooks{start}
+capsule sea exports{api=sea.api,board=sea.board}
+  governs{} config{} hooks{}
+```
+
+The file holds each part, empty too:
+`exports{} governs{} config{} hooks{}`.
+
+- The name is `capsule`, then the capsule's
+  label. A label not written as a string gives
+  no line.
+- `exports`: each key, `=`, and the label of
+  the unit it holds.
+- `key=?`: a unit the graph cannot name.
+- A key alone holds no unit: a component or a
+  plain value.
+- `governs`: the keys of `govern`. It is `*`
+  for `governance: true`. Only the literal
+  counts: any other value gives `?`.
+- `config`: the keys of `config`.
+- `hooks`: the name of each hook.
+- A record not written in place, a spread, or a
+  key the graph cannot read gives `?`.
+- No graph rule reads a capsule line.
+
+#### A capsule that rpc or remoteData makes
+
+An rpc or a remoteData that a capsule exports
+makes a capsule of its own. Each gets a line,
+named by the export's path, as a contract
+member is (`sea.api/wave.press`).
+
+```text
+capsule sea.api exports{…,
+  wave.press=sea.api/wave.press}
+  governs{} config{implement,…,retry}
+  hooks{run,start}
+capsule sea.board exports{…,waves=sea.waves}
+  governs{waves}
+  config{load,read,refetchInterval,serve}
+  hooks{session,start,write}
+capsule sea.board.wire exports{…,
+  waves=sea.board.wire/waves}
+  governs{} config{implement,…,retry}
+  hooks{run,start}
+```
+
+- A remoteData makes two capsules: its cells
+  (`sea.board`) and its rpc, the wire
+  (`sea.board.wire`).
+- Their parts are what Core's `rpc` and
+  `remoteData` make.
+- `answer` and `stream` name the rpc's label:
+  `rpc.answer`, or `remoteData.answer` on a
+  wire.
+- An rpc or a remoteData that no capsule
+  exports gives no line: one handle could have
+  two names.
+
+### Hook lines
+
+After the capsule lines comes one line per
+capsule hook whose code touches a unit (#72).
+The lines are sorted by name.
 
 ```text
 hook dispatch#start runs{dispatch.pump}

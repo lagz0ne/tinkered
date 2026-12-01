@@ -37,9 +37,11 @@ export declare namespace Graph {
     uses: string[];
   };
   /**
-   * The app's graph: a line per operation, then a line per view, then a line per capsule hook.
-   * A view line's `parts` are `reads{…}` and `runs{…}`; a hook line's are `reads{…}`,
-   * `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a view or a hook line.
+   * The app's graph: a line per operation, then a line per view, then a line per capsule, then a
+   * line per capsule hook. A view line's `parts` are `reads{…}` and `runs{…}`; a capsule line's
+   * are `exports{…}`, `governs{…}`, `config{…}` and `hooks{…}` (ADR 0187); a hook line's are
+   * `reads{…}`, `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a
+   * view, a capsule or a hook line.
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
@@ -1225,8 +1227,8 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
 
 /**
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
- * the same on every machine, then one line per view and one per hook, each sorted by name. `exits` are the words of
- * ADR 0159.
+ * the same on every machine, then one line per view, per capsule and per hook, each sorted by
+ * name. `exits` are the words of ADR 0159.
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
@@ -1332,9 +1334,9 @@ function formatOf(text: string) {
 }
 
 /**
- * A name of two words: a view's or a hook's, `view` or `hook` then a `<where>#<name>` word; or
- * an outside line's, `outside` then a folder. An op may be labelled `view`, `hook` or
- * `outside`: its second word is a part, with a `{`.
+ * A name of two words: a view's or a hook's, `view` or `hook` then a `<where>#<name>` word; an
+ * outside line's, `outside` then a folder; or a capsule line's, `capsule` then its name. An op
+ * may be labelled `view`, `hook`, `outside` or `capsule`: its second word is a part, with a `{`.
  */
 const twoWords = /^(?:(?:view|hook) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
 
@@ -1364,8 +1366,8 @@ function wordsOf(line: string) {
 }
 
 /**
- * Each line of the committed file by its label, and its line number: a view's, a hook's or an
- * outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
+ * Each line of the committed file by its label, and its line number: a view's, a hook's, a
+ * capsule's or an outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
 function linesIn(text: string) {
   const lines = new Map<string, { line: number; parts: string[] }>();
