@@ -97,12 +97,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **docs/readme-home** — root README and site home: capsule patterns, tinker CLI, performance.
-  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: fix round done; the lead re-runs the gates and lands.
-  Proof: `vp run -r build`, `vp check`, site `check`, `check:plain`, `check:style`, `vp run prose`, `vp run skills`, core tests, welcome tests and a scratch fence compile each exit 0; the home at 390 px is 390 px wide; at 360 px, scrollWidth is 360 and no box but a code block (which scrolls) passes the edge.
-  Verify: vp run prose; README fences compile; site build, check, tests; vp run skills.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -139,6 +133,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **docs/readme-home** — done 2026-12-01. Root README and site home: capsule patterns, tinker CLI, performance. The README goes from 624 to 325 lines; the site home reads the README.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer, Opus reviewer (one fix round).
+  Verify: vp run prose; README fences compile; site build, check, tests; vp run skills.
+  Proof: main had not moved (`35eba572`); gates at `9f4dbfc1`, each exit 0:
+  - `vp install`, `vp run -r build`, `vp check`;
+  - site `build`, `check`, `check:plain`, `check:style`, tests;
+  - welcome `vp run test`, `vp exec tinker check`;
+  - core tests; `vp run prose`; `vp run skills`.
+    The home at 360 px: scrollWidth 360; only code blocks scroll.
+    No core source change, so no `scripts/ticket.sh`.
+    No version bump: the CHANGELOG part waits under "Unreleased".
 
 - **cli/erosion-facts** — done 2026-12-01 (ADR 0186). `tinker.graph` format 4: `tree{…} own{n} depth{n} reach{n} weight{n}` on each operation line; `copy` lines; `outside <folder> files{n} lines{m}` lines; `tinker/plain` reads `Object.freeze(v)` as `v`; `core/operation` skill entry "a long run body". From the SCB erosion work (project files `slopbench/handover-erosion-facts.md`).
   Owner: Claude lead (thread "Add erosion facts to tinker check"); Opus writer, Opus reviewer.
