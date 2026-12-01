@@ -46,6 +46,7 @@ test("a private unit's span names the capsule of the span that ran it", async ()
     "job.kick:job",
     "job.loop:job",
     "job.loop:job",
+    "job.start:job",
     "job.step:job",
     "job.step:job",
   ]);

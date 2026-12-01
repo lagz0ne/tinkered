@@ -42,7 +42,7 @@ test("a capsule's start and close are spans by its label; a run and a log in sta
 
   const [ran, start, close] = spans;
   expect(spans.map((span) => [span.name, span.status, span.attributes.capsule])).toEqual([
-    ["probe.warm", "ok", undefined],
+    ["probe.warm", "ok", "probe"],
     ["probe.start", "ok", "probe"],
     ["probe.close", "ok", "probe"],
   ]);
