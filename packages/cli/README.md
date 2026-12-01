@@ -120,7 +120,8 @@ run of every stage can say OK.
 
 `tinker graph` prints the app's graph. It has one
 line per operation (ADR 0161), then one per view
-(see View lines). An op line holds facts:
+(see View lines). It ends with the outside lines
+(see Outside lines). An op line holds facts:
 
 - `exits`: each way out, as the exit stage names
   them;
@@ -385,6 +386,38 @@ mark queue.requests src/marks.ts#state
   fact made outside the unit's `tags`.
 - An app with no marker has no such line.
 
+### Outside lines
+
+The graph ends with one line per top-level
+folder that holds code outside `src/`, `cmds/`
+and `tinker/` (ADR 0186). Files at the app root
+are the folder `.`.
+
+```text
+outside . files{2} lines{41}
+outside lib files{43} lines{1834}
+```
+
+- `files`: the code files in the folder.
+- `lines`: their lines of code.
+- A code file ends in `.ts`, `.tsx`, `.mts`,
+  `.cts`, `.js`, `.jsx`, `.mjs` or `.cjs`.
+  A `.d.ts` file is not code.
+- A line of code is not blank and not only a
+  comment, as cloc counts it.
+- The files are the ones git shows at the app
+  root: tracked, plus new files that
+  `.gitignore` does not drop. So a `dist/` adds
+  nothing.
+- Outside git: every file under the root but
+  `node_modules/` and folders that start with
+  `.`.
+- The lines are facts. No graph rule reads them.
+  A line that grows shows in the diff.
+- An app with no other graph line has none.
+
+### The file
+
 `tinker graph --write` writes the graph to
 `tinker.graph`. Commit that file. Then the check
 builds the graph again and compares. Each line
@@ -405,7 +438,7 @@ tinker.graph says writes{}
 - No `tinker.graph` is one finding, when the app
   has an operation or a view.
 - The file's first line names its format:
-  `# tinker.graph 3`.
+  `# tinker.graph 4`.
 - A file of an older format is one finding:
   run `--write` once, read the diff, and commit
   it. A file with no format line is format 1.

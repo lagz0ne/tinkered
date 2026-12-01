@@ -258,8 +258,11 @@ and the resources its `depends` names
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
-(`# tinker.graph 3`). A file of an older format
+(`# tinker.graph 4`). A file of an older format
 is one finding: run `tinker graph --write` once.
+The graph ends with one `outside` line per
+top-level folder of code outside `src/`, `cmds/`
+and `tinker/`: its files and lines of code.
 
 The finding never judges the change. You judge
 it.
@@ -411,6 +414,40 @@ dep. If the operation must not make the check,
 add it to the rule's `except`, with the reason.
 For a `?`, write the call so the graph can see
 it.
+
+### MEDIUM: a long run body
+
+Wrong: one `run` holds each check, inline or in
+a callback inside it. The body grows, and no
+span shows a check.
+
+Right: move each check to its own operation, and
+name it in `depends` (Fowler's Extract Function).
+
+```ts
+import { operation } from "@tinkered/core";
+import { z } from "zod/mini";
+
+const grown = operation({
+  label: "user.grown",
+  input: z.number(),
+  run: (_, { input }) => input >= 13,
+});
+
+const signup = operation({
+  label: "user.signup",
+  input: z.object({ age: z.number() }),
+  depends: { grown },
+  run: ({ grown }, { input }) =>
+    grown.run({ input: input.age })
+      ? { kind: "joined" as const }
+      : { kind: "young" as const },
+});
+```
+
+Check: read the op line in `tinker.graph` and its
+diff. Each check you move gets its own line, and
+shows in `calls{}` of the op that runs it.
 
 ### MEDIUM: `Date.now()` or `Math.random()` in a run
 
