@@ -78,7 +78,8 @@ const trail = audit({ of: mailer.send });
 **See it without a run.** `tinker.graph` has
 one line per op and hook. The line of
 `outbox.sendOne`, from
-[examples/welcome](examples/welcome/tinker.graph):
+[examples/welcome](examples/welcome/tinker.graph).
+Here the line wraps.
 
 ```text
 outbox.sendOne exits{failed,idle,sent} faults{?}
@@ -124,7 +125,7 @@ export const audit = capsule({
       if (isEventFor(event, charge)) {
         const cents = event.input.cents;
         event
-          .load(seen, kept)
+          .load(seen, { role: "state", explain: "Charges" })
           .update((list) => [...list, cents]);
       }
       return event.next();
@@ -183,7 +184,7 @@ Only the first stage that fails prints.
 2. **rules:** Tinker's rules, then the app's
    lint.
 3. **graph:** the code's graph must match
-   `tinker.graph`.
+   `tinker.graph`, and keep each graph rule.
 4. **budget:** the page's start code, and each
    listed cmd's, must fit its limit (ADR 0183).
 5. **tests:** the command `tests` names in
@@ -192,6 +193,8 @@ Only the first stage that fails prints.
    declares (ADR 0159).
 7. **effects:** each exit's write set matches
    `tinker.effects` (ADR 0175).
+8. **outside:** each command that `stages` in
+   `tinker.json` names (ADR 0179).
 
 Only `tinker check: OK` says the work is done.
 Exit `0` is done, `1` has findings, `2` is a
@@ -205,12 +208,13 @@ to do next.
 ```text
 src/a.tsx:64 tinker/kind kind "locked" has no case
   Right: a `switch` on `kind`, with a case for
-  each kind the check names.
+  each kind the check names. Do not add
+  `default:`. Do not cast.
   more: tinker skill load @tinkered/react#react
 
 tinker check: types failed.
 Next: fix each finding, then run `tinker check`
-again.
+again. The rules stage runs once types pass.
 ```
 
 **Write the files, read the diff.**
@@ -259,18 +263,18 @@ to its section of the
   way.
   [Skill](packages/core/skills/core/performance/SKILL.md#load-a-heavy-library-on-first-use).
 
-```ts no-check
-const markdown = resource({
-  label: "notes.markdown",
-  factory: async () => {
-    const { marked } = await import("marked");
-    return {
-      toHtml: (text: string) =>
-        marked.parse(text, { async: false }),
-    };
-  },
-});
-```
+  ```ts no-check
+  const markdown = resource({
+    label: "notes.markdown",
+    factory: async () => {
+      const { marked } = await import("marked");
+      return {
+        toHtml: (text: string) =>
+          marked.parse(text, { async: false }),
+      };
+    },
+  });
+  ```
 
 - **A server imports at the top.** The cost
   lands once, at start.
