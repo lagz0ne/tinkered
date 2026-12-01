@@ -8205,14 +8205,17 @@ class Capsules {
   static noteRun(run: HookRun, span: SpanImpl): void {
     if (span.end !== undefined) return;
 
-    const seen = run.runs
-      .slice(0, run.reached + 1)
-      .map((ext) => Capsules.recordOf(run.layer, ext).line.label);
-    span.attributes.capsules = seen.join(",");
-    if (run.reached === run.runs.length) return;
+    const { layer, runs, reached } = run;
+    let capsule = "";
+    let seen = "";
+    for (let index = 0; index <= reached && index < runs.length; index++) {
+      capsule = Capsules.recordOf(layer, runs[index]).line.label;
+      seen = index === 0 ? capsule : `${seen},${capsule}`;
+    }
+    span.attributes.capsules = seen;
+    if (reached === runs.length) return;
 
-    const capsule = seen[seen.length - 1];
-    span.events.push({ name: "replaced", time: run.layer.obs.clock(), attributes: { capsule } });
+    span.events.push({ name: "replaced", time: layer.obs.clock(), attributes: { capsule } });
   }
 
   /** Copy each export onto the handle, and mark each unit but a tag with it: a tag export is
