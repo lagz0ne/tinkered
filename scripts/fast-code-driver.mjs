@@ -34,6 +34,7 @@ for (let i = 0; i < iterations; i++) {
 
 const hook = capsule({
   label: "fast-code hook",
+  governance: true,
   hooks: {
     start: async (event) => {
       const result = await event.settle(op, {}, { role: "setup", explain: "Warms the hook path" });

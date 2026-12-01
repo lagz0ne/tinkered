@@ -7450,7 +7450,7 @@ function runHookChain<T, I>(
   const run = openHookRun(layer, target, up, chain, call, caller, runs);
   let result: unknown;
   try {
-    result = invokeRunHooks(run, target, hookTarget, call, chain);
+    result = invokeRunHooks(run, target, hookTarget, chain);
   } catch (error) {
     failHookRun(run, error);
     finishHookRun(run, "failed", error);
@@ -7499,10 +7499,9 @@ function invokeRunHooks<T, I>(
   run: HookRun,
   target: Operation.Handle<T, I>,
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
-  call: Scope.Invocation<I> | undefined,
   chain: readonly Namespace[] | undefined,
 ): unknown {
-  return stepRunHook(run, target, hookTarget, call, chain, run.runs, 0);
+  return stepRunHook(run, target, hookTarget, run.call, chain, run.runs, 0);
 }
 
 function exitHookAccess(previous: typeof activeHookOwner): void {
@@ -7514,21 +7513,22 @@ function stepRunHook<T, I>(
   run: HookRun,
   target: Operation.Handle<T, I>,
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
-  call: Scope.Invocation<I> | undefined,
+  call: Scope.Invocation<unknown> | undefined,
   chain: readonly Namespace[] | undefined,
   runs: readonly Capsule.Binding[],
   index: number,
 ): unknown {
   const previous = enterHookAccess(run);
   try {
-    if (index > run.reached) run.reached = index;
     if (index === runs.length) return runHookBody(run, target, chain);
-
     const ext = runs[index];
     const op = hookTarget as
       | Operation.Handle<unknown, unknown>
       | Scope.Inline<Scope.Depends, unknown, unknown>;
-    const next = (): unknown => stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
+    const next = (): unknown => {
+      if (index >= run.reached) run.reached = index + 1;
+      return stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
+    };
     return ext.hooks!.run!(new RunEvent(run, ext, chain, op, call, next));
   } finally {
     exitHookAccess(previous);
