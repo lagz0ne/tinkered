@@ -325,6 +325,32 @@ const save = operation({
 });
 ```
 
+To let other code read a root cell but never
+write it, export the cell from a capsule. The
+export is a read view. A call in its own session
+reads the root value through it, as long as that
+session does not write the cell itself:
+
+```ts
+import { capsule, data, operation } from "@tinkered/core";
+
+const findings = data<string[]>({
+  label: "easel.findings",
+  initial: [],
+});
+
+const easel = capsule({
+  label: "easel",
+  exports: { findings },
+});
+
+const count = operation({
+  label: "check.count",
+  depends: { all: easel.findings },
+  run: ({ all }) => all.get().length,
+});
+```
+
 ## Common mistakes
 
 ### HIGH: a write through a capsule export [tinker/cell-write]

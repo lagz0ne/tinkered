@@ -11,6 +11,12 @@ They move to one version together.
 
 ## Unreleased
 
+### Skill core/data: a read that cannot write (#110)
+
+- To let other code read a root cell but never
+  write it, export the cell from a capsule. No
+  Core change.
+
 ### Docs
 
 - The root README covers three things: capsule
