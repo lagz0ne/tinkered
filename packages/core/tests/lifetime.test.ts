@@ -356,6 +356,7 @@ test("a stop joins an object run hook through its cleanup", async () => {
   });
   const piece = capsule({
     label: "waiting-hook",
+    governance: true,
     hooks: {
       run: (event) => {
         const value = event.next();

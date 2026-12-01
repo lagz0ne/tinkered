@@ -30,6 +30,7 @@ const note = { role: "state", explain: "Each move a run carried" } as const;
 const world = capsule({
   label: "world",
   exports: { seen },
+  govern: { move },
   hooks: {
     run(event) {
       const fact = event.op.tags?.find((each) => each.tag === move);

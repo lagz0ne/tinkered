@@ -259,6 +259,7 @@ test("session hooks read the first write after next and run hooks fire once", as
     capsules: [
       capsule({
         label: "observe-first-use",
+        governance: true,
         hooks: {
           run: (event) => {
             events.push("run");

@@ -17,6 +17,7 @@ async function observed(hooked: boolean): Promise<{ scope: Scope.Handle; spans: 
   const spans: Observe.Span[] = [];
   const devtools = capsule({
     label: "devtools",
+    governance: true,
     hooks: {
       start: ({ tap }) => tap({ export: (span) => void spans.push(span) }),
       ...(hooked ? { run: ({ next }: { next: () => unknown }) => next() } : {}),

@@ -40,6 +40,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
     capsules: [
       capsule({
         label: "calls",
+        governance: true,
         hooks: {
           run: (event) => {
             events.push("hook");

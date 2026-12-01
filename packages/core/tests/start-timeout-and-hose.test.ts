@@ -188,7 +188,13 @@ test("two taps receive the same span, filter their own levels, and keep the larg
   await scope.run(work);
   await scope.close();
 
-  expect(first).toHaveLength(4);
+  expect(first.map((span) => span.name)).toEqual([
+    "telemetry.start",
+    "work",
+    "work",
+    "work",
+    "work",
+  ]);
   for (let i = 0; i < first.length; i++) expect(second[i]).toBe(first[i]);
   expect(scope.spans()).toEqual(first.slice(-3));
   expect(info.map((line) => line.message)).toEqual(["body", "body", "body", "body"]);
@@ -246,7 +252,7 @@ test("a throwing tap does not stop another tap", async () => {
   await scope.close();
 
   expect(value).toBe(42);
-  expect(spans.map((span) => span.name)).toEqual(["work"]);
+  expect(spans.map((span) => span.name)).toEqual(["telemetry.start", "work"]);
   expect(lines.map((line) => line.message)).toEqual(["work"]);
 });
 
@@ -292,6 +298,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
     capsules: [
       capsule({
         label: "hooks",
+        governance: true,
         hooks: {
           run(event) {
             event.log("hook");

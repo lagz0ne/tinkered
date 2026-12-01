@@ -44,6 +44,7 @@ function faultsCheck() {
   const breaks: string[] = [];
   const faults = capsule({
     label: "faults",
+    governance: true,
     hooks: {
       async run(event) {
         const declared = event.op.tags?.find((b) => b.tag === raises)?.value as
@@ -110,6 +111,7 @@ test("an inline op has no tags", async () => {
   const kinds: unknown[] = [];
   const watch = capsule({
     label: "watch",
+    governance: true,
     hooks: {
       run(event) {
         kinds.push(event.op.tags);

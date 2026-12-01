@@ -78,7 +78,7 @@ const worker = capsule({
 });
 
 /** A run hook that changes nothing: a scope with it and one without must act the same (#81). */
-const pass = capsule({ label: "pass", hooks: { run: (event) => event.next() } });
+const pass = capsule({ label: "pass", governance: true, hooks: { run: (event) => event.next() } });
 
 /** Close a scope gracefully while its pump waits, and say what the drain did. */
 async function drained(withHook: boolean, send = sendOne) {

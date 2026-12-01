@@ -118,6 +118,7 @@ test("a saved run next refuses to start a body after its run has finished", asyn
   let next = (): unknown => undefined;
   const around = capsule({
     label: "save-next",
+    governance: true,
     hooks: {
       run: (event) => {
         next = event.next;
@@ -162,6 +163,7 @@ test("a hooked run waits for its async resource before calling its body", async 
   });
   const around = capsule({
     label: "around-async-input",
+    governance: true,
     hooks: {
       run: async (event) => {
         calls.push("before");

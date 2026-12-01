@@ -7,6 +7,7 @@ test("a closed scope refuses a write before a stopping hook runs", async () => {
   let writes = 0;
   const stop = capsule({
     label: "stop",
+    governance: true,
     hooks: {
       write: () => {
         writes++;

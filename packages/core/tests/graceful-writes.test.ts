@@ -266,7 +266,9 @@ test("graceful close refuses new calls before run hooks start", async () => {
   const active = operation({ label: "active", run: () => finish.promise });
   const later = operation({ label: "later", run: () => 7 });
   const root = await createScope({
-    capsules: [capsule({ label: "run hook", hooks: { run: (event) => event.next() } })],
+    capsules: [
+      capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } }),
+    ],
   }).ready;
 
   const saved = root.controller(later);
@@ -399,7 +401,13 @@ for (const mode of ["root stop", "root close", "session close"]) {
     const stop = new AbortController();
     const root = await createScope({
       signal: stop.signal,
-      capsules: [capsule({ label: "helper hooks", hooks: { run: (event) => event.next() } })],
+      capsules: [
+        capsule({
+          label: "helper hooks",
+          governance: true,
+          hooks: { run: (event) => event.next() },
+        }),
+      ],
     }).ready;
     const session = root.createSession();
 
@@ -634,7 +642,13 @@ for (const hooked of [false, true]) {
       let saved = () => 0;
       const root = await createScope({
         capsules: hooked
-          ? [capsule({ label: "saved helper hooks", hooks: { run: (event) => event.next() } })]
+          ? [
+              capsule({
+                label: "saved helper hooks",
+                governance: true,
+                hooks: { run: (event) => event.next() },
+              }),
+            ]
           : [],
       }).ready;
 

@@ -23,6 +23,10 @@ type Payloads = {
   MissingConfig: { label: string; key: string };
   /** One library's capsule was installed twice on one root (ADR 0121). */
   DuplicateCapsule: { label: string };
+  /** A capsule was declared with an empty label: its spans and record are named by it (ADR 0187). */
+  EmptyLabel: Record<string, never>;
+  /** A capsule's run hook governs no op, or its write hook no cell: it would never run (ADR 0187). */
+  GovernsNothing: { label: string };
   /** A capsule exports a unit under a name its handle keeps for itself (ADR 0121). */
   ReservedExport: { label: string; key: string };
   /** A scope touched an exported unit whose capsule it does not install (ADR 0121). */

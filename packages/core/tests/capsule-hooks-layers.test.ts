@@ -10,6 +10,7 @@ test("a tagged run invokes its hook once with the original call", async () => {
     capsules: [
       capsule({
         label: "spy",
+        governance: true,
         hooks: {
           run: (event) => {
             seen.push(event.call);
@@ -38,6 +39,7 @@ test("a subflow run invokes its hook once", async () => {
     capsules: [
       capsule({
         label: "spy",
+        governance: true,
         hooks: {
           run: (event) => {
             seen.push(event.op.label ?? "inline");
@@ -61,6 +63,7 @@ test("a tagged run in a session invokes its hook once", async () => {
     capsules: [
       capsule({
         label: "spy",
+        governance: true,
         hooks: {
           run: (event) => {
             seen.push(event.call);
@@ -84,6 +87,7 @@ test("an inline run in a session invokes its hook with the inline config", async
     capsules: [
       capsule({
         label: "spy",
+        governance: true,
         hooks: {
           run: (event) => {
             seen.push(event.op);
@@ -117,6 +121,7 @@ test("a run hook that skips next stops a subflow with its substitute", async () 
     capsules: [
       capsule({
         label: "deny",
+        governance: true,
         hooks: {
           run: (event) =>
             "label" in event.op && event.op.label === "child" ? "denied" : event.next(),
@@ -149,6 +154,7 @@ test("a run hook that throws stops a subflow before its body", async () => {
     capsules: [
       capsule({
         label: "deny",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op.label === "child") throw cause;
@@ -182,6 +188,7 @@ test("an async run hook keeps a dropped subflow's rejection on the scope", async
   });
   const gate = capsule({
     label: "gate",
+    governance: true,
     hooks: {
       run: async (event) => event.next(),
     },
@@ -201,6 +208,7 @@ test("a namespaced write invokes its hook once", async () => {
     capsules: [
       capsule({
         label: "spy",
+        governance: true,
         hooks: {
           write: (event) => {
             seen.push(event.value);
@@ -229,6 +237,7 @@ test("two run hooks keep registration order on a subflow", async () => {
   const hook = (label: string) =>
     capsule({
       label,
+      governance: true,
       hooks: {
         run: (event) => {
           if (event.op.label !== "child") return event.next();
@@ -253,6 +262,7 @@ test("two hooks keep registration order on a child layer", async () => {
   const hook = (label: string) =>
     capsule({
       label,
+      governance: true,
       hooks: {
         run: (event) => {
           order.push(`${label}:run-before`);

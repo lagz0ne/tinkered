@@ -31,6 +31,7 @@ for (const wait of ["before", "after"]) {
       capsules: [
         capsule({
           label: "wait",
+          governance: true,
           hooks: {
             run: async (event) => {
               if (wait === "before") await gate.promise;
@@ -73,6 +74,7 @@ for (const wait of ["before", "after"]) {
       capsules: [
         capsule({
           label: "wait",
+          governance: true,
           hooks: {
             run: async (event) => {
               event.signal.addEventListener("abort", aborted.resolve, { once: true });
@@ -119,6 +121,7 @@ test("a hook load holds its resource through release and run cleanup", async () 
     capsules: [
       capsule({
         label: "hold",
+        governance: true,
         hooks: {
           run: async (event) => {
             const state = await event.load(value, meta);
@@ -159,6 +162,7 @@ test("run access follows the session owner and inherited or explicit namespace c
     capsules: [
       capsule({
         label: "write",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op === readZone) return event.next();
@@ -193,6 +197,7 @@ test("tagged events use the actual child and fire each hook once", async () => {
     capsules: [
       capsule({
         label: "child",
+        governance: true,
         hooks: {
           session: async (event) => {
             seen.push(event.run(readZone, {}, meta).then((zone) => `session:${zone}`));
@@ -237,6 +242,7 @@ test("write and resolve events bind access and cleanup to their owner", async ()
     capsules: [
       capsule({
         label: "access",
+        governance: true,
         hooks: {
           write: (event) => {
             seen.push(event.run(readZone, {}, meta).then((zone) => `write:${zone}`));
@@ -282,6 +288,7 @@ test("a write event reads another cell through its controller", async () => {
     capsules: [
       capsule({
         label: "read other",
+        governance: true,
         hooks: {
           write: (event) => {
             seen.push(event.cell === written, event.load(other, meta).get());
@@ -349,6 +356,7 @@ test("hook-started actions share the active trace and run cleanup", async () => 
     capsules: [
       capsule({
         label: "trace",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op !== outer) return event.next();
@@ -396,6 +404,7 @@ test("a dropped hook-started action keeps its failure on the owner", async () =>
     capsules: [
       capsule({
         label: "drop",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op === outer) void event.run(child, {}, meta);
@@ -424,6 +433,7 @@ test("a hook can settle a child failure without failing its owner", async () => 
     capsules: [
       capsule({
         label: "settle",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op === outer) settled.push(event.settle(child, {}, meta));
@@ -448,7 +458,7 @@ test("an event union narrows its payload by kind", async () => {
     return event.next();
   };
   const scope = await createScope({
-    capsules: [capsule({ label: "events", hooks: { run: hook, resolve: hook } })],
+    capsules: [capsule({ label: "events", governance: true, hooks: { run: hook, resolve: hook } })],
   }).ready;
 
   expect(scope.run(operation({ label: "task", run: () => 3 }))).toBe(3);
@@ -467,6 +477,7 @@ test("saved controllers stay usable through a waiting hook and its graceful clea
     capsules: [
       capsule({
         label: "continue",
+        governance: true,
         hooks: {
           run: async (event) => {
             if (event.op !== task) return event.next();
@@ -511,6 +522,7 @@ test("a saved operation settle returns cancellation when its waiting hook is for
     capsules: [
       capsule({
         label: "settle after abort",
+        governance: true,
         hooks: {
           run: async (event) => {
             if (event.op !== task) return event.next();
@@ -541,6 +553,7 @@ test("a saved operation settle returns failed Disposed after its hook ends", asy
     capsules: [
       capsule({
         label: "settle after hook",
+        governance: true,
         hooks: {
           run: (event) => {
             if (event.op !== task) return event.next();
@@ -605,6 +618,7 @@ test("a hook that returns a substitute still joins its started body", async () =
     capsules: [
       capsule({
         label: "substitute",
+        governance: true,
         hooks: {
           run: (event) => {
             event.next();
@@ -668,6 +682,7 @@ test("a hook can refuse raw input before its parser runs", async () => {
     capsules: [
       capsule({
         label: "refuse",
+        governance: true,
         hooks: {
           run: (event) => {
             event.defer(() => undefined);
@@ -687,6 +702,7 @@ test("catching a body's panic in its hook does not erase the owned failure", asy
     capsules: [
       capsule({
         label: "catch",
+        governance: true,
         hooks: {
           run: (event) => {
             try {
@@ -718,6 +734,7 @@ test("an unreturned body keeps its span open and records its failure", async () 
     capsules: [
       capsule({
         label: "substitute",
+        governance: true,
         hooks: {
           run: (event) => {
             event.next();
@@ -749,6 +766,7 @@ test("a saved event raise keeps one run in the failure path after next", async (
     capsules: [
       capsule({
         label: "saved raise",
+        governance: true,
         hooks: {
           run: (event) => {
             const { raise } = event;

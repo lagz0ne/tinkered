@@ -374,6 +374,7 @@ test("run, resolve, and write hooks read their owner's closing signal", async ()
   const counts = data({ label: "hook-count", initial: 0 });
   const piece = capsule({
     label: "hook-closing",
+    governance: true,
     hooks: {
       start: (event) => {
         signals.push(event.closing);

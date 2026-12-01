@@ -2864,7 +2864,9 @@ test("an operation preset gets empty deps under a run hook too", async () => {
   const greet = operation({ label: "greet", depends: { count }, run: ({ count }) => count + 1 });
   const scope = await createScope({
     presets: [preset(greet, (deps) => Object.keys(deps).length)],
-    capsules: [capsule({ label: "run hook", hooks: { run: (event) => event.next() } })],
+    capsules: [
+      capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } }),
+    ],
   }).ready;
 
   expect(scope.run(greet)).toBe(0);
@@ -5363,6 +5365,7 @@ test("a run hook wraps a declared operation call: before, next, after", async ()
   const triple = operation({ label: "triple", run: () => 3 });
   const wrap = capsule({
     label: "wrap",
+    governance: true,
     hooks: {
       run: (event) => {
         log.push("before");
@@ -5391,6 +5394,7 @@ test("a run hook that skips next refuses the call and the body never runs", asyn
   });
   const deny = capsule({
     label: "deny",
+    governance: true,
     hooks: {
       run: () => "denied",
     },
@@ -5407,6 +5411,7 @@ test("two run hooks nest in registration order", async () => {
   const op = operation({ label: "op", run: () => 1 });
   const a = capsule({
     label: "a",
+    governance: true,
     hooks: {
       run: (event) => {
         order.push("a:before");
@@ -5418,6 +5423,7 @@ test("two run hooks nest in registration order", async () => {
   });
   const b = capsule({
     label: "b",
+    governance: true,
     hooks: {
       run: (event) => {
         order.push("b:before");
@@ -5440,6 +5446,7 @@ test("a run hook sees an inline config too", async () => {
   let calls = 0;
   const count = capsule({
     label: "count",
+    governance: true,
     hooks: {
       run: (event) => {
         calls += 1;
@@ -5468,6 +5475,7 @@ test("a run hook passes the call through to the operation unchanged", async () =
   });
   const pass = capsule({
     label: "pass",
+    governance: true,
     hooks: {
       run: (event) => {
         seenCall = event.call;
@@ -5488,6 +5496,7 @@ test("a tagged call opens its child session under the run hook", async () => {
   const read = operation({ label: "read", depends: { zone }, run: ({ zone }) => zone });
   const pass = capsule({
     label: "pass",
+    governance: true,
     hooks: {
       run: (event) => event.next(),
     },
@@ -5505,6 +5514,7 @@ test("a session run from an extended scope passes through the run hook", async (
   const op = operation({ label: "op", run: () => "ran" });
   const count = capsule({
     label: "count",
+    governance: true,
     hooks: {
       run: (event) => {
         calls += 1;
@@ -5526,6 +5536,7 @@ test("a write hook wraps controller(cell).set: before, next, after", async () =>
   let seen: unknown = "unset";
   const wrap = capsule({
     label: "wrap",
+    governance: true,
     hooks: {
       write: (event) => {
         log.push("before");
@@ -5555,6 +5566,7 @@ test("a write hook that skips next refuses the write: value and watchers unchang
   const cell = data({ initial: 1, parse: asNumber });
   const deny = capsule({
     label: "deny",
+    governance: true,
     hooks: {
       write: () => undefined,
     },
@@ -5578,6 +5590,7 @@ test("two write hooks nest in registration order", async () => {
   const cell = data({ initial: 0 });
   const a = capsule({
     label: "a",
+    governance: true,
     hooks: {
       write: (event) => {
         order.push("a:before");
@@ -5588,6 +5601,7 @@ test("two write hooks nest in registration order", async () => {
   });
   const b = capsule({
     label: "b",
+    governance: true,
     hooks: {
       write: (event) => {
         order.push("b:before");
@@ -5611,6 +5625,7 @@ test("update(fn) runs through the chain with the computed value", async () => {
   let seen: unknown = "unset";
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       write: (event) => {
         seen = event.value;
@@ -5633,6 +5648,7 @@ test("the wrapped cell controller is cached per cell", async () => {
   const second = data({ initial: 0 });
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       write: (event) => event.next(),
     },
@@ -5650,6 +5666,7 @@ test("a cached write controller still rejects controller(cell) after close", asy
   const cell = data({ initial: 0 });
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       write: (event) => event.next(),
     },
@@ -5671,6 +5688,7 @@ test("resource and operation controllers from the extended handle stay plain", a
   let writes = 0;
   const count = capsule({
     label: "count",
+    governance: true,
     hooks: {
       write: (event) => {
         writes += 1;
@@ -5700,6 +5718,7 @@ test("a session write from an extended scope passes through the write hook", asy
   const cell = data({ initial: 0, parse: asNumber });
   const count = capsule({
     label: "count",
+    governance: true,
     hooks: {
       write: (event) => {
         writes += 1;
@@ -5723,6 +5742,7 @@ test("a dependency controller write passes through the layer's write hook", asyn
   const cell = data({ initial: 0, parse: asNumber });
   const count = capsule({
     label: "count",
+    governance: true,
     hooks: {
       write: (event) => {
         writes += 1;

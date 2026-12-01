@@ -48,6 +48,7 @@ async function serverOf(logs: Observe.Log[] = []) {
   // The id the backend carried, as the server's text op got it (ADR 0154: its own field).
   const carried = capsule({
     label: "carried",
+    governance: true,
     hooks: {
       run(event): unknown {
         const got = Object(event.call?.input ?? event.call?.rawInput);

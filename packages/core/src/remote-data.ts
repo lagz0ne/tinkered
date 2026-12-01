@@ -1203,6 +1203,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       drop: typeof drop;
       invalidate: typeof invalidate;
     },
+    govern: cells,
     hooks: {
       async start(event) {
         const { config, load, raise } = event;

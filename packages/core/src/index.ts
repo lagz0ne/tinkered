@@ -165,6 +165,8 @@ export declare namespace Data {
 
 /** Type-only: the unit kinds a marker's fact is for (ADR 0177). */
 declare const onSym: unique symbol;
+/** Type-only: brands what `isEventFor` narrows to, so its false branch narrows nothing. */
+declare const forBrand: unique symbol;
 
 export declare namespace Tag {
   /** The unit kinds that carry tags as facts (ADR 0129). */
@@ -1085,9 +1087,11 @@ export declare namespace Capsule {
     readonly session: Session;
   };
 
-  /** What a run event holds once `is(op)` said yes (ADR 0142): the op's own input and result. */
+  /** What a run event holds once `isEventFor` or `is(op)` said yes (ADR 0142, 0187): the op's
+   * own input and result. */
   export type Matched<T, I> = {
     readonly op: Operation.Handle<T, I>;
+    readonly target: Operation.Handle<T, I>;
     readonly call: Scope.Invocation<I> | undefined;
     readonly input: I;
     readonly next: () => T;
@@ -1111,6 +1115,11 @@ export declare namespace Capsule {
       readonly op:
         | Operation.Handle<unknown, unknown>
         | Scope.Inline<Scope.Depends, unknown, unknown>;
+      /** The op this run is for, as `op`: every run and write event names its unit `target`, and
+       * `isEventFor` matches it by identity (ADR 0187). */
+      readonly target:
+        | Operation.Handle<unknown, unknown>
+        | Scope.Inline<Scope.Depends, unknown, unknown>;
       readonly call: Scope.Invocation<unknown> | undefined;
       /** The input the body gets: the caller's `input`, or its `rawInput` through the op's
        * parser. Parsed at each read, before `next()` parses it for the body; a bad raw input
@@ -1124,6 +1133,8 @@ export declare namespace Capsule {
     write: {
       readonly kind: "write";
       readonly cell: Data.Cell<unknown>;
+      /** The cell written, as `cell` (ADR 0187). */
+      readonly target: Data.Cell<unknown>;
       readonly value: unknown;
       readonly next: () => void;
     };
@@ -1143,17 +1154,83 @@ export declare namespace Capsule {
     [K in keyof Details]: Ctx<C> & Details[K];
   };
 
+  /** What `isEventFor(event, unit)` narrows to (ADR 0187): the members whose `target` is the
+   * unit, less a cast `any` member when a typed one is there; on an untyped event, the unit's own
+   * types first, so `next()` resolves to the unit's overload. The brand matches no member, so the
+   * false branch narrows nothing: a unit with the same shape stays possible there. */
+  export type For<E, X> = ([Extract<E, { readonly target: X }>] extends [never]
+    ? Own<X> & E
+    : [Typed<Extract<E, { readonly target: X }>>] extends [never]
+      ? Extract<E, { readonly target: X }>
+      : Typed<Extract<E, { readonly target: X }>>) & { readonly [forBrand]: X };
+
+  /** A unit's own event fields: an op's input and result, a cell's value. */
+  export type Own<X> =
+    X extends Operation.Handle<infer T, infer I>
+      ? Matched<T, I>
+      : X extends Data.Cell<infer V> | Data.View<infer V>
+        ? { readonly cell: Data.Cell<V>; readonly value: V }
+        : unknown;
+
+  /** The members whose input is not `any`: a cast export (rpc, remoteData) makes an `any`
+   * member, which must not widen a typed one. */
+  export type Typed<M> = M extends { readonly input: infer In }
+    ? 0 extends 1 & In
+      ? never
+      : M
+    : M;
+
+  /** What `govern` holds: an op, a cell (or a capsule's view of one), or a marker (ADR 0177).
+   * A plain tag is refused: at run time it looks like a marker, but no unit carries it as a fact. */
+  export type Governable =
+    | Operation.Handle<any, any>
+    | Data.Cell<any>
+    | Data.View<any>
+    | (Tag.Marker<any, any> & { readonly required?: never });
+
+  /** A capsule's `govern` record, keyed as `exports`. Keys are for people (its record and the
+   * graph); a hook matches a unit by identity, never by its key (ADR 0187). */
+  export type Govern = { readonly [key: string]: Governable };
+
+  /** A governing capsule's run event: one member per governed op, whose `target` is that op. A
+   * marker for ops adds the wide run event, since any op may carry it. */
+  export type RunOf<C extends Scope.Config, U> =
+    U extends Operation.Handle<infer T, infer I>
+      ? Omit<Events<C>["run"], "op" | "target" | "call" | "input" | "next"> &
+          Matched<T, I> & {
+            readonly target: U;
+          }
+      : U extends Tag.Marker<any, infer On>
+        ? "operation" extends On
+          ? Events<C>["run"]
+          : never
+        : never;
+
+  /** A governing capsule's write event: one member per governed cell. A marker for cells adds
+   * the wide write event. */
+  export type WriteOf<C extends Scope.Config, U> = U extends Data.Cell<infer V> | Data.View<infer V>
+    ? Omit<Events<C>["write"], "cell" | "target" | "value"> & {
+        readonly target: Data.Cell<V>;
+        readonly cell: Data.Cell<V>;
+        readonly value: V;
+      }
+    : U extends Tag.Marker<any, infer On>
+      ? "data" extends On
+        ? Events<C>["write"]
+        : never
+      : never;
+
   /** The six hooks (ADR 0050, 0051). `start` runs once, in `capsules` order, and its value is the
    * capsule's start value. `close` runs once at the root's close, in reverse order; skipping
    * `next` cannot skip cleanup, returns cannot replace Core's Result, and throws become teardown
    * errors (ADR 0085). `resolve`, `run`, `write`, and `session` are onion middleware: install
    * order, first is outermost. `session` wraps a session's whole life: `next()` resolves with
    * its close `Result` and never rejects (ADR 0027); it is an observation point, not a gate. */
-  export type Hooks<T = unknown, C extends Scope.Config = Scope.Config> = {
+  export type Hooks<T = unknown, C extends Scope.Config = Scope.Config, U = never> = {
     start?(event: Events<C>["start"]): T | PromiseLike<T>;
     resolve?(event: Events<C>["resolve"]): unknown;
-    run?(event: Events<C>["run"]): unknown;
-    write?(event: Events<C>["write"]): void;
+    run?(event: [RunOf<C, U>] extends [never] ? Events<C>["run"] : RunOf<C, U>): unknown;
+    write?(event: [WriteOf<C, U>] extends [never] ? Events<C>["write"] : WriteOf<C, U>): void;
     close?(event: Events<C>["close"]): Promise<Scope.Result>;
     session?(event: Events<C>["session"]): Promise<Scope.Result>;
   };
@@ -1210,6 +1287,9 @@ export declare namespace Capsule {
     readonly tags: { readonly [label: string]: unknown };
     readonly exports: readonly string[];
     readonly loaded: readonly (Loaded | Opened)[];
+    /** The keys of `govern`: what its run and write hooks see besides its exports; `["*"]`
+     * for `governance: true` (ADR 0187). */
+    readonly governs: readonly string[];
   };
 }
 
@@ -1248,11 +1328,14 @@ const edgeTo = <K extends string, N>(kind: K, target: N): Edge<K, N> => ({
 /** Declare a capsule (ADR 0121): a library's door. Its `config` names the tags the library
  * reads, and the command fills them by calling the capsule; its `exports` are the units (and
  * foreign values) others use, copied onto the handle and every binding; its `hooks` run on the root that installs it.
- * An export under a reserved name raises `ReservedExport`. */
+ * An export under a reserved name raises `ReservedExport`; an empty label raises `EmptyLabel`;
+ * a run or write hook that can see no unit raises `GovernsNothing` (ADR 0187). */
 export function capsule<
   const C extends Scope.Config = {},
   const E extends Capsule.Exports = {},
   T = void,
+  const G extends Capsule.Govern = {},
+  const V extends boolean = false,
 >(
   def: {
     readonly label: string;
@@ -1261,7 +1344,13 @@ export function capsule<
      * command's own `tags` (ADR 0121). The same shape as `createScope({ tags })`. */
     readonly tags?: Tag.Bindings;
     readonly exports?: E;
-    readonly hooks?: Capsule.Hooks<T, C>;
+    /** The units this capsule's run and write hooks see besides its exports, as a Kubernetes
+     * admission webhook lists its `rules` (ADR 0187). A config slot's op is not governed. */
+    readonly govern?: G;
+    /** `true` makes the run and write hooks see every op and every write (devtools, a test
+     * harness), as `*` in an admission rule. Their events stay wide until `isEventFor`. */
+    readonly governance?: V;
+    readonly hooks?: Capsule.Hooks<T, C, [V] extends [false] ? E[keyof E] | G[keyof G] : never>;
   } & ReservedCheck<E>,
 ): Capsule.Handle<C, E, T> {
   return Capsules.handle(def) as Capsule.Handle<C, E, T>;
@@ -1716,6 +1805,13 @@ function signalOf(layer: Layer): AbortSignal {
  * under it, so a session reads its route from its parent instead of walking to the root. */
 type ExtRoutes = {
   [K in keyof Capsule.Hooks]: Capsule.Binding[] | undefined;
+} & {
+  /** Each capsule's record on this root, so a hook reads its name and config with no walk to the
+   * root. */
+  recs: Map<object, ExtRec> | undefined;
+  /** Per op or cell: the run or write hooks that govern it (ADR 0187), found on its first run or
+   * write on this root and kept; `null` when none does. */
+  governed: Map<object, Capsule.Binding[] | null> | undefined;
 };
 
 /** A layer's node store, child set, owned-work set, defer list, and teardown errors start as these
@@ -1807,6 +1903,7 @@ type ExtRec = {
     tags: Readonly<Record<string, unknown>>;
     exports: readonly string[];
     loaded: (Capsule.Loaded | OpenedLine)[];
+    governs: readonly string[];
   };
   seen: Set<object>;
   opens: OpenedLine | undefined;
@@ -2209,9 +2306,8 @@ function writeWithHooks<T>(
   value: T,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): void {
-  const writes = layer.exts.write;
-  if (writes === undefined) return writeCell(layer, target, value, chain);
-  runWriteHooks(layer, target, value, chain, writes);
+  if (layer.exts.write === undefined) return writeCell(layer, target, value, chain);
+  runWriteHooks(layer, target, value, chain);
 }
 
 /** One controller body keeps lazy reads and explicit namespace chains on the same write and
@@ -3444,8 +3540,7 @@ function operationController<T, I>(
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I> = target,
 ): Scope.OperationController<T, I> {
   const execute = executorFor(layer, target, up, chain, caller);
-  const runs = layer.exts.run;
-  if (runs === undefined) {
+  if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", hookTarget) === null) {
     return new OperationControl(
       execute,
       layer,
@@ -5177,7 +5272,7 @@ function runInline<R, I>(
     passed: Capsules.inline(layer, inline.depends),
   } as unknown as Operation.Handle<R, I>;
 
-  if (layer.exts.run === undefined) {
+  if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", inline) === null) {
     return runOnce(layer, target, up, chain, receiver, false, call) as R | Promise<Awaited<R>>;
   }
   return runHookCall(layer, target, up, chain, receiver, inline, call) as R | Promise<Awaited<R>>;
@@ -5640,7 +5735,7 @@ function extendHandle(
     exts.map((ext) => records.get(ext)!.line),
   );
 
-  layer.exts = readExtRoutes(exts);
+  layer.exts = readExtRoutes(exts, records);
   Capsules.installed.set(layer.exts, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
   const { close: closing = [], resolve: resolvers, session } = layer.exts;
   const closers = closing.toReversed();
@@ -6323,7 +6418,16 @@ function runStartChain(
     pending.add(ext);
     try {
       const rec = EXTENSIONS.get(layer)!.get(ext)!;
-      rec.value = await ext.hooks.start!(hookEvent({ kind: "start", next, tap }, layer, ext));
+      const own = Capsules.span(layer, rec, "start");
+      try {
+        rec.value = await ext.hooks.start!(
+          hookEvent({ kind: "start", next, tap }, layer, ext, own),
+        );
+      } catch (error) {
+        closeSpan(layer.obs, own, "failed", error);
+        throw error;
+      }
+      closeSpan(layer.obs, own, "ok");
       rec.settled = true;
     } finally {
       pending.delete(ext);
@@ -6388,7 +6492,6 @@ function runStartChain(
  * session; root start and close use the root. Reads bypass the root-only resolve onion. `load`,
  * `run`, and `settle` reach units from this context only (ADR 0121). */
 class HookCtx implements Capsule.Ctx {
-  declare readonly label: string;
   declare readonly ns: readonly Namespace[] | undefined;
   declare protected layer: Layer;
   declare private ext: Capsule.Binding;
@@ -6401,14 +6504,20 @@ class HookCtx implements Capsule.Ctx {
   declare private clean: Resource.Ctx["defer"] | undefined;
   declare private raiser: Resource.Ctx["raise"] | undefined;
   declare private logs: Observe.Logger | undefined;
-  constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun) {
+  /** A start or close hook's own span (ADR 0187): it parents the hook's runs and logs while open. */
+  declare private own: SpanImpl | undefined;
+  constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun, own?: SpanImpl) {
     this.layer = owner;
     this.ext = ext;
-    this.label = ext.label;
     this.ns = chain;
     this.flight = run;
+    this.own = own;
   }
 
+  /** The capsule's name on this root: its label, or `label[n]` when taken again (ADR 0187). */
+  get label(): string {
+    return this.record.line.label;
+  }
   get clock(): Clock.Handle {
     return this.layer.clock;
   }
@@ -6531,10 +6640,10 @@ class HookCtx implements Capsule.Ctx {
     caller: RunState | undefined,
   ): unknown {
     const layer = this.layer;
-    const span = this.flight?.span;
+    const span = this.flight?.span ?? (this.own?.end === undefined ? this.own : undefined);
     Capsules.capsule = this.ext.label;
     try {
-      if (layer.exts.run === undefined) {
+      if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", op) === null) {
         return runOnce(layer, op, span, this.ns, caller, false, call);
       }
       return runHookCall(layer, op, span, this.ns, caller, op, call);
@@ -6601,12 +6710,12 @@ class HookCtx implements Capsule.Ctx {
     );
   }
   get obs(): Observe.Ctx {
-    return this.ctx?.obs ?? OFF_OBS;
+    return this.ctx?.obs ?? obsCtx(this.layer, this.own);
   }
   /** A hook's lines carry its capsule's label; a run hook's also sit on its run's span. */
   get log(): Observe.Logger {
     return this.layer.obs.log
-      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span, this.ns, this.label))
+      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span ?? this.own, this.ns, this.label))
       : noop;
   }
   get raise(): Resource.Ctx["raise"] {
@@ -6632,8 +6741,9 @@ class CloseEvent extends HookCtx {
     ext: Capsule.Binding,
     options: Scope.CloseOptions,
     next: () => Promise<Scope.Result>,
+    own: SpanImpl | undefined,
   ) {
-    super(owner, ext);
+    super(owner, ext, undefined, undefined, own);
     this.kind = "close";
     this.options = options;
     this.released = false;
@@ -6934,6 +7044,8 @@ const NO_EXTS: ExtRoutes = {
   start: undefined,
   close: undefined,
   resolve: undefined,
+  recs: undefined,
+  governed: undefined,
 };
 
 /** The one sanctioned real-clock read (ADR 0034). `scripts/check-ambient.mjs` skips the reads
@@ -6994,9 +7106,9 @@ function makeRootLayer(options: Scope.Options | undefined): Layer {
   );
 }
 
-function readExtRoutes(exts: readonly Capsule.Binding[]): ExtRoutes {
-  const routes: ExtRoutes = { ...NO_EXTS };
-  for (const key of Object.keys(routes) as (keyof ExtRoutes)[]) {
+function readExtRoutes(exts: readonly Capsule.Binding[], recs: Map<object, ExtRec>): ExtRoutes {
+  const routes: ExtRoutes = { ...NO_EXTS, recs };
+  for (const key of Capsules.hookNames) {
     for (const ext of exts) {
       if (ext.hooks?.[key]) (routes[key] ??= []).push(ext);
     }
@@ -7051,7 +7163,14 @@ function watchRootClose(
         const next = (): Promise<Scope.Result> => (pending ??= at(index + 1));
         return (async () => {
           try {
-            await closer.hooks.close!(new CloseEvent(layer, closer, options, next));
+            const own = Capsules.span(layer, Capsules.recordOf(layer, closer), "close");
+            try {
+              await closer.hooks.close!(new CloseEvent(layer, closer, options, next, own));
+            } catch (error) {
+              closeSpan(layer.obs, own, "failed", error);
+              throw error;
+            }
+            closeSpan(layer.obs, own, "ok");
           } catch (error) {
             addError(layer, error);
           }
@@ -7289,6 +7408,10 @@ type HookRun = {
   caller: RunState | undefined;
   work?: Promise<unknown>[];
   failed?: { error: unknown };
+  /** The run hooks that govern this op, outer first (ADR 0187). */
+  runs: readonly Capsule.Binding[];
+  /** The deepest step entered: a hook's index, or `runs.length` once the body ran. */
+  reached: number;
 };
 
 function withHookAccess<T>(run: HookRun, fn: () => T): T {
@@ -7315,7 +7438,7 @@ function runHookChain<T, I>(
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
   call: Scope.Invocation<I> | undefined,
 ): unknown {
-  const run = openHookRun(layer, target, up, chain, call, caller);
+  const run = openHookRun(layer, target, up, chain, call, caller, hookTarget);
   let result: unknown;
   try {
     result = invokeRunHooks(run, target, hookTarget, call, chain);
@@ -7343,6 +7466,7 @@ function openHookRun(
   chain: readonly Namespace[] | undefined,
   call: Scope.Invocation<unknown> | undefined,
   caller: RunState | undefined,
+  hookTarget: object,
 ): HookRun {
   Capsules.check(layer, target);
   const label = target.label;
@@ -7357,6 +7481,8 @@ function openHookRun(
     ctx: undefined,
     work: undefined,
     failed: undefined,
+    runs: Capsules.hooksFor(layer.exts, "run", hookTarget)!,
+    reached: 0,
   };
 }
 
@@ -7367,7 +7493,7 @@ function invokeRunHooks<T, I>(
   call: Scope.Invocation<I> | undefined,
   chain: readonly Namespace[] | undefined,
 ): unknown {
-  return stepRunHook(run, target, hookTarget, call, chain, run.layer.exts.run ?? [], 0);
+  return stepRunHook(run, target, hookTarget, call, chain, run.runs, 0);
 }
 
 function exitHookAccess(previous: typeof activeHookOwner): void {
@@ -7381,12 +7507,14 @@ function stepRunHook<T, I>(
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
   call: Scope.Invocation<I> | undefined,
   chain: readonly Namespace[] | undefined,
-  runs: NonNullable<ExtRoutes["run"]>,
+  runs: readonly Capsule.Binding[],
   index: number,
 ): unknown {
   const previous = enterHookAccess(run);
   try {
+    if (index > run.reached) run.reached = index;
     if (index === runs.length) return runHookBody(run, target, chain);
+
     const ext = runs[index];
     const op = hookTarget as
       | Operation.Handle<unknown, unknown>
@@ -7462,6 +7590,7 @@ function finishHookRun(run: HookRun, status: "ok" | "failed", out?: unknown): vo
     status = "failed";
     out = run.failed.error;
   }
+  if (run.span) Capsules.noteRun(run, run.span);
   closeSpan(run.layer.obs, run.span, status, out);
 
   const fns = run.ctx?.hooks;
@@ -7498,8 +7627,9 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
   detail: D,
   owner: Layer,
   ext: Capsule.Binding,
+  own: SpanImpl | undefined,
 ): Capsule.Ctx & D {
-  return Object.assign(new HookCtx(owner, ext), detail);
+  return Object.assign(new HookCtx(owner, ext, undefined, undefined, own), detail);
 }
 
 /** Run, write, resolve, and session events use one object with direct field writes; start and
@@ -7508,6 +7638,7 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
 class RunEvent extends HookCtx {
   declare readonly kind: "run";
   declare readonly op: Capsule.Details["run"]["op"];
+  declare readonly target: Capsule.Details["run"]["op"];
   declare readonly call: Scope.Invocation<unknown> | undefined;
   declare readonly next: () => unknown;
   constructor(
@@ -7519,8 +7650,10 @@ class RunEvent extends HookCtx {
     next: () => unknown,
   ) {
     super(run.layer, ext, chain, run);
+
     this.kind = "run";
     this.op = op;
+    this.target = op;
     this.call = call;
     this.next = next;
   }
@@ -7541,6 +7674,7 @@ class RunEvent extends HookCtx {
 class WriteEvent extends HookCtx {
   declare readonly kind: "write";
   declare readonly cell: Data.Cell<unknown>;
+  declare readonly target: Data.Cell<unknown>;
   declare readonly value: unknown;
   declare readonly next: () => void;
   constructor(
@@ -7552,8 +7686,10 @@ class WriteEvent extends HookCtx {
     next: () => void,
   ) {
     super(owner, ext, chain);
+
     this.kind = "write";
     this.cell = cell;
+    this.target = cell;
     this.value = value;
     this.next = next;
   }
@@ -7843,14 +7979,32 @@ function nanosFromMillis(ms: number): bigint {
 }
 
 /** Only writes with capsule hooks need the onion's closures. */
+/** Whether a run or write event is for `unit` (ADR 0187), by identity, never by a name: the op,
+ * the cell (or a capsule's view of it), or a marker the event's unit carries. A true answer
+ * narrows the event to that unit's types, as Redux Toolkit's `isAnyOf` narrows an action; a
+ * false one narrows nothing. Call it on the event itself: a destructured event cannot narrow. */
+export function isEventFor<E extends { readonly target: unknown }, X extends Capsule.Governable>(
+  event: E,
+  unit: X,
+): event is Capsule.For<E, X>;
+
+export function isEventFor(
+  event: { readonly target: Operation.Handle<unknown, unknown> | Data.Cell<unknown> },
+  unit: object,
+): boolean {
+  if (event.target === (Capsules.cells.get(unit) ?? unit)) return true;
+  return isTag(unit) && Capsules.carries(event.target, [unit]);
+}
+
 function runWriteHooks<T>(
   layer: Layer,
   target: Data.Cell<T>,
   value: T,
   chain: readonly Namespace[] | undefined,
-  writes: readonly Capsule.Binding[],
 ): void {
   ensureOpen(layer);
+  const writes = Capsules.hooksFor(layer.exts, "write", target);
+  if (writes === null) return writeCell(layer, target, value, chain);
   const at = (index: number): void => {
     if (index === writes.length) return writeCell(layer, target, value, chain);
     const ext = writes[index];
@@ -7869,7 +8023,15 @@ type Wired = {
   readonly values: Readonly<Record<string, unknown>>;
   readonly of: object;
   readonly exports: Capsule.Exports;
+  /** Its `govern` keys, for its record; `["*"]` for `governance: true`. */
+  readonly governs: readonly string[];
+  /** What its run and write hooks see (ADR 0187); `undefined` sees all (`governance: true`). */
+  readonly governed: Governed | undefined;
 };
+
+/** What a capsule governs, by identity: its units (a view counts as its cell), and the markers
+ * whose facts make an op or cell governed. */
+type Governed = { readonly units: Set<object>; readonly markers: Tag.Handle<unknown>[] };
 
 /** The empty fill of a capsule nobody called yet, and the exports of one that exports none. */
 const NO_VALUES: Readonly<Record<string, never>> = Object.freeze({});
@@ -7890,6 +8052,11 @@ class Capsules {
   static readonly installed = new WeakMap<ExtRoutes, Set<object>>();
   /** The hooks of a capsule that declares none. */
   static readonly noHooks: Capsule.Hooks = Object.freeze({});
+  /** The hooks a root routes, in {@link ExtRoutes}. */
+  static readonly hookNames = ["run", "write", "session", "start", "close", "resolve"] as const;
+  /** The key every inline op shares in {@link ExtRoutes.governed}: an inline has no identity a
+   * capsule can name and carries no marker, so only `governance: true` sees it. */
+  static readonly inlineKey = {};
   static readonly reserved: readonly string[] = ["label", "config", "hooks", "exports", "tags"];
 
   /** Build a capsule's handle (ADR 0121): a binding itself, and a function that fills the config
@@ -7901,12 +8068,16 @@ class Capsules {
     readonly config?: Scope.Config;
     readonly tags?: Tag.Bindings;
     readonly exports?: Capsule.Exports;
-    readonly hooks?: Capsule.Hooks<unknown, never>;
+    readonly govern?: Capsule.Govern;
+    readonly governance?: boolean;
+    readonly hooks?: Capsule.Hooks<unknown, never, never>;
   }): Capsule.Binding {
     const { label, config } = def;
+    if (label === "") raise("EmptyLabel", {});
     const tags = readMany(def.tags);
     const exports = def.exports ?? NO_VALUES;
     const hooks = (def.hooks ?? Capsules.noHooks) as Capsule.Hooks;
+    const { governs, governed } = Capsules.governing(def, hooks, exports);
     for (const key of Object.keys(exports)) {
       if (Capsules.reserved.includes(key)) raise("ReservedExport", { label, key });
     }
@@ -7920,6 +8091,8 @@ class Capsules {
         values: values ?? NO_VALUES,
         of: fill,
         exports,
+        governs,
+        governed,
       });
       return binding;
     };
@@ -7930,8 +8103,116 @@ class Capsules {
       config: config ?? NO_VALUES,
     });
     shown = Capsules.export(handle, exports);
-    Capsules.wired.set(handle, { config, tags, values: NO_VALUES, of: fill, exports });
+    Capsules.wired.set(handle, {
+      config,
+      tags,
+      values: NO_VALUES,
+      of: fill,
+      exports,
+      governs,
+      governed,
+    });
     return handle;
+  }
+
+  /** A capsule's `governs` line and what its hooks see: all for `governance: true` (only the
+   * literal), else its exports and its `govern` record (ADR 0187). */
+  static governing(
+    def: {
+      readonly label: string;
+      readonly govern?: Capsule.Govern;
+      readonly governance?: boolean;
+    },
+    hooks: Capsule.Hooks,
+    exports: Capsule.Exports,
+  ): Pick<Wired, "governs" | "governed"> {
+    const govern = def.govern ?? NO_VALUES;
+    if (def.governance === true) return { governs: ["*"], governed: undefined };
+
+    const governed: Governed = { units: new Set(), markers: [] };
+    for (const each of [...Object.values(exports), ...Object.values(govern)]) {
+      Capsules.govern(governed, Capsules.cells.get(each as object) ?? each);
+    }
+
+    Capsules.assertGoverns(def.label, hooks, governed);
+    return { governs: Object.keys(govern), governed };
+  }
+
+  /** A run hook that can see no op, or a write hook no cell, would never run: `GovernsNothing`.
+   * A marker may reach either. */
+  static assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
+    const sees = (kind: (unit: unknown) => boolean): boolean =>
+      governed.markers.length > 0 || [...governed.units].some(kind);
+    if ((hooks.run && !sees(isOperation)) || (hooks.write && !sees(isData))) {
+      raise("GovernsNothing", { label });
+    }
+  }
+
+  /** Add one export or `govern` entry: a unit by identity, a marker by its facts. A foreign
+   * export is neither. */
+  static govern(governed: Governed, unit: unknown): void {
+    if (isOperation(unit) || isData(unit)) governed.units.add(unit);
+    else if (isTag(unit)) governed.markers.push(unit);
+  }
+
+  /** The run or write hooks on a root that govern `unit` (ADR 0187), in install order, or `null`
+   * when none does. Found on the unit's first run or write on the root, then kept, so a run pays
+   * one lookup and an ungoverned op takes the plain path. The caller checks that the root routes
+   * `kind` at all. */
+  static hooksFor(
+    routes: ExtRoutes,
+    kind: "run" | "write",
+    unit: object,
+  ): Capsule.Binding[] | null {
+    const key = isOperation(unit) || isData(unit) ? unit : Capsules.inlineKey;
+    const known = (routes.governed ??= new Map()).get(key);
+    if (known !== undefined) return known;
+
+    let mine: Capsule.Binding[] | null = null;
+    for (const ext of routes[kind]!) {
+      if (Capsules.sees(ext, key)) (mine ??= []).push(ext);
+    }
+    routes.governed.set(key, mine);
+    return mine;
+  }
+
+  /** Whether the capsule's run or write hook sees `unit`: it governs all, or the unit itself, or a
+   * marker the unit carries. */
+  static sees(ext: Capsule.Binding, unit: object): boolean {
+    const governed = Capsules.wired.get(ext)!.governed;
+    if (governed === undefined || governed.units.has(unit)) return true;
+    return Capsules.carries(unit, governed.markers);
+  }
+
+  /** Whether `unit` carries the fact of one of `markers` in its `tags`. */
+  static carries(unit: object, markers: readonly Tag.Handle<unknown>[]): boolean {
+    const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] }).tags;
+    return facts?.some((fact) => markers.includes(fact.tag)) === true;
+  }
+
+  /** A span for a capsule's start or close hook, named `<name>.start` with the attribute
+   * `capsule`, as OTel names an instrumentation scope's spans (ADR 0187). */
+  static span(layer: Layer, rec: ExtRec, step: "start" | "close"): SpanImpl | undefined {
+    const name = rec.line.label;
+    const span = openSpan(layer.obs, layer, undefined, `${name}.${step}`, "manual");
+    if (span) span.attributes.capsule = name;
+    return span;
+  }
+
+  /** At a hooked run's end, its op span names the capsules whose run hook saw it, outer first;
+   * when the body never ran, the innermost of them replaced it (ADR 0187). Read at the end, so a
+   * hook that calls `next` after it returns still counts. */
+  static noteRun(run: HookRun, span: SpanImpl): void {
+    if (span.end !== undefined) return;
+
+    const seen = run.runs
+      .slice(0, run.reached + 1)
+      .map((ext) => Capsules.recordOf(run.layer, ext).line.label);
+    span.attributes.capsules = seen.join(",");
+    if (run.reached === run.runs.length) return;
+
+    const capsule = seen[seen.length - 1];
+    span.events.push({ name: "replaced", time: run.layer.obs.clock(), attributes: { capsule } });
   }
 
   /** Copy each export onto the handle, and mark each unit but a tag with it: a tag export is
@@ -7999,11 +8280,21 @@ class Capsules {
 
   /** One start-value record per installed capsule, and one under the handle a binding was filled
    * from, so `scope.resolve(mail)` reads what `mail({...})` returned (ADR 0121). Each record also
-   * holds the capsule's line of `scope.capsules`, made now, before any start. */
+   * holds the capsule's line of `scope.capsules`, made now, before any start. A label taken
+   * again gets an index, `pool[2]`, as Docker Compose names `web-2`: the first keeps its label,
+   * and the index skips a label another capsule has (ADR 0187). The index is a place, not an
+   * identity: code finds a capsule by its binding. */
   static records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
     const records = new Map<object, ExtRec>();
+    const plain = new Set(exts.map((ext) => ext.label));
+    const used = new Set<string>();
     for (const ext of exts) {
-      const { config = NO_VALUES, tags, of, exports } = Capsules.wired.get(ext)!;
+      const { config = NO_VALUES, tags, of, exports, governs } = Capsules.wired.get(ext)!;
+      let name = ext.label;
+      for (let n = 2; used.has(name) || (n > 2 && plain.has(name)); n++) {
+        name = `${ext.label}[${n}]`;
+      }
+      used.add(name);
       const values: Record<string, unknown> = {};
       const shown: Record<string, unknown> = {};
       for (const key of Object.keys(config)) {
@@ -8013,11 +8304,12 @@ class Capsules {
       }
 
       const line = {
-        label: ext.label,
+        label: name,
         config: shown,
         tags: Capsules.shownTags(tags),
         exports: Object.keys(exports),
         loaded: [],
+        governs,
       };
       const rec: ExtRec = {
         settled: false,
@@ -8053,11 +8345,9 @@ class Capsules {
     return isOperation(value) || isResource(value) || isData(value) ? value.label : value;
   }
 
-  /** The record of `ext` on the root over `layer`. */
+  /** The record of `ext` on the root over `layer`: every layer shares its root's routes. */
   static recordOf(layer: Layer, ext: Capsule.Binding): ExtRec {
-    let root = layer;
-    while (root.up) root = root.up;
-    return EXTENSIONS.get(root)!.get(ext)!;
+    return layer.exts.recs!.get(ext)!;
   }
 
   /** Add a unit's line to its capsule's record on first load; a later load keeps the first meta. */

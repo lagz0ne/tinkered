@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "vite-plus/test";
 import { createScope, capsule, isStarting, LEVELS, type Observe } from "@/index";
 
 describe("capsule start", () => {
-  it("capsule start logs before and after next reach the scope sink without a span", async () => {
+  it("capsule start logs before and after next reach the scope sink on the capsule's start span", async () => {
     const lines: Observe.Log[] = [];
     const scope = createScope({
       observe: { history: 1, clock: () => 10, log: (line) => void lines.push(line) },
@@ -33,31 +33,12 @@ describe("capsule start", () => {
     await scope.ready;
     await scope.close();
 
-    expect(lines).toEqual([
-      {
-        time: 10,
-        level: LEVELS.info,
-        message: "before",
-        attributes: { port: 3000, label: "mine", capsule: "outer" },
-        span: undefined,
-      },
-      {
-        time: 10,
-        level: LEVELS.info,
-        message: "inside",
-        attributes: { capsule: "inner" },
-        span: undefined,
-      },
-      {
-        time: 10,
-        level: LEVELS.info,
-        message: "after",
-        attributes: { capsule: "outer" },
-        span: undefined,
-      },
+    expect(lines.map((l) => [l.message, l.span?.name, l.attributes])).toEqual([
+      ["before", "outer.start", { port: 3000, label: "mine", capsule: "outer" }],
+      ["inside", "inner.start", { capsule: "inner" }],
+      ["after", "outer.start", { capsule: "outer" }],
     ]);
-
-    expect(scope.spans()).toEqual([]);
+    expect(scope.spans().map((span) => span.name)).toEqual(["outer.start"]);
   });
 
   it("a destructured capsule start logger sends every level without span observation", async () => {
@@ -138,8 +119,10 @@ describe("capsule start", () => {
     expect(reads).toBe(1);
   });
 
-  it("capsule start logging without a sink reads no clock or attributes", async () => {
+  it("capsule start logging without a sink reads no attributes; only the start span reads the clock", async () => {
     let reads = 0;
+    let ticks = 0;
+
     const attributes = {
       get detail() {
         reads++;
@@ -160,12 +143,13 @@ describe("capsule start", () => {
         },
       },
     });
-    for (const observe of [undefined, { history: 1, clock: () => reads++ }]) {
+    for (const observe of [undefined, { history: 1, clock: () => ticks++ }]) {
       const scope = createScope({ observe, capsules: [boot] });
       await scope.ready;
       await scope.close();
     }
-    expect(reads).toBe(0);
+
+    expect([reads, ticks]).toEqual([0, 2]);
   });
 
   it("a failed capsule start delivers the log before its throw", async () => {

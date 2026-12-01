@@ -38,7 +38,11 @@ test("ClosingFiresWhenStopped: a call stopped by its signal keeps its closing si
     run: async ({ inner }) =>
       inner.run({ signal: stop.signal }).catch((error: unknown) => `caught ${String(error)}`),
   });
-  const hook = capsule({ label: "hook", hooks: { run: (event) => event.next() } });
+  const hook = capsule({
+    label: "hook",
+    governance: true,
+    hooks: { run: (event) => event.next() },
+  });
   const root = createScope({ capsules: [hook] });
   await root.ready;
 

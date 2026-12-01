@@ -19,6 +19,7 @@ test("a call signal stops a run hook before it can start the body", async () => 
     capsules: [
       capsule({
         label: "gate",
+        governance: true,
         hooks: {
           run: async (event) => {
             await gate.promise;
@@ -76,6 +77,7 @@ test("a signalled run keeps hook access alive through graceful close", async () 
     capsules: [
       capsule({
         label: "gate",
+        governance: true,
         hooks: {
           run: async (event) => {
             await gate.promise;
@@ -105,6 +107,7 @@ test("a write hook shares the call signal with its active body", async () => {
     capsules: [
       capsule({
         label: "stop-write",
+        governance: true,
         hooks: {
           write: (event) => {
             stop.abort(reason);

@@ -19,6 +19,7 @@ test("a write chain skips a capsule with no write hook", async () => {
   let seen: unknown = "unset";
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       write: (event) => {
         seen = event.value;
@@ -41,6 +42,7 @@ test("a write chain that skips still refuses when the writer denies", async () =
   const plain = capsule({ label: "plain" });
   const deny = capsule({
     label: "deny",
+    governance: true,
     hooks: {
       write: () => undefined,
     },
@@ -60,6 +62,7 @@ test("three write hooks nest in registration order", async () => {
   const hook = (label: string) =>
     capsule({
       label,
+      governance: true,
       hooks: {
         write: (event) => {
           order.push(`${label}:before`);
@@ -135,6 +138,7 @@ test("three run hooks nest in registration order", async () => {
   const hook = (label: string) =>
     capsule({
       label,
+      governance: true,
       hooks: {
         run: (event) => {
           order.push(`${label}:before`);
@@ -256,6 +260,7 @@ test("a run hook that asks which op it wraps changes that op only", async () => 
   const tick = operation({ label: "tick", run: () => 1 });
   const twice = capsule({
     label: "twice",
+    governance: true,
     hooks: {
       run: (event) => (event.is(press) ? event.next() + event.input.x : event.next()),
     },
@@ -273,6 +278,7 @@ test("a run event gives a raw call's input as the op parses it", async () => {
   let seen: unknown = "unset";
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       run: (event) => {
         seen = event.input;
@@ -290,7 +296,11 @@ test("a run event gives a raw call's input as the op parses it", async () => {
 });
 
 test("a run event's input refuses a bad raw input as the op does", async () => {
-  const reader = capsule({ label: "reader", hooks: { run: (event) => event.input } });
+  const reader = capsule({
+    label: "reader",
+    governance: true,
+    hooks: { run: (event) => event.input },
+  });
   const scope = createScope({ capsules: [reader] });
   await scope.ready;
 
@@ -306,7 +316,11 @@ test("a run event's input refuses a bad raw input as the op does", async () => {
 });
 
 test("a run event of an inline run gives the caller's input", async () => {
-  const reader = capsule({ label: "reader", hooks: { run: (event) => event.input } });
+  const reader = capsule({
+    label: "reader",
+    governance: true,
+    hooks: { run: (event) => event.input },
+  });
   const scope = createScope({ capsules: [reader] });
   await scope.ready;
 
@@ -321,6 +335,7 @@ test("a run event of a run with no call has no input", async () => {
   const tick = operation({ label: "tick", run: () => 1 });
   const spy = capsule({
     label: "spy",
+    governance: true,
     hooks: {
       run: (event) => {
         seen = event.input;

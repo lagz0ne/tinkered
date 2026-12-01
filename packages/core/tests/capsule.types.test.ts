@@ -24,6 +24,7 @@ test("A01 a required key left out is a type error", () => {
 test("A04 no hook event has resolve, controller or scope; each has config and load", () => {
   capsule({
     label: "tt",
+    governance: true,
     config: { from },
     hooks: {
       start: (event) => {
@@ -182,6 +183,7 @@ test("S1g session is on every hook event, meta is required, and no event has sco
 
   capsule({
     label: "tt",
+    governance: true,
     hooks: {
       start: (event) => each(event),
       resolve: (event) => {
@@ -230,6 +232,7 @@ test("A12 a run event that is an op's takes that op's input and result types", (
 
   capsule({
     label: "tt",
+    governance: true,
     config: { from },
     hooks: {
       run: (event) => {

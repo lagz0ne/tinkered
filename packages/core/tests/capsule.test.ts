@@ -71,6 +71,7 @@ test("I1 load, run and settle in a hook use that hook's own owner and namespace"
   const seen: unknown[] = [];
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: async ({ op, next, load, run, settle }) => {
         if (op !== request) return next();
@@ -97,6 +98,7 @@ test("I1b a hook's run is a child span of the hook's own run, in the same trace"
   const request = operation({ label: "request", run: () => "request" });
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: async ({ op, next, run }) => {
         if (op !== request) return next();
@@ -133,6 +135,7 @@ test("I1c aborting the outer run aborts a run the hook started", async () => {
   const request = operation({ label: "request", run: () => "request" });
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: ({ op, next, settle }) => {
         if (op !== request) return next();
@@ -330,6 +333,7 @@ test("N1 two sessions settle one exported op in a run hook at the same tick, eac
   const mcp = capsule({
     label: "mcp",
     exports: { tool },
+    govern: { request },
     hooks: {
       run: ({ op, next, settle, signal }) => {
         if (op !== request) return next();
@@ -480,7 +484,7 @@ test("A06 run(op, options, meta) answers what scope.run answers, with one span l
   const hookSpans = scope.spans().map((span) => span.name);
 
   expect(seen).toEqual([scope.run(add, { input: 2 })]);
-  expect(hookSpans).toEqual(["add"]);
+  expect(hookSpans).toEqual(["add", "calc.start"]);
   await scope.close();
 });
 
@@ -500,6 +504,7 @@ test("A07 MCP shape: two sessions settle one tool through a run hook; each sees 
   const mcp = capsule({
     label: "mcp",
     exports: { tool },
+    govern: { request },
     hooks: {
       run: ({ op, next, settle, signal }) => {
         if (op !== request) return next();
@@ -703,7 +708,7 @@ test("A19 a hook-only capsule runs its session hook and has an empty record", as
 
   expect(seen).toEqual(["session"]);
   expect(scope.capsules).toEqual([
-    { label: "router", config: {}, tags: {}, exports: [], loaded: [] },
+    { label: "router", config: {}, tags: {}, exports: [], loaded: [], governs: [] },
   ]);
   await scope.close();
 });
@@ -754,6 +759,7 @@ test("the record exists before start with config and exports, and is live", asyn
       tags: {},
       exports: ["send"],
       loaded: [],
+      governs: [],
     },
   ]);
   gate.resolve();
@@ -802,6 +808,7 @@ test("A21 an exported tag is bound per call by the capsule; each session reads i
   const http = capsule({
     label: "http",
     exports: { request, handler },
+    govern: { serve },
     hooks: {
       run: ({ op, call, next, run }) => {
         if (op !== serve) return next();
@@ -882,6 +889,7 @@ for (const [kind, make] of [
     const hooked: unknown[] = [];
     const router = capsule({
       label: "router",
+      governance: true,
       hooks: {
         run: async ({ op, next, run, settle }) => {
           if (op !== request) return next();
@@ -1084,6 +1092,7 @@ test("A16d with a run hook, an op slot holding mail.send with no mail: CapsuleMi
   const seen: string[] = [];
   const audit = capsule({
     label: "audit",
+    governance: true,
     hooks: {
       run: ({ op, next }) => {
         seen.push(op.label ?? "inline");
@@ -1256,6 +1265,7 @@ test("B1 every hook kind's log line carries attributes.capsule", async () => {
   const step = operation({ label: "b1.step", run: () => 1 });
   const loud = capsule({
     label: "loud",
+    governance: true,
     hooks: {
       start: ({ log }) => {
         log("start");
@@ -1428,6 +1438,7 @@ test("S1e a session opened in a run hook is a child of that run's session and jo
   const zones: unknown[] = [];
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: ({ op, next, session }) => {
         if (op !== request) return next();
@@ -1576,6 +1587,7 @@ test("S1k two requests at the same tick each open a session from their run hook;
   const zones: unknown[] = [];
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: ({ op, next, session }) => {
         if (op !== request) return next();
@@ -1610,6 +1622,7 @@ test("S1l a caller's options.trace wins over the hook's trace", async () => {
   const request = operation({ label: "request", run: () => "request" });
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: ({ op, next, session }) => {
         if (op !== request) return next();
@@ -1638,6 +1651,7 @@ test("S1m with no options.ns a hook session reads through the hook's ns; a calle
   const zones: unknown[] = [];
   const probe = capsule({
     label: "probe",
+    governance: true,
     hooks: {
       run: ({ op, next, session }) => {
         if (op !== request) return next();

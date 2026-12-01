@@ -302,6 +302,7 @@ test("a tagged subflow in a named run uses session hooks", async () => {
 test("pass-through extensions preserve namespaces for writes and resolves", async () => {
   const pass = capsule({
     label: "pass",
+    governance: true,
     hooks: {
       resolve: (event) => event.next(),
       write: (event) => event.next(),
