@@ -83,6 +83,7 @@ score. The reader of the diff judges.
    This is ESLint's `complexity` count minus its
    start value of 1. A body with no branch
    prints `branches{0}`.
+
 3. When the graph cannot see the body (`run` is
    a name, not a function written in place),
    it prints `branches{?}`, as other facts do.
@@ -103,19 +104,21 @@ score. The reader of the diff judges.
 6. The files are the ones git shows at the app
    root: tracked, plus new files that
    `.gitignore` does not drop
-   (`git ls-files --cached --others
-   --exclude-standard`). So a `dist/` does not
-   count, and the file is the same on each
+   (`git ls-files --cached --others`
+   `--exclude-standard`). So a `dist/` does
+   not count, and the file is the same on each
    machine. Outside git: every file under the
    root but `node_modules/` and folders whose
    name starts with `.`.
 7. The graph format goes from 3 to 4. A file of
-   format 3 is one finding: run `tinker check
-   --write` once, read the diff, commit it.
+   format 3 is one finding: run
+   `tinker check --write` once, read the diff,
+   commit it.
 8. `tinker/plain`: `Object.freeze(v)` is `v`, as
-   parens are. So `const f = Object.freeze(() =>
-   …)` names `f`, and a call `f()` is a call by
-   name (ADR 0149).
+   parens are. So
+   `const f = Object.freeze(() => …)` names
+   `f`, and a call `f()` is a call by name
+   (ADR 0149).
 9. The `core/operation` skill gets an entry,
    "a long run body": move each check to its own
    operation and name it in `depends`. The
