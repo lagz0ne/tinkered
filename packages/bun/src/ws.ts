@@ -239,6 +239,7 @@ export function createWs() {
    */
   const server = capsule({
     label: "ws.server",
+    govern: { serve, serveStream },
     config: {
       path: path.required,
       origin,

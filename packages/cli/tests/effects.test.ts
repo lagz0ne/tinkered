@@ -170,6 +170,7 @@ const knock = operation({ label: "door.knock", run: () => ({ kind: "knocked" as 
 const tap = capsule({
   label: "tap",
   exports: { seen },
+  govern: { knock },
   hooks: {
     run(event) {
       if (event.is(knock)) event.load(seen, kept).update((list) => [...list, "knock"]);

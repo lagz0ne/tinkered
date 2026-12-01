@@ -506,6 +506,7 @@ const note = operation({
 export const audit = capsule({
   label: "audit",
   exports: { note, noted },
+  govern: { join: signup.join },
   hooks: {
     async run(event) {
       if (event.is(signup.join)) {

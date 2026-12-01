@@ -460,6 +460,7 @@ function answer({ trace, fault }: Pins, label: string, exit: string, value: unkn
 export const exits = capsule({
   label: "tinker.exits",
   config: { file: file.optional, store: store.optional },
+  governance: true,
   hooks: {
     run(event) {
       const { file: to, store: page } = event.config;

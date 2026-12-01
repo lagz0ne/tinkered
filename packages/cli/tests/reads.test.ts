@@ -302,10 +302,9 @@ const outside = new AsyncResource("socket");
  */
 const socket = capsule({
   label: "socket",
+  govern: { serve: memory.server.serve },
   hooks: {
     run(event) {
-      const label = "label" in event.op ? event.op.label : undefined;
-      if (label !== "memory.serve") return event.next();
       return outside.runInAsyncScope(() => Promise.resolve().then(event.next));
     },
   },
@@ -317,10 +316,9 @@ const socket = capsule({
  */
 const inline = capsule({
   label: "inline",
+  govern: { serve: memory.server.serve },
   hooks: {
     run(event) {
-      const label = "label" in event.op ? event.op.label : undefined;
-      if (label !== "memory.serve") return event.next();
       return outside.runInAsyncScope(() => event.next());
     },
   },
