@@ -83,7 +83,7 @@ code changed.
   `write` hook a `govern` record, or
   `governance: true` when it must see all.
 
-### tinker.graph prints erosion facts (ADR 0186)
+### `tinker.graph` prints erosion facts (ADR 0186)
 
 `@tinkered/cli`: `tinker.graph` goes to format 4
 (ADR 0186). Each op line ends with its tree, its
