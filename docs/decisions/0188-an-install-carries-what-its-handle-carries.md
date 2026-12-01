@@ -1,9 +1,8 @@
 # 0188 An install carries what its handle carries
 
-Date: 2026-12-01. Status: built with option A,
-the card's pick. Duke 11:23 UTC: "we can slot
-all possible to 37". B stays open on the card
-until 0.37.0 is out.
+Date: 2026-12-01. Status: replaced by ADR 0191
+(Duke picked B on #82, 2026-12-01 22:00 UTC).
+Built with option A, never released.
 Extends: ADR 0057.
 Issue: #82.
 

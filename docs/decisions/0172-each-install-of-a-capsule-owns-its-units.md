@@ -1,6 +1,7 @@
 # 0172 Each install of a capsule owns its units
 
-Date: 2026-11-27. Status: accepted (Duke, 2026-11-27 08:38 UTC: "good"); not built (#73).
+Date: 2026-11-27. Status: replaced by ADR 0191
+(Duke, 2026-12-01); never built (#73).
 Direction: Duke, 2026-11-27 06:45 UTC, option A
 ("Each install owns its units"; B: the app
 declares a second capsule; C: one throttler
