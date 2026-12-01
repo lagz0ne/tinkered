@@ -75,9 +75,9 @@ The exit counts keep every run, even after a span leaves the ring.
 
 - A failed start names its cause in `scope.cause`.
   The cause is the innermost capsule start span that failed, such as `inner.start`.
+  An outer start fails with it, as a parent span does.
 - Devtools does not keep its own start and close spans.
   They end just after its state moves, so a listener would hear one state twice.
-  An outer start fails with it, as a parent span does.
 - A resource whose factory throws leaves a `failed` span in `resources`.
 - A failed operation keeps its error as text, such as `Error: boom`.
 - A thrown value that is not an `Error` is kept as its JSON, such as `"nope"`.
