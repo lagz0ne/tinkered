@@ -9,6 +9,14 @@ outbox.sendOne exits{failed,idle,sent} faults{?} reads{outbox.line.get} writes{o
 signup.join exits{joined} faults{?} reads{} writes{signup.members.update} calls{slot:signup.on} uses{} tree{.update for} own{1} depth{1} reach{0} weight{1}
 throttler.runner exits{value} faults{} reads{throttler.turn.get} writes{throttler.turn.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
 welcome.greet exits{value} faults{?} reads{} writes{} calls{slot:welcome.send} uses{} tree{slot:welcome.send} own{0} depth{0} reach{1} weight{0}
+capsule audit exports{seen=audit.seen} governs{*} config{of} hooks{run}
+capsule mail exports{send=mail.send} governs{} config{backend} hooks{}
+capsule mail.memory exports{deliver=mail.memory.deliver,sent=mail.memory.sent} governs{} config{} hooks{}
+capsule mail.smtp exports{deliver=mail.smtp.deliver,sent=mail.smtp.sent} governs{} config{throttle} hooks{}
+capsule outbox exports{dead=outbox.dead,enqueue=outbox.enqueue,line=outbox.line} governs{} config{everyMs,inner,tries} hooks{start}
+capsule signup exports{join=signup.join,members=signup.members} governs{} config{on} hooks{}
+capsule throttler exports{runner=throttler.runner} governs{} config{gapMs} hooks{}
+capsule welcome exports{greet=welcome.greet} governs{} config{send} hooks{}
 hook audit#run reads{} writes{audit.seen.update} runs{} wraps{?} uses{}
 hook outbox#start reads{} writes{} runs{outbox.pump} wraps{} uses{}
 outside . files{1} lines{27}
