@@ -1,10 +1,9 @@
 # 0186 `tinker.graph` prints erosion facts
 
 Date: 2026-12-01. Status: accepted (Duke,
-2026-12-01 06:49 UTC: "would go 2 3 4").
-Decision 2 waits on one question: does a
-closure inside `run` count? Until Duke picks,
-it follows option A (count it).
+2026-12-01 06:49 UTC: "would go 2 3 4"; the
+tree: 07:07, 08:02 option B, 08:06, 08:18,
+08:34 "let's try and see how it goes").
 Adds to: ADR 0161 (the graph file),
 ADR 0149 (a call by name takes a pass away),
 the `core/operation` skill.
@@ -19,6 +18,17 @@ the `core/operation` skill.
 - "if the body accessing to closure, then
   that'll be the loophole".
 - "that function will NOT be in the span".
+- "don't just count branching, we'll build the
+  graph as the tree, so a branch, with a call
+  will also contribute to the complexity"
+  (07:07).
+- B, "follow the calls" (08:02).
+- "follow the actual complexity like
+  sonarqube", and "observe the copied pattern"
+  for troubleshooting (08:06).
+- "we can learn from otel" (08:18).
+- "we might not be able to detect loop
+  actually ... run in the callback" (08:26).
 
 ## Context
 
@@ -45,48 +55,96 @@ the growth show in the diff.
 
 ## Precedent
 
-- **McCabe's cyclomatic complexity**, as ESLint's
-  `complexity` rule counts it (classic variant).
-  We print the count. We set no limit.
-- **SCB's erosion score.** It counts each
-  function with its inner functions, and
-  weights the complex ones by their size.
+- **SonarSource Cognitive Complexity** (the
+  spec, 2017+). A break in the flow adds 1. A
+  nested one adds its depth too. A nested
+  function adds depth but no point.
+- **A trace (OpenTelemetry).** Each Tinker
+  operation is a span. The tree through calls
+  is the trace we expect at run time, with the
+  same names.
+- **Sentry's N+1 detector.** It fingerprints
+  "the parent span, the source span, and the
+  repeating spans", with values stripped from
+  the names. A copy is a repeated span shape.
+- **Clone detection on a syntax tree**
+  (Baxter, 1998). Equal subtrees are a copy.
+  Only the biggest copy is shown.
 - **cloc.** A code line is a line that is not
   blank and not only a comment.
 - **Fowler, "Extract Function".** A long body
   becomes small named parts.
 
 Ours is simpler: facts only, no threshold, no
-score. The reader of the diff judges.
+score that fails. The reader of the diff judges.
 
 ## Decision
 
-1. Each operation line ends with `branches{n}`:
+1. Each operation line ends with its own tree,
+   then two sums through its calls:
 
    ```text
-   migration.read exits{invalid,valid}
-     faults{} reads{} writes{} calls{}
-     uses{} branches{243}
+   order.place exits{done} faults{}
+     reads{} writes{} calls{…} uses{…}
+     tree{if(order.capture if(stock.reorder))
+       else(cart.hold)}
+     depth{3} weight{11}
    ```
 
-2. `n` is the count of branch points in `run`,
-   with each function written inside it
-   (option A of the open question):
-   - `if`, `?:`;
-   - `&&`, `||`, `??`, and `&&=`, `||=`, `??=`;
-   - `for`, `for…in`, `for…of`, `while`,
-     `do…while`;
-   - each `case` but `default`;
-   - `catch`;
-   - a default value of a parameter.
+2. The tree holds only these nodes, in the order
+   of the code:
+   - a branch: `if`, `else`, `?`, `switch`,
+     `case`, `for` (each `for` kind), `while`
+     (and `do`), `catch`, and a run of the same
+     `&&`, `||` or `??`;
+   - a callback: a function written inside
+     `run`, named by the call that takes it:
+     `map(…)`, `then(…)`. A callback held in a
+     variable is `fn(…)`;
+   - a call of an operation, by its label, as
+     `calls{}` names it. A call the graph cannot
+     follow is `?`.
 
-   This is ESLint's `complexity` count minus its
-   start value of 1. A body with no branch
-   prints `branches{0}`.
-3. When the graph cannot see the body (`run` is
+   Children are in `( )`. Other code is left
+   out. The tree does not say a callback loops:
+   it says which call takes it. The reader
+   judges.
+3. `weight` is Cognitive Complexity, with the
+   calls added:
+   - a branch adds 1, and its depth when it
+     nests (`else` and a logical run add no
+     depth);
+   - a callback adds depth, not a point;
+   - a call of an operation adds its depth;
+   - the tree follows each call: the callee's
+     own tree adds at the depth of the call;
+   - a call that comes back to an operation on
+     the path adds 1 and stops (Sonar's
+     recursion point).
+
+   `depth` is the deepest nesting on any path,
+   through calls. In the example, `order.place`
+   has 8 of its own, and `stock.reorder` has
+   one `if` at depth 2: 3 more.
+4. When the graph cannot see the body (`run` is
    a name, not a function written in place),
-   it prints `branches{?}`, as other facts do.
-4. The graph ends with one line per top-level
+   it prints `tree{?} depth{?} weight{?}`. A
+   caller of it adds nothing for it.
+5. A copy is a subtree that is in two places or
+   more (two ops, or twice in one op). It has
+   at least 3 nodes, and one is an operation
+   call. Only the biggest copy is shown, not
+   the parts inside it. One line per copy,
+   sorted, with the ops that hold it:
+
+   ```text
+   copy for(if(stock.reserve))
+     cart.fill order.place
+   ```
+
+   No line number, so an edit above it does
+   not change the line.
+6. The graph ends with one line per top-level
    folder that holds code outside `src/`,
    `cmds/` and `tinker/`, sorted by name.
    Files at the app root are the folder `.`:
@@ -96,11 +154,11 @@ score. The reader of the diff judges.
    outside lib files{43} lines{1834}
    ```
 
-5. A code file ends in `.ts`, `.tsx`, `.mts`,
+7. A code file ends in `.ts`, `.tsx`, `.mts`,
    `.cts`, `.js`, `.jsx`, `.mjs` or `.cjs`, but
    not `.d.ts`. A line counts when it is not
    blank and not only a comment (cloc's "code").
-6. The files are the ones git shows at the app
+8. The files are the ones git shows at the app
    root: tracked, plus new files that
    `.gitignore` does not drop
    (`git ls-files --cached --others
@@ -109,28 +167,38 @@ score. The reader of the diff judges.
    machine. Outside git: every file under the
    root but `node_modules/` and folders whose
    name starts with `.`.
-7. The graph format goes from 3 to 4. A file of
+9. The graph format goes from 3 to 4. A file of
    format 3 is one finding: run `tinker check
    --write` once, read the diff, commit it.
-8. `tinker/plain`: `Object.freeze(v)` is `v`, as
-   parens are. So `const f = Object.freeze(() =>
-   …)` names `f`, and a call `f()` is a call by
-   name (ADR 0149).
-9. The `core/operation` skill gets an entry,
-   "a long run body": move each check to its own
-   operation and name it in `depends`. The
-   `branches{n}` of the line goes down.
+10. `tinker/plain`: `Object.freeze(v)` is `v`,
+    as parens are. So `const f =
+    Object.freeze(() => …)` names `f`, and a
+    call `f()` is a call by name (ADR 0149).
+11. The `core/operation` skill gets an entry,
+    "a long run body": move each check to its
+    own operation and name it in `depends`. The
+    op's own tree gets smaller. Its `weight`
+    through calls does not drop: the work is
+    still there, now named and traced.
 
 ## Options considered
 
-The open question (decision 2):
-
-- **A: count the closures (chosen for now).**
-  A check moved into a closure still shows on
-  the operation's line. SCB does the same.
-- **B: count only `run`'s own code.** A closure
-  hides its branches. That is the move DeepSeek
-  made.
+- **Count closures in `run` (chosen).** A check
+  moved into a closure still shows. Not
+  counting them hides the move DeepSeek made.
+- **Stop the tree at the op (not chosen).**
+  Duke picked B: follow the calls.
+- **Totals only, tree on demand (not chosen).**
+  The diff would show a number move, not where.
+- **Copies by code text, SonarQube's
+  duplications (not chosen).** It finds pasted
+  text. The span shape finds a repeated flow,
+  even when the conditions differ, and it uses
+  the names a trace uses.
+- **Say "loop" for `map` and `forEach` (not
+  chosen).** The graph cannot know how often a
+  callback runs. It names the call that takes
+  it.
 
 Dropped by Duke (H1): a function with no dep
 stays plain. Its result may read a closure, and
@@ -139,12 +207,15 @@ it has no span.
 ## Consequences
 
 - Each app runs `tinker check --write` once on
-  upgrade. The diff adds `branches{n}` to each
-  operation line and the `outside` lines.
-- Each edit that adds or drops a branch, or a
-  code line outside the three folders, changes
-  `tinker.graph`. The reviewer sees it.
-- No graph rule reads `branches` or `outside`.
-  No stage fails on a big number.
-- A `run` that calls an operation does not add
-  that operation's branches. It has its own line.
+  upgrade. The diff adds `tree{…}`, `depth{n}`
+  and `weight{n}` to each operation line, and
+  the `copy` and `outside` lines.
+- An edit that changes a branch or a call
+  changes the op's line, and the `weight` of
+  each op that calls it. The reviewer sees how
+  far a change reaches.
+- No graph rule reads `tree`, `weight`, `copy`
+  or `outside`. No stage fails on a big number.
+- A real trace uses the same names. A trace
+  that takes a path the tree does not hold is a
+  fact for troubleshooting.
