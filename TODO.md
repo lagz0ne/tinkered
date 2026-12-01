@@ -99,8 +99,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **docs/readme-home** — root README and site home: capsule patterns, tinker CLI, performance.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: the reviewer reads `docs/readme-home`; one fix round by the writer; the lead lands.
-  Proof: `vp run -r build`, `vp check`, site `check`, `check:plain`, `check:style`, `vp run prose`, `vp run skills`, core tests and a scratch fence compile each exit 0; the home at 390 px is 390 px wide.
+  Next: fix round done; the lead re-runs the gates and lands.
+  Proof: `vp run -r build`, `vp check`, site `check`, `check:plain`, `check:style`, `vp run prose`, `vp run skills`, core tests, welcome tests and a scratch fence compile each exit 0; the home at 390 px is 390 px wide; at 360 px, scrollWidth is 360 and no box but a code block (which scrolls) passes the edge.
   Verify: vp run prose; README fences compile; site build, check, tests; vp run skills.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
