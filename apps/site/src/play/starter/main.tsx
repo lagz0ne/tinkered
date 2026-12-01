@@ -10,10 +10,9 @@ import { ocean } from "./ocean";
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const water = ocean({ cols: 20, rows: 20, frames: window, still });
 const app = createScope({ capsules: [water] });
-const live = await app.ready;
 
 createRoot(document.getElementById("root")!).render(
-  <ScopeProvider scope={live}>
+  <ScopeProvider scope={app}>
     <water.View />
   </ScopeProvider>,
 );

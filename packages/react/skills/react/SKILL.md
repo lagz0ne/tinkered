@@ -15,7 +15,7 @@ metadata:
   type: framework
   framework: react
   library: '@tinkered/react'
-  library_version: '0.36.10'
+  library_version: '0.36.11'
 requires:
   - '@tinkered/core#core'
 sources:
@@ -296,6 +296,35 @@ useData(user, (u) => ({ name: u.name }));
 A new object on each read renders on each change.
 Select a plain value, or pass `isEqual` as the
 third argument.
+
+### MEDIUM: waiting for start before the first render
+
+Wrong:
+
+```tsx no-check
+const live = await app.ready;
+createRoot(el).render(
+  <ScopeProvider scope={live}><App /></ScopeProvider>,
+);
+```
+
+The page waits for each capsule's start, then
+React begins. The two can run at the same time.
+
+Right: pass the scope as `createScope` gives it.
+The provider waits for `ready` with React's
+`use`, so React mounts while the capsules start:
+
+```tsx no-check
+const app = createScope({ capsules });
+createRoot(el).render(
+  <ScopeProvider scope={app}><App /></ScopeProvider>,
+);
+```
+
+A router's context takes the same scope, typed
+`Scope.Starting`. A loader's `run` waits for the
+start.
 
 ## Completion
 

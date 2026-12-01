@@ -90,12 +90,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/budget** — ADR 0183. `tinker.json` `budgets`; `tinker check` builds each entry with the app's Vite config after the graph and sums its start code; `cmds/index.html` 170 KB gzip by default; over the limit is `tinker/budget` with the 3 biggest packages. Probe: project files `tinkered/perf-defaults/budget-probe.mjs`.
-  Owner: Claude lead (thread "Promote performance best practices in Tinker").
-  Next: watch the 0.36.9 release; Q4 (the default) may change decisions 5-6.
-  Proof: cli tests 270 green (5 new in `tests/budget.test.ts`); `vp check`, `vp run skills`, `vp run prose` green; template `budget (cmds/index.html 140.3 KB)`.
-  Verify: template `tinker check: OK` with its page at 140 KB; a page fixture over its limit fails with `tinker/budget` and its biggest package; a lazy chunk does not count; `vp check`, cli tests, `vp run skills` green.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -139,6 +133,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/budget** — ADR 0183. `tinker.json` `budgets`; `tinker check` builds each entry with the app's Vite config after the graph and sums its start code; `cmds/index.html` 170 KB gzip by default; over the limit is `tinker/budget` with the 3 biggest packages. Probe: project files `tinkered/perf-defaults/budget-probe.mjs`.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker").
+  Proof: on npm as 0.36.10 (2026-12-01); cli tests 270 green (5 new in `tests/budget.test.ts`); `vp check`, `vp run skills`, `vp run prose` green; template `budget (cmds/index.html 140.3 KB)`.
+  Verify: template `tinker check: OK` with its page at 140 KB; a page fixture over its limit fails with `tinker/budget` and its biggest package; a lazy chunk does not count; `vp check`, cli tests, `vp run skills` green.
 
 - **cli/answer-read** — done 2026-11-29 (ADR 0176; Duke 00:13 UTC: option A, a gate in `tinker/exit`; 13:44 UTC: "Push to tinkered main now"). `tinker check` fails when a test calls an operation, the call reaches an exit, and no test reads its answer: a `tinker/exit` finding that names the test line. Released as 0.36.0.
   Proof: landed `2a433bee` as 0.36.0, on npm (18:41 UTC); `ci` run 46270403319 and `mutation` run 46270403327 green; gates exit 0 (cli 252 tests), Opus convention-review READY; golden ck12 (tinker-app `48968a1`): `tinker check: OK`, and with line 240 as `await rename("Lost edit", 2);` one finding, `issue.rename.do` `stale`, naming line 240; template main `ab485d9` on 0.36.0 reads the 3 answers: `check:plain` OK.

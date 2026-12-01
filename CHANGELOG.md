@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.36.11
+
+The page starts its scope and React at the same
+time.
+
+- `@tinkered/react`: the skill names the mistake
+  "waiting for start before the first render".
+  Pass the scope as `createScope` gives it. The
+  provider waits for `ready` with React's `use`.
+  A router's context takes it as
+  `Scope.Starting`; a loader's `run` waits.
+- Site, `/live` and the `/play` starter render
+  at once. The guide's React page shows the new
+  root.
+- No code changed.
+
 ## 0.36.10
 
 `tinker check` holds the page to a start-size

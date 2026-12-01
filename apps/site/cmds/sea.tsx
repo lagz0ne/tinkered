@@ -32,10 +32,8 @@ window.addEventListener("pagehide", (event) => {
   if (!event.persisted) stop.abort(abortReasons.closed);
 });
 
-const live = await app.ready;
-
 createRoot(document.getElementById("root")!).render(
-  <ScopeProvider scope={live}>
+  <ScopeProvider scope={app}>
     <water.View />
   </ScopeProvider>,
 );

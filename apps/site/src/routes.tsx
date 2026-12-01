@@ -11,7 +11,7 @@ import { LivePage } from "@/sea";
 import { roomName } from "@/sea/contract";
 import { Shell } from "@/shell";
 
-const root = createRootRouteWithContext<{ scope: Scope.Handle }>()({ component: Shell });
+const root = createRootRouteWithContext<{ scope: Scope.Starting }>()({ component: Shell });
 
 // The guide: each route loads its page by rpc, so a view only draws.
 const index = createRoute({

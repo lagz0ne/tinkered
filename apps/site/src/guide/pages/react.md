@@ -7,13 +7,21 @@ own.
 ## The root
 
 ```tsx
-const live = await app.ready;
+const app = createScope({ capsules });
 createRoot(el).render(
-  <ScopeProvider scope={live}>
+  <ScopeProvider scope={app}>
     <App />
   </ScopeProvider>,
 );
 ```
+
+- Pass the scope as `createScope` gives it.
+  React mounts while the capsules start.
+- The provider waits for `ready` with React's
+  `use`. A `<Suspense>` above shows its fallback.
+- Do not `await app.ready` before `render`. The
+  page then waits for each start before React
+  begins.
 
 ## Read and act
 
