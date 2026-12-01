@@ -1128,7 +1128,10 @@ export declare namespace Capsule {
       readonly next: () => unknown;
       /** Whether this run is `op`'s. A hook serves every operation, so its event is untyped;
        * a true answer gives `input`, `call`, and `next()` that operation's types (ADR 0142). */
-      readonly is: <T, I, E>(this: E, op: Operation.Handle<T, I>) => this is Matched<T, I> & E;
+      readonly is: <T, I, E>(
+        this: E,
+        op: Operation.Handle<T, I>,
+      ) => this is Matched<T, I> & E & { readonly [forBrand]: Operation.Handle<T, I> };
     };
     write: {
       readonly kind: "write";
@@ -7663,7 +7666,10 @@ class RunEvent extends HookCtx {
     const given = call?.input;
     return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
   }
-  is<T, I, E>(this: E, op: Operation.Handle<T, I>): this is Capsule.Matched<T, I> & E;
+  is<T, I, E>(
+    this: E,
+    op: Operation.Handle<T, I>,
+  ): this is Capsule.Matched<T, I> & E & { readonly [forBrand]: Operation.Handle<T, I> };
   is(this: RunEvent, op: Operation.Handle<unknown, unknown>): boolean {
     return this.op === op;
   }

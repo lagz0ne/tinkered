@@ -154,6 +154,28 @@ test("a false isEventFor narrows nothing: an op of the same shape reaches the ne
   await scope.close();
 });
 
+test("event.is on a hook that governs one op keeps the event on its false branch", async () => {
+  const seen: number[] = [];
+  const one = capsule({
+    label: "one",
+    govern: { twinA },
+    hooks: {
+      run(event) {
+        if (!event.is(twinA)) return event.next();
+
+        seen.push(event.input.n);
+        return event.next();
+      },
+    },
+  });
+  const scope = await createScope({ capsules: [one()] }).ready;
+
+  scope.run(twinA, { input: { n: 1 } });
+
+  expect(seen).toEqual([1]);
+  await scope.close();
+});
+
 test("an exported cell governed through its capsule's view matches the cell itself", async () => {
   const seen: number[] = [];
   const tally = data({ label: "lib.tally", initial: 0 });
