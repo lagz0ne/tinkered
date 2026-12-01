@@ -682,9 +682,6 @@ test(
 /** An op, so the app has a graph: the outside lines end it. */
 const oneOp = `import { operation } from "@tinkered/core";\n\nexport const one = operation({ label: "one", run: () => 1 });\n`;
 
-/** The outside lines of a graph `tinker graph` printed. */
-const outsideOf = (out: string) => out.split("\n").filter((line) => line.startsWith("outside "));
-
 test(
   "the graph ends with a line per top folder of code outside src, cmds and tinker: its files and code lines (ADR 0186)",
   { timeout: 60_000 },
@@ -714,7 +711,7 @@ test(
 
     const { code, out } = main(["graph", folder], "/");
 
-    expect(outsideOf(out)).toEqual([
+    expect(out.split("\n").filter((line) => line.startsWith("outside "))).toEqual([
       "outside . files{1} lines{9}",
       "outside lib files{1} lines{3}",
       "outside scripts files{1} lines{1}",
@@ -737,7 +734,7 @@ test(
 
     const { code, out } = main(["graph", folder], "/");
 
-    expect(outsideOf(out)).toEqual([
+    expect(out.split("\n").filter((line) => line.startsWith("outside "))).toEqual([
       "outside . files{1} lines{9}",
       "outside lib files{1} lines{1}",
     ]);

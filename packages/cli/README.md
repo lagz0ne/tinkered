@@ -439,9 +439,10 @@ tinker.graph says writes{}
   has an operation or a view.
 - The file's first line names its format:
   `# tinker.graph 4`.
-- A file of an older format is one finding:
-  run `--write` once, read the diff, and commit
-  it. A file with no format line is format 1.
+- A file of an older format, such as 3, is one
+  finding: run `--write` once, read the diff,
+  and commit it. A file with no format line is
+  format 1.
 - A change to the line shape raises the format,
   with a CHANGELOG line that names the shape.
   An app that reads the file skips `#` lines.
@@ -1083,6 +1084,15 @@ factory: () => {
 ```
 
 `bump` reads `n`, so it is a closure. It passes.
+
+`Object.freeze(v)` is `v`, as parens are
+(ADR 0186). So a function frozen in a `run` is
+named, and a call of it is a call by name:
+
+```ts
+const f = Object.freeze((x: number) => x + 1);
+return f(2);
+```
 
 The check reads syntax only. It does not see a
 function that comes through `depends`, or one a

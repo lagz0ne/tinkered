@@ -38,17 +38,19 @@ function walked(root: string, folder: string): string[] {
   });
 }
 
+/** How a code file is parsed: its doc comments are comments, not nodes, so no line counts them. */
+const parsing = {
+  languageVersion: ts.ScriptTarget.Latest,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+};
+
 /**
  * The lines of a file that hold code, as cloc counts them: a line that is not blank and not only
  * a comment. It reads the parsed tokens, so a `//` inside a string is code, and a blank line
  * inside a template string is not.
  */
 function codeLines(path: string, text: string) {
-  const options = {
-    languageVersion: ts.ScriptTarget.Latest,
-    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-  };
-  const source = ts.createSourceFile(path, text, options, true);
+  const source = ts.createSourceFile(path, text, parsing, true);
 
   const lines = new Set<number>();
   const visit = (node: ts.Node) => {
