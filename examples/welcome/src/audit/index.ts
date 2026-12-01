@@ -10,11 +10,13 @@ const seen = data<string[]>({ label: "audit.seen", initial: [] });
 
 const kept = { role: "state", explain: "Each letter the audit saw" } as const;
 
-/** A wire tap: it sees each run of the op in `of` and lets it go on, unchanged. */
+/** A wire tap: it sees each run of the op in `of` and lets it go on, unchanged. A slot's op is
+ * not governed (ADR 0187), so the tap sees every op and picks its own. */
 export const audit = capsule({
   label: "audit",
   config: { of: of.required },
   exports: { seen },
+  governance: true,
   hooks: {
     run(event) {
       if (event.is(event.config.of)) {

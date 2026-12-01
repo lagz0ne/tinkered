@@ -64,6 +64,7 @@ test("step 6: devtools shows each span, by capsule", async () => {
   console.log(lines.join("\n"));
   expect(lines).toContain("signup.join [signup] joined");
   expect(lines).toContain("      outbox.enqueue [outbox]");
-  expect(lines).toContain("outbox.pump [outbox]");
-  expect(lines).toContain("  outbox.sendOne [outbox] sent");
+  expect(lines).toContain("outbox.start [outbox]");
+  expect(lines).toContain("  outbox.pump [outbox]");
+  expect(lines).toContain("    outbox.sendOne [outbox] sent");
 });

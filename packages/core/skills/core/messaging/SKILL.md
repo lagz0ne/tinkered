@@ -278,12 +278,14 @@ export const signup = capsule({
 
 ### Wire tap (interceptor)
 
-A `run` hook sees every run in the scope.
-`event.is(op)` says yes for one op, and types
-its input. The hook calls `next()` and changes
-nothing. The op comes in a slot, so the cmd
+A `run` hook sees only what its capsule
+governs. The op comes in a slot, so the cmd
 names which install to watch:
-`tap({ of: mailer.send })`.
+`tap({ of: mailer.send })`. A slot's op is not
+governed, so the tap sees every run
+(`governance: true`). `event.is(op)` says yes
+for one op, and types its input. The hook calls
+`next()` and changes nothing.
 
 ```ts
 import {
@@ -313,6 +315,7 @@ export const tap = capsule({
   label: "tap",
   config: { of: of.required },
   exports: { seen },
+  governance: true,
   hooks: {
     run(event) {
       if (event.is(event.config.of)) {

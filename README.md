@@ -426,13 +426,16 @@ hook in the scope, such as `audit` in step 5
 
 An `audit` capsule sees each run of the op in its
 `of` slot, in its run hook. No other capsule
-changes.
+changes. A slot's op is not governed, so the
+audit sees every op (`governance: true`) and
+picks its own.
 
 ```ts
 export const audit = capsule({
   label: "audit",
   config: { of: of.required },
   exports: { seen },
+  governance: true,
   hooks: {
     run(event) {
       if (event.is(event.config.of)) {
