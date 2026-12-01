@@ -44,7 +44,7 @@ await scope.close();
   fences show a unit alone; in an app it sits in
   a capsule, as above.
 - The walk-through: the root
-  [README](../../README.md#build-with-capsules)
+  [README](../../README.md#capsule-patterns)
   and `examples/welcome`.
 
 ## Capsules
