@@ -1,4 +1,4 @@
-# tinker.graph 3
+# tinker.graph 4
 mail.memory.deliver exits{value} faults{} reads{} writes{mail.memory.sent.update} calls{} uses{}
 mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{}
 mail.smtp.deliver exits{value} faults{?} reads{} writes{mail.smtp.sent.update} calls{slot:mail.smtp.throttle} uses{}
@@ -11,3 +11,5 @@ throttler.runner exits{value} faults{} reads{throttler.turn.get} writes{throttle
 welcome.greet exits{value} faults{?} reads{} writes{} calls{slot:welcome.send} uses{}
 hook audit#run reads{} writes{audit.seen.update} runs{} wraps{?} uses{}
 hook outbox#start reads{} writes{} runs{outbox.pump} wraps{} uses{}
+outside . files{1} lines{27}
+outside tests files{7} lines{229}

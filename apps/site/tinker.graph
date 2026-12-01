@@ -1,4 +1,4 @@
-# tinker.graph 3
+# tinker.graph 4
 bench.batch.mount exits{value} faults{} reads{} writes{} calls{bench.mount} uses{}
 bench.batch.write exits{value} faults{} reads{} writes{} calls{} uses{}
 bench.column exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{}
@@ -80,3 +80,6 @@ view src/play/starter/Scene.tsx#Scene reads{} runs{ocean.key,ocean.look,ocean.po
 hook ocean#start reads{} writes{} runs{} wraps{} uses{ocean.ticker}
 hook tide#run reads{} writes{} runs{tide.send} wraps{ocean.press} uses{}
 hook tide#start reads{} writes{} runs{} wraps{} uses{tide.shore}
+outside . files{1} lines{114}
+outside scripts files{6} lines{163}
+outside tests files{26} lines{3270}
