@@ -10,6 +10,7 @@ import {
   operation,
   tag,
   type Data,
+  type Operation,
 } from "@/index";
 
 const send = operation({ label: "mail.send", input: z.object({ to: z.string() }), run: () => 1 });
@@ -46,8 +47,8 @@ test("a capsule's run and write hooks see only its exports and its govern record
   const seen: string[] = [];
   const mail = capsule({
     label: "mail",
-    exports: { send, outbox },
-    govern: { audit, count },
+    exports: { send, outbox, audit },
+    govern: { count },
     hooks: {
       run(event) {
         if (isEventFor(event, send)) {
@@ -79,7 +80,40 @@ test("a capsule's run and write hooks see only its exports and its govern record
   scope.controller(count).set(2);
 
   expect(seen).toEqual(["send a@b", "audit app.sign", "outbox 1", "count 2"]);
-  expect(scope.capsules[0]?.governs).toEqual(["audit", "count"]);
+  expect(scope.capsules[0]?.governs).toEqual(["count"]);
+  await scope.close();
+});
+
+test("a run hook never sees the op in its capsule's config slot (ADR 0187 5b)", async () => {
+  const seen: string[] = [];
+  const shout = operation({
+    label: "slot.shout",
+    input: (raw: unknown) => String(raw),
+    run: (_, { input }) => input.toUpperCase(),
+  });
+  const say = tag<Operation.Handle<string, string>>({ label: "slot.say" });
+  const greet = operation({
+    label: "slot.greet",
+    depends: { say },
+    run: ({ say }) => say.run({ input: "hi" }),
+  });
+  const greeter = capsule({
+    label: "greeter",
+    config: { say: say.required },
+    exports: { greet },
+    hooks: {
+      run(event) {
+        seen.push(event.target.label);
+        return event.next();
+      },
+    },
+  });
+  const scope = await createScope({ capsules: [greeter({ say: shout })] }).ready;
+
+  const said = await scope.run(greeter.greet);
+
+  expect(said).toBe("HI");
+  expect(seen).toEqual(["slot.greet"]);
   await scope.close();
 });
 
