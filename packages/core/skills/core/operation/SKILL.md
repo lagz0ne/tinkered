@@ -255,7 +255,8 @@ can end with (`faults{}`), the cells and
 operations its `run` reads, writes and calls,
 and the resources its `depends` names
 (`uses{}`), then its tree of branches and calls,
-its depth and its weight. The lines are facts.
+its own weight, its depth and its weight. The
+lines are facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
@@ -446,10 +447,23 @@ const signup = operation({
 });
 ```
 
-Check: read the op's `tree{}` and `weight{}` in
-`tinker.graph`, and their diff. Each check you
-move gets its own line. The op's own tree gets
-smaller; its `weight` through calls stays.
+Check: read the op's `own{}`, `tree{}` and
+`weight{}` in `tinker.graph`, and their diff.
+
+- Over 15 in `own{}`: split the body. 15 is
+  SonarQube's bar for one function (rule
+  S3776, JS and TS).
+- Each check you move gets its own line. The
+  op's `own` gets smaller; its `weight`
+  through calls stays.
+- A high `depth{}`: return early in place of
+  a nested `if` (Fowler, Replace Nested
+  Conditional with Guard Clauses).
+- A `copy` line: move the shared part into one
+  op, and call it from each. That op counts
+  once in each caller's `weight`.
+
+The bar is advice. No check reads it.
 
 ### MEDIUM: `Date.now()` or `Math.random()` in a run
 
