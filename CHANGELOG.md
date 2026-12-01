@@ -83,6 +83,44 @@ code changed.
   `write` hook a `govern` record, or
   `governance: true` when it must see all.
 
+### tinker.graph prints erosion facts (ADR 0186)
+
+`@tinkered/cli`: `tinker.graph` goes to format 4
+(ADR 0186). Each op line ends with its tree, its
+depth and its weight:
+
+```text
+order.place … tree{if(order.capture
+  if(stock.reorder)) else(cart.hold)}
+  depth{3} weight{11}
+```
+
+- `tree`: the branches, callbacks and op calls
+  of `run`, in code order.
+- `weight`: SonarSource Cognitive Complexity.
+  A call of an op adds its depth, and the
+  callee's tree adds at that depth.
+- `depth`: the deepest nesting, through calls.
+- A `copy` line names a subtree with an op call
+  that is in two places or more.
+- An `outside` line names each top-level folder
+  with code outside `src/`, `cmds/` and
+  `tinker/`: its files and lines of code.
+- No graph rule reads these facts.
+- Upgrade: a format 3 file is one finding. Run
+  `tinker check --write` once, read the diff,
+  and commit it.
+
+`tinker/plain`: `Object.freeze(v)` reads as `v`,
+as parens do. So
+`const f = Object.freeze((x) => x + 1)` in a
+`run` names `f`, and `f(2)` is a call by name
+(ADR 0149).
+
+`@tinkered/core`: the operation skill gets the
+entry "a long run body": move each check to its
+own operation, and name it in `depends`.
+
 ## 0.36.12
 
 `ws.client` takes its socket from the app (#96).
