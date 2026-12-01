@@ -77,10 +77,7 @@ async function started(options?: Devtools.Options) {
 test("the scope state goes starting, ready, closing, closed, and ends success", async () => {
   const dt = devtools();
   const states: string[] = [];
-  dt.moves(() => {
-    const state = dt.snapshot().scope.state;
-    if (states.at(-1) !== state) states.push(state);
-  });
+  dt.moves(() => void states.push(dt.snapshot().scope.state));
   expect(dt.snapshot().scope).toStrictEqual({ state: "starting" });
 
   const scope = await createScope({ capsules: [dt] }).ready;

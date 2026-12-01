@@ -79,6 +79,8 @@ export function devtools(options?: Devtools.Options) {
   }
 
   function keepSpan(span: Observe.Span): void {
+    if (span.attributes.capsule === "tinker.devtools") return;
+
     spans.push(span);
     if (spans.length > limit) spans.shift();
 
