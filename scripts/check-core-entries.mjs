@@ -96,8 +96,9 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // A private unit's span takes its parent's capsule, or the capsule whose hook runs it (#79,
 // ADR 0189): +43 B (Duke 2026-12-01 13:35 UTC card: option A, +45 B asked).
 // A capsule names what it governs (ADR 0187: govern, isEventFor, labels with an index, start and
-// close spans, the capsules attribute) raised it by 807 B (Duke 2026-12-01 13:21 UTC).
-const coreCap = 24440;
+// close spans, the capsules attribute) raised it by 801 B, measured after the rebase on #79
+// (807 B approved, Duke 2026-12-01 13:21 UTC).
+const coreCap = 24434;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -107,8 +108,9 @@ const coreCap = 24440;
 // A status watch that holds its part (ADR 0164) raised it by 96 B (Duke 2026-11-20 08:46: "Raise
 // the rpc size cap by 96 B for the status fix").
 // The plain-name count (#82) read 44 B less: the cap moved down by as much, 35232 to 35188.
-// ADR 0187 raised it by 77 B, with the core cap (Duke 2026-12-01 13:21 UTC).
-const runtimeCap = 35265;
+// ADR 0187 with #79 raised it by 114 B, measured after the rebase on #79 (Duke 2026-12-01 13:21
+// UTC: +77 B; 14:46 UTC: 35302 B).
+const runtimeCap = 35302;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
