@@ -1148,12 +1148,25 @@ function rpcParts(name: string, label: string, keys: string[]) {
   ];
 }
 
-/** A cell remoteData takes is keyed when its call writes `mode: "keyed"`. */
-function isKeyed({ call }: Unit) {
+/** The text of a property written as `key: "text"`; undefined for any other form. */
+function textOf(property: ts.ObjectLiteralElementLike) {
+  if (!ts.isPropertyAssignment(property)) return undefined;
+  return ts.isStringLiteralLike(property.initializer) ? property.initializer.text : undefined;
+}
+
+/**
+ * The mode of a cell remoteData takes, as its call writes it: `keyed`, `plain` (another mode
+ * written as a string, or no mode and no spread), or `?` when the call does not say.
+ */
+function modeOf({ call }: Unit) {
   const [options] = call.arguments;
-  const mode = propertyAt(options, "mode");
-  const value = mode && ts.isPropertyAssignment(mode) ? mode.initializer : undefined;
-  return value !== undefined && ts.isStringLiteralLike(value) && value.text === "keyed";
+  if (!options) return "plain";
+
+  const mode = ts.isObjectLiteralExpression(options) ? writtenAt(options, "mode") : unseen;
+  if (!mode) return "plain";
+  const text = mode === unseen ? undefined : textOf(mode);
+  if (text === undefined) return unseen;
+  return text === "keyed" ? "keyed" : "plain";
 }
 
 /** The units of a remoteData capsule past its cells: Core's own, labelled `remoteData.<key>`. */
@@ -1162,7 +1175,8 @@ const boardUnits = ["drop", "faults", "invalidate", "states"];
 /**
  * The two capsules a remoteData call makes (remote-data.ts): its cells, which govern the cells
  * it takes, and its wire, an rpc labelled `remoteData` with a stream key per cell (and an
- * `.ask` key per keyed cell). A cell the graph cannot read may be keyed: its wire has `?`.
+ * `.ask` key per keyed cell). A cell the graph cannot read, or whose mode it cannot read, may be
+ * keyed: its wire has `?`.
  */
 function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpression) {
   const [given] = call.arguments;
@@ -1177,8 +1191,9 @@ function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpressi
   for (const key of boardUnits) shown.add(`${key}=remoteData.${key}`);
 
   const wire = cells.flatMap(({ key, unit }) => {
-    if (!unit) return [key, unseen];
-    return isKeyed(unit) ? [key, `${key}.ask`] : [key];
+    const mode = unit ? modeOf(unit) : unseen;
+    if (mode === unseen) return [key, unseen];
+    return mode === "keyed" ? [key, `${key}.ask`] : [key];
   });
 
   return {

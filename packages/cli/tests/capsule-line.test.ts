@@ -18,7 +18,8 @@ afterAll(() => {
 });
 
 /** Capsules in each form ADR 0187 names: a governing one, one that sees all, a bare one, one
- * whose exports are an rpc and a remoteData, and one whose options hold a spread. */
+ * whose exports are an rpc and a remoteData, one whose options hold a spread, and a remoteData
+ * of a cell whose mode is not written as a string. */
 const units = [
   `import { capsule, data, operation, remoteData, rpc, tag } from "@tinkered/core";`,
   `import { z } from "zod";`,
@@ -54,6 +55,10 @@ const units = [
   `const named = { label: "far" };`,
   `const far = rpc({ "far.ask": { input: z.string(), output: z.null() } }, { ...named });`,
   `export const wide = capsule({ label: "wide", config: { waitAtMost }, ...extra, exports: { send, far } });`,
+  ``,
+  `const mode = "keyed" as const;`,
+  `const odd = data({ label: "todo.odd", mode, key: (t: { id: string }) => ({ id: t.id }) });`,
+  `export const loose = capsule({ label: "loose", exports: { board: remoteData({ odd, count }) } });`,
 ].join("\n");
 
 const tsconfig = JSON.stringify({
@@ -141,6 +146,20 @@ test(
       "capsule wide.far exports{addresses,answer=?,contracts,far.ask=wide.far/far.ask,fault,stream=?," +
         `uploads} ${rpcTail}`,
     ]);
+  },
+);
+
+test(
+  "a cell whose mode the graph cannot read gives ? on the wire, never a guess at plain",
+  { timeout: 60_000 },
+  () => {
+    const line = lineOf("loose.board.wire");
+
+    expect(line).toBe(
+      "capsule loose.board.wire exports{?,addresses,answer=remoteData.answer,contracts," +
+        "count=loose.board.wire/count,fault,odd=loose.board.wire/odd,stream=remoteData.stream," +
+        `uploads} ${rpcTail}`,
+    );
   },
 );
 

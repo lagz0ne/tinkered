@@ -371,6 +371,11 @@ Duke, 08:19: no split. So:
   A part not written after the last spread is
   `?`: `config{?}`. On an rpc, a spread that
   may write the label gives `answer=?`.
+- A cell's mode has three answers: `"keyed"`;
+  plain (another mode as a string, or no mode
+  and no spread); or not known. A mode not
+  known gives `?` on the wire line, as the
+  cell may have an `.ask` key.
 - The parts of those lines are what Core's
   `rpc` and `remoteData` make. The CLI holds
   them by name, as it holds contract members. A

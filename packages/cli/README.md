@@ -410,6 +410,9 @@ capsule sea.board.wire exports{…,
   wire.
 - A spread in the rpc's options may write its
   label: then `answer=?` and `stream=?`.
+- A cell whose mode is not written as a string
+  may be keyed, with an `.ask` key. Its wire
+  line then has `?`.
 - An rpc or a remoteData that no capsule
   exports gives no line: one handle could have
   two names.
