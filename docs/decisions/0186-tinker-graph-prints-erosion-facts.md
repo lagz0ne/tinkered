@@ -179,7 +179,10 @@ score that fails. The reader of the diff judges.
    once: the ops the weight adds. An op with
    no call has `reach{0}`. In the example:
    `reach{3}`. A call the graph cannot follow
-   (`?`) is not counted.
+   (`?`) is not counted. `reach` counts the op
+   calls in the tree, as weight does. A slot op
+   in `calls{}` with no call in the tree is not
+   counted.
 
    Changed in the review round (2026-12-01;
    Duke decides): the first build added a
@@ -196,8 +199,9 @@ score that fails. The reader of the diff judges.
    a name, not a function written in place),
    it prints
    `tree{?} own{?} depth{?} reach{?} weight{?}`.
-   A caller adds nothing to its weight for it,
-   and counts it once in its `reach`.
+   A caller adds the call's depth to its weight,
+   and no tree, and counts it once in its
+   `reach`.
 5. A copy is a subtree that is in two places or
    more (two ops, or twice in one op). It has
    at least 3 nodes, and one is an operation

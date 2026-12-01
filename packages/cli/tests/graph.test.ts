@@ -1229,7 +1229,7 @@ test(
 );
 
 test(
-  "a run passed by name prints ? for its tree and sums, and its caller adds nothing for it (ADR 0186)",
+  "a run passed by name prints ? for its tree and sums, and its caller adds the call's depth and no tree (ADR 0186)",
   { timeout: 60_000 },
   () => {
     const ops = [

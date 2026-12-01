@@ -450,10 +450,14 @@ order.place … tree{if(order.capture
   through any number of calls, each once: the
   ops the weight adds. A `?` call is not
   counted.
+- `reach` counts the op calls in the tree, as
+  weight does. A slot op in `calls{}` with no
+  call in the tree is not counted.
 - A `run` passed by name prints
   `tree{?} own{?} depth{?} reach{?} weight{?}`.
-  A caller adds nothing to its weight for it,
-  and counts it once in its `reach`.
+  A caller adds the call's depth to its weight,
+  and no tree, and counts it once in its
+  `reach`.
 - The facts never fail the check. Move a check
   to its own op: the op's own tree gets
   smaller; its `weight` stays, now named.
