@@ -90,6 +90,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **docs/readme-home** — root README and site home: capsule patterns, tinker CLI, performance.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
+  Next: writer commits the README, the docs moves and the site home; then review.
+  Verify: vp run prose; README fences compile; site build, check, tests; vp run skills.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

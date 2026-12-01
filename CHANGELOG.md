@@ -11,6 +11,14 @@ They move to one version together.
 
 ## Unreleased
 
+### Docs
+
+- The root README covers three things: capsule
+  patterns, the tinker CLI and performance.
+  Start, upgrade, the packages and contributing
+  move to `docs/`. The site home shows the same
+  three parts, read from the README.
+
 ### A private unit's span names its capsule (#79, ADR 0189)
 
 - `@tinkered/core`: a span of a unit that no

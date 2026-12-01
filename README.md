@@ -3,76 +3,21 @@
 Tinker is a small set of libraries for apps that
 you and an AI agent write together.
 
-- **App logic** is capsules. Each one holds its
-  operations and data cells, and exports what
-  others may use (`@tinkered/core`).
-- **The page** reads those cells
-  (`@tinkered/react`).
-- **The server** runs on Bun (`@tinkered/bun`).
-- **The check** runs your types and rules, and
-  prints the fix for each finding
-  (`@tinkered/cli`, the `tinker` command).
+- **App logic** is capsules (`@tinkered/core`).
+  The page reads their cells
+  (`@tinkered/react`). The server runs on Bun
+  (`@tinkered/bun`).
+- **The check** is the `tinker` command
+  (`@tinkered/cli`). It prints the fix for each
+  finding.
+- **The skills** ship in each package: the rules
+  for its code, at the version you installed.
 
-Each package ships its own skills: the rules for
-its code, for the version you installed.
+## Start
 
-## Try it online
-
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://playground.tini.works/open/welcome)
-
-The link opens the welcome mail from
-"Build with capsules" on StackBlitz. It runs
-in Node in your tab, with no install on your
-machine:
-
-- `npm test` runs at start: the 6 steps.
-- `npm run graph` prints `tinker.graph`.
-- `npm start` runs the cmd.
-
-`tinker check` and lint need native tools, so
-they run on your machine only.
-
-The site, [playground.tini.works](https://playground.tini.works),
-has the guide and an ocean to edit in your tab.
-
-## How it fits
-
-```text
-you or your agent write code
-   |
-tinker check
-   |  types first, then rules
-   |  each finding prints its fix
-fix, then check again
-   |
-tinker check: OK
-```
-
-One turn of the loop, step by step:
-
-1. **Write.** You or the agent add a function.
-2. **Check.** `tinker check` runs the app's
-   `tsc` and lint, then Tinker's rules. Only the
-   first stage that fails prints.
-3. **Read.** Each finding is `file:line rule
-what`, then its fix from the skill.
-4. **Load more.** `tinker skill load <skill>`
-   prints the whole skill, from the package
-   version you have.
-5. **Fix.** Check again. Only
-   `tinker check: OK` says the work is done.
-
-The skills come with the package, through
-[TanStack Intent](https://tanstack.com/intent)
-(ADR 0143). So the advice always matches the code
-you have.
-
-## Start a new app
-
-The fastest way in. The
+A new app, from the
 [tinker-app](https://github.com/lagz0ne/tinker-app)
-template has the skills, the checks, and the
-`AGENTS.md` block set up.
+template:
 
 ```bash
 bunx degit lagz0ne/tinker-app my-app
@@ -80,370 +25,87 @@ cd my-app && bun install
 bun run dev
 ```
 
-Before you call a change done:
-
-```bash
-bunx tinker check    # types, then rules
-bun run check:style  # format and lint
-bun run check        # types, tests, build
-```
-
-## Add Tinker to an app you have
-
-### 1. Install the packages
+An app you have:
 
 ```bash
 bun add @tinkered/core @tinkered/react
 bun add -d @tinkered/cli
 ```
 
-Add `@tinkered/bun` for the server half.
-All packages share one version.
+Then the skills, the check config and the lint
+rules: [docs/start.md](docs/start.md).
 
-### 2. Let your agent find the skills
+## Capsule patterns
 
-In `package.json`, allow the Tinker skills:
-
-```json
-"intent": {
-  "skills": ["@tinkered/*"]
-}
-```
-
-Then write the agent block:
-
-```bash
-bunx intent install
-```
-
-It writes an `AGENTS.md` block.
-The block tells the agent to list the skills and
-load the one that fits before it edits code.
-For Claude Code, put `@AGENTS.md` in `CLAUDE.md`.
-
-See what you got:
-
-```bash
-bunx tinker skill list
-```
-
-### 3. Turn on the check
-
-Extend the base config, and place the gates:
-
-```json
-{ "extends": "@tinkered/cli/tsconfig.json" }
-```
-
-```ts
-import { gates } from "@tinkered/cli/config";
-
-lint: {
-  overrides: [{ files: ["src/**"], rules: gates }],
-},
-```
-
-```json
-"scripts": {
-  "check:tinker": "bun --bun tinker check"
-}
-```
-
-A finding is one line, then its fix:
-
-```text
-src/add.ts:1 tinker/plain a plain function
-  Right: make it an operation and name it in
-  `depends`, as `double` above.
-  more: tinker skill load @tinkered/core#core/operation
-
-tinker check: rules failed.
-Next: fix each finding, then run `tinker check`
-again.
-```
-
-#### What `tinker/plain` asks
-
-Every named function in `src/`, `cmds/` and
-`tinker/` is an operation. So each call is a
-span in the trace, and what it needs comes
-through the scope, not through an import.
-
-Before: a plain function. The check flags it.
-
-```ts
-export function add(a: number, b: number) {
-  return a + b;
-}
-```
-
-After: an operation, exported by a capsule. The
-check passes it.
-
-```ts
-import { capsule, operation } from "@tinkered/core";
-
-type Pair = { a: number; b: number };
-
-const add = operation({
-  label: "math.add",
-  run: (_deps, { input }: { input: Pair }) =>
-    input.a + input.b,
-});
-
-export const math = capsule({
-  label: "math",
-  exports: { add },
-});
-```
-
-Call it through the install:
-
-```ts
-const sums = math();
-const scope = await createScope({
-  capsules: [sums],
-}).ready;
-await scope.run(sums.add, {
-  input: { a: 1, b: 2 },
-}); // 3
-```
-
-These functions pass with no change:
-
-- **Inline:** no name, written where it is used,
-  such as a callback or a JSX handler.
-- **A body Core calls:** the `run` of an
-  `operation`, `resource`, `tag` or `data`, or a
-  capsule hook.
-- **An option of a library call:** such as a
-  handler in `Bun.serve({ ... })`.
-- **Owned:** named inside a passing function, and
-  returned or handed to a call.
-- **A React component:** a capitalized function
-  in a `.tsx` file that returns JSX.
-- **An entry:** each function the app lists in
-  `tinker.json` with a reason, such as
-  shadcn's `cn`.
-
-A function that passes is not called by name.
-Only a closure may be: a function that reads a
-name of a function around it. A pure function in
-`useCallback`, called as `add(1, 2)`, is a
-finding (ADR 0149).
-
-Workflow SDK flows are next: in a `*.flow.ts`
-file, a function that starts with
-`"use workflow"` or `"use step"` passes
-([PR #36](https://github.com/lagz0ne/tinkered/pull/36),
-ADR 0148, not merged yet).
-
-Exit `0` is done, `1` has findings, `2` is a
-bad call, config or tool. So CI can gate on it.
-
-An exception goes in `tinker.json`, with its
-reason as text. A finding that waits on a
-Tinker change gets a gap marker. Both are in the
-[cli README](packages/cli/README.md).
-
-### 4. Add the lint rules (optional)
-
-The same package has an Oxlint plugin. It checks
-where a cell write may go, and how a body reads
-as steps.
-
-```ts
-jsPlugins: [
-  {
-    name: "tinker",
-    specifier: "@tinkered/cli/lint",
-  },
-],
-```
-
-The rule list is in the
-[cli README](packages/cli/README.md#lint-rules).
-
-## Build with capsules
-
-An app is capsules. You build capsules, and you
-use other capsules. That is all.
-
-- **A capsule** is one feature: its config, its
-  units, its hooks, and what it exports.
-- **Its units** (operations, data cells,
-  resources, tags) are private. Only its
-  `exports` are seen from outside.
-- **A slot** is a config key that holds another
-  capsule's export. The cmd fills it.
-- **An install** is one capsule call, kept in a
-  const: `const pace = throttler({ gapMs: 100 })`.
-  Code reaches a unit through its install, as
-  `pace.runner`, never through a bare unit.
-- **A cmd** makes the installs and lists them in
-  `createScope({ capsules })`.
-
-It is the Terraform module model: inputs
-(`config`), outputs (`exports`), and one root
-that calls them.
-
-### The task: a welcome mail
+An app is capsules. A capsule is one feature:
+its `config`, its units, its hooks and its
+`exports`. A slot is a config key that holds
+another capsule's op. The cmd installs each
+capsule, fills its slots, and lists the installs
+in `createScope({ capsules })`.
 
 "Send a welcome mail when someone signs up."
-It sounds simple. Then the real needs come, one
-at a time. Each need is one new capsule, and one
-or two new lines in the cmd. The sign-up code
-never changes.
+Each new need is one new capsule and one line in
+the cmd. The sign-up code never changes.
 
-The whole app, with a test per step:
-[`examples/welcome`](examples/welcome).
+1. **Sign-up sends a mail.** `signup` runs each
+   op in its slot `on`. `welcome` sends through
+   `mail`, which hands the letter to its backend.
+2. **The provider takes 10 a second.** A
+   `throttler` gives one turn per `gapMs`.
+3. **Sign-up must not wait.** An `outbox` puts
+   each letter in a line and answers at once.
+   Its start hook runs a pump.
+4. **A deploy must not lose mail.**
+   `scope.close({ graceful: true })` lets the
+   pump send what is left.
+5. **Did Ana get her mail?** An `audit` capsule
+   sees each run of `mailer.send` in a run hook.
 
-### Step 1. Sign-up sends a mail
-
-`mail` is what features call. It hands each
-letter to a backend in its slot.
-
-```ts
-const backend = tag<Operation.Handle<void, Letter>>({
-  label: "mail.backend",
-});
-
-const send = operation({
-  label: "mail.send",
-  input: letter,
-  depends: { backend },
-  run: ({ backend }, { input }) =>
-    backend.run({ input }),
-});
-
-export const mail = capsule({
-  label: "mail",
-  config: { backend: backend.required },
-  exports: { send },
-});
-```
-
-`signup` keeps the member, then calls each
-listener in its list slot, `on`. `welcome` is one
-listener. It sends through the op in its `send`
-slot.
-
-```ts
-// cmds/server.ts
-const memory = memoryMail();
-const mailer = mail({ backend: memory.deliver });
-const greeter = welcome({ send: mailer.send });
-const members = signup({ on: [greeter.greet] });
-
-const scope = await createScope({
-  capsules: [memory, mailer, greeter, members],
-}).ready;
-await scope.run(members.join, {
-  input: { email: "ana@x.io" },
-});
-```
-
-`memoryMail` keeps each letter in a cell. Tests
-and dev use it. Nothing goes out.
-
-### Step 2. The provider takes 10 mails a second
-
-A `throttler` gives one turn per `gapMs`. The
-SMTP backend waits for a turn in its slot.
-
-```ts
+```ts no-check
 const pace = throttler({ gapMs: 100 });
 const smtp = smtpMail({ throttle: pace.runner });
-const mailer = mail({ backend: smtp.deliver });
-```
-
-`greeter` and `members` stay as they were.
-
-Now three sign-ups at once take 200 ms. The
-third member waits for the provider.
-
-### Step 3. Sign-up must not wait, and the provider fails
-
-An `outbox` puts each letter in line and answers
-at once. Its start hook runs a pump: one send
-per tick, a failed send goes to the back of the
-line, and after `tries` it goes to `dead`.
-
-```ts
-export const outbox = capsule({
-  label: "outbox",
-  config: {
-    inner: inner.required,
-    everyMs: everyMs.required,
-    tries,
-  },
-  exports: { enqueue, line, dead },
-  hooks: {
-    async start({ next, run }) {
-      await next();
-      void run(pump, {}, {
-        role: "handler",
-        explain: "Sends one letter per tick",
-      });
-    },
-  },
-});
-```
-
-```ts
 const queue = outbox({
   inner: smtp.deliver,
   everyMs: 50,
 });
 const mailer = mail({ backend: queue.enqueue });
+const greeter = welcome({ send: mailer.send });
+const members = signup({ on: [greeter.greet] });
+const trail = audit({ of: mailer.send });
 ```
 
-### Step 4. A deploy must not lose mail
+- **See it without a run.** `tinker.graph` has
+  one line per op and hook:
+  `outbox.sendOne exits{failed,idle,sent}`.
+- **Test it.** A test installs the same
+  capsules, with a test backend in the slot and
+  a test clock. No mock, no sleep.
+- **Trace it.** `devtools()` is a capsule too.
+  Each span names its capsule (ADR 0189).
 
-The pump sleeps on the scope's closing signal.
-A graceful close keeps running work alive, so the
-pump sends what is left. A forced close aborts
-it.
+The whole app, a test per step:
+[examples/welcome](examples/welcome).
 
-```ts
-for (;;) {
-  const slept = await clock
-    .sleep(everyMs, stopping)
-    .then(() => true, () => false);
-  if (!slept) break;
-  await sendOne.run();
-}
-if (!signal.aborted) await drain.run();
-```
+### A hook sees what its capsule governs
 
-`scope.close({ graceful: true })` sends both
-letters in line. `scope.close()` drops them.
-Today the drain needs some capsule with a run
-hook in the scope, such as `audit` in step 5
-([#81](https://github.com/lagz0ne/tinkered/issues/81)).
+A `run` or `write` hook sees only its capsule's
+`exports` and `govern` record (ADR 0187).
+`isEventFor(event, unit)` matches by identity,
+not by label, and types `event.input`.
 
-### Step 5. Support asks: did Ana get her mail?
-
-An `audit` capsule sees each run of the op in its
-`of` slot, in its run hook. No other capsule
-changes. A slot's op is not governed, so the
-audit sees every op (`governance: true`) and
-picks its own.
-
-```ts
+```ts no-check
 export const audit = capsule({
   label: "audit",
-  config: { of: of.required },
   exports: { seen },
-  governance: true,
+  govern: { charge },
   hooks: {
     run(event) {
-      if (event.is(event.config.of)) {
-        const { to, subject } = event.input;
-        const line = `${to}: ${subject}`;
-        event.load(seen, kept).update(
-          (list) => [...list, line],
-        );
+      if (isEventFor(event, charge)) {
+        const cents = event.input.cents;
+        event
+          .load(seen, kept)
+          .update((list) => [...list, cents]);
       }
       return event.next();
     },
@@ -451,174 +113,185 @@ export const audit = capsule({
 });
 ```
 
-Add `const trail = audit({ of: mailer.send })`
-to the cmd. Five steps, eight capsules, and the
-sign-up file is still the file of step 1.
+- `governance: true` sees every op and write,
+  as devtools does.
+- An op in a `config` slot is not governed. A
+  tap on it uses `governance: true`.
+- A hook with nothing to see raises
+  `GovernsNothing`.
 
-### See it without a run: `tinker.graph`
+The whole example:
+[capsule skill](packages/core/skills/core/capsule/SKILL.md#a-hook-sees-what-its-capsule-governs).
 
-`tinker graph --write` reads the code and writes
-one line per operation and per hook. Commit it.
-Here, long lines wrap and empty parts are cut.
+### Proven patterns
+
+Each is a capsule with a slot, a hook or a cell.
+
+- **Throttle, inline:** the backend waits for a
+  throttler's turn.
+  [Skill](packages/core/skills/core/resilience/SKILL.md#throttle-rate-limiter).
+- **Throttle, queued:** an outbox answers at
+  once; a pump sends one item per tick.
+  [Skill](packages/core/skills/core/messaging/SKILL.md#queue-message-channel-dead-letter).
+- **Retry with backoff:** `settle` the slot,
+  then sleep `baseMs * 2^n` on the scope clock.
+  [Skill](packages/core/skills/core/resilience/SKILL.md#retry-backoff).
+- **Circuit breaker:** while open, it answers
+  `down` and does not call, until `coolMs`.
+  [Skill](packages/core/skills/core/resilience/SKILL.md#breaker-circuit-breaker).
+- **Bulkhead:** past `most` calls in flight, a
+  call answers `full`.
+  [Skill](packages/core/skills/core/resilience/SKILL.md#bulkhead).
+- **Serve, routes, guards:** `serve` owns the
+  port; `routes` takes tables and guards in
+  list slots.
+  [Skill](packages/core/skills/core/server/SKILL.md#setup).
+- **Observer:** a list slot of listener ops, run
+  in the cmd's order.
+  [Skill](packages/core/skills/core/messaging/SKILL.md#listeners-observer-pub-sub).
+- **Wire tap:** a run hook sees each run of the
+  op in its slot, and changes nothing.
+  [Skill](packages/core/skills/core/messaging/SKILL.md#wire-tap-interceptor).
+
+## tinker CLI
+
+`tinker check` runs these stages in order.
+Only the first stage that fails prints.
+
+1. **types:** the app's `tsc`, the kind gate,
+   the cast gate.
+2. **rules:** Tinker's rules, then the app's
+   lint.
+3. **graph:** the code's graph must match
+   `tinker.graph`.
+4. **budget:** the page's start code, and each
+   listed cmd's, must fit its limit (ADR 0183).
+5. **tests:** the command `tests` names in
+   `tinker.json`.
+6. **exits:** a test reaches each exit an op
+   declares (ADR 0159).
+7. **effects:** each exit's write set matches
+   `tinker.effects` (ADR 0175).
+
+Only `tinker check: OK` says the work is done.
+Exit `0` is done, `1` has findings, `2` is a
+bad call, config or tool.
+
+**Read a finding.** One line,
+`<file>:<line> <rule id> <what is there>`, then
+the fix from the skill. The last line says what
+to do next.
 
 ```text
-outbox.pump exits{value} reads{} writes{}
-  calls{outbox.drain,outbox.sendOne}
-  uses{outbox.stopping}
-outbox.sendOne exits{failed,idle,sent}
-  calls{slot:outbox.inner}
-hook outbox#start runs{outbox.pump}
-hook audit#run writes{audit.seen.update}
-  wraps{?}
+src/a.tsx:64 tinker/kind kind "locked" has no case
+  Right: a `switch` on `kind`, with a case for
+  each kind the check names.
+  more: tinker skill load @tinkered/react#react
+
+tinker check: types failed.
+Next: fix each finding, then run `tinker check`
+again.
 ```
 
-`?` is a slot the graph cannot read: the cmd
-fills it.
+**Write the files, read the diff.**
+`tinker check --write` writes `tinker.graph`
+and, once the tests pass, `tinker.effects`.
+Commit both.
 
-Drop the drain from the pump, and `tinker check`
-stops at the graph:
+- A line that differs is a finding at the op.
+- Meant the change? Run `--write`. The reviewer
+  reads the diff.
+- Did not mean it? Fix the code. Never delete an
+  assert to make a finding go away.
+
+**The start budget.** `cmds/index.html` has
+170 KB gzip by default. A cmd counts only when
+`budgets` lists it; a server never does. A
+chunk that only `import()` reaches does not
+count. Over the limit, the finding names the 3
+biggest packages:
 
 ```text
-src/outbox/index.server.ts:76 tinker/graph
-  outbox.pump: calls{outbox.sendOne},
-  tinker.graph says
-  calls{outbox.drain,outbox.sendOne}
-  Right: read the change. If you meant it, run
-  `tinker graph --write` and commit the file.
+cmds/index.html:1 tinker/budget
+start 253.6 KB gzip, over 170 KB;
+most (raw): (app) 583.5 KB, react-dom ...
 ```
 
-### Test it: real capsules, a test clock
+`tinker skill load <skill>` prints a skill.
+The whole CLI:
+[packages/cli](packages/cli/README.md).
 
-A test installs the same capsules, with a test
-backend in the slot. No mock, no sleep.
+## Performance
 
-```ts
-const flaky = flakyMail();
-const queue = outbox({
-  inner: flaky.deliver,
-  everyMs: 100,
-  tries: 2,
+A page and a cmd pay for each library at start.
+A server pays once, then serves. Each item links
+to its section of the
+[performance skill](packages/core/skills/core/performance/SKILL.md).
+
+- **Load a heavy library on first use.** A
+  resource's factory imports it, so it loads
+  when an op needs it. The template with
+  `marked`: 151.7 KB at start, 140.6 KB this
+  way.
+  [Skill](packages/core/skills/core/performance/SKILL.md#load-a-heavy-library-on-first-use).
+
+```ts no-check
+const markdown = resource({
+  label: "notes.markdown",
+  factory: async () => {
+    const { marked } = await import("marked");
+    return {
+      toHtml: (text: string) =>
+        marked.parse(text, { async: false }),
+    };
+  },
 });
-const mailer = mail({ backend: queue.enqueue });
-const greeter = welcome({ send: mailer.send });
-const members = signup({ on: [greeter.greet] });
-
-const scope = await createScope({
-  clock,
-  capsules: [
-    exits({ file: process.env.TINKER_EXITS }),
-    flaky, queue, mailer, greeter, members,
-  ],
-}).ready;
-
-await scope.run(members.join, {
-  input: { email: "b@down.io" },
-});
-clock.advance(200);
-scope.resolve(queue.dead).get();
-// [{ letter: { to: "b@down.io", ... }, tries: 2 }]
 ```
 
-`exits` records each answer a test reaches.
-Remove that test, and the check names the gap:
+- **A server imports at the top.** The cost
+  lands once, at start.
+  [Skill](packages/core/skills/core/performance/SKILL.md#pick-by-side).
+- **Write schemas with `zod/mini`** (ADR 0181).
+  [Skill](packages/core/skills/core/performance/SKILL.md#schemas).
+- **Keep the start budget.** `tinker check`
+  fails a page or cmd over its limit. If start
+  needs the code, set the entry's own limit,
+  with the reason.
+  [Skill](packages/core/skills/core/performance/SKILL.md#high-a-page-or-cmd-over-its-start-budget-tinkerbudget).
+- **Measure one page load as one trace.** One
+  `page.load` span, from a real far user, shows
+  the slow step. easel: the route took 5 ms; the
+  wire was the cost.
+  [Skill](packages/core/skills/core/performance/SKILL.md#measure-one-page-load-as-one-trace).
+- **Put the first data in the HTML.** Then the
+  page waits for no socket. easel: a canvas page
+  in 1.2 to 1.3 s, not 4.9 s.
+  [Skill](packages/core/skills/core/performance/SKILL.md#put-the-first-data-in-the-html).
+- **Open the socket early.** On a far link a
+  socket open took 1.2 to 2.6 s:
+  `ws.client({ url, connect: "eager" })`.
+  [Skill](packages/core/skills/core/performance/SKILL.md#open-the-socket-early).
+- **Render while the scope starts.** Do not wait
+  for `ready`. On a route with its own opening
+  view, set `pendingMs: 0, pendingMinMs: 0`.
+  [Skill](packages/core/skills/core/performance/SKILL.md#render-while-the-scope-starts).
+- **A heavy page loads as its own document.**
+  A client move reads each part on the socket,
+  one after the other (easel: 3.3 s). A link
+  with `reloadDocument` brings the data in the
+  HTML.
+  [Skill](packages/core/skills/core/performance/SKILL.md#a-heavy-page-loads-as-its-own-document).
+- **Mistake: the first screen waits for the
+  socket.** Check: a far user's `page.load`
+  trace shows no socket wait before the first
+  screen.
+  [Skill](packages/core/skills/core/performance/SKILL.md#high-the-first-screen-waits-for-the-socket).
 
-```text
-src/outbox/index.server.ts:34 tinker/exit
-  `outbox.sendOne` answers `failed`, and no
-  test reaches it
-```
+## More
 
-### Trace it: `devtools()`
-
-Devtools is a capsule too. Add
-`const trace = devtools()`, then read
-`trace.snapshot()`: each span, with its
-capsule. A capsule's own unit shows the capsule
-that ran it (ADR 0189).
-
-```text
-signup.join [signup] joined
-  welcome.greet [welcome]
-    mail.send [mail]
-      outbox.enqueue [outbox]
-outbox.pump [outbox]
-  outbox.sendOne [outbox] sent
-    mail.smtp.deliver [mail.smtp]
-      throttler.runner [throttler]
-  outbox.drain [outbox] drained
-    outbox.sendOne [outbox] idle
-```
-
-`scope.capsules` lists each install: its
-config, its exports, and each unit its hooks
-loaded, with a `role` and an `explain`.
-
-### Next: one capsule, two installs
-
-Code already reaches each unit through its
-install, so a second install needs no new rule.
-Mail and Slack each get their own pace
-(ADR 0172):
-
-```ts
-const mailPace = throttler({ gapMs: 100 });
-const slackPace = throttler({ gapMs: 1000 });
-const smtp = smtpMail({ throttle: mailPace.runner });
-const slack = slackPost({
-  throttle: slackPace.runner,
-});
-```
-
-Not built yet: [#73](https://github.com/lagz0ne/tinkered/issues/73).
-Today a second install raises `DuplicateCapsule`.
-
-Load the rules: `bunx tinker skill load @tinkered/core#core/capsule`.
-
-## Upgrade
-
-```bash
-bun update --latest '@tinkered/*'
-```
-
-Then run `bunx tinker check`.
-The skills move with the code. What changed is
-in the [changelog](CHANGELOG.md).
-
-## The packages
-
-- [`@tinkered/core`](packages/core/README.md):
-  scope, operations, data cells, keyed resources,
-  capsules, rpc, remote data.
-- [`@tinkered/react`](packages/react/README.md):
-  hooks that read cells and run operations.
-- [`@tinkered/bun`](packages/bun/README.md):
-  the server, the socket, and Bun's SQL drivers.
-- [`@tinkered/cli`](packages/cli/README.md):
-  `tinker check`, `tinker skill`, the gates and
-  the lint plugin.
-
-More to read:
-
-- [Authoring packages and apps](docs/best-practices.md):
-  units, owners, and namespace instances.
-- [Decisions](docs/decisions/): why each rule
-  is what it is.
-- [Glossary](docs/glossary.md): the words we use.
-
-## Work on Tinker itself
-
-This repo uses Vite+ (`vp`). The rules for
-contributors are in `CLAUDE.md`.
-
-```bash
-vp install
-vp run -r build   # apps read the built dist
-vp run -r test
-vp run dev        # the site
-```
-
-`vp run ready` runs every gate, mutation too.
-
-Start, the old base and its CLI, was sunset on
-2026-11-01 ([ADR 0122](docs/decisions/0122-start-sunset.md)).
-Its code is in tag `start-archive`.
+- [Start](docs/start.md): add Tinker to an app
+  you have, and try it online.
+- [Upgrade](docs/upgrade.md).
+- [The packages](docs/packages.md), and more to
+  read.
+- [Work on Tinker itself](docs/contributing.md).
