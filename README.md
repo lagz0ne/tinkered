@@ -75,9 +75,29 @@ const members = signup({ on: [greeter.greet] });
 const trail = audit({ of: mailer.send });
 ```
 
-- **See it without a run.** `tinker.graph` has
-  one line per op and hook:
-  `outbox.sendOne exits{failed,idle,sent}`.
+**See it without a run.** `tinker.graph` has
+one line per op and hook. The line of
+`outbox.sendOne`, from
+[examples/welcome](examples/welcome/tinker.graph):
+
+```text
+outbox.sendOne exits{failed,idle,sent} faults{?}
+  reads{outbox.line.get}
+  writes{outbox.dead.update,outbox.line.set,
+  outbox.line.update}
+  calls{slot:outbox.inner} uses{}
+  tree{if slot:outbox.inner if if(.update)
+  else(.update)}
+  own{4} depth{2} reach{1} weight{4}
+```
+
+- `exits`: its ways out.
+- `tree`: its branches and op calls.
+- `own` and `weight`: a score of its
+  branches, alone and through its calls.
+- `depth`: its deepest nesting, through calls.
+- `reach`: how many other ops its calls reach.
+
 - **Test it.** A test installs the same
   capsules, with a test backend in the slot and
   a test clock. No mock, no sleep.
@@ -203,6 +223,10 @@ Commit both.
   reads the diff.
 - Did not mean it? Fix the code. Never delete an
   assert to make a finding go away.
+- The graph also has a `copy` line for a subtree
+  in two places, and an `outside` line for each
+  folder of code outside `src/`, `cmds/` and
+  `tinker/` (ADR 0186).
 
 **The start budget.** `cmds/index.html` has
 170 KB gzip by default. A cmd counts only when
