@@ -6,6 +6,8 @@ Plan accepted (Duke, 2026-12-01 22:13 UTC,
 the TS 7 API, then `--changed`).
 Decision 1: Q1 option B (Duke, 2026-12-01
 22:22 UTC, "B. Named in tinker.json").
+Decision 7: Q2 option B (Duke, 2026-12-01
+23:31 UTC, "B. Apps drop --bun").
 Adds to: ADR 0156 (the CLI runs the app's own
 tools), ADR 0161 (the graph file).
 Page: Speed up tinker check.
@@ -20,6 +22,8 @@ Page: Speed up tinker check.
 - "Agreed" (22:13).
 - Q1, how the check picks `tsrs`: "B. Named
   in tinker.json" (22:22).
+- Q2, the API under Bun: "Check B" (23:25),
+  then "B. Apps drop --bun" (23:31).
 
 ## Context
 
@@ -108,6 +112,24 @@ own code is 0.2 s of the 13.6 s.
    app. Until then, TS 7 is the only engine.
 6. `tinker check --changed` is a later card,
    with its own ADR.
+
+7. The CLI runs on Node, never on Bun. The TS 7
+   sync API reads `stdout._handle.fd`, which
+   Bun lacks; `new API()` throws there, for
+   TS 7 and `tsrs`. Under Bun the CLI stops at
+   once and says to run `tinker check`
+   without `--bun`. An app's script is:
+
+   ```json
+   "check:plain": "tinker check"
+   ```
+
+   The tests stage still runs the app's own
+   test command, so tests stay on Bun.
+   Proof (CLI 0.36.0): on Hedl, omarchy-mail,
+   tinker-app and acountee, Node prints the
+   same output as Bun, byte for byte, exit 0.
+   The 4 apps moved on 2026-12-01.
 
 ## Consequences
 
