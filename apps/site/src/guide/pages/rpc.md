@@ -23,22 +23,26 @@ export const seaApi = rpc({
 ## The server
 
 ```ts
+const api = sea.api({
+  implement: { "wave.press": press },
+});
 capsules: [
-  sea.api({ implement: { "wave.press": press } }),
-  ws.server({ path: "/rpc", services: [sea.api] }),
+  api,
+  ws.server({ path: "/rpc", services: [api] }),
 ],
 ```
 
 ## The client
 
 ```ts
-capsules: [
-  ws.client({ url }),
-  sea.api({ remote: ws.client }),
-],
+const api = sea.api({ remote: ws.client });
+capsules: [ws.client({ url }), api],
 // page
-const press = useRun(sea.api["wave.press"]);
+const press = useRun(api["wave.press"]);
 ```
+
+The install carries the contract's members:
+`api["wave.press"]` is `sea.api["wave.press"]`.
 
 ## Faults
 
@@ -50,7 +54,7 @@ A failed call is a fault from a fixed set:
 - `invalid`, `encode`, `decode`: a bad shape.
 - `link`: the wire is down.
 
-`sea.api.fault.is(error)` tells a fault.
+`api.fault.is(error)` tells a fault.
 
 ## The backend
 

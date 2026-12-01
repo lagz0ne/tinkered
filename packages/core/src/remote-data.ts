@@ -1261,22 +1261,10 @@ export function remoteData<const D extends Cells>(cells: D) {
     },
   });
 
-  /** One call installs two capsules: the wire (rpc), then the cells (this one). */
-  const install = ({ retry, onStart, onSuccess, onError, onFinish, ...job }: Config<D>) => {
-    const starts = "load" in job && job.load ? [fitsPart, ...(onStart ?? [])] : onStart;
-    const hooks = Object.fromEntries(
-      Object.entries({ retry, onStart: starts, onSuccess, onError, onFinish }).filter(([, v]) => v),
-    );
-    return [
-      wire("serve" in job && job.serve ? { implement, ...hooks } : { remote: job.read, ...hooks }),
-      base(job as never),
-    ];
-  };
-  Object.defineProperties(install, Object.getOwnPropertyDescriptors(base));
-
   type Base = typeof base;
   const fault = { is: (error: unknown): error is RemoteFault => wire.fault.is(error) };
-  return Object.assign(install, {
+  /** What the handle carries past the cells' exports: the install carries it too (#82). */
+  const shown = {
     fault,
     /** A keyed call's part, as a guard reads it: the wire parsed it (a flat key), and the
      * cell's key types it. Undefined for a call that is not a keyed join or ask. */
@@ -1297,17 +1285,49 @@ export function remoteData<const D extends Cells>(cells: D) {
     names: (address: string) => cells[address.replace(/\.ask$/, "")]?.label.replace(/^anon$/, ""),
     answer: wire.answer,
     stream: wire.stream,
-  }) as unknown as Omit<Base, never> &
-    Capsule.Shown<D & { faults: typeof faults }> & {
-      readonly answer: Answer;
-      readonly stream: Stream;
-      readonly drop: typeof drop;
-      readonly invalidate: typeof invalidate;
-      readonly fault: { is(error: unknown): error is RemoteFault };
-      part(call: { readonly key: string; readonly input: unknown }): PartIn<D> | undefined;
-      status(read: Data.Read<unknown>): Data.Read<PartState | undefined>;
-      readonly addresses: readonly string[];
-    } & {
-      (values: Config<D>): Capsule.Installable;
+  };
+
+  /**
+   * One call installs two capsules: the wire (rpc), then the cells (this one). The list carries
+   * what the handle carries, so a unit is reached through its install, and `services` takes it
+   * (#82). Its symbol is not copied: a scope reads it as a list, not as one binding.
+   */
+  const install = ({ retry, onStart, onSuccess, onError, onFinish, ...job }: Config<D>) => {
+    const starts = "load" in job && job.load ? [fitsPart, ...(onStart ?? [])] : onStart;
+    const hooks = Object.fromEntries(
+      Object.entries({ retry, onStart: starts, onSuccess, onError, onFinish }).filter(([, v]) => v),
+    );
+    const cells = base(job as never);
+    return Object.assign(
+      [
+        wire(
+          "serve" in job && job.serve ? { implement, ...hooks } : { remote: job.read, ...hooks },
+        ),
+        cells,
+      ],
+      Object.fromEntries(Object.entries(cells)),
+      shown,
+    );
+  };
+  Object.defineProperties(install, Object.getOwnPropertyDescriptors(base));
+
+  /** What the handle and each install carry (#82). */
+  type Members = Capsule.Shown<D & { faults: typeof faults }> & {
+    readonly label: string;
+    readonly answer: Answer;
+    readonly stream: Stream;
+    readonly drop: typeof drop;
+    readonly invalidate: typeof invalidate;
+    readonly fault: { is(error: unknown): error is RemoteFault };
+    readonly part: (call: {
+      readonly key: string;
+      readonly input: unknown;
+    }) => PartIn<D> | undefined;
+    readonly status: (read: Data.Read<unknown>) => Data.Read<PartState | undefined>;
+    readonly addresses: readonly string[];
+  };
+  return Object.assign(install, shown) as unknown as Omit<Base, never> &
+    Members & {
+      (values: Config<D>): Capsule.Installable & Members;
     };
 }

@@ -38,19 +38,18 @@ The `memory` backend joins a server scope and a
 client scope in one test:
 
 ```ts
+const answers = sea.api({ implement: seaOps });
 const server = await createScope({
   capsules: [
-    sea.api({ implement: seaOps }),
-    memory.server({ services: [sea.api] }),
+    answers,
+    memory.server({ services: [answers] }),
   ],
 }).ready;
+const api = sea.api({ remote: memory.client });
 const client = await createScope({
-  capsules: [
-    memory.client({ peer: server }),
-    sea.api({ remote: memory.client }),
-  ],
+  capsules: [memory.client({ peer: server }), api],
 }).ready;
-await client.run(sea.api["wave.press"], {
+await client.run(api["wave.press"], {
   input: { room: "a", x: 1, y: 2 },
 });
 ```

@@ -126,22 +126,27 @@ const more = z.extend(todo, { id: z.string() });
 
 ```ts no-check
 // cmds/server.ts
+const board = sea.board({ serve: true });
+const api = sea.api({ implement: seaOps });
 capsules: [
-  sea.board({ serve: true }),
-  sea.api({ implement: seaOps }),
-  ws.server({
-    path: "/rpc",
-    services: [sea.board, sea.api],
-  }),
+  board,
+  api,
+  ws.server({ path: "/rpc", services: [board, api] }),
 ],
 
+// src/sea/client.ts
+export const board = sea.board({ read: ws.client });
+export const api = sea.api({ remote: ws.client });
+
 // cmds/browser.tsx
-capsules: [
-  ws.client({ url }),
-  sea.board({ read: ws.client }),
-  sea.api({ remote: ws.client }),
-],
+capsules: [ws.client({ url }), board, api],
 ```
+
+- An install carries what its handle carries:
+  `board.waves` is `sea.board.waves`, and
+  `api["wave.press"]` is `sea.api["wave.press"]`.
+  Reach each unit through the install (#82).
+- `services` takes the installs.
 
 - Each side is its own scope. Each side runs
   alone.
@@ -158,15 +163,13 @@ capsules: [
 
 ```ts no-check
 // any operation or page on the client
-await scope.run(sea.api["wave.press"], {
+await scope.run(api["wave.press"], {
   input: { room: "a", id: "1", hue: 7 },
 });
 
 // React
-const press = useRun(sea.api["wave.press"]);
-const list = useData(
-  sea.board.waves.where({ room }),
-);
+const press = useRun(api["wave.press"]);
+const list = useData(board.waves.where({ room }));
 ```
 
 - The first reader of a part asks the server for
@@ -381,9 +384,9 @@ The same `catch` gets it, but `fault.is` says no.
 
 ```ts no-check
 try {
-  await scope.run(sea.api["wave.press"], { input });
+  await scope.run(api["wave.press"], { input });
 } catch (error) {
-  if (sea.api.fault.is(error)) error.fault;
+  if (api.fault.is(error)) error.fault;
 }
 ```
 
@@ -392,7 +395,7 @@ try {
 end with.
 
 A remote data read never throws. Its last fault
-is data: `sea.board.faults`.
+is data: `board.faults`.
 
 A key whose stream ends on any fault but `link`
 waits: `refused`, `invalid`, `failed`, `missing`,

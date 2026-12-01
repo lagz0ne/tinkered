@@ -122,12 +122,9 @@ changes.
 ### Read a keyed part
 
 ```tsx no-check
-const list = useData(
-  sea.board.waves.where({ room }),
-);
-const one = useData(
-  sea.board.waves.of({ room, id }),
-);
+// board: the install, sea.board({ read })
+const list = useData(board.waves.where({ room }));
+const one = useData(board.waves.of({ room, id }));
 ```
 
 A list reads once with `where` and passes each

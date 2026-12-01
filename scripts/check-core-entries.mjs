@@ -49,7 +49,11 @@ function checkRuntime(url) {
 
 checkRuntime(mainUrl);
 
-const gzipOf = (url) => gzipSync(readFileSync(new URL(url))).length;
+// A chunk's file name carries a hash of its content, and the entry names the rpc chunk: an rpc
+// change moved the core size by 3 B with no core byte changed (#82). So each hashed name is read
+// as its plain name: the size counts code, not hashes.
+const plainNames = (code) => code.replace(/-[\w-]{8}\.mjs/g, ".mjs");
+const gzipOf = (url) => gzipSync(plainNames(readFileSync(new URL(url), "utf8"))).length;
 const runtimeSize = [...visited].reduce((size, url) => size + gzipOf(url), 0);
 
 // ADR 0130: rpc, remoteData and the protocol joined Core in their own chunk. The package says it
@@ -87,7 +91,9 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // run before next() (#78) raised it by 93 B (Duke 2026-11-28 09:50 UTC card: option A).
 // A call whose only option is a signal writes where its caller writes and runs no session hook
 // (#86, ADR 0182): raised it by 60 B (Duke 2026-11-30 13:36 UTC card: option A).
-const coreCap = 23610;
+// The plain-name count (#82) reads the same code 20 B smaller than the hashed names did: the cap
+// moved down with it, 23610 to 23590, so it gives no new room.
+const coreCap = 23590;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -96,7 +102,8 @@ const coreCap = 23610;
 // part) raised this cap by 64 B (Duke 2026-11-20 07:23: option A).
 // A status watch that holds its part (ADR 0164) raised it by 96 B (Duke 2026-11-20 08:46: "Raise
 // the rpc size cap by 96 B for the status fix").
-const runtimeCap = 35232;
+// The plain-name count (#82) read 44 B less: the cap moved down by as much, 35232 to 35188.
+const runtimeCap = 35188;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

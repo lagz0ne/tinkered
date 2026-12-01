@@ -138,25 +138,23 @@ process. No socket, no port.
 ```ts no-check
 import { memory } from "@tinkered/core/testing";
 
+const served = sea.board({ serve: true });
+const answers = sea.api({ implement: seaOps });
 const server = await createScope({
   capsules: [
-    sea.board({ serve: true }),
-    sea.api({ implement: seaOps }),
-    memory.server({
-      services: [sea.board, sea.api],
-    }),
+    served,
+    answers,
+    memory.server({ services: [served, answers] }),
   ],
 }).ready;
 
+const board = sea.board({ read: memory.client });
+const api = sea.api({ remote: memory.client });
 const client = await createScope({
-  capsules: [
-    memory.client({ peer: server }),
-    sea.board({ read: memory.client }),
-    sea.api({ remote: memory.client }),
-  ],
+  capsules: [memory.client({ peer: server }), board, api],
 }).ready;
 
-await client.run(sea.api["wave.press"], {
+await client.run(api["wave.press"], {
   input: { room: "a", id: "1", hue: 7 },
 });
 ```
@@ -167,7 +165,7 @@ value:
 
 ```ts no-check
 const read = client.resolve(
-  sea.board.waves.where({ room: "a" }),
+  board.waves.where({ room: "a" }),
 );
 const stop = read.watch(() => {});
 // after the write arrives
