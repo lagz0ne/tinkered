@@ -255,8 +255,9 @@ can end with (`faults{}`), the cells and
 operations its `run` reads, writes and calls,
 and the resources its `depends` names
 (`uses{}`), then its tree of branches and calls,
-its own weight, its depth and its weight. The
-lines are facts.
+its own weight, its depth, how many ops its
+calls reach, and its weight. The lines are
+facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
@@ -461,7 +462,7 @@ Check: read the op's `own{}`, `tree{}` and
   Conditional with Guard Clauses).
 - A `copy` line: move the shared part into one
   op, and call it from each. That op counts
-  once in each caller's `weight`.
+  once in each caller's `weight` and `reach`.
 
 The bar is advice. No check reads it.
 

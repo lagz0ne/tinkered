@@ -87,12 +87,13 @@ code changed.
 
 `@tinkered/cli`: `tinker.graph` goes to format 4
 (ADR 0186). Each op line ends with its tree, its
-own weight, its depth and its weight:
+own weight, its depth, its reach and its
+weight:
 
 ```text
 order.place … tree{if(order.capture
   if(stock.reorder)) else(cart.hold)}
-  own{4} depth{3} weight{11}
+  own{4} depth{3} reach{3} weight{11}
 ```
 
 - `tree`: the branches, callbacks and op calls
@@ -105,6 +106,8 @@ order.place … tree{if(order.capture
   the op's own tree alone. A call adds nothing,
   so `own` is never more than `weight`.
 - `depth`: the deepest nesting, through calls.
+- `reach`: how many other ops the calls reach,
+  each once.
 - A `copy` line names a subtree with an op call
   that is in two places or more.
 - An `outside` line names each top-level folder

@@ -19,9 +19,10 @@ export declare namespace Weight {
   };
   /**
    * An op's own weight (Sonar's Cognitive Complexity of its own tree: a call adds nothing), and
-   * its weight and depth through its calls. `own` is never more than `weight`.
+   * its weight and depth through its calls. `own` is never more than `weight`. `reach` is how
+   * many other ops its calls reach, each once.
    */
-  type Sum = { own: number; weight: number; depth: number };
+  type Sum = { own: number; weight: number; depth: number; reach: number };
   /** An op's own tree, by its label: `undefined` when the graph cannot see its `run`. */
   type Trees = Map<string, Node[] | undefined>;
   /** Each call site of an op in a `run`, by its node: the call, or a `run` handed on. */
@@ -339,8 +340,8 @@ export class Scales {
   }
 
   /**
-   * An op's own weight, and its weight and depth through its calls; `undefined` when its `run`
-   * is not seen. The own weight is Sonar's for the op's own tree: its branches, and 1 when its
+   * An op's own weight, and its weight, depth and reach through its calls; `undefined` when its
+   * `run` is not seen. The own weight is Sonar's for the op's own tree: its branches, and 1 when its
    * calls come back to it. A call adds nothing to it, so it is never more than the weight.
    */
   sumOf(label: string): Weight.Sum | undefined {
@@ -348,12 +349,14 @@ export class Scales {
     if (!own) return undefined;
 
     const cycled = this.cycled(label);
+    const reach = this.reachOf(label);
     const sum = {
       own: own.branches + cycled,
       weight: own.points + cycled,
       depth: own.depth,
+      reach: reach.size - cycled,
     };
-    for (const [other, level] of this.reachOf(label)) {
+    for (const [other, level] of reach) {
       if (other === label) sum.weight += level;
       else this.add(sum, other, level);
     }

@@ -86,7 +86,7 @@ score that fails. The reader of the diff judges.
 ## Decision
 
 1. Each operation line ends with its own tree,
-   its own weight, then two sums through its
+   its own weight, then three facts through its
    calls:
 
    ```text
@@ -94,7 +94,7 @@ score that fails. The reader of the diff judges.
      reads{} writes{} calls{…} uses{…}
      tree{if(order.capture if(stock.reorder))
        else(cart.hold)}
-     own{4} depth{3} weight{11}
+     own{4} depth{3} reach{3} weight{11}
    ```
 
 2. The tree holds only these nodes, in the order
@@ -174,6 +174,13 @@ score that fails. The reader of the diff judges.
    S3776: 15 by default in JS and TS). The
    skill names the bar; no check reads it.
 
+   `reach` is how many other ops the calls
+   reach, through any number of calls, each
+   once: the ops the weight adds. An op with
+   no call has `reach{0}`. In the example:
+   `reach{3}`. A call the graph cannot follow
+   (`?`) is not counted.
+
    Changed in the review round (2026-12-01;
    Duke decides): the first build added a
    callee's tree once for each path to it. On
@@ -188,8 +195,9 @@ score that fails. The reader of the diff judges.
 4. When the graph cannot see the body (`run` is
    a name, not a function written in place),
    it prints
-   `tree{?} own{?} depth{?} weight{?}`. A
-   caller of it adds nothing for it.
+   `tree{?} own{?} depth{?} reach{?} weight{?}`.
+   A caller adds nothing to its weight for it,
+   and counts it once in its `reach`.
 5. A copy is a subtree that is in two places or
    more (two ops, or twice in one op). It has
    at least 3 nodes, and one is an operation
@@ -281,9 +289,9 @@ it has no span.
 
 - Each app runs `tinker check --write` once on
   upgrade. The diff adds `tree{…}`, `own{n}`,
-  `depth{n}` and `weight{n}` to each operation
-  line, and
-  the `copy` and `outside` lines.
+  `depth{n}`, `reach{n}` and `weight{n}` to
+  each operation line, and the `copy` and
+  `outside` lines.
 - An edit that changes a branch or a call
   changes the op's line, and the `weight` of
   each op that calls it. The reviewer sees how

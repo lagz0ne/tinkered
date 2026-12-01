@@ -136,6 +136,8 @@ line per operation (ADR 0161), then one per view
 - `own`: Sonar's Cognitive Complexity of its
   own tree alone (a call adds nothing);
 - `depth`: its deepest nesting, through calls;
+- `reach`: how many other ops its calls reach,
+  each once;
 - `weight`: its Cognitive Complexity, through
   calls.
 
@@ -144,10 +146,10 @@ issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
   calls{issues.inTeam} uses{}
   tree{issues.inTeam ?: if if} own{3}
-  depth{1} weight{3}
+  depth{1} reach{1} weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
-  tree{} own{0} depth{0} weight{0}
+  tree{} own{0} depth{0} reach{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -417,7 +419,7 @@ order of the code (ADR 0186):
 ```text
 order.place … tree{if(order.capture
   if(stock.reorder)) else(cart.hold)}
-  own{4} depth{3} weight{11}
+  own{4} depth{3} reach{3} weight{11}
 ```
 
 - Children are in `( )`. Other code is left
@@ -444,9 +446,14 @@ order.place … tree{if(order.capture
   more than `weight`.
 - `depth` is the deepest nesting through calls,
   with each op at the depth it is first reached.
+- `reach` counts the other ops the calls reach,
+  through any number of calls, each once: the
+  ops the weight adds. A `?` call is not
+  counted.
 - A `run` passed by name prints
-  `tree{?} own{?} depth{?} weight{?}`. A caller
-  adds nothing for it.
+  `tree{?} own{?} depth{?} reach{?} weight{?}`.
+  A caller adds nothing to its weight for it,
+  and counts it once in its `reach`.
 - The facts never fail the check. Move a check
   to its own op: the op's own tree gets
   smaller; its `weight` stays, now named.

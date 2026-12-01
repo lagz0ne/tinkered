@@ -1074,20 +1074,19 @@ function opLineOf(checker: ts.TypeChecker, operation: Exits.Operation) {
   return { line: { path, line, end, label, exits, faults, parts, writes, calls, uses }, tree };
 }
 
+/** The numbers after an op's tree, in the order the line prints them (ADR 0186). */
+const sums = ["own", "depth", "reach", "weight"] as const;
+
 /**
- * An op's line with its tree and its two sums through its calls (ADR 0186): `tree{…}`,
- * `depth{n}`, `weight{n}`. A `run` the graph cannot see gives `?` for each.
+ * An op's line with its tree, its own weight, and its facts through its calls (ADR 0186):
+ * `tree{…}`, `own{n}`, `depth{n}`, `reach{n}`, `weight{n}`. A `run` the graph cannot see gives
+ * `?` for each.
  */
 function weighed(line: Graph.Line, trees: Weight.Trees, scales: Scales): Graph.Line {
   const tree = trees.get(line.label);
   const sum = scales.sumOf(line.label);
-  const own = [
-    `tree{${tree ? treeText(tree) : unseen}}`,
-    `own{${sum?.own ?? unseen}}`,
-    `depth{${sum?.depth ?? unseen}}`,
-    `weight{${sum?.weight ?? unseen}}`,
-  ];
-  return { ...line, parts: [...line.parts, ...own] };
+  const facts = sums.map((name) => `${name}{${sum ? sum[name] : unseen}}`);
+  return { ...line, parts: [...line.parts, `tree{${tree ? treeText(tree) : unseen}}`, ...facts] };
 }
 
 /**
