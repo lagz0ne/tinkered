@@ -145,8 +145,13 @@ test("O3 gone: a basket watch is one trace per client life; a normal close ends 
   expect(names(seen.spans)).not.toContain("ws.watch"); // still open: not exported yet
   await client.close();
   const watches = seen.spans.filter((s) => s.name === "ws.watch");
-  expect(watches.length).toBe(3); // one per basket, each its own trace
-  expect(new Set(watches.map((s) => s.traceId)).size).toBe(3);
+  expect(watches.length).toBe(3); // one per basket, for the client's life
+  // Each starts under a capsule's start hook, so all sit in that start span's trace (ADR 0187).
+  const root = seen.spans.find(
+    (s) => s.traceId === watches[0]?.traceId && s.parentId === undefined,
+  );
+  expect(root?.name.endsWith(".start")).toBe(true);
+  expect(watches.every((s) => s.traceId === root?.traceId)).toBe(true);
   expect(watches.every((s) => s.status === "ok" && s.error === undefined)).toBe(true);
 });
 

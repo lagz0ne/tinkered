@@ -125,6 +125,7 @@ const send = operation({
 export const tide = capsule({
   label: "tide",
   config: { room: room.required },
+  governance: true,
   hooks: {
     async start({ load, next }) {
       await load(shore, { role: "worker", explain: "Lands the room's waves" });

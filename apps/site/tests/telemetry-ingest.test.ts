@@ -65,20 +65,23 @@ for (const [name, make] of Object.entries(sinks)) {
     stop.abort();
     await app.close();
 
-    // The server traced nothing for taking the batches; the tab's own lines still go out.
+    // The server traced nothing for taking the batches, only the routes capsule's own start
+    // (ADR 0187); the tab's own lines still go out.
     const spans = sent.traces.flatMap((body) =>
       JSON.parse(body).resourceSpans.flatMap(
         (group: { scopeSpans: { spans: { name: string }[] }[] }) =>
           group.scopeSpans.flatMap((scope) => scope.spans.map((span) => span.name)),
       ),
     );
-    expect(spans).toEqual([]);
+    expect(spans).toEqual(["routes.start"]);
     const logs = sent.logs
       .join("\n")
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
-    expect(logs.filter((line) => line.side === "server")).toEqual([]);
+    expect(logs.filter((line) => line.side === "server").map((line) => line.msg)).toEqual([
+      "core.span",
+    ]);
     expect(logs.filter((line) => line.msg === "tab line")).toHaveLength(2);
   });
 }
