@@ -73,6 +73,9 @@ The exit counts keep every run, even after a span leaves the ring.
 
 ## Failures
 
+- A failed start names its cause in `scope.cause`.
+  The cause is the innermost capsule start span that failed, such as `inner.start`.
+  An outer start fails with it, as a parent span does.
 - A resource whose factory throws leaves a `failed` span in `resources`.
 - A failed operation keeps its error as text, such as `Error: boom`.
 - A thrown value that is not an `Error` is kept as its JSON, such as `"nope"`.
@@ -87,6 +90,8 @@ The exit counts keep every run, even after a span leaves the ring.
 
 `dt.moves(listener)` calls `listener` once for each new record.
 A record is a span, a session that opens or closes, a scope state change, or a write.
+A capsule's start and close spans are records too.
+So the state can be the same on two calls in a row.
 It returns a function. Call it to stop the listener.
 
 A listener that throws does not stop the run.

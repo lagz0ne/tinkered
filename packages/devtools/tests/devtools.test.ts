@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { createScope, data, operation, resource, transport } from "@tinkered/core";
+import { capsule, createScope, data, operation, resource, transport } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { devtools, type Devtools } from "@/index";
@@ -77,7 +77,10 @@ async function started(options?: Devtools.Options) {
 test("the scope state goes starting, ready, closing, closed, and ends success", async () => {
   const dt = devtools();
   const states: string[] = [];
-  dt.moves(() => void states.push(dt.snapshot().scope.state));
+  dt.moves(() => {
+    const state = dt.snapshot().scope.state;
+    if (states.at(-1) !== state) states.push(state);
+  });
   expect(dt.snapshot().scope).toStrictEqual({ state: "starting" });
 
   const scope = await createScope({ capsules: [dt] }).ready;
@@ -85,6 +88,29 @@ test("the scope state goes starting, ready, closing, closed, and ends success", 
 
   expect(states).toEqual(["starting", "ready", "closing", "closed"]);
   expect(dt.snapshot().scope).toEqual({ state: "closed", status: "success" });
+});
+
+test("a failed start names the innermost capsule start that failed as its cause", async () => {
+  const dt = devtools();
+  const outer = capsule({ label: "outer", hooks: { start: ({ next }) => next() } });
+  const inner = capsule({
+    label: "inner",
+    hooks: {
+      start() {
+        throw boom;
+      },
+    },
+  });
+  const scope = createScope({ capsules: [dt, outer, inner] });
+
+  const failed = await scope.ready.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await scope.close();
+
+  expect(failed).toBe(boom);
+  expect(dt.snapshot().scope).toEqual({ state: "closed", status: "failed", cause: "inner.start" });
 });
 
 test("the scope lists devtools under the label tinker.devtools", async () => {
