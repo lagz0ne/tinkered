@@ -66,15 +66,15 @@ const usage = `usage:
   tinker skill list
   tinker skill load <skill>
 
-check runs the app's types (tsc, the kind gate, the cast gate), then its rules (Tinker's
-rules and the app's other lint), then its graph (the code's graph must match tinker.graph,
-and keep each graph rule in tinker.json), then its budget (the start code of
-cmds/index.html, and of each entry "budgets" in tinker.json lists, must fit its limit), then
-its tests when tinker.json names their command: each exit an operation declares must be
-reached by a test, and the cells each exit wrote in the tests must match tinker.effects. Then
-it starts each command that "stages" in tinker.json names, from node_modules/.bin: a stage
-from outside prints its own findings. Only the first stage that fails prints. Each finding
-prints its fix.
+check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
+gate, the cast gate), then its rules (Tinker's rules and the app's other lint), then its
+graph (the code's graph must match tinker.graph, and keep each graph rule in tinker.json),
+then its budget (the start code of cmds/index.html, and of each entry "budgets" in
+tinker.json lists, must fit its limit), then its tests when tinker.json names their command:
+each exit an operation declares must be reached by a test, and the cells each exit wrote in
+the tests must match tinker.effects. Then it starts each command that "stages" in
+tinker.json names, from node_modules/.bin: a stage from outside prints its own findings.
+Only the first stage that fails prints. Each finding prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of
 comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
@@ -132,8 +132,17 @@ function failed(
  * tests (ADR 0161); no gap allows a graph finding.
  */
 function stages(root: string, write: boolean, quick: boolean): Main.Report {
-  const { sources, found, doc, tests, graphRules, outside, budgets = {} } = readApp(root);
-  const tools = runTools(root, sources);
+  const {
+    sources,
+    found,
+    doc,
+    tests,
+    graphRules,
+    outside,
+    budgets = {},
+    typesTool,
+  } = readApp(root);
+  const tools = runTools(root, sources, typesTool);
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
   const own = all.filter(isOwn);

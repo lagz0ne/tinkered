@@ -83,16 +83,22 @@ function needed(root: string, name: string, why: string) {
   return binOf(root, name) ?? raise("MissingTool", { tool: name, reason: why });
 }
 
+/** Why the app needs the tool the `types` stage runs. */
+const typesWhy = {
+  tsc: "the app has a tsconfig.json; add typescript",
+  tsrs: "`types` in tinker.json names it; add its package",
+};
+
 /**
- * `tsc --noEmit`: each error line is one finding; a project error lands on its tsconfig.
+ * `tsc --noEmit`, or `tsrs` with the same flags (ADR 0190): each error line is one finding; a
+ * project error lands on its tsconfig.
  *
- * @throws `BadConfig` for a solution tsconfig: with `references`, `tsc --noEmit` checks no file.
+ * @throws `BadConfig` for a solution tsconfig: with `references`, `--noEmit` checks no file.
  */
-function tsc(root: string): Tools.Found[] {
-  const bin = needed(root, "tsc", "the app has a tsconfig.json; add typescript");
+function tsc(root: string, name: Check.Types): Tools.Found[] {
+  const bin = needed(root, name, typesWhy[name]);
   if (/"references"\s*:/.test(readFileSync(join(root, "tsconfig.json"), "utf8"))) {
-    const reason =
-      "it lists `references`, so `tsc --noEmit` checks no file; run the check per project";
+    const reason = `it lists \`references\`, so \`${name} --noEmit\` checks no file; run the check per project`;
     raise("BadConfig", { path: "tsconfig.json", reason });
   }
   const { status, output } = run(root, bin, ["--noEmit", "--pretty", "false"]);
@@ -103,7 +109,7 @@ function tsc(root: string): Tools.Found[] {
     const [, path = "tsconfig.json", line = "1", rule = "", what = ""] = match;
     return [{ path: path.replaceAll("\\", "/"), line: Number(line), rule, what }];
   });
-  if (status !== 0 && !found.length) raise("ToolFailed", { tool: "tsc", output });
+  if (status !== 0 && !found.length) raise("ToolFailed", { tool: name, output });
   return found;
 }
 
@@ -331,21 +337,25 @@ function once(root: string, found: readonly Tools.Found[]) {
  * `tsc`, a `vite.config` for `vp lint`. The command has no config of its own for either.
  *
  * `sources` are the app files the rules read: a comment there that turns a gate off is a
- * `types` finding.
+ * `types` finding. `tool` is the one `tinker.json` names in place of `tsc`.
  *
  * @throws `MissingTool` when the config is there but the tool is not installed.
  * @throws `ToolFailed` when a tool fails and prints no finding.
  */
-export function runTools(root: string, sources: readonly Check.Source[]): Tools.Report {
+export function runTools(
+  root: string,
+  sources: readonly Check.Source[],
+  tool: Check.Types = "tsc",
+): Tools.Report {
   const ran: string[] = [];
   const skipped: string[] = [];
   const types: Tools.Found[] = [];
   const rules: Tools.Found[] = [];
 
   if (existsSync(join(root, "tsconfig.json"))) {
-    types.push(...tsc(root));
-    ran.push("tsc");
-  } else skipped.push("tsc (no tsconfig.json)");
+    types.push(...tsc(root, tool));
+    ran.push(tool);
+  } else skipped.push(`${tool} (no tsconfig.json)`);
 
   if (globSync(viteConfig, { cwd: root }).length) {
     const found = lint(root);

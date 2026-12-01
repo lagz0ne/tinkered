@@ -55,6 +55,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19",
     "react": "catalog:",
+    "tsrs": "7.1.0-beta.tsrs7",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

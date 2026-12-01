@@ -224,6 +224,63 @@ test("a clean app prints what ran, then OK, and exits 0", { timeout: 60_000 }, (
   });
 });
 
+test("types: tsrs gives the same findings as tsc, and names itself", { timeout: 60_000 }, () => {
+  const view = [
+    ...answer,
+    `export function view(out: Answer) {`,
+    `  if (out.kind === "gone") return out.version;`,
+    `  return 0;`,
+    `}`,
+  ];
+  const byTsc = appOf({ "src/view.ts": view });
+  const byTsrs = appOf({ "src/view.ts": view, "tinker.json": [`{ "types": "tsrs" }`] });
+
+  const tsc = main(["check", byTsc, "--json"], "/");
+  const tsrs = main(["check", byTsrs, "--json"], "/");
+
+  expect(tsrs).toEqual(tsc);
+  expect(heads(main(["check", byTsrs], "/").out)).toEqual(["src/view.ts:4 TS2339"]);
+});
+
+test("a clean app with types: tsrs has tsrs on the ran line", { timeout: 60_000 }, () => {
+  const folder = appOf({
+    "src/view.ts": [...answer, `export const one = 1;`],
+    "tinker.json": [`{ "types": "tsrs" }`],
+  });
+
+  expect(main(["check", folder], "/")).toEqual({
+    code: 0,
+    out: "ran: tsrs, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
+    err: "",
+  });
+});
+
+test("a types tool other than tsc or tsrs stops the run as a bad config", () => {
+  const folder = appOf({
+    "src/a.ts": [`export const one = 1;`],
+    "tinker.json": [`{ "types": "tsgo" }`],
+  });
+
+  expect(main(["check", folder], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: 'tinker.json: `types` is "tsc" or "tsrs"\n',
+  });
+});
+
+test("types: tsrs with no tsrs installed exits 2 and names the key", () => {
+  const folder = appOf(
+    { "src/a.ts": [`export const one = 1;`], "tinker.json": [`{ "types": "tsrs" }`] },
+    false,
+  );
+
+  expect(main(["check", folder], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: "tinker check: no tsrs: `types` in tinker.json names it; add its package\n",
+  });
+});
+
 test("a config with no tool to run it exits 2 with what to add", () => {
   const folder = appOf({ "src/a.ts": [`export const one = 1;`] }, false);
 

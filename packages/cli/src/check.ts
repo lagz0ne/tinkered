@@ -58,11 +58,18 @@ export declare namespace Check {
      */
     stages?: readonly string[];
     /**
+     * The tool the `types` stage runs (ADR 0190): `tsc` (the default) or `tsrs`, from the
+     * app's `node_modules/.bin`, with the same flags. Each prints the same error lines.
+     */
+    types?: Types;
+    /**
      * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.
      */
     budgets?: Readonly<Record<string, Budget>>;
   };
+  /** The tool of the `types` stage (ADR 0190). */
+  type Types = "tsc" | "tsrs";
   /** One entry's limit, as `"170 KB"`, and why the app holds it there. */
   type Budget = { limit: string; reason: string };
   /** One row of the gaps doc: its id, whether it is open, its count, and its marked lines. */
@@ -163,6 +170,7 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
+  [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
   [
     ["budgets"],
     isBudgets,
@@ -251,6 +259,7 @@ export function readApp(root: string) {
     ...(config.tests ? { tests: config.tests } : {}),
     graphRules: config.graph?.rules ?? [],
     outside: config.stages,
+    typesTool: config.types,
     budgets: config.budgets,
   };
 }

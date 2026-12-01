@@ -1354,6 +1354,10 @@ Each exception carries its reason as text.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
 - `budgets`: see The start budget above.
+- `types`: the tool of the types stage,
+  `"tsc"` (default) or `"tsrs"`. It runs from
+  `node_modules/.bin` with the same flags, and
+  prints the same lines (ADR 0190).
 
 ## Gaps: a finding you cannot fix yet
 
