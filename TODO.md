@@ -90,6 +90,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/capsule-line** — ADR 0187 decision 7: a capsule line in tinker.graph (format 4).
+  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
+  Next: write the line in `packages/cli/src/graph.ts`, its tests, rewrite each committed `tinker.graph`.
+  Verify: cli tests; every committed tinker.graph rewritten with --write and its diff read; vp check; skills.
+
 - **cli/graph-ts7** — ADR 0190, decisions 2-4. The CLI reads the app through the TS 7 sync API (`typescript-api` = `npm:typescript@7.1.0-beta`), not the TS 5.9 JS API; one batch of `getSymbolAtLocation` per app file primes a map the walk reads. Brief: project files `tinkered/check-speed/brief-graph-ts7.md`.
   Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
   Next: writer starts after cli/capsule-line lands.
