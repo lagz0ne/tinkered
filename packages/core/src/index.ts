@@ -3543,7 +3543,9 @@ function operationController<T, I>(
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I> = target,
 ): Scope.OperationController<T, I> {
   const execute = executorFor(layer, target, up, chain, caller);
-  if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", hookTarget) === null) {
+  const runs =
+    layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", hookTarget);
+  if (runs === null) {
     return new OperationControl(
       execute,
       layer,
@@ -3555,7 +3557,7 @@ function operationController<T, I>(
     ) as Scope.OperationController<T, I>;
   }
   const run = (call?: Scope.Invocation<I>): unknown =>
-    runHookCall(layer, target, up, chain, caller, hookTarget, call);
+    runHookCall(layer, target, up, chain, caller, hookTarget, runs, call);
   return new OperationControl(
     run,
     layer,
@@ -5275,10 +5277,13 @@ function runInline<R, I>(
     passed: Capsules.inline(layer, inline.depends),
   } as unknown as Operation.Handle<R, I>;
 
-  if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", inline) === null) {
+  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", inline);
+  if (runs === null) {
     return runOnce(layer, target, up, chain, receiver, false, call) as R | Promise<Awaited<R>>;
   }
-  return runHookCall(layer, target, up, chain, receiver, inline, call) as R | Promise<Awaited<R>>;
+  return runHookCall(layer, target, up, chain, receiver, inline, runs, call) as
+    | R
+    | Promise<Awaited<R>>;
 }
 
 class ScopeHandle implements Scope.Handle {
@@ -5791,18 +5796,19 @@ function runHookCall<T, I>(
   inherited: readonly Namespace[] | undefined,
   caller: RunState | undefined,
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
+  runs: readonly Capsule.Binding[],
   call: Scope.Invocation<I> | undefined,
 ): unknown {
   ensureRunning(layer, caller);
   const chain = call?.ns === undefined ? inherited : nsChainOf(call.ns);
   if (!hasCallSession(call) || streamKeys.has(target)) {
-    return runHookChain(layer, target, up, chain, caller, hookTarget, call);
+    return runHookChain(layer, target, up, chain, caller, hookTarget, runs, call);
   }
 
   const result = runSessionWith(
     layer,
     { tags: call.tags, ns: chain },
-    (child) => runHookChain(child, target, up, chain, undefined, hookTarget, call),
+    (child) => runHookChain(child, target, up, chain, undefined, hookTarget, runs, call),
     caller,
     call.signal,
   );
@@ -6646,10 +6652,9 @@ class HookCtx implements Capsule.Ctx {
     const span = this.flight?.span ?? (this.own?.end === undefined ? this.own : undefined);
     Capsules.capsule = this.ext.label;
     try {
-      if (layer.exts.run === undefined || Capsules.hooksFor(layer.exts, "run", op) === null) {
-        return runOnce(layer, op, span, this.ns, caller, false, call);
-      }
-      return runHookCall(layer, op, span, this.ns, caller, op, call);
+      const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", op);
+      if (runs === null) return runOnce(layer, op, span, this.ns, caller, false, call);
+      return runHookCall(layer, op, span, this.ns, caller, op, runs, call);
     } finally {
       Capsules.capsule = undefined;
     }
@@ -7439,9 +7444,10 @@ function runHookChain<T, I>(
   chain: readonly Namespace[] | undefined,
   caller: RunState | undefined,
   hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
+  runs: readonly Capsule.Binding[],
   call: Scope.Invocation<I> | undefined,
 ): unknown {
-  const run = openHookRun(layer, target, up, chain, call, caller, hookTarget);
+  const run = openHookRun(layer, target, up, chain, call, caller, runs);
   let result: unknown;
   try {
     result = invokeRunHooks(run, target, hookTarget, call, chain);
@@ -7469,7 +7475,7 @@ function openHookRun(
   chain: readonly Namespace[] | undefined,
   call: Scope.Invocation<unknown> | undefined,
   caller: RunState | undefined,
-  hookTarget: object,
+  runs: readonly Capsule.Binding[],
 ): HookRun {
   Capsules.check(layer, target);
   const label = target.label;
@@ -7484,7 +7490,7 @@ function openHookRun(
     ctx: undefined,
     work: undefined,
     failed: undefined,
-    runs: Capsules.hooksFor(layer.exts, "run", hookTarget)!,
+    runs,
     reached: 0,
   };
 }
