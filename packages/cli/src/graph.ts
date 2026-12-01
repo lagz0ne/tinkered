@@ -11,6 +11,8 @@ import { outsideCounts } from "./outside";
 import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
 import { findWatches } from "./watch";
+import { copiesOf, Scales, treeOf, treeText } from "./weight";
+import type { Weight } from "./weight";
 
 export declare namespace Graph {
   /**
@@ -42,6 +44,8 @@ export declare namespace Graph {
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
+   * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
+   * whole line is its name.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). A graph with no other line has none, so an app
    * with no line still needs no file. A finding on one points at `tinker.graph`.
@@ -51,6 +55,7 @@ export declare namespace Graph {
     views: Row[];
     hooks: Row[];
     marks: Row[];
+    copies: Row[];
     outside: Row[];
     found: Tools.Found[];
   };
@@ -585,6 +590,8 @@ function runHandedOn(node: ts.Expression) {
  */
 class Reader {
   facts: Facts = { reads: new Set(), writes: new Set(), calls: new Set(), faults: new Set() };
+  /** Each place `run` calls an op: the call, or the `run` it hands on (ADR 0186). */
+  sites: Weight.Sites = new Map();
 
   private checker: ts.TypeChecker;
   private deps: Map<string, Dep>;
@@ -646,10 +653,29 @@ class Reader {
     if (!dep) return;
     const kind = calledOn(node) ?? runHandedOn(node);
     const touch = kind === undefined ? undefined : dep.touches.get(kind);
-    if (!touch) return this.hide(dep);
+    if (!touch) return this.hideAt(node, dep, kind);
 
+    if (touch.set === "calls") this.site(node, touch.fact);
     this.facts[touch.set].add(touch.fact);
     for (const fault of touch.faults) this.facts.faults.add(fault);
+  }
+
+  /**
+   * A use of a dep the graph cannot follow. A call of `run` or `settle` on a dep that may hide a
+   * call is a call site still: the fact `calls{}` gets for it.
+   */
+  private hideAt(node: ts.Expression, dep: Dep, kind: string | undefined) {
+    if (kind !== undefined && runKinds.includes(kind) && dep.hides.includes("calls")) {
+      this.site(node, dep.hidden ?? unseen);
+    }
+    this.hide(dep);
+  }
+
+  /** The call of an op at a use of its dep: `list.run(…)`, or `flip.run` handed on. */
+  private site(node: ts.Expression, fact: string) {
+    const member = node.parent;
+    const call = ts.isCallExpression(member.parent) ? member.parent : member;
+    this.sites.set(call, fact);
   }
 
   /** A use of the deps param: a member, a destructure (bound first), or a hand-off. */
@@ -699,12 +725,18 @@ function functionOf(run: ts.ObjectLiteralElementLike) {
   return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : undefined;
 }
 
-/** What one operation's `run` touches. A `run` written elsewhere may touch any of its deps. */
-function factsOf(checker: ts.TypeChecker, { options, run }: Exits.Operation): Facts {
+/**
+ * What one operation's `run` touches, and its own tree (ADR 0186). A `run` written elsewhere
+ * may touch any of its deps, and has no tree the graph can see.
+ */
+function factsOf(checker: ts.TypeChecker, { options, run }: Exits.Operation) {
   const fn = functionOf(run);
   const [param] = fn?.parameters ?? [];
   const reader = new Reader(checker, depsOf(checker, options, param), param);
-  return fn?.body ? reader.read(fn.body) : reader.hideRun();
+  if (!fn?.body) return { facts: reader.hideRun(), tree: undefined };
+
+  const facts = reader.read(fn.body);
+  return { facts, tree: treeOf(fn.body, reader.sites) };
 }
 
 const sorted = (items: Iterable<string>) => [...items].sort();
@@ -997,26 +1029,11 @@ const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
  */
 export function graphOf(root: string): Graph.Of {
   const app = readOperations(root);
-  if (!app) return { ops: [], views: [], hooks: [], marks: [], outside: [], found: [] };
+  if (!app) return { ops: [], views: [], hooks: [], marks: [], copies: [], outside: [], found: [] };
 
-  const ops = app.operations.map((operation): Graph.Line => {
-    const facts = factsOf(app.checker, operation);
-    const { path, line, end, label, exits } = operation;
-    const faults = faultsIn(facts);
-    const writes = sorted(facts.writes);
-    const calls = sorted(facts.calls);
-    const uses = sorted(usesOf(app.checker, operation));
-
-    const parts = [
-      listed("exits", sorted(exits)),
-      listed("faults", faults),
-      listed("reads", sorted(facts.reads)),
-      listed("writes", writes),
-      listed("calls", calls),
-      listed("uses", uses),
-    ];
-    return { path, line, end, label, exits, faults, parts, writes, calls, uses };
-  });
+  const read = app.operations.map((operation) => opLineOf(app.checker, operation));
+  const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
+  const ops = read.map(({ line }) => weighed(line, trees, new Scales(trees)));
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
@@ -1031,9 +1048,45 @@ export function graphOf(root: string): Graph.Of {
     views: views.sort(byLabel),
     hooks: hooks.sort(byLabel),
     marks: marks.sort(byLabel),
+    copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
     outside: lined ? outsideRowsOf(root) : [],
     found,
   };
+}
+
+/** One op's line, before its weight, and its own tree. */
+function opLineOf(checker: ts.TypeChecker, operation: Exits.Operation) {
+  const { facts, tree } = factsOf(checker, operation);
+  const { path, line, end, label, exits } = operation;
+  const faults = faultsIn(facts);
+  const writes = sorted(facts.writes);
+  const calls = sorted(facts.calls);
+  const uses = sorted(usesOf(checker, operation));
+
+  const parts = [
+    listed("exits", sorted(exits)),
+    listed("faults", faults),
+    listed("reads", sorted(facts.reads)),
+    listed("writes", writes),
+    listed("calls", calls),
+    listed("uses", uses),
+  ];
+  return { line: { path, line, end, label, exits, faults, parts, writes, calls, uses }, tree };
+}
+
+/**
+ * An op's line with its tree and its two sums through its calls (ADR 0186): `tree{…}`,
+ * `depth{n}`, `weight{n}`. A `run` the graph cannot see gives `?` for each.
+ */
+function weighed(line: Graph.Line, trees: Weight.Trees, scales: Scales): Graph.Line {
+  const tree = trees.get(line.label);
+  const sum = scales.sumOf(line.label);
+  const own = [
+    `tree{${tree ? treeText(tree) : unseen}}`,
+    `depth{${sum?.depth ?? unseen}}`,
+    `weight{${sum?.weight ?? unseen}}`,
+  ];
+  return { ...line, parts: [...line.parts, ...own] };
 }
 
 /**
@@ -1078,14 +1131,34 @@ const twoWords = /^(?:(?:view|hook) [^ ]*#|outside [^ {]+ )/;
 const markLabel = /^mark [^ {]+ [^ {]*#/;
 
 /**
+ * A copy line: `copy`, a tree shape, then ops (ADR 0186). The whole line is its label. An op
+ * labelled `copy` has `exits{…}` as its second word.
+ */
+const copyLabel = /^copy (?!exits\{)/;
+
+/** The words of a line: split at each space outside `{…}`, so `tree{if(a b)}` is one word. */
+function wordsOf(line: string) {
+  const words = [""];
+  let depth = 0;
+  for (const char of line) {
+    if (char === "{") depth += 1;
+    if (char === "}") depth -= 1;
+    if (char === " " && depth === 0) words.push("");
+    else words[words.length - 1] += char;
+  }
+  return words;
+}
+
+/**
  * Each line of the committed file by its label, and its line number: a view's, a hook's or an
- * outside line's label is its first two words. A line may end in `\r`: a checkout on Windows can give the file those ends.
+ * outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
 function linesIn(text: string) {
   const lines = new Map<string, { line: number; parts: string[] }>();
   text.split("\n").forEach((row, index) => {
     const clean = row.trim();
-    const words = markLabel.test(clean) ? [clean] : clean.split(" ");
+    const whole = markLabel.test(clean) || copyLabel.test(clean);
+    const words = whole ? [clean] : wordsOf(clean);
     const label = words.splice(0, twoWords.test(clean) ? 2 : 1).join(" ");
     if (label && !label.startsWith("#")) lines.set(label, { line: index + 1, parts: words });
   });

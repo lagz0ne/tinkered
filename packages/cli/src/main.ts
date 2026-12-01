@@ -271,10 +271,10 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, hooks, marks, outside, found }: Graph.Of,
+  { ops, views, hooks, marks, copies, outside, found }: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const rows = [...ops, ...views, ...hooks, ...marks, ...outside];
+  const rows = [...ops, ...views, ...hooks, ...marks, ...copies, ...outside];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
@@ -410,7 +410,14 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
   const graph = graphOf(root);
-  const rows = [...graph.ops, ...graph.views, ...graph.hooks, ...graph.marks, ...graph.outside];
+  const rows = [
+    ...graph.ops,
+    ...graph.views,
+    ...graph.hooks,
+    ...graph.marks,
+    ...graph.copies,
+    ...graph.outside,
+  ];
   if (!write) return { code: 0, out: graphText(rows), err: "" };
 
   writeFileSync(join(root, graphFile), graphFileText(rows));
