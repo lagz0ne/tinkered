@@ -90,6 +90,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/graph-ts7** — ADR 0190, decisions 2-4. The CLI reads the app through the TS 7 sync API (`typescript-api` = `npm:typescript@7.1.0-beta`), not the TS 5.9 JS API; one batch of `getSymbolAtLocation` per app file primes a map the walk reads. Brief: project files `tinkered/check-speed/brief-graph-ts7.md`.
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
+  Next: writer starts after cli/capsule-line lands.
+  Verify: `tinker graph` byte-equal to the TS 5.9 build on every cli fixture, apps/site, Hedl, omarchy-mail, tinker-app; Hedl graph time by `benchctl ab` says "b is faster"; `vp check` and cli tests green.
+
+- **cli/types-tsrs** — ADR 0190, decision 1 (waits on Q1). The types stage runs the app's `node_modules/.bin/tsrs` when it is there, else `tsc`.
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
+  Next: Duke picks Q1; then the same writer adds it after cli/graph-ts7.
+  Verify: a fixture with `tsrs` gives the same findings as with `tsc`; Hedl types stage 4.7 s to about 1.1 s; `vp check` and cli tests green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

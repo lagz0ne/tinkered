@@ -1,0 +1,110 @@
+# 0190 `tinker check` reads types through TypeScript 7
+
+Date: 2026-12-01. Status: proposed.
+Plan accepted (Duke, 2026-12-01 22:13 UTC,
+"Agreed": types stage first, then the graph on
+the TS 7 API, then `--changed`).
+Decision 1 waits on Q1 (how the check picks
+`tsrs`). Until then it follows option A.
+Adds to: ADR 0156 (the CLI runs the app's own
+tools), ADR 0161 (the graph file).
+Page: Speed up tinker check.
+
+## What the user said
+
+- "Are we able to do partial change like vp
+  does for testing ... Or write the cli in
+  rust to speed up" (21:53).
+- "Research further, how about bun toolset or
+  oxc family toolset" (22:01).
+- "Agreed" (22:13).
+
+## Context
+
+Measured on Hedl f966421 (404 app files, 683
+ops), on a 4-core box:
+
+- `tsc` 7 (Go): 4.7 s.
+- `tsrs` (Rust port of `tsc` 7): 1.1 s.
+- `tinker graph`: 13.6 s.
+- Of that: 3.4 s to build the TS 5.9
+  program, 8.8 s in checker calls, 0.2 s in
+  our own code.
+
+The graph calls the checker about 107,000
+times. Two places make 80,000 of them:
+
+- `graph.ts` `use` (49,535
+  `getSymbolAtLocation`).
+- `core-code.ts` `coreName` (30,110).
+
+The TS 7 sync API runs the checker in a native
+process. One call is one round trip, about
+55 µs. On Hedl's 141,151 names (app files, no
+tests), cold:
+
+- One by one: 11.6 s (TS 7), 9.0 s (`tsrs`).
+- One batch per file: 4.2 s (TS 7), 2.6 s
+  (`tsrs`).
+- Open the project: 0.9 s (TS 7), 0.3 s
+  (`tsrs`).
+
+So a straight port, call for call, saves
+little. The batch saves the round trips; the
+rest is the checker's own work.
+
+A Rust rewrite of the CLI gains nothing: our
+own code is 0.2 s of the 13.6 s.
+
+## Precedent
+
+- **Vite and Sass.** Vite uses
+  `sass-embedded` when the app has it
+  installed, else `sass`. Same output, faster
+  engine, no option.
+- **TS 7 API batching.** Each checker method
+  takes one node or an array of nodes. The
+  array form is one round trip. The same
+  rule as a database: one query for N rows,
+  not N queries (the N+1 problem).
+- **`vitest --changed`.** A fast partial run
+  for the writer; CI keeps the full run.
+
+## Decision
+
+1. The types stage runs the app's
+   `node_modules/.bin/tsrs` when it is there,
+   else `tsc`. Same flags, same line format.
+   (Q1, option A, until Duke picks.)
+2. The CLI reads the app through the TS 7 sync
+   API, not the TS 5.9 JS API. Its dependency
+   `typescript-api` becomes
+   `npm:typescript@7.1.0-beta`, the version
+   whose API paths `tsrs` copies.
+3. Before the walk, the CLI asks the checker
+   for the symbol of each name in each app
+   file, one batch per file. The walk reads
+   them from a map. Any other call stays one
+   by one.
+4. `tinker.graph` stays the same, byte for
+   byte, on every app and fixture.
+5. The graph uses `tsrs/sync` only when the app
+   opts in and gives the same graph on every
+   app. Until then, TS 7 is the only engine.
+6. `tinker check --changed` is a later card,
+   with its own ADR.
+
+## Consequences
+
+- Hedl's types stage: 4.7 s to 1.1 s with
+  `tsrs`.
+- Hedl's graph: 13.6 s to about 6.5 s on TS 7,
+  about 4 s on `tsrs` (estimate from the
+  probe; the card proves it).
+- The CLI starts a native process per run. It
+  must close it, also on a failure.
+- TS 7's AST is not the TS 5.9 AST. Kind
+  numbers differ (`Identifier` is 79). The
+  port reads kinds by name, never by number.
+- An app on TS 5.9 still works: the CLI owns
+  its own TS 7 copy, as it owns 5.9 today.
