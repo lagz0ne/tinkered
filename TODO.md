@@ -90,17 +90,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/capsule-govern** — ADR 0187. A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
-  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
-  Next: bring the scratch to the convention, then the owed items.
-  Verify: gate EXIT 0; `pnpm validate`; queued bench verdict vs main.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **core/capsule-govern** — ADR 0187. A capsule's run and write hooks see only what it governs (its exports and its `govern` record); `governance: true` sees all. Every event has `target`; `isEventFor(event, unit)` narrows it. Every capsule has a label; a repeat gets an index. A capsule's start and close are spans.
+  Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer.
+  Next: reviewer reads the diff. Duke picks the Core size cap: no-rpc is 24,438 B vs cap 23,610 B (+828 B).
+  Verify: gate EXIT 0 except Core size; queued bench vs main: no slowdown in 10 scenarios.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
