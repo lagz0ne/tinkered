@@ -1,71 +1,71 @@
 # tinker.graph 4
-bench.batch.mount exits{value} faults{} reads{} writes{} calls{bench.mount} uses{}
-bench.batch.write exits{value} faults{} reads{} writes{} calls{} uses{}
-bench.column exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{}
-bench.faster exits{value} faults{} reads{} writes{} calls{} uses{}
-bench.gap exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{}
-bench.mount exits{value} faults{} reads{} writes{} calls{} uses{}
-bench.prepare exits{value} faults{} reads{} writes{} calls{bench.mount} uses{}
-bench.quartiles exits{value} faults{} reads{} writes{} calls{} uses{}
-bench.release exits{value} faults{} reads{} writes{} calls{} uses{}
-bench.report exits{value} faults{} reads{} writes{} calls{bench.column,bench.gap,bench.quartiles,bench.shown} uses{}
-bench.rounds exits{value} faults{} reads{} writes{bench.run.set} calls{bench.sample} uses{}
-bench.run.do exits{value} faults{} reads{} writes{bench.run.set} calls{bench.prepare,bench.release,bench.report,bench.rounds} uses{bench.subjects}
-bench.sample exits{value} faults{} reads{} writes{} calls{bench.batch.mount,bench.batch.write} uses{}
-bench.shown exits{value} faults{} reads{} writes{} calls{} uses{}
-guide.list.do exits{value} faults{} reads{} writes{} calls{} uses{guide.book}
-guide.llms exits{value} faults{} reads{} writes{} calls{} uses{guide.book}
-guide.llms.full exits{value} faults{} reads{} writes{} calls{} uses{guide.book}
-guide.markdown exits{value} faults{} reads{} writes{} calls{} uses{guide.book}
-guide.page.do exits{found,gone} faults{} reads{} writes{} calls{} uses{guide.book}
-ocean.blow exits{value} faults{} reads{ocean.physics.get,ocean.storm.get} writes{ocean.storm.set} calls{ocean.press} uses{}
-ocean.clear exits{value} faults{} reads{} writes{ocean.storm.update,ocean.waves.set} calls{} uses{}
-ocean.column exits{value} faults{} reads{} writes{} calls{} uses{}
-ocean.draw exits{value} faults{} reads{ocean.board.get,ocean.cursor.get,ocean.heading.get,ocean.screen.get} writes{ocean.stale.set} calls{ocean.column,ocean.facing,ocean.fit,ocean.view} uses{}
-ocean.expire exits{value} faults{} reads{ocean.physics.get,ocean.waves.get} writes{ocean.waves.set} calls{} uses{}
-ocean.facing exits{value} faults{} reads{} writes{} calls{} uses{}
-ocean.fit exits{value} faults{} reads{ocean.screen.get,ocean.stale.get} writes{} calls{} uses{}
-ocean.key exits{value} faults{} reads{ocean.cursor.get} writes{ocean.cursor.set,ocean.stale.set} calls{ocean.press} uses{}
-ocean.land exits{value} faults{} reads{ocean.physics.get} writes{ocean.waves.update} calls{} uses{}
-ocean.light exits{value} faults{} reads{} writes{} calls{} uses{}
-ocean.look exits{value} faults{} reads{} writes{ocean.cursor.update,ocean.stale.set} calls{} uses{}
-ocean.paint exits{value} faults{} reads{ocean.board.get,ocean.physics.get,ocean.waves.get} writes{ocean.board.set,ocean.stale.set} calls{ocean.light,ocean.sources,ocean.swell} uses{}
-ocean.poke exits{value} faults{} reads{ocean.hand.get,ocean.heading.get,ocean.screen.get} writes{ocean.hand.set} calls{ocean.press,ocean.view} uses{}
-ocean.press exits{value} faults{} reads{} writes{} calls{ocean.land} uses{}
-ocean.rotate exits{value} faults{} reads{ocean.heading.get} writes{ocean.heading.set,ocean.stale.set,ocean.walls.set} calls{ocean.facing} uses{}
-ocean.show exits{value} faults{} reads{} writes{ocean.screen.set,ocean.stale.set} calls{} uses{}
-ocean.sources exits{value} faults{} reads{} writes{} calls{} uses{}
-ocean.step exits{value} faults{} reads{} writes{} calls{ocean.blow,ocean.draw,ocean.expire,ocean.paint,ocean.rotate} uses{}
-ocean.storm.set exits{value} faults{} reads{} writes{ocean.storm.update} calls{} uses{}
-ocean.swell exits{value} faults{} reads{} writes{} calls{} uses{}
-ocean.tune exits{value} faults{} reads{} writes{ocean.physics.update} calls{} uses{}
-ocean.turn exits{value} faults{} reads{ocean.heading.get} writes{ocean.heading.set} calls{} uses{}
-ocean.view exits{value} faults{} reads{} writes{} calls{} uses{}
-play.add exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update} calls{play.open} uses{}
-play.back exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{}
-play.choose exits{value} faults{} reads{} writes{play.project.set} calls{play.reset} uses{}
-play.close exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.dirty.set,play.files.update,play.nav.set} calls{} uses{}
-play.compile exits{value} faults{} reads{} writes{} calls{play.tabs} uses{play.esbuild,play.esbuild.started}
-play.definition exits{value} faults{} reads{} writes{} calls{} uses{play.language}
-play.edit exits{value} faults{} reads{} writes{play.dirty.set,play.files.update} calls{} uses{}
-play.follow exits{value} faults{} reads{} writes{} calls{play.definition,play.open} uses{}
-play.forward exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{}
-play.open exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.nav.set} calls{} uses{}
-play.rebuild exits{value} faults{} reads{play.bundle.get,play.files.get} writes{play.bundle.set,play.status.set} calls{play.compile} uses{}
-play.rename exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update,play.nav.update} calls{} uses{}
-play.renaming.set exits{value} faults{} reads{} writes{play.renaming.set} calls{} uses{}
-play.reset exits{value} faults{} reads{play.project.get} writes{play.dirty.set,play.files.set,play.nav.set} calls{} uses{}
-play.tabs exits{value} faults{} reads{} writes{} calls{} uses{}
-play.theme.set exits{value} faults{} reads{} writes{play.theme.set} calls{} uses{}
-play.track exits{value} faults{} reads{} writes{play.nav.update} calls{} uses{}
-play.view.set exits{value} faults{} reads{} writes{play.view.set} calls{} uses{}
-sea.clock.now.do exits{value} faults{} reads{} writes{} calls{} uses{}
-sea.press.do exits{value} faults{} reads{sea.waves.get,sea.waves.where} writes{sea.waves.delete,sea.waves.set} calls{} uses{}
-stackblitz.open exits{value} faults{} reads{} writes{} calls{stackblitz.project} uses{stackblitz.sdk}
-stackblitz.project exits{value} faults{} reads{} writes{} calls{} uses{}
-tide.arrive exits{value} faults{} reads{?,tide.ahead.get,tide.seen.get,tide.sent.get} writes{?,tide.seen.set} calls{ocean.land,tide.sync} uses{}
-tide.send exits{value} faults{?} reads{} writes{tide.sent.update} calls{?} uses{}
-tide.sync exits{value} faults{?} reads{} writes{tide.ahead.set} calls{?} uses{}
+bench.batch.mount exits{value} faults{} reads{} writes{} calls{bench.mount} uses{} tree{for(bench.mount) for} depth{2} weight{3}
+bench.batch.write exits{value} faults{} reads{} writes{} calls{} uses{} tree{for(flushSync(?)) ? if} depth{3} weight{6}
+bench.column exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{} tree{bench.faster bench.shown ?} depth{2} weight{6}
+bench.faster exits{value} faults{} reads{} writes{} calls{} uses{} tree{&&} depth{0} weight{1}
+bench.gap exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{} tree{bench.faster if(bench.shown) bench.faster if(bench.shown)} depth{3} weight{20}
+bench.mount exits{value} faults{} reads{} writes{} calls{} uses{} tree{flushSync} depth{1} weight{0}
+bench.prepare exits{value} faults{} reads{} writes{} calls{bench.mount} uses{} tree{bench.mount flushSync if for(bench.mount) bench.mount for(flushSync)} depth{2} weight{4}
+bench.quartiles exits{value} faults{} reads{} writes{} calls{} uses{} tree{map sort map(?? ??)} depth{1} weight{0}
+bench.release exits{value} faults{} reads{} writes{} calls{} uses{} tree{for} depth{1} weight{1}
+bench.report exits{value} faults{} reads{} writes{} calls{bench.column,bench.gap,bench.quartiles,bench.shown} uses{} tree{map(map(bench.quartiles)) map(toSorted map) toSorted map(?(?) ? map(bench.column)) find if find filter(&&) map(bench.shown map(bench.gap)) ?} depth{5} weight{86}
+bench.rounds exits{value} faults{} reads{} writes{bench.run.set} calls{bench.sample} uses{} tree{for(for(bench.sample if))} depth{7} weight{64}
+bench.run.do exits{value} faults{} reads{} writes{bench.run.set} calls{bench.prepare,bench.release,bench.report,bench.rounds} uses{bench.subjects} tree{for(bench.prepare) bench.rounds bench.rounds bench.release bench.rounds bench.report catch(|| if) bench.release} depth{7} weight{296}
+bench.sample exits{value} faults{} reads{} writes{} calls{bench.batch.mount,bench.batch.write} uses{} tree{for(?(bench.batch.mount bench.batch.write) if)} depth{5} weight{32}
+bench.shown exits{value} faults{} reads{} writes{} calls{} uses{} tree{?(?) ?} depth{2} weight{4}
+guide.list.do exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{map} depth{1} weight{0}
+guide.llms exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{map} depth{1} weight{0}
+guide.llms.full exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{map} depth{1} weight{0}
+guide.markdown exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{find if} depth{1} weight{1}
+guide.page.do exits{found,gone} faults{} reads{} writes{} calls{} uses{guide.book} tree{findIndex if map(?) ?? ??} depth{2} weight{3}
+ocean.blow exits{value} faults{} reads{ocean.physics.get,ocean.storm.get} writes{ocean.storm.set} calls{ocean.press} uses{} tree{|| if ocean.press} depth{1} weight{3}
+ocean.clear exits{value} faults{} reads{} writes{ocean.storm.update,ocean.waves.set} calls{} uses{} tree{update} depth{1} weight{0}
+ocean.column exits{value} faults{} reads{} writes{} calls{} uses{} tree{? ? map map filter for for && if} depth{1} weight{6}
+ocean.draw exits{value} faults{} reads{ocean.board.get,ocean.cursor.get,ocean.heading.get,ocean.screen.get} writes{ocean.stale.set} calls{ocean.column,ocean.facing,ocean.fit,ocean.view} uses{} tree{||(ocean.fit) if ? ocean.view ocean.facing ? map sort for(ocean.column)} depth{2} weight{29}
+ocean.expire exits{value} faults{} reads{ocean.physics.get,ocean.waves.get} writes{ocean.waves.set} calls{} uses{} tree{filter if} depth{1} weight{1}
+ocean.facing exits{value} faults{} reads{} writes{} calls{} uses{} tree{&& ?(|| ?) && ?(?)} depth{2} weight{9}
+ocean.fit exits{value} faults{} reads{ocean.screen.get,ocean.stale.get} writes{} calls{} uses{} tree{if ?? && if} depth{1} weight{3}
+ocean.key exits{value} faults{} reads{ocean.cursor.get} writes{ocean.cursor.set,ocean.stale.set} calls{ocean.press} uses{} tree{|| if(ocean.press) ??} depth{2} weight{6}
+ocean.land exits{value} faults{} reads{ocean.physics.get} writes{ocean.waves.update} calls{} uses{} tree{if ?? update(??)} depth{1} weight{1}
+ocean.light exits{value} faults{} reads{} writes{} calls{} uses{} tree{map(if ? ? ?? ??)} depth{2} weight{6}
+ocean.look exits{value} faults{} reads{} writes{ocean.cursor.update,ocean.stale.set} calls{} uses{} tree{update} depth{1} weight{0}
+ocean.paint exits{value} faults{} reads{ocean.board.get,ocean.physics.get,ocean.waves.get} writes{ocean.board.set,ocean.stale.set} calls{ocean.light,ocean.sources,ocean.swell} uses{} tree{ocean.sources ocean.swell ocean.light map(?) &&(every) if} depth{3} weight{23}
+ocean.poke exits{value} faults{} reads{ocean.hand.get,ocean.heading.get,ocean.screen.get} writes{ocean.hand.set} calls{ocean.press,ocean.view} uses{} tree{if ocean.view && || if ? ocean.press ?} depth{1} weight{7}
+ocean.press exits{value} faults{} reads{} writes{} calls{ocean.land} uses{} tree{?? ocean.land} depth{1} weight{1}
+ocean.rotate exits{value} faults{} reads{ocean.heading.get} writes{ocean.heading.set,ocean.stale.set,ocean.walls.set} calls{ocean.facing} uses{} tree{if ocean.facing} depth{2} weight{10}
+ocean.show exits{value} faults{} reads{} writes{ocean.screen.set,ocean.stale.set} calls{} uses{} tree{} depth{0} weight{0}
+ocean.sources exits{value} faults{} reads{} writes{} calls{} uses{} tree{flatMap(if)} depth{2} weight{2}
+ocean.step exits{value} faults{} reads{} writes{} calls{ocean.blow,ocean.draw,ocean.expire,ocean.paint,ocean.rotate} uses{} tree{ocean.expire ocean.blow ocean.paint ocean.rotate ocean.draw} depth{3} weight{66}
+ocean.storm.set exits{value} faults{} reads{} writes{ocean.storm.update} calls{} uses{} tree{update} depth{1} weight{0}
+ocean.swell exits{value} faults{} reads{} writes{} calls{} uses{} tree{for(? for(? if))} depth{3} weight{11}
+ocean.tune exits{value} faults{} reads{} writes{ocean.physics.update} calls{} uses{} tree{update} depth{1} weight{0}
+ocean.turn exits{value} faults{} reads{ocean.heading.get} writes{ocean.heading.set} calls{} uses{} tree{} depth{0} weight{0}
+ocean.view exits{value} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}
+play.add exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update} calls{play.open} uses{} tree{map while update play.open} depth{1} weight{2}
+play.back exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{} tree{if} depth{1} weight{1}
+play.choose exits{value} faults{} reads{} writes{play.project.set} calls{play.reset} uses{} tree{play.reset} depth{0} weight{0}
+play.close exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.dirty.set,play.files.update,play.nav.set} calls{} uses{} tree{map || if filter update(filter) ? ? filter filter} depth{2} weight{4}
+play.compile exits{value} faults{} reads{} writes{} calls{play.tabs} uses{play.esbuild,play.esbuild.started} tree{?? play.tabs ? catch(?)} depth{3} weight{23}
+play.definition exits{value} faults{} reads{} writes{} calls{} uses{play.language} tree{find ?} depth{1} weight{1}
+play.edit exits{value} faults{} reads{} writes{play.dirty.set,play.files.update} calls{} uses{} tree{update(map(?))} depth{3} weight{3}
+play.follow exits{value} faults{} reads{} writes{} calls{play.definition,play.open} uses{} tree{play.definition if(play.open)} depth{2} weight{5}
+play.forward exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{} tree{if} depth{1} weight{1}
+play.open exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.nav.set} calls{} uses{} tree{map if} depth{1} weight{1}
+play.rebuild exits{value} faults{} reads{play.bundle.get,play.files.get} writes{play.bundle.set,play.status.set} calls{play.compile} uses{} tree{play.compile if if else else} depth{3} weight{27}
+play.rename exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update,play.nav.update} calls{} uses{} tree{some if update(map(?)) update(? map(?) map(?))} depth{3} weight{12}
+play.renaming.set exits{value} faults{} reads{} writes{play.renaming.set} calls{} uses{} tree{} depth{0} weight{0}
+play.reset exits{value} faults{} reads{play.project.get} writes{play.dirty.set,play.files.set,play.nav.set} calls{} uses{} tree{} depth{0} weight{0}
+play.tabs exits{value} faults{} reads{} writes{} calls{} uses{} tree{map fn(onResolve(if && if ? ? map find ?) onLoad(?? ?))} depth{3} weight{19}
+play.theme.set exits{value} faults{} reads{} writes{play.theme.set} calls{} uses{} tree{} depth{0} weight{0}
+play.track exits{value} faults{} reads{} writes{play.nav.update} calls{} uses{} tree{update} depth{1} weight{0}
+play.view.set exits{value} faults{} reads{} writes{play.view.set} calls{} uses{} tree{} depth{0} weight{0}
+sea.clock.now.do exits{value} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}
+sea.press.do exits{value} faults{} reads{sea.waves.get,sea.waves.where} writes{sea.waves.delete,sea.waves.set} calls{} uses{} tree{for(if) && if ??} depth{2} weight{5}
+stackblitz.open exits{value} faults{} reads{} writes{} calls{stackblitz.project} uses{stackblitz.sdk} tree{stackblitz.project} depth{1} weight{0}
+stackblitz.project exits{value} faults{} reads{} writes{} calls{} uses{} tree{map ??} depth{1} weight{0}
+tide.arrive exits{value} faults{} reads{?,tide.ahead.get,tide.seen.get,tide.sent.get} writes{?,tide.seen.set} calls{ocean.land,tide.sync} uses{} tree{if(tide.sync) map for(if(ocean.land))} depth{3} weight{13}
+tide.send exits{value} faults{?} reads{} writes{tide.sent.update} calls{?} uses{} tree{update ?} depth{1} weight{0}
+tide.sync exits{value} faults{?} reads{} writes{tide.ahead.set} calls{?} uses{} tree{? if} depth{1} weight{1}
 view src/bench/page.tsx#BenchPage reads{bench.run.get} runs{bench.run.do}
 view src/bench/subjects.ts#tinker reads{?,shared.get} runs{}
 view src/play/page.tsx#PlayPage reads{play.view.get} runs{play.view.set}
