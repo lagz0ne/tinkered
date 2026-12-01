@@ -80,13 +80,13 @@ view src/play/starter/App.tsx#Live reads{ocean.storm.get,ocean.waves.get} runs{}
 view src/play/starter/Scene.tsx#Scene reads{} runs{ocean.key,ocean.look,ocean.poke}
 capsule bench exports{run=bench.run} governs{} config{timer} hooks{}
 capsule guide exports{api=guide.api} governs{} config{} hooks{}
-capsule guide.api exports{addresses,answer=rpc.answer,contracts,fault,guide.home=guide.api/guide.home,guide.list=guide.api/guide.list,guide.page=guide.api/guide.page,stream=rpc.stream,uploads} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule guide.api exports{answer=rpc.answer,guide.home=guide.api/guide.home,guide.list=guide.api/guide.list,guide.page=guide.api/guide.page,stream=rpc.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule ocean exports{View,board=ocean.board,clear=ocean.clear,heading=ocean.heading,land=ocean.land,physics=ocean.physics,press=ocean.press,setStorm=ocean.storm.set,storm=ocean.storm,tune=ocean.tune,turn=ocean.turn,walls=ocean.walls,waves=ocean.waves} governs{} config{cols,frames,rows,still} hooks{start}
 capsule play exports{files=play.files,status=play.status} governs{} config{debounce,inbox,storage,wasm} hooks{}
 capsule sea exports{api=sea.api,board=sea.board} governs{} config{} hooks{}
-capsule sea.api exports{addresses,answer=rpc.answer,clock.now=sea.api/clock.now,contracts,fault,stream=rpc.stream,uploads,wave.press=sea.api/wave.press} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule sea.api exports{answer=rpc.answer,clock.now=sea.api/clock.now,stream=rpc.stream,wave.press=sea.api/wave.press} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule sea.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,states=remoteData.states,waves=sea.waves} governs{waves} config{load,read,refetchInterval,serve} hooks{session,start,write}
-capsule sea.board.wire exports{addresses,answer=remoteData.answer,contracts,fault,stream=remoteData.stream,uploads,waves.ask=sea.board.wire/waves.ask,waves=sea.board.wire/waves} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule sea.board.wire exports{answer=remoteData.answer,stream=remoteData.stream,waves.ask=sea.board.wire/waves.ask,waves=sea.board.wire/waves} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule stackblitz exports{open=stackblitz.open,project=stackblitz.project,sdk=stackblitz.sdk} governs{} config{} hooks{}
 capsule tide exports{} governs{press} config{room} hooks{run,start}
 hook ocean#start reads{} writes{} runs{} wraps{} uses{ocean.ticker}

@@ -1116,9 +1116,6 @@ function exportItem(
 /** The config keys Core's `rpc` capsule takes (rpc.ts), in code-unit order. */
 const rpcConfig = ["implement", "onError", "onFinish", "onStart", "onSuccess", "remote", "retry"];
 
-/** The exports of Core's `rpc` capsule past its contract keys that hold no unit. */
-const rpcValues = ["addresses", "contracts", "fault", "uploads"];
-
 /** The label of a capsule `rpc` makes: its `label` written as a string, else Core's `rpc`. */
 function rpcLabel(call: ts.CallExpression) {
   const [, options] = call.arguments;
@@ -1141,7 +1138,7 @@ function rpcParts(name: string, label: string, keys: string[]) {
     (key) => `${key}=${label === unseen ? unseen : `${label}.${key}`}`,
   );
   return [
-    listed("exports", sorted([...members, ...served, ...rpcValues])),
+    listed("exports", sorted([...members, ...served])),
     listed("governs", []),
     listed("config", rpcConfig),
     listed("hooks", ["run", "start"]),

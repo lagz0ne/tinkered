@@ -1337,9 +1337,9 @@ const access = [
 /** The capsule lines of `access`: each rpc it exports is a capsule, named by its path. */
 const accessLines = [
   "capsule access exports{admin=access.admin,staff=access.staff,user=access.user} governs{} config{} hooks{}",
-  "capsule access.admin exports{addresses,answer=rpc.answer,contracts,fault,list=access.admin/list,stream=rpc.stream,uploads,users.me=access.admin/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
-  "capsule access.staff exports{addresses,answer=rpc.answer,ban=access.staff/ban,contracts,fault,stream=rpc.stream,uploads} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
-  "capsule access.user exports{addresses,answer=rpc.answer,contracts,fault,list=access.user/list,stream=rpc.stream,uploads,users.me=access.user/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule access.admin exports{answer=rpc.answer,list=access.admin/list,stream=rpc.stream,users.me=access.admin/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule access.staff exports{answer=rpc.answer,ban=access.staff/ban,stream=rpc.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
+  "capsule access.user exports{answer=rpc.answer,list=access.user/list,stream=rpc.stream,users.me=access.user/users.me} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}",
   "capsule door exports{?} governs{} config{} hooks{}",
   "",
 ].join("\n");
