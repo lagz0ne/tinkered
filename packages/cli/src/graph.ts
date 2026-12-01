@@ -1229,7 +1229,18 @@ function capsuleRowsIn(checker: ts.TypeChecker, { path, source }: Exits.File): G
   });
 }
 
-const byLabel = (a: Graph.Row, b: Graph.Row) => (a.label < b.label ? -1 : 1);
+/** A row as the file holds it: its label, then its parts. */
+const lineText = ({ label, parts }: Pick<Graph.Row, "label" | "parts">) =>
+  [label, ...parts].join(" ");
+
+/**
+ * Rows by label. Two rows with one label (two capsules with one written label) go by their
+ * whole line, so `--write` gives the same file on every run.
+ */
+function byLabel(a: Graph.Row, b: Graph.Row) {
+  if (a.label === b.label) return lineText(a) < lineText(b) ? -1 : 1;
+  return a.label < b.label ? -1 : 1;
+}
 
 /**
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
@@ -1326,7 +1337,7 @@ function outsideRowsOf(root: string): Graph.Row[] {
 
 /** The graph as `tinker graph` prints it: one line per row, and an end of line after each. */
 export function graphText(rows: Graph.Row[]) {
-  return rows.map(({ label, parts }) => `${[label, ...parts].join(" ")}\n`).join("");
+  return rows.map((row) => `${lineText(row)}\n`).join("");
 }
 
 /** The graph as `tinker.graph` holds it: the format line, then the graph. */
@@ -1376,15 +1387,28 @@ function wordsOf(line: string) {
  * capsule's or an outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
 function linesIn(text: string) {
-  const lines = new Map<string, { line: number; parts: string[] }>();
-  text.split("\n").forEach((row, index) => {
+  const rows = text.split("\n").flatMap((row, index) => {
     const clean = row.trim();
     const whole = markLabel.test(clean) || copyLabel.test(clean);
     const words = whole ? [clean] : wordsOf(clean);
     const label = words.splice(0, twoWords.test(clean) ? 2 : 1).join(" ");
-    if (label && !label.startsWith("#")) lines.set(label, { line: index + 1, parts: words });
+    return label && !label.startsWith("#") ? [{ label, line: index + 1, parts: words }] : [];
   });
-  return lines;
+  return new Map(apart(rows).map(({ label, line, parts }) => [label, { line, parts }]));
+}
+
+/**
+ * Each row, but a row whose label shows more than once is labelled by its whole line, with no
+ * parts, as a mark or a copy line is. Two capsules may share a written label; the graph cannot
+ * see the order of `capsules`, so it cannot give the index Core gives (ADR 0187 As built).
+ */
+function apart<Row extends { label: string; parts: string[] }>(rows: Row[]) {
+  const count = new Map<string, number>();
+  for (const { label } of rows) count.set(label, (count.get(label) ?? 0) + 1);
+
+  return rows.map((row) =>
+    count.get(row.label) === 1 ? row : { ...row, label: lineText(row), parts: [] },
+  );
 }
 
 /** A part's name: the word before its `{`, so `faults{}` is `faults`. */
@@ -1427,7 +1451,7 @@ export function graphFindings(root: string, code: Graph.Row[]): Tools.Found[] {
   }
 
   const file = linesIn(text);
-  const found = code.flatMap(({ path, line, label, parts }): Tools.Found[] => {
+  const found = apart(code).flatMap(({ path, line, label, parts }): Tools.Found[] => {
     const said = file.get(label);
     file.delete(label);
     const diff = said ? changed(parts, said.parts) : [`not in ${graphFile}`];

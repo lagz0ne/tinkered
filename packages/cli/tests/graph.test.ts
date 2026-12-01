@@ -1272,6 +1272,26 @@ test("`tinker graph --write` writes the file the check then passes", { timeout: 
   expect(code).toBe(0);
 });
 
+test(
+  "two capsules with one label match by their whole lines, so the check passes after --write",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      "src/a.ts": `import { capsule } from "@tinkered/core";\nexport const a = capsule({ label: "pool" });\n`,
+      "src/b.ts": [
+        `import { capsule } from "@tinkered/core";`,
+        `export const b = capsule({ label: "pool", hooks: { start: ({ next }) => next() } });`,
+      ].join("\n"),
+    });
+
+    main(["graph", folder, "--write"], "/");
+    const { code, out } = main(["check", folder], "/");
+
+    expect(findings(out)).toEqual([]);
+    expect(code).toBe(0);
+  },
+);
+
 /**
  * A library's door: a capsule that exports an rpc contract, one whose exports are not written
  * in its call, two bare rpcs and two cells.

@@ -357,6 +357,16 @@ Duke, 08:19: no split. So:
   `sea.board.wire`.
 - An rpc or a remoteData no capsule exports has
   no path, so it gets no line.
+- Two capsules with one written label give two
+  lines with one name. The check matches each
+  by its whole line, as it does a mark or a
+  copy line.
+- The graph gives no `[2]` index, as Core does
+  (decision 1): it cannot see the order of
+  `capsules`.
+- Lines with one name are sorted by the whole
+  line, so `--write` gives the same file each
+  run.
 - The parts of those lines are what Core's
   `rpc` and `remoteData` make. The CLI holds
   them by name, as it holds contract members. A

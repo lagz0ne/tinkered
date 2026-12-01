@@ -368,6 +368,11 @@ The file holds each part, empty too:
 - A record not written in place, a spread, or a
   key the graph cannot read gives `?`.
 - No graph rule reads a capsule line.
+- Two capsules with one label give two lines
+  with one name. The check matches each by its
+  whole line, as it does a mark line. The
+  graph gives no `[2]` index: it cannot see
+  the order of `capsules`.
 
 #### A capsule that rpc or remoteData makes
 
