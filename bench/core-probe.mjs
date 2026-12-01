@@ -75,7 +75,13 @@ const observedSessionC = createScope({ observe: { export: () => {} } })
   .createSession()
   .controller(op);
 
-const runHook = declare({ label: "probe run hook", hooks: { run: (event) => event.next() } });
+/** `governance: true` (ADR 0187): the hook sees every op, as it did before; a base tree ignores it. */
+const runHook = declare({
+  label: "probe run hook",
+  governance: true,
+  hooks: { run: (event) => event.next() },
+});
+
 const hookedScope = createScope(install([runHook]));
 await hookedScope.ready;
 
@@ -136,6 +142,7 @@ let writeValue = 0;
 
 const writeHook = declare({
   label: "probe write hook",
+  governance: true,
   hooks: { write: (event) => event.next() },
 });
 
