@@ -842,6 +842,58 @@ test(
 );
 
 test(
+  "each tree rule: ??, else if, a catch block, while, do, a jump to a label, fn, .catch and a mixed logical run (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const ops = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `const leaf = operation({ label: "k.leaf", run: () => 1 });`,
+      ``,
+      `export const rules = operation({`,
+      `  label: "k.rules",`,
+      `  depends: { leaf },`,
+      `  run: ({ leaf }, { random }) => {`,
+      `    const n = random.next();`,
+      `    const pick = n ?? 0;`,
+      `    if (n < 0.1) leaf.run();`,
+      `    else if (n < 0.2) leaf.run();`,
+      `    else leaf.run();`,
+      `    try {`,
+      `      leaf.run();`,
+      `    } catch {`,
+      `      leaf.run();`,
+      `    }`,
+      `    let i = 0;`,
+      `    while (i < 2) i += 1;`,
+      `    do i -= 1;`,
+      `    while (i > 0);`,
+      `    outer: for (const a of [1, 2]) {`,
+      `      for (const b of [1, 2]) {`,
+      `        if (a === b) continue outer;`,
+      `        if (b > a) break outer;`,
+      `      }`,
+      `    }`,
+      `    const f = () => leaf.run();`,
+      `    void Promise.resolve(f()).catch(() => leaf.run());`,
+      `    return (n > 0 && pick > 0) || n < 1;`,
+      `  },`,
+      `});`,
+    ].join("\n");
+    const folder = appOf({ "src/ops.ts": ops });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    const line = out.split("\n").find((each) => each.startsWith("k.rules ")) ?? "";
+    expect(line.slice(line.indexOf(" tree{"))).toBe(
+      " tree{?? if(k.leaf) else(k.leaf) else(k.leaf) k.leaf catch(k.leaf) while while" +
+        " for(for(if(continue) if(break))) fn(k.leaf) .catch(k.leaf) && ||} depth{3} weight{19}",
+    );
+    expect(code).toBe(0);
+  },
+);
+
+test(
   "a callback a function takes is named by it, a held one is fn, and Object.freeze(v) reads as v (ADR 0186)",
   { timeout: 60_000 },
   () => {
