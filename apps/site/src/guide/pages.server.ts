@@ -1,3 +1,5 @@
+import readmeText from "@repo/README.md" with { type: "text" };
+
 import capsule from "./pages/capsule.md" with { type: "text" };
 import data from "./pages/data.md" with { type: "text" };
 import operation from "./pages/operation.md" with { type: "text" };
@@ -22,3 +24,6 @@ export const sources: readonly { slug: string; text: string }[] = [
   { slug: "testing", text: testing },
   { slug: "rules", text: rules },
 ];
+
+/** The repo's root README as written: the home shows three of its parts. */
+export const readme: string = readmeText;

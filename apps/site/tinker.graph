@@ -13,6 +13,7 @@ bench.rounds exits{value} faults{} reads{} writes{bench.run.set} calls{bench.sam
 bench.run.do exits{value} faults{} reads{} writes{bench.run.set} calls{bench.prepare,bench.release,bench.report,bench.rounds} uses{bench.subjects} tree{for(bench.prepare) bench.rounds bench.rounds bench.release bench.rounds bench.report catch(|| if) bench.release} own{5} depth{7} reach{13} weight{109}
 bench.sample exits{value} faults{} reads{} writes{} calls{bench.batch.mount,bench.batch.write} uses{} tree{for(?:(bench.batch.mount bench.batch.write) if)} own{5} depth{5} reach{3} weight{32}
 bench.shown exits{value} faults{} reads{} writes{} calls{} uses{} tree{?:(?:) ?:} own{4} depth{2} reach{0} weight{4}
+guide.home.do exits{value} faults{} reads{} writes{} calls{} uses{guide.home} tree{} own{0} depth{0} reach{0} weight{0}
 guide.list.do exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{.map} own{0} depth{1} reach{0} weight{0}
 guide.llms exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{.map} own{0} depth{1} reach{0} weight{0}
 guide.llms.full exits{value} faults{} reads{} writes{} calls{} uses{guide.book} tree{.map} own{0} depth{1} reach{0} weight{0}
@@ -80,6 +81,6 @@ view src/play/starter/Scene.tsx#Scene reads{} runs{ocean.key,ocean.look,ocean.po
 hook ocean#start reads{} writes{} runs{} wraps{} uses{ocean.ticker}
 hook tide#run reads{} writes{} runs{tide.send} wraps{ocean.press} uses{}
 hook tide#start reads{} writes{} runs{} wraps{} uses{tide.shore}
-outside . files{1} lines{114}
+outside . files{1} lines{115}
 outside scripts files{6} lines{163}
-outside tests files{26} lines{3276}
+outside tests files{26} lines{3295}

@@ -13,13 +13,20 @@ import { Shell } from "@/shell";
 
 const root = createRootRouteWithContext<{ scope: Scope.Starting }>()({ component: Shell });
 
-// The guide: each route loads its page by rpc, so a view only draws.
+// The guide: each route loads its page by rpc, so a view only draws. The home asks for the page
+// list and the README's parts at once.
 const index = createRoute({
   getParentRoute: () => root,
   path: "/",
-  loader: ({ context, abortController }) =>
-    context.scope.run(guide.api["guide.list"], { input: null, signal: abortController.signal }),
-  component: () => <GuideHome pages={index.useLoaderData()} />,
+  loader: async ({ context, abortController }) => {
+    const { signal } = abortController;
+    const [pages, parts] = await Promise.all([
+      context.scope.run(guide.api["guide.list"], { input: null, signal }),
+      context.scope.run(guide.api["guide.home"], { input: null, signal }),
+    ]);
+    return { pages, parts };
+  },
+  component: () => <GuideHome {...index.useLoaderData()} />,
 });
 
 const page = createRoute({

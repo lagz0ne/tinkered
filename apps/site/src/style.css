@@ -307,6 +307,26 @@ li {
   margin: 2px 0;
 }
 
+/* Home: a part of the README, drawn as a guide page draws its text. A long word breaks, so the
+   page stays as wide as the phone; a code block scrolls by itself. */
+.home .md {
+  overflow-wrap: anywhere;
+}
+
+.home .md h3 {
+  margin: 16px 0 4px;
+  font-size: 15px;
+}
+
+.home .md ul,
+.home .md ol {
+  padding-left: 18px;
+}
+
+.home .md li {
+  margin: 2px 0;
+}
+
 .near {
   display: flex;
   flex-wrap: wrap;

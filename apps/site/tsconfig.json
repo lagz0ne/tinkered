@@ -16,7 +16,8 @@
       "~/*": ["./tinker/*"],
       "@/*": ["./src/*"],
       "@pkg/*": ["../../packages/*"],
-      "@examples/*": ["../../examples/*"]
+      "@examples/*": ["../../examples/*"],
+      "@repo/*": ["../../*"]
     }
   },
   "include": ["src", "cmds", "tinker", "tests", "scripts"]

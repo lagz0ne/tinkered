@@ -1,27 +1,13 @@
 import { Link } from "@tanstack/react-router";
 
-import type { Entry } from "./contract";
+import type { Entry, Part } from "./contract";
 
 // The guide's pages. No state: each route loads its page by rpc, and these only draw it.
 
 type Found = { slug: string; title: string; html: string; prev: Entry | null; next: Entry | null };
 
-/** The welcome mail's installs, from examples/welcome/cmds/server.ts (its gap comes from env). */
-const welcomeCmd = `const pace = throttler({ gapMs: 100 });
-const smtp = smtpMail({ throttle: pace.runner });
-const queue = outbox({ inner: smtp.deliver, everyMs: 50 });
-const mailer = mail({ backend: queue.enqueue });
-const greeter = welcome({ send: mailer.send });
-const members = signup({ on: [greeter.greet] });
-const trail = audit({ of: mailer.send });
-
-await createScope({
-  capsules: [trail, pace, smtp, queue,
-             mailer, greeter, members],
-}).ready;`;
-
-/** `/`: what Tinker is, the idea in one cmd, four things to try, and every page of the guide. */
-export function GuideHome({ pages }: { pages: readonly Entry[] }) {
+/** `/`: what Tinker is, the README's three parts, four things to try, and every page of the guide. */
+export function GuideHome({ pages, parts }: { pages: readonly Entry[]; parts: readonly Part[] }) {
   return (
     <main className="home">
       <header className="head">
@@ -32,24 +18,18 @@ export function GuideHome({ pages }: { pages: readonly Entry[] }) {
           traces each call, and closes them.
         </p>
       </header>
+      {/* The repo's README, by part: the server reads it at build time, so the two cannot drift. */}
+      {parts.map((part, at) => (
+        <section className="grid-row" key={part.title}>
+          <h2>
+            <span>{String(at + 1).padStart(2, "0")}</span> {part.title}
+          </h2>
+          <div className="md" dangerouslySetInnerHTML={{ __html: part.html }} />
+        </section>
+      ))}
       <section className="grid-row">
         <h2>
-          <span>01</span> The idea
-        </h2>
-        <p>
-          A welcome mail, as the cmd installs it. Each line is one capsule; each takes the one above
-          in a slot. A new need adds a line, and sign-up never changes.
-        </p>
-        <pre>
-          <code>{welcomeCmd}</code>
-        </pre>
-        <p className="agents">
-          The outbox starts its pump in a start hook; the audit sees each send in a run hook.
-        </p>
-      </section>
-      <section className="grid-row">
-        <h2>
-          <span>02</span> Try it
+          <span>{String(parts.length + 1).padStart(2, "0")}</span> Try it
         </h2>
         <ul className="cards">
           <li>
@@ -57,7 +37,8 @@ export function GuideHome({ pages }: { pages: readonly Entry[] }) {
               Welcome mail
             </a>
             <p>
-              The code above on StackBlitz, in Node in your tab: 6 test steps, the graph, the trace.
+              The welcome mail on StackBlitz, in Node in your tab: 6 test steps, the graph, the
+              trace.
             </p>
           </li>
           <li>
@@ -80,7 +61,7 @@ export function GuideHome({ pages }: { pages: readonly Entry[] }) {
       </section>
       <section className="grid-row">
         <h2>
-          <span>03</span> Guide
+          <span>{String(parts.length + 2).padStart(2, "0")}</span> Guide
         </h2>
         <ol className="toc">
           {pages.map((page) => (

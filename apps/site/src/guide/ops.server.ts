@@ -2,8 +2,8 @@ import { operation, resource } from "@tinkered/core";
 import { z } from "zod/mini";
 
 import { guideApi } from "./contract";
-import type { Entry } from "./contract";
-import { sources } from "./pages.server";
+import type { Entry, Part } from "./contract";
+import { readme, sources } from "./pages.server";
 
 // The server's work for the guide. The book is read once per scope: each page's title is its
 // `# ` line, its summary its first paragraph, its HTML from Bun's markdown. People read the
@@ -24,6 +24,40 @@ export const book = resource({
         html: Bun.markdown.html(text),
       };
     }),
+});
+
+/** The README parts the home shows, by their `## ` heading. */
+const homeParts = ["Capsule patterns", "tinker CLI", "Performance"];
+
+/** The README's links are relative to the repo root; on the site they point at GitHub. */
+const repoLink = /\]\((?!https?:|#|\/)([^)\s]+)\)/g;
+
+/** The home's parts, read once per scope: each `## ` part of the README the home names, in the
+ * README's order, as HTML from Bun's markdown. One source: the site cannot drift from the README. */
+export const home = resource({
+  label: "guide.home",
+  factory: (): readonly Part[] =>
+    readme
+      .split("\n## ")
+      .slice(1)
+      .map((part) => {
+        const [title = "", ...body] = part.split("\n");
+        return { title, body: body.join("\n") };
+      })
+      .filter(({ title }) => homeParts.includes(title))
+      .map(({ title, body }) => ({
+        title,
+        html: Bun.markdown.html(
+          body.replaceAll(repoLink, "](https://github.com/lagz0ne/tinkered/blob/main/$1)"),
+        ),
+      })),
+});
+
+export const readHome = operation({
+  label: "guide.home.do",
+  input: guideApi["guide.home"].input,
+  depends: { home },
+  run: ({ home }) => [...home],
 });
 
 export const listPages = operation({
@@ -98,7 +132,11 @@ export const pageText = operation({
 });
 
 /** The server's side of `guide.api`, by address: `guide.api({ implement: guideOps })`. */
-export const guideOps = { "guide.list": listPages, "guide.page": readPage } as const;
+export const guideOps = {
+  "guide.list": listPages,
+  "guide.home": readHome,
+  "guide.page": readPage,
+} as const;
 
 /** The guide's plain GET rows, for the cmd's route table. */
 export const guideRoutes = {
