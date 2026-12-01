@@ -352,14 +352,17 @@ The file holds each part, empty too:
 - The name is `capsule`, then the capsule's
   label. A label not written as a string gives
   no line.
+- A capsule with no exports still has its
+  line, with `exports{}`.
 - `exports`: each key, `=`, and the label of
   the unit it holds.
 - `key=?`: a unit the graph cannot name.
 - A key alone holds no unit: a component or a
   plain value.
-- `governs`: the keys of `govern`. It is `*`
-  for `governance: true`. Only the literal
-  counts: any other value gives `?`.
+- `governs`: the keys of `govern`. A capsule
+  with `governance: true` gives `governs{*}`.
+  Only the literal counts: any other value
+  gives `?`.
 - `config`: the keys of `config`.
 - `hooks`: the name of each hook.
 - A record not written in place, a spread, or a
@@ -392,7 +395,8 @@ capsule sea.board.wire exports{…,
   (`sea.board`) and its rpc, the wire
   (`sea.board.wire`).
 - Their parts are what Core's `rpc` and
-  `remoteData` make.
+  `remoteData` make: the config keys and hooks
+  that Core's own capsules hold.
 - `answer` and `stream` name the rpc's label:
   `rpc.answer`, or `remoteData.answer` on a
   wire.

@@ -1124,7 +1124,7 @@ function rpcParts(name: string, label: string, keys: string[]) {
     (key) => `${key}=${label === unseen ? unseen : `${label}.${key}`}`,
   );
   return [
-    listed("exports", sorted(new Set([...members, ...served, ...rpcValues]))),
+    listed("exports", sorted([...members, ...served, ...rpcValues])),
     listed("governs", []),
     listed("config", rpcConfig),
     listed("hooks", ["run", "start"]),
@@ -1133,7 +1133,8 @@ function rpcParts(name: string, label: string, keys: string[]) {
 
 /** A cell remoteData takes is keyed when its call writes `mode: "keyed"`. */
 function isKeyed({ call }: Unit) {
-  const mode = propertyAt(call.arguments[0], "mode");
+  const [options] = call.arguments;
+  const mode = propertyAt(options, "mode");
   const value = mode && ts.isPropertyAssignment(mode) ? mode.initializer : undefined;
   return value !== undefined && ts.isStringLiteralLike(value) && value.text === "keyed";
 }
@@ -1147,21 +1148,25 @@ const boardUnits = ["drop", "faults", "invalidate", "states"];
  * `.ask` key per keyed cell). A cell the graph cannot read may be keyed: its wire has `?`.
  */
 function boardParts(checker: ts.TypeChecker, name: string, call: ts.CallExpression) {
-  const cells = entriesOf(call.arguments[0]).map(({ key, property }) => ({
+  const [given] = call.arguments;
+  const cells = entriesOf(given).map(({ key, property }) => ({
     key,
     unit: cellAt(checker, property),
   }));
-  const shown = cells.map(({ key, unit }) =>
-    key === unseen ? key : `${key}=${unit?.label ?? unseen}`,
+
+  const shown = new Set(
+    cells.map(({ key, unit }) => (key === unseen ? key : `${key}=${unit?.label ?? unseen}`)),
   );
-  const own = boardUnits.map((key) => `${key}=remoteData.${key}`);
+  for (const key of boardUnits) shown.add(`${key}=remoteData.${key}`);
+
   const wire = cells.flatMap(({ key, unit }) => {
     if (!unit) return [key, unseen];
     return isKeyed(unit) ? [key, `${key}.ask`] : [key];
   });
+
   return {
     cells: [
-      listed("exports", sorted(new Set([...shown, ...own]))),
+      listed("exports", sorted(shown)),
       listed("governs", sorted(new Set(cells.map(({ key }) => key)))),
       listed("config", ["load", "read", "refetchInterval", "serve"]),
       listed("hooks", ["session", "start", "write"]),
@@ -1180,7 +1185,8 @@ function madeRows(checker: ts.TypeChecker, name: string, property: ts.ObjectLite
   const made = call && coreName(call);
   if (!call || !made || !factories.includes(made)) return [];
   if (made === "rpc") {
-    const keys = entriesOf(call.arguments[0]).map(({ key }) => key);
+    const [contracts] = call.arguments;
+    const keys = entriesOf(contracts).map(({ key }) => key);
     return [{ label: name, parts: rpcParts(name, rpcLabel(call), sorted(new Set(keys))) }];
   }
 
