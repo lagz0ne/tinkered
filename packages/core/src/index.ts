@@ -1819,6 +1819,8 @@ type ExtRoutes = {
   /** Per op or cell: the run or write hooks that govern it (ADR 0187), found on its first run or
    * write on this root and kept; `null` when none does. */
   governed: Map<object, Capsule.Binding[] | null> | undefined;
+  /** True when an install named a namespace, so hooks are routed by it (ADR 0191). */
+  placed?: boolean;
 };
 
 /** A layer's node store, child set, owned-work set, defer list, and teardown errors start as these
@@ -5808,14 +5810,15 @@ function runHookCall<T, I>(
 ): unknown {
   ensureRunning(layer, caller);
   const chain = call?.ns === undefined ? inherited : nsChainOf(call.ns);
+  const hooks = Capsules.inNs(layer, runs, chain);
   if (!hasCallSession(call) || streamKeys.has(target)) {
-    return runHookChain(layer, target, up, chain, caller, hookTarget, runs, call);
+    return runHookChain(layer, target, up, chain, caller, hookTarget, hooks, call);
   }
 
   const result = runSessionWith(
     layer,
     { tags: call.tags, ns: chain },
-    (child) => runHookChain(child, target, up, chain, undefined, hookTarget, runs, call),
+    (child) => runHookChain(child, target, up, chain, undefined, hookTarget, hooks, call),
     caller,
     call.signal,
   );
@@ -7122,7 +7125,11 @@ function makeRootLayer(options: Scope.Options | undefined): Layer {
 }
 
 function readExtRoutes(exts: readonly Capsule.Binding[], recs: Map<object, ExtRec>): ExtRoutes {
-  const routes: ExtRoutes = { ...NO_EXTS, recs };
+  const routes: ExtRoutes = {
+    ...NO_EXTS,
+    recs,
+    placed: exts.some((ext) => Capsules.wired.get(ext)!.ns),
+  };
   for (const key of Capsules.hookNames) {
     for (const ext of exts) {
       if (ext.hooks?.[key]) (routes[key] ??= []).push(ext);
@@ -8027,8 +8034,10 @@ function runWriteHooks<T>(
   chain: readonly Namespace[] | undefined,
 ): void {
   ensureOpen(layer);
-  const writes = Capsules.hooksFor(layer.exts, "write", target);
-  if (writes === null) return writeCell(layer, target, value, chain);
+  const governing = Capsules.hooksFor(layer.exts, "write", target);
+  if (governing === null) return writeCell(layer, target, value, chain);
+
+  const writes = Capsules.inNs(layer, governing, chain);
   const at = (index: number): void => {
     if (index === writes.length) return writeCell(layer, target, value, chain);
     const ext = writes[index];
@@ -8082,18 +8091,17 @@ class Capsules {
     exts: readonly Capsule.Binding[],
   ): void {
     const byNs = new Map<Namespace, readonly Tag.Binding<unknown>[]>();
-    for (const [ns, tags] of bound) if (ns) byNs.set(ns, [...(tags ?? []), ...ns.tags]);
-    if (byNs.size > 0) Capsules.nsTags.set(root, byNs);
+    for (const ext of exts) {
+      const { ns, exports } = Capsules.wired.get(ext)!;
+      if (!ns) continue;
 
-    for (const ext of exts) Capsules.seed(root, Capsules.wired.get(ext)!);
-  }
-
-  /** Start each exported cell of an install that named a namespace in that namespace. */
-  static seed(root: Layer, { ns, exports }: Wired): void {
-    for (const each of Object.values(ns ? exports : NO_VALUES)) {
-      const unit = isReader(each) ? Capsules.cells.get(each) : each;
-      if (isData(unit)) ownNsCell(root, unit, ns!, unit.initial);
+      byNs.set(ns, [...(bound.get(ns) ?? []), ...ns.tags]);
+      for (const each of Object.values(exports)) {
+        const unit = isReader(each) ? Capsules.cells.get(each) : each;
+        if (isData(unit)) ownNsCell(root, unit, ns, unit.initial);
+      }
     }
+    Capsules.nsTags.set(root, byNs);
   }
 
   /** Where a start or close hook works: its install's namespace, else the root's. */
@@ -8232,6 +8240,21 @@ class Capsules {
     }
     routes.governed.set(key, mine);
     return mine;
+  }
+
+  /** The hooks a call reaches by its namespace (ADR 0191): of each capsule, the install in the
+   * first namespace of the chain that has one, else the default install. */
+  static inNs(
+    layer: Layer,
+    hooks: readonly Capsule.Binding[],
+    chain = layer.ns,
+  ): readonly Capsule.Binding[] {
+    if (!layer.exts.placed) return hooks;
+    const at = (ext: Capsule.Binding): Wired => Capsules.wired.get(ext)!;
+    return hooks.filter((ext) => {
+      const { of, ns } = at(ext);
+      return ns === chain?.find((key) => hooks.some((h) => at(h).of === of && at(h).ns === key));
+    });
   }
 
   /** Whether the capsule's run or write hook sees `unit`: it governs all, or the unit itself, or a

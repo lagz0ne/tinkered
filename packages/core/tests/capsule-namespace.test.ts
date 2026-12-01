@@ -173,3 +173,59 @@ test("an install's start hook loads and writes in its namespace", async () => {
   expect(scope.resolve(greeter.greeting, { ns: slack }).get()).toBe("hi slack");
   await scope.close();
 });
+
+test("a call reaches the run hooks of its namespace's install", async () => {
+  const name = tag<string>({ label: "audit.name" });
+  const ping = operation({ label: "audit.ping", run: () => "pong" });
+  const seen: string[] = [];
+  const audit = capsule({
+    label: "audit",
+    config: { name: name.required },
+    exports: { ping },
+    hooks: {
+      run(event) {
+        seen.push(event.config.name);
+        return event.next();
+      },
+    },
+  });
+  const slack = namespace();
+  const mail = namespace();
+  const scope = await createScope({
+    capsules: [audit({ name: "root" }), audit({ name: "slack" }, { ns: slack })],
+  }).ready;
+
+  await scope.run(ping);
+  await scope.run(ping, { ns: slack });
+  await scope.run(ping, { ns: mail });
+
+  expect(seen).toEqual(["root", "slack", "root"]);
+  await scope.close();
+});
+
+test("a write reaches the write hooks of its namespace's install", async () => {
+  const name = tag<string>({ label: "log.name" });
+  const note = data<string>({ label: "log.note", initial: "" });
+  const seen: string[] = [];
+  const log = capsule({
+    label: "log",
+    config: { name: name.required },
+    exports: { note },
+    hooks: {
+      write(event) {
+        seen.push(event.config.name);
+        event.next();
+      },
+    },
+  });
+  const slack = namespace();
+  const scope = await createScope({
+    capsules: [log({ name: "root" }), log({ name: "slack" }, { ns: slack })],
+  }).ready;
+
+  scope.controller(note).set("a");
+  scope.controller(note, { ns: slack }).set("b");
+
+  expect(seen).toEqual(["root", "slack"]);
+  await scope.close();
+});
