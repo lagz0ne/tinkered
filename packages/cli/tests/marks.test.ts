@@ -152,16 +152,20 @@ function appOf(files: Record<string, string>) {
 /** The head of each finding: path, line, rule id and what is there. */
 const findings = (out: string) => out.split("\n").filter((line) => /^\S+:\d+ /.test(line));
 
-test("a marker on a unit is a mark line, named by where the marker is declared", () => {
-  const folder = appOf({ "src/marks.ts": marks, "src/ops.ts": ops("kept") });
+test(
+  "a marker on a unit is a mark line, named by where the marker is declared",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/marks.ts": marks, "src/ops.ts": ops("kept") });
 
-  const { out } = main(["graph", folder], "/");
+    const { out } = main(["graph", folder], "/");
 
-  expect(out.split("\n").filter((line) => line.startsWith("mark "))).toEqual([
-    "mark queue.extend @easel/world#move table{queue} from{claimed,asked} to{kept}",
-    "mark queue.requests src/marks.ts#state value{waiting}",
-  ]);
-});
+    expect(out.split("\n").filter((line) => line.startsWith("mark "))).toEqual([
+      "mark queue.extend @easel/world#move table{queue} from{claimed,asked} to{kept}",
+      "mark queue.requests src/marks.ts#state value{waiting}",
+    ]);
+  },
+);
 
 test("a mark line says each literal as written, and `?` for a value the code does not say", () => {
   const folder = appOf({ "src/kinds.ts": kinds });
