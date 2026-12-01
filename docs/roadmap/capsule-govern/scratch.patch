@@ -1,0 +1,1954 @@
+diff --git a/packages/bun/src/ws.ts b/packages/bun/src/ws.ts
+index eda8f3a2..037e4ab4 100644
+--- a/packages/bun/src/ws.ts
++++ b/packages/bun/src/ws.ts
+@@ -239,6 +239,7 @@ export function createWs() {
+    */
+   const server = capsule({
+     label: "ws.server",
++    govern: { serve, serveStream },
+     config: {
+       path: path.required,
+       origin,
+diff --git a/packages/cli/src/test.ts b/packages/cli/src/test.ts
+index e1db4b6c..688b2aa8 100644
+--- a/packages/cli/src/test.ts
++++ b/packages/cli/src/test.ts
+@@ -460,6 +460,7 @@ function answer({ trace, fault }: Pins, label: string, exit: string, value: unkn
+ export const exits = capsule({
+   label: "tinker.exits",
+   config: { file: file.optional, store: store.optional },
++  governance: true,
+   hooks: {
+     run(event) {
+       const { file: to, store: page } = event.config;
+diff --git a/packages/cli/tests/effects.test.ts b/packages/cli/tests/effects.test.ts
+index 1b630e9c..10a6e246 100644
+--- a/packages/cli/tests/effects.test.ts
++++ b/packages/cli/tests/effects.test.ts
+@@ -170,6 +170,7 @@ const knock = operation({ label: "door.knock", run: () => ({ kind: "knocked" as
+ const tap = capsule({
+   label: "tap",
+   exports: { seen },
++  govern: { knock },
+   hooks: {
+     run(event) {
+       if (event.is(knock)) event.load(seen, kept).update((list) => [...list, "knock"]);
+diff --git a/packages/core/src/errors.ts b/packages/core/src/errors.ts
+index 60947e34..3fd82b37 100644
+--- a/packages/core/src/errors.ts
++++ b/packages/core/src/errors.ts
+@@ -23,6 +23,10 @@ type Payloads = {
+   MissingConfig: { label: string; key: string };
+   /** One library's capsule was installed twice on one root (ADR 0121). */
+   DuplicateCapsule: { label: string };
++  /** SCRATCH: a capsule needs a label: its spans, graph line and record are named by it. */
++  EmptyLabel: Record<string, never>;
++  /** SCRATCH: a run or write hook that names no unit would never run. */
++  GovernsNothing: { label: string };
+   /** A capsule exports a unit under a name its handle keeps for itself (ADR 0121). */
+   ReservedExport: { label: string; key: string };
+   /** A scope touched an exported unit whose capsule it does not install (ADR 0121). */
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index 9c5b05de..b2822baf 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -165,6 +165,8 @@ export declare namespace Data {
+ 
+ /** Type-only: the unit kinds a marker's fact is for (ADR 0177). */
+ declare const onSym: unique symbol;
++/** Type-only: brands what `isEventFor` narrows to (see `Capsule.For`). */
++declare const forBrand: unique symbol;
+ 
+ export declare namespace Tag {
+   /** The unit kinds that carry tags as facts (ADR 0129). */
+@@ -431,7 +433,7 @@ type EntryNeeds<E> =
+       ? false
+       : E extends Tag.Defaulted<any>
+         ? false
+-        : E extends Tag.Handle<any>
++        : E extends Tag.Marker<any, any>
+           ? true
+           : false;
+ 
+@@ -498,6 +500,8 @@ export declare namespace Scope {
+      * and waits for cleanup. The exact reason is preserved; a different late error still fails.
+      * Session resources and data writes belong to the child, as with a tagged call. */
+     readonly signal?: AbortSignal;
++    /** SCRATCH: with `signal`, the child session joins this trace (a load under the ask). */
++    readonly trace?: Observe.Trace;
+     /** The storage bucket for this call (ADR 0059): one namespace or a read-through chain.
+      * Absent resolves in the layer's ambient namespace (or the default bucket). */
+     readonly ns?: Ns;
+@@ -1088,6 +1092,8 @@ export declare namespace Capsule {
+   /** What a run event holds once `is(op)` said yes (ADR 0142): the op's own input and result. */
+   export type Matched<T, I> = {
+     readonly op: Operation.Handle<T, I>;
++    /** SCRATCH (Duke 09:01): the unit the event is for; `isEventFor` matches it by identity. */
++    readonly target: Operation.Handle<T, I>;
+     readonly call: Scope.Invocation<I> | undefined;
+     readonly input: I;
+     readonly next: () => T;
+@@ -1111,6 +1117,10 @@ export declare namespace Capsule {
+       readonly op:
+         | Operation.Handle<unknown, unknown>
+         | Scope.Inline<Scope.Depends, unknown, unknown>;
++      /** SCRATCH: the same as `op`; every event names its unit `target`. */
++      readonly target:
++        | Operation.Handle<unknown, unknown>
++        | Scope.Inline<Scope.Depends, unknown, unknown>;
+       readonly call: Scope.Invocation<unknown> | undefined;
+       /** The input the body gets: the caller's `input`, or its `rawInput` through the op's
+        * parser. Parsed at each read, before `next()` parses it for the body; a bad raw input
+@@ -1124,6 +1134,8 @@ export declare namespace Capsule {
+     write: {
+       readonly kind: "write";
+       readonly cell: Data.Cell<unknown>;
++      /** SCRATCH: the same as `cell`. */
++      readonly target: Data.Cell<unknown>;
+       readonly value: unknown;
+       readonly next: () => void;
+     };
+@@ -1143,17 +1155,75 @@ export declare namespace Capsule {
+     [K in keyof Details]: Ctx<C> & Details[K];
+   };
+ 
++  /** SCRATCH: what `isEventFor(event, unit)` narrows to: the members whose `target` is the
++   * unit, less a cast `any` member when a typed one is there; on an untyped event, the unit's own
++   * types. The brand keeps every member out of it, so the false branch is never narrowed: a unit
++   * with the same shape stays possible there. */
++  export type For<E, X> = (
++    [Extract<E, { readonly target: X }>] extends [never]
++      ? E & Own<X>
++      : [Typed<Extract<E, { readonly target: X }>>] extends [never]
++        ? Extract<E, { readonly target: X }>
++        : Typed<Extract<E, { readonly target: X }>>
++  ) & { readonly [forBrand]: X };
++
++  /** A unit's own event fields. */
++  export type Own<X> =
++    X extends Operation.Handle<infer T, infer I>
++      ? Matched<T, I>
++      : X extends Data.Cell<infer V> | Data.View<infer V>
++        ? { readonly cell: Data.Cell<V>; readonly value: V }
++        : unknown;
++
++  /** The members whose input is not `any`: a cast export makes an `any` member. */
++  export type Typed<M> = M extends { readonly input: infer In } ? (0 extends 1 & In ? never : M) : M;
++
++  /** SCRATCH: what `govern` holds: an op, a cell (or a capsule's view of one), or a marker. */
++  export type Governable =
++    | Operation.Handle<any, any>
++    | Data.Cell<any>
++    | Data.View<any>
++    | Tag.Marker<any, any>;
++
++  /** SCRATCH: a capsule's `govern` record: keys as in `exports`; a hook never reads them. */
++  export type Govern = { readonly [key: string]: Governable };
++
++  /** SCRATCH (Duke 09:01): a governing capsule's run event, one member per governed op. Its
++   * `target` is that op; `isEventFor(event, op)` picks the member by identity, never by a name. */
++  export type RunOf<C extends Scope.Config, U> = U extends Operation.Handle<infer T, infer I>
++    ? Omit<Events<C>["run"], "op" | "target" | "call" | "input" | "next"> & Matched<T, I> & {
++        readonly target: U;
++      }
++    : U extends Tag.Marker<any, infer On>
++      ? "operation" extends On
++        ? Events<C>["run"]
++        : never
++      : never;
++
++  /** SCRATCH: a governing capsule's write event, one member per governed cell. */
++  export type WriteOf<C extends Scope.Config, U> = U extends Data.Cell<infer V> | Data.View<infer V>
++    ? Omit<Events<C>["write"], "cell" | "target" | "value"> & {
++        readonly target: Data.Cell<V>;
++        readonly cell: Data.Cell<V>;
++        readonly value: V;
++      }
++    : U extends Tag.Marker<any, infer On>
++      ? "data" extends On
++        ? Events<C>["write"]
++        : never
++      : never;
++
+   /** The six hooks (ADR 0050, 0051). `start` runs once, in `capsules` order, and its value is the
+    * capsule's start value. `close` runs once at the root's close, in reverse order; skipping
+    * `next` cannot skip cleanup, returns cannot replace Core's Result, and throws become teardown
+    * errors (ADR 0085). `resolve`, `run`, `write`, and `session` are onion middleware: install
+    * order, first is outermost. `session` wraps a session's whole life: `next()` resolves with
+    * its close `Result` and never rejects (ADR 0027); it is an observation point, not a gate. */
+-  export type Hooks<T = unknown, C extends Scope.Config = Scope.Config> = {
++  export type Hooks<T = unknown, C extends Scope.Config = Scope.Config, U = never> = {
+     start?(event: Events<C>["start"]): T | PromiseLike<T>;
+     resolve?(event: Events<C>["resolve"]): unknown;
+-    run?(event: Events<C>["run"]): unknown;
+-    write?(event: Events<C>["write"]): void;
++    run?(event: [RunOf<C, U>] extends [never] ? Events<C>["run"] : RunOf<C, U>): unknown;
++    write?(event: [WriteOf<C, U>] extends [never] ? Events<C>["write"] : WriteOf<C, U>): void;
+     close?(event: Events<C>["close"]): Promise<Scope.Result>;
+     session?(event: Events<C>["session"]): Promise<Scope.Result>;
+   };
+@@ -1210,6 +1280,8 @@ export declare namespace Capsule {
+     readonly tags: { readonly [label: string]: unknown };
+     readonly exports: readonly string[];
+     readonly loaded: readonly (Loaded | Opened)[];
++    /** SCRATCH: what its run and write hooks see besides its exports: `govern` keys. */
++    readonly governs: readonly string[];
+   };
+ }
+ 
+@@ -1253,6 +1325,8 @@ export function capsule<
+   const C extends Scope.Config = {},
+   const E extends Capsule.Exports = {},
+   T = void,
++  const G extends Capsule.Govern = {},
++  const V extends boolean = false,
+ >(
+   def: {
+     readonly label: string;
+@@ -1261,7 +1335,15 @@ export function capsule<
+      * command's own `tags` (ADR 0121). The same shape as `createScope({ tags })`. */
+     readonly tags?: Tag.Bindings;
+     readonly exports?: E;
+-    readonly hooks?: Capsule.Hooks<T, C>;
++    /** SCRATCH: the units this capsule's run and write hooks see, besides its exports. Keyed as
++     * `exports` (Duke 09:10); a hook matches a unit by identity, never by its key (Duke 09:01).
++     * A run or write hook that governs nothing is refused when the capsule is declared. */
++    readonly govern?: G;
++    /** SCRATCH (Duke 06:53): `true` makes the run and write hooks see every op and write
++     * (devtools, a test harness), as `*` in a Kubernetes admission rule. Their events are then
++     * untyped: no `name` union. */
++    readonly governance?: V;
++    readonly hooks?: Capsule.Hooks<T, C, [V] extends [false] ? E[keyof E] | G[keyof G] : never>;
+   } & ReservedCheck<E>,
+ ): Capsule.Handle<C, E, T> {
+   return Capsules.handle(def) as Capsule.Handle<C, E, T>;
+@@ -1807,6 +1889,7 @@ type ExtRec = {
+     tags: Readonly<Record<string, unknown>>;
+     exports: readonly string[];
+     loaded: (Capsule.Loaded | OpenedLine)[];
++    governs: readonly string[];
+   };
+   seen: Set<object>;
+   opens: OpenedLine | undefined;
+@@ -3096,7 +3179,7 @@ function runTagged<T, I>(
+     /** Hooks need a body the onion can call; cancellation needs an attached child owner. */
+     tagged = runSessionWith(
+       layer,
+-      { tags, ns: chain },
++      { tags, ns: chain, ...(call.trace ? { trace: call.trace } : {}) },
+       runTaggedBody.bind(undefined, target, up, inner, chain, nested),
+       caller,
+       call.signal,
+@@ -5702,7 +5785,7 @@ function runHookCall<T, I>(
+ 
+   const result = runSessionWith(
+     layer,
+-    { tags: call.tags, ns: chain },
++    { tags: call.tags, ns: chain, ...(call.trace ? { trace: call.trace } : {}) },
+     (child) => runHookChain(child, target, up, chain, undefined, hookTarget, call),
+     caller,
+     call.signal,
+@@ -6322,7 +6405,15 @@ function runStartChain(
+     pending.add(ext);
+     try {
+       const rec = EXTENSIONS.get(layer)!.get(ext)!;
+-      rec.value = await ext.hooks.start!(hookEvent({ kind: "start", next, tap }, layer, ext));
++      const event = hookEvent({ kind: "start", next, tap }, layer, ext) as unknown as HookCtx;
++      event.own = capsuleSpan(layer, ext, "start");
++      try {
++        rec.value = await ext.hooks.start!(event as never);
++      } catch (error) {
++        closeSpan(layer.obs, event.own, "failed", error);
++        throw error;
++      }
++      closeSpan(layer.obs, event.own, "ok");
+       rec.settled = true;
+     } finally {
+       pending.delete(ext);
+@@ -6400,10 +6491,12 @@ class HookCtx implements Capsule.Ctx {
+   declare private clean: Resource.Ctx["defer"] | undefined;
+   declare private raiser: Resource.Ctx["raise"] | undefined;
+   declare private logs: Observe.Logger | undefined;
++  /** SCRATCH: the capsule's own span, for a start or close hook (no run of its own). */
++  declare own: SpanImpl | undefined;
+   constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun) {
+     this.layer = owner;
+     this.ext = ext;
+-    this.label = ext.label;
++    this.label = Capsules.nameOf(owner, ext);
+     this.ns = chain;
+     this.flight = run;
+   }
+@@ -6530,7 +6623,8 @@ class HookCtx implements Capsule.Ctx {
+     caller: RunState | undefined,
+   ): unknown {
+     const layer = this.layer;
+-    const span = this.flight?.span;
++    const own = this.own?.end === undefined ? this.own : undefined;
++    const span = this.flight?.span ?? own;
+     if (layer.exts.run === undefined) return runOnce(layer, op, span, this.ns, caller, false, call);
+     return runHookCall(layer, op, span, this.ns, caller, op, call);
+   }
+@@ -6593,12 +6687,12 @@ class HookCtx implements Capsule.Ctx {
+     );
+   }
+   get obs(): Observe.Ctx {
+-    return this.ctx?.obs ?? OFF_OBS;
++    return this.ctx?.obs ?? (this.own ? obsCtx(this.layer, this.own) : OFF_OBS);
+   }
+   /** A hook's lines carry its capsule's label; a run hook's also sit on its run's span. */
+   get log(): Observe.Logger {
+     return this.layer.obs.log
+-      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span, this.ns, this.label))
++      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span ?? this.own, this.ns, this.label))
+       : noop;
+   }
+   get raise(): Resource.Ctx["raise"] {
+@@ -7043,7 +7137,15 @@ function watchRootClose(
+         const next = (): Promise<Scope.Result> => (pending ??= at(index + 1));
+         return (async () => {
+           try {
+-            await closer.hooks.close!(new CloseEvent(layer, closer, options, next));
++            const event = new CloseEvent(layer, closer, options, next);
++            event.own = capsuleSpan(layer, closer, "close");
++            try {
++              await closer.hooks.close!(event);
++            } catch (error) {
++              closeSpan(layer.obs, event.own, "failed", error);
++              throw error;
++            }
++            closeSpan(layer.obs, event.own, "ok");
+           } catch (error) {
+             addError(layer, error);
+           }
+@@ -7383,8 +7485,37 @@ function stepRunHook<T, I>(
+     const op = hookTarget as
+       | Operation.Handle<unknown, unknown>
+       | Scope.Inline<Scope.Depends, unknown, unknown>;
+-    const next = (): unknown => stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
+-    return ext.hooks!.run!(new RunEvent(run, ext, chain, op, call, next));
++    let called = false;
++    const next = (): unknown => {
++      called = true;
++      return stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
++    };
++    const names = (ext as Governing)[governSym];
++    if (names && !governsUnit(names, op)) return next();
++    const event = new RunEvent(run, ext, chain, op, call, next);
++    const span = run.span;
++    if (span) {
++      /** SCRATCH: the capsules whose run hook saw this op, outer first (Q2 = A: names only). */
++      const own = Capsules.nameOf(run.layer, ext);
++      const seen = span.attributes.capsules;
++      if (typeof seen !== "string") span.attributes.capsules = own;
++      else if (!seen.split(",").includes(own)) span.attributes.capsules = `${seen},${own}`;
++    }
++    const out = ext.hooks!.run!(event);
++    if (span) {
++      /** SCRATCH: a hook that never called `next` replaced the body; the op's span says who. */
++      const mark = (): void => {
++        if (called) return;
++        span.events.push({
++          name: "replaced",
++          time: run.layer.obs.clock(),
++          attributes: { capsule: Capsules.nameOf(run.layer, ext) },
++        });
++      };
++      if (out instanceof Promise) void out.then(mark, mark);
++      else mark();
++    }
++    return out;
+   } finally {
+     exitHookAccess(previous);
+   }
+@@ -7500,6 +7631,7 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
+ class RunEvent extends HookCtx {
+   declare readonly kind: "run";
+   declare readonly op: Capsule.Details["run"]["op"];
++  declare readonly target: Capsule.Details["run"]["op"];
+   declare readonly call: Scope.Invocation<unknown> | undefined;
+   declare readonly next: () => unknown;
+   constructor(
+@@ -7513,6 +7645,7 @@ class RunEvent extends HookCtx {
+     super(run.layer, ext, chain, run);
+     this.kind = "run";
+     this.op = op;
++    this.target = op;
+     this.call = call;
+     this.next = next;
+   }
+@@ -7533,6 +7666,7 @@ class RunEvent extends HookCtx {
+ class WriteEvent extends HookCtx {
+   declare readonly kind: "write";
+   declare readonly cell: Data.Cell<unknown>;
++  declare readonly target: Data.Cell<unknown>;
+   declare readonly value: unknown;
+   declare readonly next: () => void;
+   constructor(
+@@ -7546,6 +7680,7 @@ class WriteEvent extends HookCtx {
+     super(owner, ext, chain);
+     this.kind = "write";
+     this.cell = cell;
++    this.target = cell;
+     this.value = value;
+     this.next = next;
+   }
+@@ -7835,6 +7970,59 @@ function nanosFromMillis(ms: number): bigint {
+ }
+ 
+ /** Only writes with capsule hooks need the onion's closures. */
++/** SCRATCH: a span for a capsule's start or close hook, as OTel gives an instrumentation scope
++ * its own name: `<label>.start`, attribute `capsule`. */
++function capsuleSpan(
++  layer: Layer,
++  ext: Capsule.Binding,
++  step: "start" | "close",
++): SpanImpl | undefined {
++  const span = openSpan(
++    layer.obs,
++    layer,
++    undefined,
++    `${Capsules.nameOf(layer, ext)}.${step}`,
++    "manual",
++    undefined,
++    ext,
++  );
++  if (span) span.attributes.capsule = Capsules.nameOf(layer, ext);
++  return span;
++}
++
++/** SCRATCH: what a capsule governs, by identity: units, and markers whose carriers it sees. */
++type Governed = {
++  readonly units: Set<object>;
++  readonly tags: Tag.Handle<unknown>[];
++};
++
++/** SCRATCH: whether `unit` is governed: itself, or it carries a governed marker's fact. */
++function governsUnit(governed: Governed, unit: object): boolean {
++  if (governed.units.has(unit)) return true;
++  return governed.tags.length > 0 && carries(unit, governed.tags);
++}
++
++function carries(unit: object, tags: readonly Tag.Handle<unknown>[]): boolean {
++  const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] }).tags;
++  return facts?.some((each) => tags.includes(each.tag)) === true;
++}
++
++/** The governed set a binding carries, off its public fields. */
++const governSym: unique symbol = Symbol("govern");
++type Governing = { readonly [governSym]?: Governed };
++
++/** SCRATCH (Duke 09:01): whether a hook's event is for `unit`, by identity: the op, the cell,
++ * or a marker the op carries. A true answer narrows the event to that unit's member, as Redux
++ * Toolkit's `isAnyOf` narrows an action. */
++export function isEventFor<E extends { readonly target: unknown }, X extends Capsule.Governable>(
++  event: E,
++  unit: X,
++): event is Capsule.For<E, X>;
++export function isEventFor(event: { readonly target: unknown }, unit: object): boolean {
++  if (event.target === (Capsules.cells.get(unit) ?? unit)) return true;
++  return isTag(unit) && carries(event.target as object, [unit]);
++}
++
+ function runWriteHooks<T>(
+   layer: Layer,
+   target: Data.Cell<T>,
+@@ -7847,7 +8035,10 @@ function runWriteHooks<T>(
+     if (index === writes.length) return writeCell(layer, target, value, chain);
+     const ext = writes[index];
+     const next = (): void => at(index + 1);
+-    ext.hooks!.write!(new WriteEvent(layer, ext, chain, target, value, next));
++    const names = (ext as Governing)[governSym];
++    if (names && !governsUnit(names, target)) return next();
++    const event = new WriteEvent(layer, ext, chain, target, value, next);
++    ext.hooks!.write!(event);
+   };
+   at(0);
+ }
+@@ -7861,6 +8052,8 @@ type Wired = {
+   readonly values: Readonly<Record<string, unknown>>;
+   readonly of: object;
+   readonly exports: Capsule.Exports;
++  /** SCRATCH: its `govern` keys, for its record; `["*"]` for `governance`. */
++  readonly governs: readonly string[];
+ };
+ 
+ /** The empty fill of a capsule nobody called yet, and the exports of one that exports none. */
+@@ -7882,6 +8075,10 @@ class Capsules {
+   static readonly installed = new WeakMap<ExtRoutes, Set<object>>();
+   /** The hooks of a capsule that declares none. */
+   static readonly noHooks: Capsule.Hooks = Object.freeze({});
++  /** SCRATCH: the name a capsule has on this root: its label, or `label[n]` when taken again. */
++  static nameOf(layer: Layer, ext: Capsule.Binding): string {
++    return Capsules.recordOf(layer, ext).line.label;
++  }
+   static readonly reserved: readonly string[] = ["label", "config", "hooks", "exports", "tags"];
+ 
+   /** Build a capsule's handle (ADR 0121): a binding itself, and a function that fills the config
+@@ -7893,36 +8090,61 @@ class Capsules {
+     readonly config?: Scope.Config;
+     readonly tags?: Tag.Bindings;
+     readonly exports?: Capsule.Exports;
+-    readonly hooks?: Capsule.Hooks<unknown, never>;
++    readonly govern?: Capsule.Govern;
++    readonly governance?: boolean;
++    readonly hooks?: Capsule.Hooks<unknown, never, never>;
+   }): Capsule.Binding {
+     const { label, config } = def;
++    if (label === "") raise("EmptyLabel", {});
+     const tags = readMany(def.tags);
+     const exports = def.exports ?? NO_VALUES;
+     const hooks = (def.hooks ?? Capsules.noHooks) as Capsule.Hooks;
++    const govern = def.govern ?? NO_VALUES;
++    let governed: Governed | undefined;
++    if (def.governance !== true && (hooks.run || hooks.write)) {
++      governed = { units: new Set(), tags: [] };
++      for (const each of [...Object.values(exports), ...Object.values(govern)]) {
++        const unit = Capsules.cells.get(each as object) ?? each;
++        if (isOperation(unit) || isData(unit)) governed.units.add(unit);
++        else if (isTag(unit)) governed.tags.push(unit);
++      }
++      const ops = governed.tags.length > 0 || [...governed.units].some(isOperation);
++      const cells = governed.tags.length > 0 || [...governed.units].some(isData);
++      if ((hooks.run && !ops) || (hooks.write && !cells)) raise("GovernsNothing", { label });
++    }
++    const governs = def.governance === true ? ["*"] : Object.keys(govern);
+     for (const key of Object.keys(exports)) {
+       if (Capsules.reserved.includes(key)) raise("ReservedExport", { label, key });
+     }
+ 
+     let shown: Capsule.Exports = NO_VALUES;
+     const fill = (values?: Readonly<Record<string, unknown>>): Capsule.Binding => {
+-      const binding = { [capsuleSym]: true as const, label, hooks, ...shown };
++      const binding = {
++        [capsuleSym]: true as const,
++        [governSym]: governed,
++        label,
++        hooks,
++        ...shown,
++      };
+       Capsules.wired.set(binding, {
+         config,
+         tags,
+         values: values ?? NO_VALUES,
+         of: fill,
+         exports,
++        governs,
+       });
+       return binding;
+     };
+     const handle = Object.assign(fill, {
+       [capsuleSym]: true as const,
++      [governSym]: governed,
+       label,
+       hooks,
+       config: config ?? NO_VALUES,
+     });
+     shown = Capsules.export(handle, exports);
+-    Capsules.wired.set(handle, { config, tags, values: NO_VALUES, of: fill, exports });
++    Capsules.wired.set(handle, { config, tags, values: NO_VALUES, of: fill, exports, governs });
+     return handle;
+   }
+ 
+@@ -7994,8 +8216,17 @@ class Capsules {
+    * holds the capsule's line of `scope.capsules`, made now, before any start. */
+   static records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
+     const records = new Map<object, ExtRec>();
++    const plain = new Set(exts.map((ext) => ext.label));
++    const used = new Set<string>();
+     for (const ext of exts) {
+-      const { config = NO_VALUES, tags, of, exports } = Capsules.wired.get(ext)!;
++      const { config = NO_VALUES, tags, of, exports, governs } = Capsules.wired.get(ext)!;
++      /** SCRATCH (Duke 06:14): a label taken again in this scope gets its index, as Docker
++       * Compose names `web-2`. The first keeps its label, so adding one later renames nothing. */
++      let name = ext.label;
++      for (let n = 2; used.has(name) || (n > 2 && plain.has(name)); n++) {
++        name = `${ext.label}[${n}]`;
++      }
++      used.add(name);
+       const values: Record<string, unknown> = {};
+       const shown: Record<string, unknown> = {};
+       for (const key of Object.keys(config)) {
+@@ -8005,11 +8236,12 @@ class Capsules {
+       }
+ 
+       const line = {
+-        label: ext.label,
++        label: name,
+         config: shown,
+         tags: Capsules.shownTags(tags),
+         exports: Object.keys(exports),
+         loaded: [],
++        governs,
+       };
+       const rec: ExtRec = {
+         settled: false,
+diff --git a/packages/core/src/remote-data.ts b/packages/core/src/remote-data.ts
+index fe0e8072..f102ff80 100644
+--- a/packages/core/src/remote-data.ts
++++ b/packages/core/src/remote-data.ts
+@@ -1203,6 +1203,7 @@ export function remoteData<const D extends Cells>(cells: D) {
+       drop: typeof drop;
+       invalidate: typeof invalidate;
+     },
++    govern: cells,
+     hooks: {
+       async start(event) {
+         const { config, load, raise } = event;
+diff --git a/packages/core/tests/call-signal-hooks.test.ts b/packages/core/tests/call-signal-hooks.test.ts
+index 6aa20de2..1b063020 100644
+--- a/packages/core/tests/call-signal-hooks.test.ts
++++ b/packages/core/tests/call-signal-hooks.test.ts
+@@ -18,7 +18,7 @@ test("a call signal stops a run hook before it can start the body", async () =>
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "gate",
++        label: "gate", governance: true,
+         hooks: {
+           run: async (event) => {
+             await gate.promise;
+@@ -75,7 +75,7 @@ test("a signalled run keeps hook access alive through graceful close", async ()
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "gate",
++        label: "gate", governance: true,
+         hooks: {
+           run: async (event) => {
+             await gate.promise;
+@@ -104,7 +104,7 @@ test("a write hook shares the call signal with its active body", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "stop-write",
++        label: "stop-write", governance: true,
+         hooks: {
+           write: (event) => {
+             stop.abort(reason);
+diff --git a/packages/core/tests/call-signal.test.ts b/packages/core/tests/call-signal.test.ts
+index 4b0b0cff..6ec924c5 100644
+--- a/packages/core/tests/call-signal.test.ts
++++ b/packages/core/tests/call-signal.test.ts
+@@ -39,7 +39,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "calls",
++        label: "calls", governance: true,
+         hooks: {
+           run: (event) => {
+             events.push("hook");
+diff --git a/packages/core/tests/capsule-context.test.ts b/packages/core/tests/capsule-context.test.ts
+index 2bcbd35e..ead5e3fc 100644
+--- a/packages/core/tests/capsule-context.test.ts
++++ b/packages/core/tests/capsule-context.test.ts
+@@ -30,7 +30,7 @@ for (const wait of ["before", "after"]) {
+     const scope = await createScope({
+       capsules: [
+         capsule({
+-          label: "wait",
++          label: "wait", governance: true,
+           hooks: {
+             run: async (event) => {
+               if (wait === "before") await gate.promise;
+@@ -72,7 +72,7 @@ for (const wait of ["before", "after"]) {
+     const scope = await createScope({
+       capsules: [
+         capsule({
+-          label: "wait",
++          label: "wait", governance: true,
+           hooks: {
+             run: async (event) => {
+               event.signal.addEventListener("abort", aborted.resolve, { once: true });
+@@ -118,7 +118,7 @@ test("a hook load holds its resource through release and run cleanup", async ()
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "hold",
++        label: "hold", governance: true,
+         hooks: {
+           run: async (event) => {
+             const state = await event.load(value, meta);
+@@ -158,7 +158,7 @@ test("run access follows the session owner and inherited or explicit namespace c
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "write",
++        label: "write", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op === readZone) return event.next();
+@@ -192,7 +192,7 @@ test("tagged events use the actual child and fire each hook once", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "child",
++        label: "child", governance: true,
+         hooks: {
+           session: async (event) => {
+             seen.push(event.run(readZone, {}, meta).then((zone) => `session:${zone}`));
+@@ -236,7 +236,7 @@ test("write and resolve events bind access and cleanup to their owner", async ()
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "access",
++        label: "access", governance: true,
+         hooks: {
+           write: (event) => {
+             seen.push(event.run(readZone, {}, meta).then((zone) => `write:${zone}`));
+@@ -281,7 +281,7 @@ test("a write event reads another cell through its controller", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "read other",
++        label: "read other", governance: true,
+         hooks: {
+           write: (event) => {
+             seen.push(event.cell === written, event.load(other, meta).get());
+@@ -348,7 +348,7 @@ test("hook-started actions share the active trace and run cleanup", async () =>
+     observe: { history: 10 },
+     capsules: [
+       capsule({
+-        label: "trace",
++        label: "trace", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op !== outer) return event.next();
+@@ -395,7 +395,7 @@ test("a dropped hook-started action keeps its failure on the owner", async () =>
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "drop",
++        label: "drop", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op === outer) void event.run(child, {}, meta);
+@@ -423,7 +423,7 @@ test("a hook can settle a child failure without failing its owner", async () =>
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "settle",
++        label: "settle", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op === outer) settled.push(event.settle(child, {}, meta));
+@@ -448,7 +448,7 @@ test("an event union narrows its payload by kind", async () => {
+     return event.next();
+   };
+   const scope = await createScope({
+-    capsules: [capsule({ label: "events", hooks: { run: hook, resolve: hook } })],
++    capsules: [capsule({ label: "events", governance: true, hooks: { run: hook, resolve: hook } })],
+   }).ready;
+ 
+   expect(scope.run(operation({ label: "task", run: () => 3 }))).toBe(3);
+@@ -466,7 +466,7 @@ test("saved controllers stay usable through a waiting hook and its graceful clea
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "continue",
++        label: "continue", governance: true,
+         hooks: {
+           run: async (event) => {
+             if (event.op !== task) return event.next();
+@@ -510,7 +510,7 @@ test("a saved operation settle returns cancellation when its waiting hook is for
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "settle after abort",
++        label: "settle after abort", governance: true,
+         hooks: {
+           run: async (event) => {
+             if (event.op !== task) return event.next();
+@@ -540,7 +540,7 @@ test("a saved operation settle returns failed Disposed after its hook ends", asy
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "settle after hook",
++        label: "settle after hook", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op !== task) return event.next();
+@@ -604,7 +604,7 @@ test("a hook that returns a substitute still joins its started body", async () =
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "substitute",
++        label: "substitute", governance: true,
+         hooks: {
+           run: (event) => {
+             event.next();
+@@ -667,7 +667,7 @@ test("a hook can refuse raw input before its parser runs", async () => {
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "refuse",
++        label: "refuse", governance: true,
+         hooks: {
+           run: (event) => {
+             event.defer(() => undefined);
+@@ -686,7 +686,7 @@ test("catching a body's panic in its hook does not erase the owned failure", asy
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "catch",
++        label: "catch", governance: true,
+         hooks: {
+           run: (event) => {
+             try {
+@@ -717,7 +717,7 @@ test("an unreturned body keeps its span open and records its failure", async ()
+     observe: { history: 5 },
+     capsules: [
+       capsule({
+-        label: "substitute",
++        label: "substitute", governance: true,
+         hooks: {
+           run: (event) => {
+             event.next();
+@@ -748,7 +748,7 @@ test("a saved event raise keeps one run in the failure path after next", async (
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "saved raise",
++        label: "saved raise", governance: true,
+         hooks: {
+           run: (event) => {
+             const { raise } = event;
+diff --git a/packages/core/tests/capsule-govern.test.ts b/packages/core/tests/capsule-govern.test.ts
+new file mode 100644
+index 00000000..552bbc6f
+--- /dev/null
++++ b/packages/core/tests/capsule-govern.test.ts
+@@ -0,0 +1,155 @@
++import { expect, expectTypeOf, test } from "vite-plus/test";
++
++import { capsule, createScope, data, isEventFor, operation, tag } from "@/index";
++
++/** SCRATCH (Duke 2026-12-01 09:01): a capsule governs its exports and its `govern` list. Its run
++ * and write hooks see only those, and `isEventFor(event, unit)` narrows the event by identity. */
++
++const send = operation({
++  label: "mail.send",
++  input: (raw): { to: string } => raw as never,
++  run: () => 1,
++});
++
++const outbox = data({ label: "mail.outbox", initial: [] as string[] });
++const audit = tag<string, "operation">({ label: "mail.audit", on: ["operation"] });
++const sign = operation({ label: "app.sign", tags: [audit("sign")], run: () => "signed" });
++const other = operation({ label: "app.other", run: () => "other" });
++const count = data({ label: "app.count", initial: 0 });
++const ping = operation({
++  label: "app.ping",
++  input: (raw): { at: number } => raw as never,
++  run: () => 0,
++});
++
++test("a governing capsule's hooks see only what it governs; isEventFor narrows by identity", async () => {
++  const seen: string[] = [];
++  const mail = capsule({
++    label: "mail",
++    exports: { send, outbox },
++    govern: { audit, count },
++    hooks: {
++      run(event) {
++        if (isEventFor(event, send)) {
++          expectTypeOf(event.input).toEqualTypeOf<{ to: string }>();
++          seen.push(`send ${event.input.to}`);
++          return event.next();
++        }
++        if (isEventFor(event, audit)) seen.push(`audit ${event.target.label}`);
++        return event.next();
++      },
++      write(event) {
++        if (isEventFor(event, outbox)) {
++          expectTypeOf(event.value).toEqualTypeOf<string[]>();
++          seen.push(`outbox ${event.value.length}`);
++        } else if (isEventFor(event, count)) {
++          expectTypeOf(event.value).toEqualTypeOf<number>();
++          seen.push(`count ${event.value}`);
++        }
++        event.next();
++      },
++    },
++  });
++  const scope = createScope({ capsules: [mail()] });
++  await scope.ready;
++
++  await scope.run(send, { input: { to: "a@b" } });
++  await scope.run(sign, {});
++  await scope.run(other, {});
++  scope.controller(outbox).set(["x"]);
++  scope.controller(count).set(2);
++
++  expect(seen).toEqual(["send a@b", "audit app.sign", "outbox 1", "count 2"]);
++  expect(scope.capsules[0]?.governs).toEqual(["audit", "count"]);
++});
++
++test("governance: true sees every op; isEventFor still gives the op's own types", async () => {
++  const seen: string[] = [];
++  const watch = capsule({
++    label: "watch",
++    governance: true,
++    hooks: {
++      run(event) {
++        if (isEventFor(event, ping)) {
++          expectTypeOf(event.input).toEqualTypeOf<{ at: number }>();
++          seen.push(`ping ${event.input.at}`);
++        } else seen.push("other");
++        return event.next();
++      },
++    },
++  });
++  const scope = await createScope({ capsules: [watch()] }).ready;
++
++  await scope.run(ping, { input: { at: 7 } });
++  await scope.run(other, {});
++
++  expect(seen).toEqual(["ping 7", "other"]);
++});
++
++test("a run hook that can see no op, and a write hook that can see no cell, are refused", () => {
++  expect(() => capsule({ label: "a", govern: { count }, hooks: { run: (e) => e.next() } })).toThrow(
++    "GovernsNothing",
++  );
++  expect(() => capsule({ label: "b", govern: { other }, hooks: { write: (e) => e.next() } })).toThrow(
++    "GovernsNothing",
++  );
++});
++
++const twinA = operation({ label: "twin.a", input: (raw): { n: number } => raw as never, run: () => 1 });
++const twinB = operation({ label: "twin.b", input: (raw): { n: number } => raw as never, run: () => 2 });
++const word = operation({ label: "twin.word", input: (raw): { s: string } => raw as never, run: () => "w" });
++
++test("a false answer narrows nothing: a unit with the same shape still reaches the next branch", async () => {
++  const seen: string[] = [];
++  const twins = capsule({
++    label: "twins",
++    govern: { twinA, twinB, word, audit },
++    hooks: {
++      run(event) {
++        if (isEventFor(event, twinA)) {
++          expectTypeOf(event.input).toEqualTypeOf<{ n: number }>();
++          expectTypeOf(event.next()).toEqualTypeOf<number>();
++          seen.push("a");
++          return event.next();
++        }
++        if (!isEventFor(event, audit)) {
++          if (isEventFor(event, word)) seen.push(`word ${event.input.s}`);
++          else seen.push(event.target.label ?? "");
++          return event.next();
++        }
++        return event.next();
++      },
++    },
++  });
++  const scope = await createScope({ capsules: [twins()] }).ready;
++
++  await scope.run(twinA, { input: { n: 1 } });
++  await scope.run(twinB, { input: { n: 2 } });
++  await scope.run(word, { input: { s: "x" } });
++
++  expect(seen).toEqual(["a", "twin.b", "word x"]);
++});
++
++test("an exported cell is matched through the capsule's view of it", async () => {
++  const seen: number[] = [];
++  const tally = data({ label: "lib.tally", initial: 0 });
++  const lib = capsule({ label: "lib", exports: { tally } });
++  const spy = capsule({
++    label: "spy",
++    govern: { tally: lib.tally },
++    hooks: {
++      write(event) {
++        if (isEventFor(event, lib.tally)) {
++          expectTypeOf(event.value).toEqualTypeOf<number>();
++          seen.push(event.value);
++        }
++        event.next();
++      },
++    },
++  });
++  const scope = await createScope({ capsules: [lib(), spy()] }).ready;
++
++  scope.controller(tally).set(3);
++
++  expect(seen).toEqual([3]);
++});
+diff --git a/packages/core/tests/capsule-hooks-layers.test.ts b/packages/core/tests/capsule-hooks-layers.test.ts
+index 6824f87a..43a87f45 100644
+--- a/packages/core/tests/capsule-hooks-layers.test.ts
++++ b/packages/core/tests/capsule-hooks-layers.test.ts
+@@ -9,7 +9,7 @@ test("a tagged run invokes its hook once with the original call", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "spy",
++        label: "spy", governance: true,
+         hooks: {
+           run: (event) => {
+             seen.push(event.call);
+@@ -37,7 +37,7 @@ test("a subflow run invokes its hook once", async () => {
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "spy",
++        label: "spy", governance: true,
+         hooks: {
+           run: (event) => {
+             seen.push(event.op.label ?? "inline");
+@@ -60,7 +60,7 @@ test("a tagged run in a session invokes its hook once", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "spy",
++        label: "spy", governance: true,
+         hooks: {
+           run: (event) => {
+             seen.push(event.call);
+@@ -83,7 +83,7 @@ test("an inline run in a session invokes its hook with the inline config", async
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "spy",
++        label: "spy", governance: true,
+         hooks: {
+           run: (event) => {
+             seen.push(event.op);
+@@ -116,7 +116,7 @@ test("a run hook that skips next stops a subflow with its substitute", async ()
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "deny",
++        label: "deny", governance: true,
+         hooks: {
+           run: (event) =>
+             "label" in event.op && event.op.label === "child" ? "denied" : event.next(),
+@@ -148,7 +148,7 @@ test("a run hook that throws stops a subflow before its body", async () => {
+   const scope = await createScope({
+     capsules: [
+       capsule({
+-        label: "deny",
++        label: "deny", governance: true,
+         hooks: {
+           run: (event) => {
+             if (event.op.label === "child") throw cause;
+@@ -181,7 +181,7 @@ test("an async run hook keeps a dropped subflow's rejection on the scope", async
+     },
+   });
+   const gate = capsule({
+-    label: "gate",
++    label: "gate", governance: true,
+     hooks: {
+       run: async (event) => event.next(),
+     },
+@@ -200,7 +200,7 @@ test("a namespaced write invokes its hook once", async () => {
+   const scope = createScope({
+     capsules: [
+       capsule({
+-        label: "spy",
++        label: "spy", governance: true,
+         hooks: {
+           write: (event) => {
+             seen.push(event.value);
+@@ -228,7 +228,7 @@ test("two run hooks keep registration order on a subflow", async () => {
+   const order: string[] = [];
+   const hook = (label: string) =>
+     capsule({
+-      label,
++      label, governance: true,
+       hooks: {
+         run: (event) => {
+           if (event.op.label !== "child") return event.next();
+@@ -252,7 +252,7 @@ test("two hooks keep registration order on a child layer", async () => {
+   const order: string[] = [];
+   const hook = (label: string) =>
+     capsule({
+-      label,
++      label, governance: true,
+       hooks: {
+         run: (event) => {
+           order.push(`${label}:run-before`);
+diff --git a/packages/core/tests/capsule-hooks.test.ts b/packages/core/tests/capsule-hooks.test.ts
+index 4ebb18e1..d7ed2dcb 100644
+--- a/packages/core/tests/capsule-hooks.test.ts
++++ b/packages/core/tests/capsule-hooks.test.ts
+@@ -18,7 +18,7 @@ test("a write chain skips a capsule with no write hook", async () => {
+   const plain = capsule({ label: "plain" });
+   let seen: unknown = "unset";
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       write: (event) => {
+         seen = event.value;
+@@ -40,7 +40,7 @@ test("a write chain that skips still refuses when the writer denies", async () =
+   const cell = data({ initial: 1, parse: asNumber });
+   const plain = capsule({ label: "plain" });
+   const deny = capsule({
+-    label: "deny",
++    label: "deny", governance: true,
+     hooks: {
+       write: () => undefined,
+     },
+@@ -59,7 +59,7 @@ test("three write hooks nest in registration order", async () => {
+   const order: string[] = [];
+   const hook = (label: string) =>
+     capsule({
+-      label,
++      label, governance: true,
+       hooks: {
+         write: (event) => {
+           order.push(`${label}:before`);
+@@ -134,7 +134,7 @@ test("three run hooks nest in registration order", async () => {
+   const op = operation({ label: "op", run: () => 1 });
+   const hook = (label: string) =>
+     capsule({
+-      label,
++      label, governance: true,
+       hooks: {
+         run: (event) => {
+           order.push(`${label}:before`);
+@@ -255,7 +255,7 @@ test("a resolve chain runs past a capsule with no resolve hook", async () => {
+ test("a run hook that asks which op it wraps changes that op only", async () => {
+   const tick = operation({ label: "tick", run: () => 1 });
+   const twice = capsule({
+-    label: "twice",
++    label: "twice", governance: true,
+     hooks: {
+       run: (event) => (event.is(press) ? event.next() + event.input.x : event.next()),
+     },
+@@ -272,7 +272,7 @@ test("a run hook that asks which op it wraps changes that op only", async () =>
+ test("a run event gives a raw call's input as the op parses it", async () => {
+   let seen: unknown = "unset";
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       run: (event) => {
+         seen = event.input;
+@@ -290,7 +290,7 @@ test("a run event gives a raw call's input as the op parses it", async () => {
+ });
+ 
+ test("a run event's input refuses a bad raw input as the op does", async () => {
+-  const reader = capsule({ label: "reader", hooks: { run: (event) => event.input } });
++  const reader = capsule({ label: "reader", governance: true, hooks: { run: (event) => event.input } });
+   const scope = createScope({ capsules: [reader] });
+   await scope.ready;
+ 
+@@ -306,7 +306,7 @@ test("a run event's input refuses a bad raw input as the op does", async () => {
+ });
+ 
+ test("a run event of an inline run gives the caller's input", async () => {
+-  const reader = capsule({ label: "reader", hooks: { run: (event) => event.input } });
++  const reader = capsule({ label: "reader", governance: true, hooks: { run: (event) => event.input } });
+   const scope = createScope({ capsules: [reader] });
+   await scope.ready;
+ 
+@@ -320,7 +320,7 @@ test("a run event of a run with no call has no input", async () => {
+   let seen: unknown = "unset";
+   const tick = operation({ label: "tick", run: () => 1 });
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       run: (event) => {
+         seen = event.input;
+diff --git a/packages/core/tests/capsule-observe.test.ts b/packages/core/tests/capsule-observe.test.ts
+new file mode 100644
+index 00000000..876b99c7
+--- /dev/null
++++ b/packages/core/tests/capsule-observe.test.ts
+@@ -0,0 +1,119 @@
++import { expect, test } from "vite-plus/test";
++
++import { capsule, createScope, data, operation, type Observe } from "@/index";
++
++/** SCRATCH (Duke 2026-12-01 item 4): a capsule's own steps show in spans and logs. */
++
++const cell = data({ label: "probe.cell", initial: 0 });
++const warm = operation({ label: "probe.warm", run: () => 1 });
++const mine = operation({ label: "probe.mine", run: () => "body" });
++const other = operation({ label: "probe.other", run: () => 2 });
++const owned = operation({ label: "probe.owned", run: () => 3 });
++const shared = operation({ label: "probe.shared", run: () => 4 });
++
++test("start and close are spans of the capsule; a run in start is its child; a replaced body is marked", async () => {
++  const spans: Observe.Span[] = [];
++  const logs: Observe.Log[] = [];
++  const probe = capsule({
++    label: "probe",
++    exports: { mine },
++    hooks: {
++      async start({ next, log, run, load }) {
++        log.info("probe start");
++        load(cell, { role: "state", explain: "x" }).set(1);
++        await run(warm, {}, { role: "state", explain: "warm" });
++        return next();
++      },
++      run: () => "from hook",
++      async close({ next, log }) {
++        log.info("probe close");
++        return next();
++      },
++    },
++  });
++  const scope = await createScope({
++    observe: { export: (s) => void spans.push(s), log: (l) => void logs.push(l) },
++    capsules: [probe],
++  }).ready;
++
++  const got = await scope.run(mine);
++  await scope.run(other);
++  await scope.close();
++
++  const start = spans.find((s) => s.name === "probe.start");
++  const ran = spans.find((s) => s.name === "probe.warm");
++  const hooked = spans.find((s) => s.name === "probe.mine");
++  expect(got).toBe("from hook");
++  expect(start).toMatchObject({ status: "ok", attributes: { capsule: "probe" } });
++  expect(ran?.parentId).toBe(start?.id);
++  expect(spans.find((s) => s.name === "probe.close")?.attributes.capsule).toBe("probe");
++  expect(hooked?.attributes.capsules).toBe("probe");
++  expect(hooked?.events.map((e) => [e.name, e.attributes])).toEqual([
++    ["replaced", { capsule: "probe" }],
++  ]);
++  expect(logs.find((l) => l.message === "probe start")?.span?.name).toBe("probe.start");
++  expect(spans.find((s) => s.name === "probe.other")?.events).toEqual([]);
++});
++
++test("scope.capsules names what each capsule governs; an op span names the capsules that saw it", async () => {
++  const spans: Observe.Span[] = [];
++  const outer = capsule({
++    label: "outer",
++    exports: { owned },
++    govern: { shared },
++    hooks: { run: ({ next }) => next() },
++  });
++  const audit = capsule({
++    label: "audit",
++    govern: { shared },
++    hooks: { run: ({ next }) => next() },
++  });
++  const scope = await createScope({
++    observe: { export: (s) => void spans.push(s) },
++    capsules: [outer, audit],
++  }).ready;
++
++  await scope.run(shared);
++  await scope.run(owned);
++  const lines = scope.capsules.map((c) => ({ ...c }));
++  await scope.close();
++
++  expect(lines).toMatchObject([
++    { label: "outer", exports: ["owned"], governs: ["shared"] },
++    { label: "audit", exports: [], governs: ["shared"] },
++  ]);
++  expect(spans.find((s) => s.name === "probe.shared")?.attributes.capsules).toBe("outer,audit");
++  expect(spans.find((s) => s.name === "probe.owned")?.attributes.capsules).toBe("outer");
++});
++
++test("a label taken again in one scope gets its index; the first keeps its label", async () => {
++  const spans: Observe.Span[] = [];
++  const make = () =>
++    capsule({ label: "pool", hooks: { start: ({ next }) => next() } });
++  const scope = await createScope({
++    observe: { export: (s) => void spans.push(s) },
++    capsules: [make(), make(), make()],
++  }).ready;
++  await scope.close();
++
++  expect(scope.capsules.map((c) => c.label)).toEqual(["pool", "pool[2]", "pool[3]"]);
++  expect(spans.filter((s) => s.name.endsWith(".start")).map((s) => s.name).sort()).toEqual([
++    "pool.start",
++    "pool[2].start",
++    "pool[3].start",
++  ]);
++});
++
++test("the index skips a label another capsule already has", async () => {
++  const make = (label: string) => capsule({ label });
++  const scope = await createScope({
++    capsules: [make("pool")(), make("pool[2]")(), make("pool")()],
++  }).ready;
++  await scope.close();
++
++  expect(scope.capsules.map((c) => c.label)).toEqual(["pool", "pool[2]", "pool[3]"]);
++});
++
++test("a capsule with an empty label is refused when declared", () => {
++  expect(() => capsule({ label: "" })).toThrow();
++});
+diff --git a/packages/core/tests/capsule.test.ts b/packages/core/tests/capsule.test.ts
+index 6f6d50bc..5b0cab70 100644
+--- a/packages/core/tests/capsule.test.ts
++++ b/packages/core/tests/capsule.test.ts
+@@ -70,7 +70,7 @@ test("I1 load, run and settle in a hook use that hook's own owner and namespace"
+   const request = operation({ label: "request", run: () => "request" });
+   const seen: unknown[] = [];
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: async ({ op, next, load, run, settle }) => {
+         if (op !== request) return next();
+@@ -96,7 +96,7 @@ test("I1b a hook's run is a child span of the hook's own run, in the same trace"
+   const inner = operation({ label: "inner", run: () => "inner" });
+   const request = operation({ label: "request", run: () => "request" });
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: async ({ op, next, run }) => {
+         if (op !== request) return next();
+@@ -132,7 +132,7 @@ test("I1c aborting the outer run aborts a run the hook started", async () => {
+   });
+   const request = operation({ label: "request", run: () => "request" });
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: ({ op, next, settle }) => {
+         if (op !== request) return next();
+@@ -330,6 +330,7 @@ test("N1 two sessions settle one exported op in a run hook at the same tick, eac
+   const mcp = capsule({
+     label: "mcp",
+     exports: { tool },
++    govern: { request },
+     hooks: {
+       run: ({ op, next, settle, signal }) => {
+         if (op !== request) return next();
+@@ -480,7 +481,7 @@ test("A06 run(op, options, meta) answers what scope.run answers, with one span l
+   const hookSpans = scope.spans().map((span) => span.name);
+ 
+   expect(seen).toEqual([scope.run(add, { input: 2 })]);
+-  expect(hookSpans).toEqual(["add"]);
++  expect(hookSpans).toEqual(["add", "calc.start"]);
+   await scope.close();
+ });
+ 
+@@ -500,6 +501,7 @@ test("A07 MCP shape: two sessions settle one tool through a run hook; each sees
+   const mcp = capsule({
+     label: "mcp",
+     exports: { tool },
++    govern: { request },
+     hooks: {
+       run: ({ op, next, settle, signal }) => {
+         if (op !== request) return next();
+@@ -703,7 +705,7 @@ test("A19 a hook-only capsule runs its session hook and has an empty record", as
+ 
+   expect(seen).toEqual(["session"]);
+   expect(scope.capsules).toEqual([
+-    { label: "router", config: {}, tags: {}, exports: [], loaded: [] },
++    { label: "router", config: {}, tags: {}, exports: [], loaded: [], governs: [] },
+   ]);
+   await scope.close();
+ });
+@@ -754,6 +756,7 @@ test("the record exists before start with config and exports, and is live", asyn
+       tags: {},
+       exports: ["send"],
+       loaded: [],
++      governs: [],
+     },
+   ]);
+   gate.resolve();
+@@ -802,6 +805,7 @@ test("A21 an exported tag is bound per call by the capsule; each session reads i
+   const http = capsule({
+     label: "http",
+     exports: { request, handler },
++    govern: { serve },
+     hooks: {
+       run: ({ op, call, next, run }) => {
+         if (op !== serve) return next();
+@@ -881,7 +885,7 @@ for (const [kind, make] of [
+     const request = operation({ label: "request", run: () => "request" });
+     const hooked: unknown[] = [];
+     const router = capsule({
+-      label: "router",
++      label: "router", governance: true,
+       hooks: {
+         run: async ({ op, next, run, settle }) => {
+           if (op !== request) return next();
+@@ -1083,7 +1087,7 @@ test("A16c an op slot holds mail.send with no mail: a plain or tags call raises
+ test("A16d with a run hook, an op slot holding mail.send with no mail: CapsuleMissing before its hook", async () => {
+   const seen: string[] = [];
+   const audit = capsule({
+-    label: "audit",
++    label: "audit", governance: true,
+     hooks: {
+       run: ({ op, next }) => {
+         seen.push(op.label ?? "inline");
+@@ -1255,7 +1259,7 @@ test("B1 every hook kind's log line carries attributes.capsule", async () => {
+   const pool = resource({ label: "b1.pool", factory: () => ({ open: true }) });
+   const step = operation({ label: "b1.step", run: () => 1 });
+   const loud = capsule({
+-    label: "loud",
++    label: "loud", governance: true,
+     hooks: {
+       start: ({ log }) => {
+         log("start");
+@@ -1427,7 +1431,7 @@ test("S1e a session opened in a run hook is a child of that run's session and jo
+   const opened: core.Scope.Handle[] = [];
+   const zones: unknown[] = [];
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: ({ op, next, session }) => {
+         if (op !== request) return next();
+@@ -1575,7 +1579,7 @@ test("S1k two requests at the same tick each open a session from their run hook;
+   const opened: core.Scope.Handle[] = [];
+   const zones: unknown[] = [];
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: ({ op, next, session }) => {
+         if (op !== request) return next();
+@@ -1609,7 +1613,7 @@ test("S1l a caller's options.trace wins over the hook's trace", async () => {
+   const inner = operation({ label: "inner", run: () => "inner" });
+   const request = operation({ label: "request", run: () => "request" });
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: ({ op, next, session }) => {
+         if (op !== request) return next();
+@@ -1637,7 +1641,7 @@ test("S1m with no options.ns a hook session reads through the hook's ns; a calle
+   const request = operation({ label: "request", run: () => "request" });
+   const zones: unknown[] = [];
+   const probe = capsule({
+-    label: "probe",
++    label: "probe", governance: true,
+     hooks: {
+       run: ({ op, next, session }) => {
+         if (op !== request) return next();
+diff --git a/packages/core/tests/capsule.types.test.ts b/packages/core/tests/capsule.types.test.ts
+index f0437de3..b2931c30 100644
+--- a/packages/core/tests/capsule.types.test.ts
++++ b/packages/core/tests/capsule.types.test.ts
+@@ -23,7 +23,7 @@ test("A01 a required key left out is a type error", () => {
+ 
+ test("A04 no hook event has resolve, controller or scope; each has config and load", () => {
+   capsule({
+-    label: "tt",
++    label: "tt", governance: true,
+     config: { from },
+     hooks: {
+       start: (event) => {
+@@ -181,7 +181,7 @@ test("S1g session is on every hook event, meta is required, and no event has sco
+   };
+ 
+   capsule({
+-    label: "tt",
++    label: "tt", governance: true,
+     hooks: {
+       start: (event) => each(event),
+       resolve: (event) => {
+@@ -229,7 +229,7 @@ test("A12 a run event that is an op's takes that op's input and result types", (
+   });
+ 
+   capsule({
+-    label: "tt",
++    label: "tt", governance: true,
+     config: { from },
+     hooks: {
+       run: (event) => {
+diff --git a/packages/core/tests/closing.test.ts b/packages/core/tests/closing.test.ts
+index 33c90927..553b053c 100644
+--- a/packages/core/tests/closing.test.ts
++++ b/packages/core/tests/closing.test.ts
+@@ -373,7 +373,7 @@ test("run, resolve, and write hooks read their owner's closing signal", async ()
+   const signals: AbortSignal[] = [];
+   const counts = data({ label: "hook-count", initial: 0 });
+   const piece = capsule({
+-    label: "hook-closing",
++    label: "hook-closing", governance: true,
+     hooks: {
+       start: (event) => {
+         signals.push(event.closing);
+diff --git a/packages/core/tests/exit-attribute.test.ts b/packages/core/tests/exit-attribute.test.ts
+index 73868eaf..75b07593 100644
+--- a/packages/core/tests/exit-attribute.test.ts
++++ b/packages/core/tests/exit-attribute.test.ts
+@@ -17,6 +17,7 @@ async function observed(hooked: boolean): Promise<{ scope: Scope.Handle; spans:
+   const spans: Observe.Span[] = [];
+   const devtools = capsule({
+     label: "devtools",
++    governance: true,
+     hooks: {
+       start: ({ tap }) => tap({ export: (span) => void spans.push(span) }),
+       ...(hooked ? { run: ({ next }: { next: () => unknown }) => next() } : {}),
+diff --git a/packages/core/tests/graceful-writes.test.ts b/packages/core/tests/graceful-writes.test.ts
+index 1f691d03..009b3ecc 100644
+--- a/packages/core/tests/graceful-writes.test.ts
++++ b/packages/core/tests/graceful-writes.test.ts
+@@ -266,7 +266,7 @@ test("graceful close refuses new calls before run hooks start", async () => {
+   const active = operation({ label: "active", run: () => finish.promise });
+   const later = operation({ label: "later", run: () => 7 });
+   const root = await createScope({
+-    capsules: [capsule({ label: "run hook", hooks: { run: (event) => event.next() } })],
++    capsules: [capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } })],
+   }).ready;
+ 
+   const saved = root.controller(later);
+@@ -399,7 +399,7 @@ for (const mode of ["root stop", "root close", "session close"]) {
+     const stop = new AbortController();
+     const root = await createScope({
+       signal: stop.signal,
+-      capsules: [capsule({ label: "helper hooks", hooks: { run: (event) => event.next() } })],
++      capsules: [capsule({ label: "helper hooks", governance: true, hooks: { run: (event) => event.next() } })],
+     }).ready;
+     const session = root.createSession();
+ 
+@@ -634,7 +634,7 @@ for (const hooked of [false, true]) {
+       let saved = () => 0;
+       const root = await createScope({
+         capsules: hooked
+-          ? [capsule({ label: "saved helper hooks", hooks: { run: (event) => event.next() } })]
++          ? [capsule({ label: "saved helper hooks", governance: true, hooks: { run: (event) => event.next() } })]
+           : [],
+       }).ready;
+ 
+diff --git a/packages/core/tests/index.test.ts b/packages/core/tests/index.test.ts
+index 0743175e..9d62f766 100644
+--- a/packages/core/tests/index.test.ts
++++ b/packages/core/tests/index.test.ts
+@@ -2864,7 +2864,7 @@ test("an operation preset gets empty deps under a run hook too", async () => {
+   const greet = operation({ label: "greet", depends: { count }, run: ({ count }) => count + 1 });
+   const scope = await createScope({
+     presets: [preset(greet, (deps) => Object.keys(deps).length)],
+-    capsules: [capsule({ label: "run hook", hooks: { run: (event) => event.next() } })],
++    capsules: [capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } })],
+   }).ready;
+ 
+   expect(scope.run(greet)).toBe(0);
+@@ -5362,7 +5362,7 @@ test("a run hook wraps a declared operation call: before, next, after", async ()
+   const log: string[] = [];
+   const triple = operation({ label: "triple", run: () => 3 });
+   const wrap = capsule({
+-    label: "wrap",
++    label: "wrap", governance: true,
+     hooks: {
+       run: (event) => {
+         log.push("before");
+@@ -5390,7 +5390,7 @@ test("a run hook that skips next refuses the call and the body never runs", asyn
+     },
+   });
+   const deny = capsule({
+-    label: "deny",
++    label: "deny", governance: true,
+     hooks: {
+       run: () => "denied",
+     },
+@@ -5406,7 +5406,7 @@ test("two run hooks nest in registration order", async () => {
+   const order: string[] = [];
+   const op = operation({ label: "op", run: () => 1 });
+   const a = capsule({
+-    label: "a",
++    label: "a", governance: true,
+     hooks: {
+       run: (event) => {
+         order.push("a:before");
+@@ -5417,7 +5417,7 @@ test("two run hooks nest in registration order", async () => {
+     },
+   });
+   const b = capsule({
+-    label: "b",
++    label: "b", governance: true,
+     hooks: {
+       run: (event) => {
+         order.push("b:before");
+@@ -5439,7 +5439,7 @@ test("two run hooks nest in registration order", async () => {
+ test("a run hook sees an inline config too", async () => {
+   let calls = 0;
+   const count = capsule({
+-    label: "count",
++    label: "count", governance: true,
+     hooks: {
+       run: (event) => {
+         calls += 1;
+@@ -5467,7 +5467,7 @@ test("a run hook passes the call through to the operation unchanged", async () =
+     },
+   });
+   const pass = capsule({
+-    label: "pass",
++    label: "pass", governance: true,
+     hooks: {
+       run: (event) => {
+         seenCall = event.call;
+@@ -5487,7 +5487,7 @@ test("a tagged call opens its child session under the run hook", async () => {
+   const zone = tag<string>({ label: "zone", default: "base" });
+   const read = operation({ label: "read", depends: { zone }, run: ({ zone }) => zone });
+   const pass = capsule({
+-    label: "pass",
++    label: "pass", governance: true,
+     hooks: {
+       run: (event) => event.next(),
+     },
+@@ -5504,7 +5504,7 @@ test("a session run from an extended scope passes through the run hook", async (
+   let calls = 0;
+   const op = operation({ label: "op", run: () => "ran" });
+   const count = capsule({
+-    label: "count",
++    label: "count", governance: true,
+     hooks: {
+       run: (event) => {
+         calls += 1;
+@@ -5525,7 +5525,7 @@ test("a write hook wraps controller(cell).set: before, next, after", async () =>
+   const cell = data({ initial: 0, parse: asNumber });
+   let seen: unknown = "unset";
+   const wrap = capsule({
+-    label: "wrap",
++    label: "wrap", governance: true,
+     hooks: {
+       write: (event) => {
+         log.push("before");
+@@ -5554,7 +5554,7 @@ test("a write hook wraps controller(cell).set: before, next, after", async () =>
+ test("a write hook that skips next refuses the write: value and watchers unchanged", async () => {
+   const cell = data({ initial: 1, parse: asNumber });
+   const deny = capsule({
+-    label: "deny",
++    label: "deny", governance: true,
+     hooks: {
+       write: () => undefined,
+     },
+@@ -5577,7 +5577,7 @@ test("two write hooks nest in registration order", async () => {
+   const order: string[] = [];
+   const cell = data({ initial: 0 });
+   const a = capsule({
+-    label: "a",
++    label: "a", governance: true,
+     hooks: {
+       write: (event) => {
+         order.push("a:before");
+@@ -5587,7 +5587,7 @@ test("two write hooks nest in registration order", async () => {
+     },
+   });
+   const b = capsule({
+-    label: "b",
++    label: "b", governance: true,
+     hooks: {
+       write: (event) => {
+         order.push("b:before");
+@@ -5610,7 +5610,7 @@ test("update(fn) runs through the chain with the computed value", async () => {
+   const cell = data({ initial: 10, parse: asNumber });
+   let seen: unknown = "unset";
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       write: (event) => {
+         seen = event.value;
+@@ -5632,7 +5632,7 @@ test("the wrapped cell controller is cached per cell", async () => {
+   const first = data({ initial: 0 });
+   const second = data({ initial: 0 });
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       write: (event) => event.next(),
+     },
+@@ -5649,7 +5649,7 @@ test("the wrapped cell controller is cached per cell", async () => {
+ test("a cached write controller still rejects controller(cell) after close", async () => {
+   const cell = data({ initial: 0 });
+   const spy = capsule({
+-    label: "spy",
++    label: "spy", governance: true,
+     hooks: {
+       write: (event) => event.next(),
+     },
+@@ -5670,7 +5670,7 @@ test("a cached write controller still rejects controller(cell) after close", asy
+ test("resource and operation controllers from the extended handle stay plain", async () => {
+   let writes = 0;
+   const count = capsule({
+-    label: "count",
++    label: "count", governance: true,
+     hooks: {
+       write: (event) => {
+         writes += 1;
+@@ -5699,7 +5699,7 @@ test("a session write from an extended scope passes through the write hook", asy
+   let writes = 0;
+   const cell = data({ initial: 0, parse: asNumber });
+   const count = capsule({
+-    label: "count",
++    label: "count", governance: true,
+     hooks: {
+       write: (event) => {
+         writes += 1;
+@@ -5722,7 +5722,7 @@ test("a dependency controller write passes through the layer's write hook", asyn
+   let writes = 0;
+   const cell = data({ initial: 0, parse: asNumber });
+   const count = capsule({
+-    label: "count",
++    label: "count", governance: true,
+     hooks: {
+       write: (event) => {
+         writes += 1;
+diff --git a/packages/core/tests/lifetime.test.ts b/packages/core/tests/lifetime.test.ts
+index b6d675aa..a861df9f 100644
+--- a/packages/core/tests/lifetime.test.ts
++++ b/packages/core/tests/lifetime.test.ts
+@@ -355,7 +355,7 @@ test("a stop joins an object run hook through its cleanup", async () => {
+     },
+   });
+   const piece = capsule({
+-    label: "waiting-hook",
++    label: "waiting-hook", governance: true,
+     hooks: {
+       run: (event) => {
+         const value = event.next();
+diff --git a/packages/core/tests/marker.test.ts b/packages/core/tests/marker.test.ts
+index 57f06528..df91d3a2 100644
+--- a/packages/core/tests/marker.test.ts
++++ b/packages/core/tests/marker.test.ts
+@@ -30,6 +30,7 @@ const note = { role: "state", explain: "Each move a run carried" } as const;
+ const world = capsule({
+   label: "world",
+   exports: { seen },
++  govern: { move },
+   hooks: {
+     run(event) {
+       const fact = event.op.tags?.find((each) => each.tag === move);
+diff --git a/packages/core/tests/namespaces.test.ts b/packages/core/tests/namespaces.test.ts
+index 8b7a1fb7..722d3a57 100644
+--- a/packages/core/tests/namespaces.test.ts
++++ b/packages/core/tests/namespaces.test.ts
+@@ -301,7 +301,7 @@ test("a tagged subflow in a named run uses session hooks", async () => {
+ 
+ test("pass-through extensions preserve namespaces for writes and resolves", async () => {
+   const pass = capsule({
+-    label: "pass",
++    label: "pass", governance: true,
+     hooks: {
+       resolve: (event) => event.next(),
+       write: (event) => event.next(),
+diff --git a/packages/core/tests/op-fast.test.ts b/packages/core/tests/op-fast.test.ts
+index 082c0f81..76d63df4 100644
+--- a/packages/core/tests/op-fast.test.ts
++++ b/packages/core/tests/op-fast.test.ts
+@@ -117,7 +117,7 @@ test("closing keeps the web AbortError code for callers", async () => {
+ test("a saved run next refuses to start a body after its run has finished", async () => {
+   let next = (): unknown => undefined;
+   const around = capsule({
+-    label: "save-next",
++    label: "save-next", governance: true,
+     hooks: {
+       run: (event) => {
+         next = event.next;
+@@ -161,7 +161,7 @@ test("a hooked run waits for its async resource before calling its body", async
+     },
+   });
+   const around = capsule({
+-    label: "around-async-input",
++    label: "around-async-input", governance: true,
+     hooks: {
+       run: async (event) => {
+         calls.push("before");
+diff --git a/packages/core/tests/rpc-protocol.test.ts b/packages/core/tests/rpc-protocol.test.ts
+index 4f4d031e..f7df5cc5 100644
+--- a/packages/core/tests/rpc-protocol.test.ts
++++ b/packages/core/tests/rpc-protocol.test.ts
+@@ -47,7 +47,7 @@ async function serverOf(logs: Observe.Log[] = []) {
+   const ids: string[] = [];
+   // The id the backend carried, as the server's text op got it (ADR 0154: its own field).
+   const carried = capsule({
+-    label: "carried",
++    label: "carried", governance: true,
+     hooks: {
+       run(event): unknown {
+         const got = Object(event.call?.input ?? event.call?.rawInput);
+diff --git a/packages/core/tests/settle-in-close.test.ts b/packages/core/tests/settle-in-close.test.ts
+index 7e467321..02f06c3f 100644
+--- a/packages/core/tests/settle-in-close.test.ts
++++ b/packages/core/tests/settle-in-close.test.ts
+@@ -78,7 +78,7 @@ const worker = capsule({
+ });
+ 
+ /** A run hook that changes nothing: a scope with it and one without must act the same (#81). */
+-const pass = capsule({ label: "pass", hooks: { run: (event) => event.next() } });
++const pass = capsule({ label: "pass", governance: true, hooks: { run: (event) => event.next() } });
+ 
+ /** Close a scope gracefully while its pump waits, and say what the drain did. */
+ async function drained(withHook: boolean, send = sendOne) {
+diff --git a/packages/core/tests/start-log.test.ts b/packages/core/tests/start-log.test.ts
+index ca907034..7987baf7 100644
+--- a/packages/core/tests/start-log.test.ts
++++ b/packages/core/tests/start-log.test.ts
+@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "vite-plus/test";
+ import { createScope, capsule, isStarting, LEVELS, type Observe } from "@/index";
+ 
+ describe("capsule start", () => {
+-  it("capsule start logs before and after next reach the scope sink without a span", async () => {
++  it("capsule start logs before and after next reach the scope sink on the capsule's start span", async () => {
+     const lines: Observe.Log[] = [];
+     const scope = createScope({
+       observe: { history: 1, clock: () => 10, log: (line) => void lines.push(line) },
+@@ -33,31 +33,12 @@ describe("capsule start", () => {
+     await scope.ready;
+     await scope.close();
+ 
+-    expect(lines).toEqual([
+-      {
+-        time: 10,
+-        level: LEVELS.info,
+-        message: "before",
+-        attributes: { port: 3000, label: "mine", capsule: "outer" },
+-        span: undefined,
+-      },
+-      {
+-        time: 10,
+-        level: LEVELS.info,
+-        message: "inside",
+-        attributes: { capsule: "inner" },
+-        span: undefined,
+-      },
+-      {
+-        time: 10,
+-        level: LEVELS.info,
+-        message: "after",
+-        attributes: { capsule: "outer" },
+-        span: undefined,
+-      },
++    expect(lines.map((l) => [l.message, l.span?.name, l.attributes])).toEqual([
++      ["before", "outer.start", { port: 3000, label: "mine", capsule: "outer" }],
++      ["inside", "inner.start", { capsule: "inner" }],
++      ["after", "outer.start", { capsule: "outer" }],
+     ]);
+-
+-    expect(scope.spans()).toEqual([]);
++    expect(scope.spans().map((span) => span.name)).toEqual(["outer.start"]);
+   });
+ 
+   it("a destructured capsule start logger sends every level without span observation", async () => {
+@@ -138,8 +119,9 @@ describe("capsule start", () => {
+     expect(reads).toBe(1);
+   });
+ 
+-  it("capsule start logging without a sink reads no clock or attributes", async () => {
++  it("capsule start logging without a sink reads no attributes; only the start span reads the clock", async () => {
+     let reads = 0;
++    let ticks = 0;
+     const attributes = {
+       get detail() {
+         reads++;
+@@ -160,12 +142,12 @@ describe("capsule start", () => {
+         },
+       },
+     });
+-    for (const observe of [undefined, { history: 1, clock: () => reads++ }]) {
++    for (const observe of [undefined, { history: 1, clock: () => ticks++ }]) {
+       const scope = createScope({ observe, capsules: [boot] });
+       await scope.ready;
+       await scope.close();
+     }
+-    expect(reads).toBe(0);
++    expect([reads, ticks]).toEqual([0, 2]);
+   });
+ 
+   it("a failed capsule start delivers the log before its throw", async () => {
+diff --git a/packages/core/tests/start-timeout-and-hose.test.ts b/packages/core/tests/start-timeout-and-hose.test.ts
+index 8d675bee..a35d74b0 100644
+--- a/packages/core/tests/start-timeout-and-hose.test.ts
++++ b/packages/core/tests/start-timeout-and-hose.test.ts
+@@ -188,7 +188,7 @@ test("two taps receive the same span, filter their own levels, and keep the larg
+   await scope.run(work);
+   await scope.close();
+ 
+-  expect(first).toHaveLength(4);
++  expect(first.map((span) => span.name)).toEqual(["telemetry.start", "work", "work", "work", "work"]);
+   for (let i = 0; i < first.length; i++) expect(second[i]).toBe(first[i]);
+   expect(scope.spans()).toEqual(first.slice(-3));
+   expect(info.map((line) => line.message)).toEqual(["body", "body", "body", "body"]);
+@@ -246,7 +246,7 @@ test("a throwing tap does not stop another tap", async () => {
+   await scope.close();
+ 
+   expect(value).toBe(42);
+-  expect(spans.map((span) => span.name)).toEqual(["work"]);
++  expect(spans.map((span) => span.name)).toEqual(["telemetry.start", "work"]);
+   expect(lines.map((line) => line.message)).toEqual(["work"]);
+ });
+ 
+@@ -291,7 +291,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
+     },
+     capsules: [
+       capsule({
+-        label: "hooks",
++        label: "hooks", governance: true,
+         hooks: {
+           run(event) {
+             event.log("hook");
+diff --git a/packages/core/tests/statechart/run-life-paths.test.ts b/packages/core/tests/statechart/run-life-paths.test.ts
+index 927a9bfa..1a07a36b 100644
+--- a/packages/core/tests/statechart/run-life-paths.test.ts
++++ b/packages/core/tests/statechart/run-life-paths.test.ts
+@@ -38,7 +38,7 @@ test("ClosingFiresWhenStopped: a call stopped by its signal keeps its closing si
+     run: async ({ inner }) =>
+       inner.run({ signal: stop.signal }).catch((error: unknown) => `caught ${String(error)}`),
+   });
+-  const hook = capsule({ label: "hook", hooks: { run: (event) => event.next() } });
++  const hook = capsule({ label: "hook", governance: true, hooks: { run: (event) => event.next() } });
+   const root = createScope({ capsules: [hook] });
+   await root.ready;
+ 
+diff --git a/packages/core/tests/tagged-frame.test.ts b/packages/core/tests/tagged-frame.test.ts
+index b226784e..79ad7d4f 100644
+--- a/packages/core/tests/tagged-frame.test.ts
++++ b/packages/core/tests/tagged-frame.test.ts
+@@ -258,7 +258,7 @@ test("session hooks read the first write after next and run hooks fire once", as
+   const root = createScope({
+     capsules: [
+       capsule({
+-        label: "observe-first-use",
++        label: "observe-first-use", governance: true,
+         hooks: {
+           run: (event) => {
+             events.push("run");
+diff --git a/packages/core/tests/unit-tags.test.ts b/packages/core/tests/unit-tags.test.ts
+index 0751fbd7..609fe3c7 100644
+--- a/packages/core/tests/unit-tags.test.ts
++++ b/packages/core/tests/unit-tags.test.ts
+@@ -43,7 +43,7 @@ const plain = operation({ label: "plain", run: () => 1 });
+ function faultsCheck() {
+   const breaks: string[] = [];
+   const faults = capsule({
+-    label: "faults",
++    label: "faults", governance: true,
+     hooks: {
+       async run(event) {
+         const declared = event.op.tags?.find((b) => b.tag === raises)?.value as
+@@ -109,7 +109,7 @@ test("a run hook reads the op's tags", async () => {
+ test("an inline op has no tags", async () => {
+   const kinds: unknown[] = [];
+   const watch = capsule({
+-    label: "watch",
++    label: "watch", governance: true,
+     hooks: {
+       run(event) {
+         kinds.push(event.op.tags);
+diff --git a/packages/core/tests/write-hook-cold.test.ts b/packages/core/tests/write-hook-cold.test.ts
+index b715ee6d..7d6fe31f 100644
+--- a/packages/core/tests/write-hook-cold.test.ts
++++ b/packages/core/tests/write-hook-cold.test.ts
+@@ -6,7 +6,7 @@ test("a closed scope refuses a write before a stopping hook runs", async () => {
+   const count = data({ label: "count", initial: 0 });
+   let writes = 0;
+   const stop = capsule({
+-    label: "stop",
++    label: "stop", governance: true,
+     hooks: {
+       write: () => {
+         writes++;
+diff --git a/packages/devtools/src/index.ts b/packages/devtools/src/index.ts
+index 03704ebe..1a334baa 100644
+--- a/packages/devtools/src/index.ts
++++ b/packages/devtools/src/index.ts
+@@ -176,6 +176,7 @@ export function devtools(options?: Devtools.Options) {
+   return capsule({
+     label: "tinker.devtools",
+     exports: { snapshot, moves },
++    governance: true,
+     hooks: {
+       start: async ({ tap, next }) => {
+         setScope("starting");
