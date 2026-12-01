@@ -47,8 +47,8 @@ export declare namespace Graph {
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
    * whole line is its name.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
-   * `src/`, `cmds/` and `tinker/` (ADR 0186). A graph with no other line has none, so an app
-   * with no line still needs no file. A finding on one points at `tinker.graph`.
+   * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
+   * its code in `lib/` needs a `tinker.graph`. A finding on one points at `tinker.graph`.
    */
   type Of = {
     ops: Line[];
@@ -1043,14 +1043,13 @@ export function graphOf(root: string): Graph.Of {
     ...findSpreads(app.checker, app.files),
     ...findModuleState(app.checker, app.files),
   ];
-  const lined = ops.length + views.length + hooks.length + marks.length > 0;
   return {
     ops: ops.sort(byLabel),
     views: views.sort(byLabel),
     hooks: hooks.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    outside: lined ? outsideRowsOf(root) : [],
+    outside: outsideRowsOf(root),
     found,
   };
 }

@@ -106,7 +106,9 @@ order.place … tree{if(order.capture
   that is in two places or more.
 - An `outside` line names each top-level folder
   with code outside `src/`, `cmds/` and
-  `tinker/`: its files and lines of code.
+  `tinker/`: its files and lines of code. It
+  shows with no op too: an app with code only
+  in `lib/` now needs a `tinker.graph`.
 - No graph rule reads these facts.
 - Upgrade: a format 3 file is one finding. Run
   `tinker check --write` once, read the diff,

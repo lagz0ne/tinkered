@@ -205,6 +205,12 @@ score that fails. The reader of the diff judges.
    outside lib files{43} lines{1834}
    ```
 
+   The lines show when the graph has no other
+   line too. An app with all its code in
+   `lib/` and no op then needs a `tinker.graph`,
+   and its code shows in the diff: the gap the
+   context names.
+
 7. A code file ends in `.ts`, `.tsx`, `.mts`,
    `.cts`, `.js`, `.jsx`, `.mjs` or `.cjs`, but
    not `.d.ts`. A line counts when it is not

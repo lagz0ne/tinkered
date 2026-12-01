@@ -16,7 +16,11 @@ afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-/** The base config of ADR 0156 decision 7, as an app extends and imports it. */
+/**
+ * The base config of ADR 0156 decision 7, as an app extends and imports it. Its
+ * `vite.config.ts` is code outside `src/`, so the app commits a `tinker.graph` with that line
+ * (ADR 0186).
+ */
 const configs = {
   "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
   "tsconfig.json": JSON.stringify({
@@ -38,6 +42,7 @@ const configs = {
     `  },`,
     `});`,
   ].join("\n"),
+  "tinker.graph": "# tinker.graph 4\noutside . files{1} lines{10}\n",
 };
 
 /** A fresh app with the base config and these files; `tools: false` leaves out `tsc` and `vp`. */
@@ -214,7 +219,7 @@ test("a clean app prints what ran, then OK, and exits 0", { timeout: 60_000 }, (
 
   expect(main(["check", folder], "/")).toEqual({
     code: 0,
-    out: "ran: tsc, lint, rules (1 files)\ntinker check: OK\n",
+    out: "ran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
     err: "",
   });
 });
@@ -307,11 +312,13 @@ test("a lint config with no gates, or with no typeAware, is no OK", { timeout: 6
     join(bare, "vite.config.ts"),
     `export default { lint: { ignorePatterns: ["node_modules/**"] } };\n`,
   );
+  writeFileSync(join(bare, "tinker.graph"), "# tinker.graph 4\noutside . files{1} lines{1}\n");
   const blind = appOf({ "src/a.ts": [`export const one = 1;`] });
   writeFileSync(
     join(blind, "vite.config.ts"),
     configs["vite.config.ts"].replace("    options: { typeAware: true },\n", ""),
   );
+  writeFileSync(join(blind, "tinker.graph"), "# tinker.graph 4\noutside . files{1} lines{9}\n");
 
   const off = main(["check", bare], "/");
   expect(off.code).toBe(2);
@@ -344,9 +351,10 @@ test("a line the lint config prints does not hide the report", { timeout: 60_000
     join(folder, "vite.config.ts"),
     `console.log("{ plugin note");\nconsole.error("plugin note");\n${configs["vite.config.ts"]}`,
   );
+  writeFileSync(join(folder, "tinker.graph"), "# tinker.graph 4\noutside . files{1} lines{12}\n");
 
   expect(main(["check", folder], "/").out).toBe(
-    "ran: tsc, lint, rules (1 files)\ntinker check: OK\n",
+    "ran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
   );
 });
 
@@ -472,7 +480,7 @@ test("a gap row allows a gate finding, and counts it", { timeout: 60_000 }, () =
 
   expect(main(["check", folder], "/")).toEqual({
     code: 0,
-    out: "gaps: G1 1/1\nran: tsc, lint, rules (1 files)\ntinker check: OK\n",
+    out: "gaps: G1 1/1\nran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
     err: "",
   });
 });

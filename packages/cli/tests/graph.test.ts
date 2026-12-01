@@ -722,6 +722,29 @@ test(
 );
 
 test(
+  "an app with no op still gets its outside lines, so it needs a tinker.graph (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      "src/units.ts": "export const x = 1;\n",
+      "lib/a.ts": "export const a = 1;\n",
+    });
+
+    const { code, out } = main(["graph", folder], "/");
+    const checked = main(["check", folder, "--no-tests"], "/");
+
+    expect(out.split("\n").filter(Boolean)).toEqual([
+      "outside . files{1} lines{9}",
+      "outside lib files{1} lines{1}",
+    ]);
+    expect(code).toBe(0);
+    expect(findings(checked.out)).toEqual([
+      "tinker.graph:1 tinker/graph there is no tinker.graph: run `tinker graph --write` and commit it",
+    ]);
+  },
+);
+
+test(
   "in a git repo, the outside lines count only the files git shows: an ignored dist adds nothing",
   { timeout: 60_000 },
   () => {

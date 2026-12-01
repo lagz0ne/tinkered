@@ -494,7 +494,9 @@ outside lib files{43} lines{1834}
   `.`.
 - The lines are facts. No graph rule reads them.
   A line that grows shows in the diff.
-- An app with no other graph line has none.
+- They show when the graph has no other line
+  too. An app with all its code in `lib/` and
+  no op needs a `tinker.graph`.
 
 ### The file
 

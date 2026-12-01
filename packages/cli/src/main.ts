@@ -225,8 +225,8 @@ function afterExits(root: string, write: boolean, lines: string[], ops: Graph.Li
  * The stages after clean rules: the graph, the budget, then the tests, their exits and their
  * effects. The graph stage compares the code's graph with `tinker.graph`, and tests it against
  * the app's graph rules (ADR 0167). The budget builds each entry and holds its start code to
- * its limit (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when the app has an operation: an app with
- * none needs no `tinker.graph`. `write` writes `tinker.graph` in place of the compare, and
+ * its limit (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when it has a line: an app with no
+ * line needs no `tinker.graph`. Code outside `src/` gives a line (ADR 0186). `write` writes `tinker.graph` in place of the compare, and
  * `tinker.effects` once the tests pass (ADR 0175 point 14).
  */
 function afterRules(
@@ -252,7 +252,8 @@ function afterRules(
   const changed = graphStage(root, write, graph, graphRules);
   if (changed.length) return failed(root, "graph", changed, gaps);
 
-  const lined = [graph.ops, graph.views, graph.hooks, graph.marks].flat().length;
+  const { ops, views, hooks, marks, copies, outside } = graph;
+  const lined = [ops, views, hooks, marks, copies, outside].flat().length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
 
   const sized = budgetStage(root, budgets);
