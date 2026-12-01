@@ -49,26 +49,39 @@ type Pass = {
   entries: Check.Entries;
 };
 
-/** Wrappers that keep the value: parens, casts, and the branches of `a || b` or `c ? a : b`. */
+/**
+ * Wrappers that keep the value: parens, casts, `Object.freeze(v)`, and the branches of `a || b`
+ * or `c ? a : b`.
+ */
 function wraps(parent: ts.Node, node: ts.Node) {
-  if (
-    ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)
-  ) {
-    return true;
-  }
+  if (frozen(parent)) return parent.arguments[0] === node;
+  if (casts.has(parent.kind)) return true;
   if (ts.isConditionalExpression(parent)) return parent.condition !== node;
   return ts.isBinaryExpression(parent) && logical.has(parent.operatorToken.kind);
 }
+
+/** Parens and casts: each holds the value it wraps. */
+const casts = new Set([
+  ts.SyntaxKind.ParenthesizedExpression,
+  ts.SyntaxKind.AsExpression,
+  ts.SyntaxKind.SatisfiesExpression,
+  ts.SyntaxKind.NonNullExpression,
+  ts.SyntaxKind.TypeAssertionExpression,
+]);
 
 const logical = new Set([
   ts.SyntaxKind.BarBarToken,
   ts.SyntaxKind.QuestionQuestionToken,
   ts.SyntaxKind.AmpersandAmpersandToken,
 ]);
+
+/**
+ * `Object.freeze(v)`: it hands back `v`, so it names and calls `v` as parens do (ADR 0186).
+ * A frozen function stays a function.
+ */
+function frozen(node: ts.Node): node is ts.CallExpression {
+  return ts.isCallExpression(node) && node.expression.getText() === "Object.freeze";
+}
 
 /** The outermost node that still holds this value. */
 function outer(node: ts.Node) {
@@ -459,7 +472,7 @@ function component(file: File, fn: Fn, name: string) {
 /**
  * Written where it is used: a JSX attribute, a returned value, or an argument of a call that
  * takes callbacks. An array item stands where its array stands, so `const [f] = [() => 1]` is
- * named, as is `const f = Object.freeze(() => 1)`.
+ * named.
  */
 function inline(file: File, node: ts.Node): boolean {
   node = outer(node);
@@ -539,15 +552,16 @@ type Found = { file: File; fn: Fn };
 /** What a name is bound to: an initializer or a function declaration, in the file that holds it. */
 type Bound = { file: File; node: ts.Node };
 
-/** The value under the wrappers that keep it: parens, casts, `!`. */
-function unwrap(node: ts.Node) {
-  while (
+/** The value under the wrappers that keep it: parens, casts, `!`, `Object.freeze(v)`. */
+function unwrap(node: ts.Node): ts.Node {
+  if (frozen(node)) return node.arguments[0] ? unwrap(node.arguments[0]) : node;
+  if (
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
     ts.isNonNullExpression(node)
   ) {
-    node = node.expression;
+    return unwrap(node.expression);
   }
   return node;
 }
@@ -830,8 +844,8 @@ function check(file: File): Check.Finding[] {
  * A function passes when it is one of these:
  * - inline: no name of its own, written where it is used: a JSX attribute, a returned value, or
  *   an argument of a call inside a function, a Core call, `defineMain`, a library call, or an
- *   event registration. An IIFE, `Object.freeze(() => 1)` at the top level, or a function in an
- *   array bound to a name is not inline;
+ *   event registration. An IIFE, or a function in an array bound to a name, is not inline.
+ *   `Object.freeze(v)` is `v`, as parens are: `const f = Object.freeze(() => 1)` names `f`;
  * - a graph body: a direct option of a Core `operation`, `resource`, `tag` or `data`, or a hook
  *   of a capsule (in `capsule({ hooks })`, or in an object typed `Capsule.Hooks`);
  * - a native option: inside the options of a library call (`Bun.serve`, `createRoute`, ...).

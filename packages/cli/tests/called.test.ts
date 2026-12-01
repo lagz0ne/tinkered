@@ -301,3 +301,37 @@ test("a workflow calls its step by name; a plain file that calls a step fails", 
     helper("src/naming/naming.flow.server.ts:6", "src/naming/start.server.ts:4"),
   ]);
 });
+
+test("a function frozen inside a run is named: Object.freeze reads as its value (ADR 0186)", () => {
+  const hits = plainIn({
+    "src/ops.ts": [
+      `import { operation } from "@tinkered/core";`,
+      `export const bump = operation({`,
+      `  label: "bump",`,
+      `  run: () => {`,
+      `    const f = Object.freeze((x: number) => x + 1);`,
+      `    return f(2);`,
+      `  },`,
+      `});`,
+    ],
+  });
+
+  expect(hits).toEqual(["src/ops.ts:5 a plain function"]);
+});
+
+test("a frozen function handed to a call and then called by name fails (ADR 0186)", () => {
+  const hits = plainIn({
+    "src/ops.ts": [
+      `import { operation } from "@tinkered/core";`,
+      `export const bump = operation({`,
+      `  label: "bump",`,
+      `  run: () => {`,
+      `    const f = Object.freeze((x: number) => x + 1);`,
+      `    return [1].map(f).length + f(2);`,
+      `  },`,
+      `});`,
+    ],
+  });
+
+  expect(hits).toEqual([helper("src/ops.ts:5", "src/ops.ts:6")]);
+});
