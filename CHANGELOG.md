@@ -53,6 +53,34 @@ code changed.
 - A new mistake: the first screen waits for
   the socket.
 
+### A capsule names what it governs (ADR 0187)
+
+- core: a capsule's `run` and `write` hooks see
+  only its `exports` and its new `govern`
+  record. `governance: true` sees every op and
+  every write.
+- core: every run and write event has `target`.
+  `isEventFor(event, unit)` matches it by
+  identity and types the event.
+- core: a hook that can see nothing raises
+  `GovernsNothing`; an empty label raises
+  `EmptyLabel`. A label taken again gets an
+  index: `pool[2]`.
+- core: `scope.capsules[n].governs` lists the
+  `govern` keys (`["*"]` for all).
+- core: a capsule's `start` and `close` are
+  spans. An op span names the capsules that saw
+  it, and marks a body a hook `replaced`.
+- devtools: `governance: true`. A failed start
+  names its innermost start span in
+  `scope.cause`.
+- cli: `tinker.exits` has `governance: true`.
+- bun: `ws.server` governs `serve` and
+  `serveStream`.
+- Upgrade: give each capsule with a `run` or
+  `write` hook a `govern` record, or
+  `governance: true` when it must see all.
+
 ## 0.36.12
 
 `ws.client` takes its socket from the app (#96).

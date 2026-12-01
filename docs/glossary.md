@@ -175,7 +175,11 @@ The copied client has no frame, config tag, or retry.
 ## Capsules (core, ADR 0121)
 
 - **library** — One folder in `tinker/components/`: a graph of units behind one capsule.
-- **capsule** — A library's door, made with `capsule({ label, config?, exports?, hooks? })`: its config keys, its six hooks, and the units it exports. Replaces the extension.
+- **capsule** — A library's door, made with `capsule({ label, config?, exports?, govern?, hooks? })`: its config keys, its six hooks, and the units it exports. Replaces the extension.
+- **govern** — A capsule's record of the units its run and write hooks see besides its exports: ops, cells, and markers, as `exports` is keyed (ADR 0187). A config slot's op is not governed.
+- **governance** — `governance: true` on a capsule: its run and write hooks see every op and every write (ADR 0187). For devtools and a test harness.
+- **target** — The unit a run or write event is for: the op of a run, the cell of a write (ADR 0187). A `resolve` event names its unit `target` too.
+- **`isEventFor(event, unit)`** — The guard that matches an event's `target` with a unit by identity, never by a label, and narrows the event to that unit's types (ADR 0187).
 - **test capsule** — A plain capsule in a `*.testing.ts` file that holds a capsule's test tooling. Only tests import it; an app's build check refuses the file in prod (ADR 0131).
 - **handle** (of a capsule) — What `capsule()` returns: a binding itself, and a function that fills the config. Each export sits on it: `mail.enqueue`.
 - **binding** — What a call of the handle returns, `mail({ smtpUrl })`; what `createScope({ capsules })` installs. Its exports are the same objects as the handle's.

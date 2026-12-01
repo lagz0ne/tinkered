@@ -103,8 +103,8 @@ Common access is built on first use.
 Reading `op`, `call`, `ns`, or `next` does not build that access.
 
 - `start`: `next()`; returns the start value. Every start runs once, in `capsules` order.
-- `run`: `op`, the original `call`, `next()`.
-- `write`: `cell`, `value`, `next()`.
+- `run`: `target` (the op), `op`, the original `call`, `next()`.
+- `write`: `target` (the cell), `cell`, `value`, `next()`.
 - `resolve`: `target`, `next()`.
 - `close`: `options`, `next()` returns the close result. Close hooks run in reverse order.
   On a graceful close, `run` and `settle` before `next()` work: the hook's own last work.
@@ -115,6 +115,32 @@ Reading `op`, `call`, `ns`, or `next` does not build that access.
 `resolve`, `run`, `write`, and `session` are onion middleware: install order, first is outermost.
 A `start` that skips `next()` still lets the next start run once it returns.
 A `close` that skips `next()` cannot skip cleanup (ADR 0085).
+
+### What a hook governs
+
+A `run` or `write` hook sees only what its capsule governs (ADR 0187).
+That is its `exports` and its `govern` record.
+
+```ts
+const audit = capsule({
+  label: "audit",
+  exports: { send },
+  govern: { charge, ledger, audited },
+  hooks: { run, write },
+});
+```
+
+- `govern` holds ops, cells (or a capsule's view of one), and markers (ADR 0177).
+- A marker governs each op or cell that carries its fact.
+- A plain tag in `govern` is a type error.
+- Keys are for people: the record shows them. A hook never reads a key.
+- An op given in `config` (a slot, ADR 0151) is not governed.
+- Each op's hook list is found on its first run in a root, then kept.
+  An op no hook governs runs as in a root with no run hook.
+- `governance: true` sees every op and every write: devtools, a test harness.
+  Only the literal `true` counts.
+- A run hook that can see no op, or a write hook no cell, raises `GovernsNothing` when declared.
+- `start`, `close`, `session`, and `resolve` hooks need no `govern`.
 
 ### What a hook reaches
 
@@ -166,18 +192,24 @@ After that, and for a unit never built, it raises `Disposed`.
 `Capsule.Events["run"]` names one shape.
 A run hook may refuse raw input before its parser runs.
 
-One run hook serves every operation, so its event is untyped.
-`event.is(op)` says if the run is `op`'s; a true answer gives `op`, `call`, `input`, and
-`next()` that operation's types (ADR 0142).
+A run hook's event is typed by what its capsule governs.
+`isEventFor(event, unit)` compares the event's `target` with `unit`, by identity.
+A true answer gives `input`, `next()`, and `value` that unit's types.
+A false answer narrows nothing: an op of the same shape may still be the target.
+For a marker, it says if the op or cell carries the marker's fact.
+On a `governance: true` event it gives the unit's own types too.
+Write the hook as `run(event)`: a destructured event cannot narrow.
+`event.is(op)` (ADR 0142) still works for a run; `isEventFor` replaces it.
 `event.input` is the input the body gets: the caller's `input`, or its `rawInput` through the
 operation's parser. A bad raw input raises `DataValidationFailed` at the read.
 
 ```ts
 const tide = capsule({
   label: "tide",
+  govern: { press, clear },
   hooks: {
     run(event) {
-      if (!event.is(press)) return event.next();
+      if (!isEventFor(event, press)) return event.next();
 
       const hue = event.next();
       const input = { ...event.input, hue };
@@ -223,12 +255,13 @@ const gate = capsule({
 });
 ```
 
-A `run` hook wraps every operation call, on the root or in a session (skip `next()` to refuse a
-call with a substitute):
+A `run` hook wraps each call of an op it governs, on the root or in a session (skip `next()` to
+refuse a call with a substitute):
 
 ```ts
 const audit = capsule({
   label: "audit",
+  governance: true,
   hooks: {
     run: async (event) => {
       console.log("before");
@@ -245,12 +278,13 @@ Await `ready` before the first `resolve(capsule)`.
 A `start` can read, after `await next()`, only capsules listed after it.
 So list a capsule that reads a server before that server: `[serve, server]`.
 
-A `write` hook wraps cell writes at every layer (skip `next()` to refuse a write, leaving the value
-and watchers unchanged):
+A `write` hook wraps writes of the cells it governs at every layer (skip `next()` to refuse a
+write, leaving the value and watchers unchanged):
 
 ```ts
 const even = capsule({
   label: "even",
+  governance: true,
   hooks: {
     write: (event) => {
       const { value } = event;
@@ -332,7 +366,17 @@ It has no capsule check: an unbound one fails with `MissingTag`.
 A span of an exported unit carries `attributes.capsule`.
 A span of a unit no capsule exports takes its parent span's capsule.
 With no parent, it takes the capsule whose hook runs it (#79).
-A hook's log line carries `attributes.capsule`, the hook's capsule label.
+A hook's log line carries `attributes.capsule`, the hook's capsule name.
+
+A capsule's `start` and `close` are spans (ADR 0187):
+`<name>.start` and `<name>.close`, with `attributes.capsule`.
+
+- A run or a log in `start` sits on its start span while the span is open.
+- When an inner `start` throws, the outer start span fails too, as a parent span does.
+- With `observe` on, each start and close reads the clock twice.
+- An op span names, in `attributes.capsules`, the capsules whose run hook saw it, outer first.
+- When no hook reached the body, the op span gets the event `replaced`, with the capsule's name.
+  It is read when the run ends, so a hook that calls `next()` late still counts.
 
 ### The record
 
@@ -346,8 +390,15 @@ scope.capsules[0];
 //   exports: ["enqueue", "send"],
 //   loaded: [{ unit: "mail.migrate",
 //     role: "setup",
-//     explain: "Brings the outbox up to date" }] }
+//     explain: "Brings the outbox up to date" }],
+//   governs: [] }
 ```
+
+Every capsule has a label; an empty one raises `EmptyLabel` when declared.
+Two capsules with one label get an index, in `capsules` order: `pool`, `pool[2]`.
+The first keeps its label, and the index skips a label another capsule has.
+The index is a place, not an identity: code finds a capsule by its binding.
+`governs` lists the keys of `govern`; it is `["*"]` for `governance: true`.
 
 It exists before the first `start`, and a read shows the state now.
 A unit's first `load`, `run`, or `settle` adds one `loaded` line; a later one keeps the first meta.

@@ -277,6 +277,60 @@ export const portLink = capsule({
   scope, and a capsule's `start` hook does the
   work.
 
+### A hook sees what its capsule governs
+
+```ts
+import {
+  capsule,
+  data,
+  isEventFor,
+  operation,
+} from "@tinkered/core";
+import { z } from "zod/mini";
+
+const charge = operation({
+  label: "ledger.charge",
+  input: z.object({ cents: z.number() }),
+  run: (_, { input }) => input.cents,
+});
+
+const seen = data<number[]>({
+  label: "audit.seen",
+  initial: [],
+});
+
+export const audit = capsule({
+  label: "audit",
+  exports: { seen },
+  govern: { charge },
+  hooks: {
+    run(event) {
+      if (isEventFor(event, charge)) {
+        const cents = event.input.cents;
+        event
+          .load(seen, { role: "state", explain: "Charges" })
+          .update((list) => [...list, cents]);
+      }
+      return event.next();
+    },
+  },
+});
+```
+
+- A `run` or `write` hook sees only its
+  `exports` and its `govern` record: ops, cells
+  and markers (ADR 0187).
+- `isEventFor(event, unit)` matches `target` by
+  identity, never by label, and types `input`,
+  `next()` and `value`. Call it on `event`.
+- `governance: true` sees every op and write
+  (devtools). An op in a `config` slot is not
+  governed: a tap on it uses `governance: true`.
+- A hook with nothing to see raises
+  `GovernsNothing`. Never pick an op by label.
+- A second capsule with one label gets
+  `pool[2]`. `start` and `close` are spans.
+
 ## Common mistakes
 
 ### HIGH: state in a module-level `let` [tinker/module-state]
