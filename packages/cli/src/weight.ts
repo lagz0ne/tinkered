@@ -91,8 +91,29 @@ function switchNodes(at: ts.SwitchStatement, sites: Sites) {
   return [...nodesOf(at.expression, sites), node("switch", cases, structural)];
 }
 
+/** Each kind of loop: `for`, `for in`, `for of`, `do` and `while`. */
+type Loop =
+  | ts.ForStatement
+  | ts.ForInStatement
+  | ts.ForOfStatement
+  | ts.DoStatement
+  | ts.WhileStatement;
+
+const loopKinds = new Set([
+  ts.SyntaxKind.ForStatement,
+  ts.SyntaxKind.ForInStatement,
+  ts.SyntaxKind.ForOfStatement,
+  ts.SyntaxKind.DoStatement,
+  ts.SyntaxKind.WhileStatement,
+]);
+
+/** Whether a node is a loop. */
+function isLoop(at: ts.Node): at is Loop {
+  return loopKinds.has(at.kind);
+}
+
 /** A loop: the nodes of its head stand before it, its body is its children. */
-function loopNodes(at: ts.IterationStatement, sites: Sites): Node[] {
+function loopNodes(at: Loop, sites: Sites): Node[] {
   const body = nodesOf(at.statement, sites);
 
   if (ts.isForStatement(at)) {
@@ -106,10 +127,10 @@ function loopNodes(at: ts.IterationStatement, sites: Sites): Node[] {
 }
 
 /** A `while`: its test stands before it; a `do`'s test stands after it. */
-function whileNodes(at: ts.IterationStatement, body: Node[], sites: Sites): Node[] {
+function whileNodes(at: ts.DoStatement | ts.WhileStatement, body: Node[], sites: Sites): Node[] {
   const loop = node("while", body, structural);
-  if (ts.isDoStatement(at)) return [loop, ...nodesOf(at.expression, sites)];
-  return ts.isWhileStatement(at) ? [...nodesOf(at.expression, sites), loop] : [loop];
+  const test = nodesOf(at.expression, sites);
+  return ts.isDoStatement(at) ? [loop, ...test] : [...test, loop];
 }
 
 /** A `try`: its blocks stand as they are; only a `catch` breaks the flow. */
@@ -231,23 +252,21 @@ function flowNodes(at: ts.Node, sites: Sites): Node[] | undefined {
   if (ts.isConditionalExpression(at)) return ternaryNodes(at, sites);
 
   if (ts.isSwitchStatement(at)) return switchNodes(at, sites);
-  if (ts.isIterationStatement(at, false)) return loopNodes(at, sites);
+  if (isLoop(at)) return loopNodes(at, sites);
   if (ts.isTryStatement(at)) return tryNodes(at, sites);
   if (isLogical(at)) return logicNodes(at, sites);
   return ts.isBreakOrContinueStatement(at) ? jumpNodes(at) : undefined;
 }
 
-/** The nodes of one part of a `run`, in code order: other code is left out. */
+/**
+ * The nodes of one part of a `run`, in code order: other code is left out. Given the body of
+ * `run`, with each call of an op where it is, it is the op's own tree.
+ */
 function nodesOf(at: ts.Node, sites: Sites): Node[] {
   const call = sites.get(at);
   if (call !== undefined) return [node(call, [], { ...opCall, call }), ...childNodes(at, sites)];
   if (isFunction(at)) return [node(takerOf(at), childNodes(at, sites), callback)];
   return flowNodes(at, sites) ?? childNodes(at, sites);
-}
-
-/** An op's own tree: the nodes of its `run`'s body, with each call of an op where it is. */
-export function treeOf(body: ts.Node, sites: Sites): Node[] {
-  return nodesOf(body, sites);
 }
 
 /** The tree as the graph line prints it: children in `( )`, siblings split by a space. */
@@ -374,3 +393,5 @@ export function copiesOf(trees: Weight.Trees): string[] {
     )
     .sort();
 }
+
+export { nodesOf as treeOf };
