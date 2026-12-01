@@ -4,8 +4,8 @@ Date: 2026-12-01. Status: proposed.
 Plan accepted (Duke, 2026-12-01 22:13 UTC,
 "Agreed": types stage first, then the graph on
 the TS 7 API, then `--changed`).
-Decision 1 waits on Q1 (how the check picks
-`tsrs`). Until then it follows option A.
+Decision 1: Q1 option B (Duke, 2026-12-01
+22:22 UTC, "B. Named in tinker.json").
 Adds to: ADR 0156 (the CLI runs the app's own
 tools), ADR 0161 (the graph file).
 Page: Speed up tinker check.
@@ -18,6 +18,8 @@ Page: Speed up tinker check.
 - "Research further, how about bun toolset or
   oxc family toolset" (22:01).
 - "Agreed" (22:13).
+- Q1, how the check picks `tsrs`: "B. Named
+  in tinker.json" (22:22).
 
 ## Context
 
@@ -60,8 +62,12 @@ own code is 0.2 s of the 13.6 s.
 
 - **Vite and Sass.** Vite uses
   `sass-embedded` when the app has it
-  installed, else `sass`. Same output, faster
-  engine, no option.
+  installed, else `sass`. We did not take
+  this: a choice the app can read beats one
+  it must guess from its installs (Q1).
+- **VS Code `typescript.tsdk`.** The project
+  names the TypeScript it runs. Ours names
+  the tool in `tinker.json`.
 - **TS 7 API batching.** Each checker method
   takes one node or an array of nodes. The
   array form is one round trip. The same
@@ -72,10 +78,19 @@ own code is 0.2 s of the 13.6 s.
 
 ## Decision
 
-1. The types stage runs the app's
-   `node_modules/.bin/tsrs` when it is there,
-   else `tsc`. Same flags, same line format.
-   (Q1, option A, until Duke picks.)
+1. `tinker.json` key `types` names the types
+   tool: `"tsc"` (the default) or `"tsrs"`.
+   The stage runs that tool from the app's
+   `node_modules/.bin`, with the same flags,
+   and reads the same line format.
+
+   ```json
+   { "types": "tsrs" }
+   ```
+
+   A missing tool is `MissingTool`. Any other
+   value is a config finding.
+
 2. The CLI reads the app through the TS 7 sync
    API, not the TS 5.9 JS API. Its dependency
    `typescript-api` becomes
