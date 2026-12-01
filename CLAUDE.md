@@ -65,6 +65,20 @@ For a plan, a design, a decision, or "how does X work":
 
 Skills live in `.agents/skills/`, linked from `.claude/skills/`.
 
+## An issue: govern the ask
+
+An issue's fix is the reporter's guess. Answer
+the need with the least change:
+[docs/issue-triage.md](docs/issue-triage.md).
+
+- Run the repro on main. Read the reporter's
+  code; ask for it when it is missing.
+- Classify: exists, misuse, bug, or gap.
+- Try no change, then a skill line, then an app
+  change, before any change to Tinker.
+- One question to Duke at a time, code for each
+  option. Build only after Duke picks.
+
 ## States: the chart is the contract
 
 How we change a state machine.
