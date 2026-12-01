@@ -408,13 +408,13 @@ export class Scales {
 /** One place of a subtree: the op that holds it, and the node it starts at. */
 type Place = { op: string; at: Node };
 
-/** The size of a subtree, and whether it calls an op. */
+/** The size of a subtree, and whether it calls an op the graph can name: a `?` is no op call. */
 function measure(at: Node): { size: number; calls: boolean } {
   return at.children
     .map(measure)
     .reduce((sum, child) => ({ size: sum.size + child.size, calls: sum.calls || child.calls }), {
       size: 1,
-      calls: at.call !== undefined,
+      calls: callsOp(at),
     });
 }
 

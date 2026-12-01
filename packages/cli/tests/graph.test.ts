@@ -1197,6 +1197,38 @@ test(
 );
 
 test(
+  "a subtree whose only calls are ? is no copy: a ? is not an op call (ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const twice = (label: string) => [
+      `export const ${label} = operation({`,
+      `  label: "home.${label}",`,
+      `  depends: { all: loose["users.all"] },`,
+      `  run: ({ all }, { random }) => {`,
+      `    if (random.next() < 0.5) {`,
+      `      all.run({ input: null });`,
+      `      all.run({ input: null });`,
+      `    }`,
+      `  },`,
+      `});`,
+    ];
+    const { code, out } = graphWith([...twice("a"), ...twice("b")]);
+
+    const trees = out.split("\n").filter((line) => line.endsWith("weight{3}"));
+    expect(trees).toEqual([
+      expect.stringMatching(
+        /^home\.a .* tree\{if\(\? \?\)\} own\{1\} depth\{1\} reach\{0\} weight\{3\}$/,
+      ),
+      expect.stringMatching(
+        /^home\.b .* tree\{if\(\? \?\)\} own\{1\} depth\{1\} reach\{0\} weight\{3\}$/,
+      ),
+    ]);
+    expect(copiesIn(out)).toEqual([]);
+    expect(code).toBe(0);
+  },
+);
+
+test(
   "a run passed by name prints ? for its tree and sums, and its caller adds nothing for it (ADR 0186)",
   { timeout: 60_000 },
   () => {

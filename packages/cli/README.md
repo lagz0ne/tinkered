@@ -469,7 +469,7 @@ copy for(if(stock.reserve))
 ```
 
 - A copy has 3 nodes or more, and one is an op
-  call.
+  call. A `?` is not an op call.
 - The places are two ops, or one op twice: then
   the op is named twice.
 - A copy that one bigger copy holds in each of

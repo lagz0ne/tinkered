@@ -201,7 +201,7 @@ score that fails. The reader of the diff judges.
 5. A copy is a subtree that is in two places or
    more (two ops, or twice in one op). It has
    at least 3 nodes, and one is an operation
-   call. A part of a bigger copy is hidden
+   call (a `?` is not). A part of a bigger copy is hidden
    only when one bigger copy holds it in each
    of its places (Baxter drops a sub-clone of
    one clone). A part that two bigger copies
