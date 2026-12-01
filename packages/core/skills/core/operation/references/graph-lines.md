@@ -1,0 +1,80 @@
+# Graph lines
+
+What each part of a `tinker.graph` line names.
+The operation skill's `tinker/graph` entry links
+here.
+
+A member of an rpc contract that a capsule
+exports is named `capsule.export/key`:
+`access.user["users.me"]` gives
+`calls{access.user/users.me}`. The `/` marks a
+contract member: the capsule path, then the
+contract key. A member is named only when the
+capsule's `label` is a string and its `exports`
+object is written in the `capsule` call. An
+operation or a cell that a capsule exports is
+named as its import is: `mail.send` gives
+`calls{mail.send}`. A call of the op a tag holds
+(an op slot) names the slot,
+`calls{slot:mail.backend}`, and adds `?` to
+`faults{}`. An `atScope` or `atNamespace`
+controller reads and writes as the cell's
+`controller` does.
+
+`faults{}` holds each fault of Core's `Fault`
+set that a named member call can end with, read
+from the contract's own type. A call of
+`access.user["users.me"]` gives:
+
+```text
+faults{decode,encode,failed,invalid,link,missing,refused}
+```
+
+No member call gives `faults{}`. A `?` in
+`calls{}` adds `?` to `faults{}`: a hidden call
+may go over the wire. The line does not say
+which side runs the member.
+
+`uses{}` names a resource by its own label when
+the dep is the `const` that holds the
+`resource(…)` call, a keyed read of it, or a
+capsule's export of it. Any other resource dep
+gives `uses{?}`: a `const` that holds another
+`const`, a member of a namespace import, a label
+not written as a string, a key not written in
+the code, or a tag that holds it.
+
+The graph reads each op's own body. A resource's
+own code is not read: a write inside a
+resource's value does not show.
+
+A view line follows the op lines: one per
+top-level declaration that calls `useData` or
+`useRun` from `@tinkered/react`.
+`view src/home.tsx#SignIn reads{home.step.get}
+runs{home.askAgain}` names each cell it reads and
+each op it runs, `?` for one it cannot name. It
+holds no faults and no writes, and no graph rule
+reads it.
+Only a named import of the hook counts:
+`R.useData` through `import * as R` gives no
+line. Nor does a hook call outside a top-level
+function, `const`, class or default export. The
+line names the declaration that holds the call:
+a custom hook that calls `useData` gets its own
+line, and a component that calls the custom hook
+gets none.
+
+A hook line follows the view lines: one per
+capsule hook that touches a unit.
+`hook tap#run reads{} writes{tap.seen.update}
+runs{} wraps{mail.send} uses{}` names each cell
+its `load` reads or writes, each op it runs, each
+op its `event.is(op)` wraps, and each resource it
+loads. No graph rule reads it.
+
+A mark line follows the hook lines: one per fact
+of a marker in a unit's `tags`.
+`mark queue.extend @easel/world#move to{kept}`
+names the unit, where the marker is declared, and
+the value. A marker is a tag made with `on`.
