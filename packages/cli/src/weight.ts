@@ -216,10 +216,13 @@ function jumpNodes(at: ts.BreakOrContinueStatement): Node[] {
   return [node(ts.isBreakStatement(at) ? "break" : "continue", [], fundamental)];
 }
 
-/** `c ? a : b`: the nodes of its test stand before it, its arms are its children. */
+/**
+ * `c ? a : b`, printed `?:` so a bare `?` only means a call the graph cannot follow. The nodes of
+ * its test stand before it, its arms are its children.
+ */
 function ternaryNodes(at: ts.ConditionalExpression, sites: Sites) {
   const arms = nodesOfAll([at.whenTrue, at.whenFalse], sites);
-  return [...nodesOf(at.condition, sites), node("?", arms, structural)];
+  return [...nodesOf(at.condition, sites), node("?:", arms, structural)];
 }
 
 /** The nodes of a flow-breaking statement or expression, or none when `at` is no such thing. */

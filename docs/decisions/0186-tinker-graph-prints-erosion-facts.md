@@ -93,7 +93,8 @@ score that fails. The reader of the diff judges.
 
 2. The tree holds only these nodes, in the order
    of the code:
-   - a branch: `if`, `else`, `?`, `switch`,
+   - a branch: `if`, `else`, `?:` (a
+     ternary), `switch`,
      `case`, `for` (each `for` kind), `while`
      (and `do`), `catch`, and a run of the same
      `&&`, `||` or `??`;
@@ -114,7 +115,7 @@ score that fails. The reader of the diff judges.
    - An `else if` is one `else`, as Sonar
      scores it: `if(a) else(b) else(c)`.
    - The nodes of a test (of an `if`, a loop,
-     a `switch` or a `?`) stand before the
+     a `switch` or a `?:`) stand before the
      node, at its depth. Only the body is a
      child.
    - A `case` (a `default` too) groups the

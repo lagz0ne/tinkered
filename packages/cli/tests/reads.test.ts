@@ -132,7 +132,7 @@ const configs = {
     "card.count exits{value} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}",
     "card.echo.do exits{value} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}",
     "card.echo.found exits{found} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}",
-    "card.get exits{found,missing} faults{} reads{} writes{} calls{} uses{} tree{?} depth{1} weight{1}",
+    "card.get exits{found,missing} faults{} reads{} writes{} calls{} uses{} tree{?:} depth{1} weight{1}",
     "card.load exits{found} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}",
     "card.open exits{found} faults{} reads{} writes{} calls{card.load} uses{} tree{card.load} depth{0} weight{0}",
     "card.ping.do exits{value} faults{} reads{} writes{} calls{} uses{} tree{} depth{0} weight{0}",

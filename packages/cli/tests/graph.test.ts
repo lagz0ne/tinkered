@@ -204,7 +204,7 @@ const looked =
 /** What each move touches, however its deps are written. */
 const moved =
   "exits{gone,moved,stale} faults{} reads{issues.list.of,issues.list.where} writes{issues.list.set} " +
-  "calls{issues.inTeam} uses{} tree{issues.inTeam ? if if} depth{1} weight{3}";
+  "calls{issues.inTeam} uses{} tree{issues.inTeam ?: if if} depth{1} weight{3}";
 
 /** The outside line of each app here: its `vite.config.ts`, 9 lines of code (ADR 0186). */
 const rooted = "outside . files{1} lines{9}\n";
@@ -215,12 +215,12 @@ const filed = (lines: string) => `# tinker.graph 4\n${lines}`;
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
   "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} tree{if update} depth{1} weight{1}",
-  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?(issues.inTeam)} depth{1} weight{3}",
+  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?:(issues.inTeam)} depth{1} weight{3}",
   "issue.boxed exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{slot:box} depth{0} weight{0}",
   "issue.boxes exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} depth{0} weight{0}",
   "issue.clear.do exits{cleared,kept} faults{} reads{} writes{issues.list.delete} " +
-    "calls{issues.inTeam} uses{} tree{issues.inTeam ? switch(case case)} depth{1} weight{2}",
-  "issue.hand exits{value} faults{} reads{?} writes{?} calls{issues.inTeam} uses{} tree{issues.inTeam ?} depth{1} weight{1}",
+    "calls{issues.inTeam} uses{} tree{issues.inTeam ?: switch(case case)} depth{1} weight{2}",
+  "issue.hand exits{value} faults{} reads{?} writes{?} calls{issues.inTeam} uses{} tree{issues.inTeam ?:} depth{1} weight{1}",
   "issue.late exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} tree{then} depth{1} weight{0}",
   looked,
   "issue.maybe exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} depth{0} weight{0}",
@@ -843,8 +843,8 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out.split("\n").filter((line) => line.startsWith("game."))).toEqual([
-      expect.stringMatching(/^game\.ping .* tree\{\?\(game\.pong\)\} depth\{2\} weight\{7\}$/),
-      expect.stringMatching(/^game\.pong .* tree\{\?\(game\.ping\)\} depth\{2\} weight\{7\}$/),
+      expect.stringMatching(/^game\.ping .* tree\{\?:\(game\.pong\)\} depth\{2\} weight\{7\}$/),
+      expect.stringMatching(/^game\.pong .* tree\{\?:\(game\.ping\)\} depth\{2\} weight\{7\}$/),
     ]);
     expect(code).toBe(0);
   },
@@ -960,7 +960,7 @@ test(
       / tree\{\?\} depth\{\?\} weight\{\?\}$/,
     );
     expect(lines.find((line) => line.startsWith("stock.caller "))).toMatch(
-      / tree\{\?\(stock\.named\)\} depth\{1\} weight\{2\}$/,
+      / tree\{\?:\(stock\.named\)\} depth\{1\} weight\{2\}$/,
     );
     expect(code).toBe(0);
   },

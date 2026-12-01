@@ -399,7 +399,8 @@ mark queue.requests src/marks.ts#state
 `tree` holds only these nodes of `run`, in the
 order of the code (ADR 0186):
 
-- a branch: `if`, `else`, `?`, `switch`,
+- a branch: `if`, `else`, `?:` (a ternary),
+  `switch`,
   `case`, `for`, `while`, `catch`, and a run
   of the same `&&`, `||` or `??`;
 - a callback: a function written in `run`,
