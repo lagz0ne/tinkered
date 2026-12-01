@@ -29,7 +29,8 @@ export declare namespace Devtools {
    */
   type Snapshot = {
     /** `cause` names the innermost capsule start span that failed, when a failed start ended
-     * the scope: an outer start fails with it, as a parent span does (ADR 0187). */
+     * the scope: an outer start fails with it, as a parent span does (ADR 0187). Starts nest,
+     * so it is the first failed start span to end. */
     scope: {
       state: "starting" | "ready" | "closing" | "closed";
       status?: Status;
@@ -62,8 +63,6 @@ export function devtools(options?: Devtools.Options) {
   const exits = new Map<string, number>();
   const listeners = new Set<() => void>();
   let scope: Devtools.Snapshot["scope"] = { state: "starting" };
-  /** The first capsule start span to end failed: the innermost, since starts nest. */
-  let failedStart: string | undefined;
 
   /** Tell each listener of a new record. A listener removed during the loop is skipped; one added
    * during the loop is also told. */
@@ -82,7 +81,6 @@ export function devtools(options?: Devtools.Options) {
   function keepSpan(span: Observe.Span): void {
     spans.push(span);
     if (spans.length > limit) spans.shift();
-    if (failedStart === undefined && isFailedStart(span)) failedStart = span.name;
 
     if (span.kind === "operation" && span.status === "ok") {
       const exit = span.attributes["tinker.exit"];
@@ -94,7 +92,8 @@ export function devtools(options?: Devtools.Options) {
 
   function setScope(state: Devtools.Snapshot["scope"]["state"], status?: Devtools.Status): void {
     scope = status === undefined ? { state } : { state, status };
-    if (status === "failed" && failedStart !== undefined) scope.cause = failedStart;
+    const cause = status === "failed" ? spans.find(isFailedStart)?.name : undefined;
+    if (cause !== undefined) scope.cause = cause;
     notify();
   }
 
@@ -245,7 +244,6 @@ function copySpan(span: Observe.Span): Observe.Span {
   };
 }
 
-/** A capsule's start span, named `<capsule>.start` by Core, that ended failed. */
 function isFailedStart(span: Observe.Span): boolean {
   return span.status === "failed" && span.name === `${String(span.attributes.capsule)}.start`;
 }
