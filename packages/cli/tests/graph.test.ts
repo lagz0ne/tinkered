@@ -1076,6 +1076,44 @@ test(
 );
 
 test(
+  "a part of two bigger copies shows when no one copy holds all its places (Baxter; ADR 0186)",
+  { timeout: 60_000 },
+  () => {
+    const inner = [`      for (const x of [1, 2]) {`, `        if (x > 1) save.run();`, `      }`];
+    const opOf = (label: string, head: string) => [
+      `export const ${label.replace("k.", "")} = operation({`,
+      `  label: "${label}",`,
+      `  depends: { save },`,
+      `  run: ({ save }, { random }) => {`,
+      `    ${head} (random.next() < 0.5) {`,
+      ...inner,
+      `    }`,
+      `  },`,
+      `});`,
+    ];
+    const ops = [
+      `import { operation } from "@tinkered/core";`,
+      ``,
+      `const save = operation({ label: "stock.save", run: () => 1 });`,
+      ...opOf("k.a", "if"),
+      ...opOf("k.b", "if"),
+      ...opOf("k.c", "while"),
+      ...opOf("k.d", "while"),
+    ].join("\n");
+    const folder = appOf({ "src/ops.ts": ops });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(copiesIn(out)).toEqual([
+      "copy for(if(stock.save)) k.a k.b k.c k.d",
+      "copy if(for(if(stock.save))) k.a k.b",
+      "copy while(for(if(stock.save))) k.c k.d",
+    ]);
+    expect(code).toBe(0);
+  },
+);
+
+test(
   "a run passed by name prints ? for its tree and sums, and its caller adds nothing for it (ADR 0186)",
   { timeout: 60_000 },
   () => {

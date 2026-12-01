@@ -415,24 +415,46 @@ function placesOf(trees: Weight.Trees, above: Map<Node, Node>) {
   return shapes;
 }
 
-/** Whether a node sits inside one of these nodes. */
-function inside(at: Node, nodes: Set<Node>, above: Map<Node, Node>) {
-  for (let up = above.get(at); up; up = above.get(up)) if (nodes.has(up)) return true;
-  return false;
+/** The shapes of the copies with a place that holds this node. */
+function holdersOf(at: Node, shapeAt: Map<Node, string>, above: Map<Node, Node>) {
+  const shapes = new Set<string>();
+  for (let up = above.get(at); up; up = above.get(up)) {
+    const shape = shapeAt.get(up);
+    if (shape) shapes.add(shape);
+  }
+  return shapes;
+}
+
+/**
+ * Whether one bigger copy holds every place of this copy (Baxter): then only the bigger one
+ * shows. Places held by two different bigger copies are not enough: no line would then say that
+ * all these ops share the part.
+ */
+function heldByOne(
+  shape: string,
+  places: readonly Place[],
+  shapeAt: Map<Node, string>,
+  above: Map<Node, Node>,
+) {
+  const [first, ...rest] = places.map(({ at }) => holdersOf(at, shapeAt, above));
+  const held = [...(first ?? [])].filter((holder) => holder !== shape);
+  return held.some((holder) => rest.every((holders) => holders.has(holder)));
 }
 
 /**
  * The copy lines (ADR 0186): a subtree of 3 nodes or more, with a call of an op, in two places
- * or more. A copy whose places all sit inside the places of another copy is left out: only the
- * biggest shows. Each line is the shape, then the op of each place, sorted.
+ * or more. A copy that one bigger copy holds in each of its places is left out: only the biggest
+ * shows. Each line is the shape, then the op of each place, sorted.
  */
 export function copiesOf(trees: Weight.Trees): string[] {
   const above = new Map<Node, Node>();
   const copies = [...placesOf(trees, above)].filter(([, places]) => places.length >= 2);
-  const starts = new Set(copies.flatMap(([, places]) => places.map(({ at }) => at)));
+  const shapeAt = new Map(
+    copies.flatMap(([shape, places]) => places.map(({ at }) => [at, shape] as const)),
+  );
 
   return copies
-    .filter(([, places]) => !places.every(({ at }) => inside(at, starts, above)))
+    .filter(([shape, places]) => !heldByOne(shape, places, shapeAt, above))
     .map(
       ([shape, places]) =>
         `copy ${shape} ${places

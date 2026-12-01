@@ -458,8 +458,10 @@ copy for(if(stock.reserve))
   call.
 - The places are two ops, or one op twice: then
   the op is named twice.
-- Only the biggest copy shows, not the copies
-  inside it.
+- A copy that one bigger copy holds in each of
+  its places does not show. A part that two
+  bigger copies share shows, with all their
+  ops.
 - No line number, so an edit above it does not
   change the line.
 - The whole line is its name.

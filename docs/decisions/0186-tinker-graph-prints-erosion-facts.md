@@ -73,7 +73,8 @@ the growth show in the diff.
   the names. A copy is a repeated span shape.
 - **Clone detection on a syntax tree**
   (Baxter, 1998). Equal subtrees are a copy.
-  Only the biggest copy is shown.
+  A sub-clone that one bigger clone holds is
+  not shown.
 - **cloc.** A code line is a line that is not
   blank and not only a comment.
 - **Fowler, "Extract Function".** A long body
@@ -178,9 +179,13 @@ score that fails. The reader of the diff judges.
 5. A copy is a subtree that is in two places or
    more (two ops, or twice in one op). It has
    at least 3 nodes, and one is an operation
-   call. Only the biggest copy is shown, not
-   the parts inside it. One line per copy,
-   sorted, with the ops that hold it:
+   call. A part of a bigger copy is hidden
+   only when one bigger copy holds it in each
+   of its places (Baxter drops a sub-clone of
+   one clone). A part that two bigger copies
+   share shows, with all their ops. One line
+   per copy, sorted, with the ops that hold
+   it:
 
    ```text
    copy for(if(stock.reserve))
