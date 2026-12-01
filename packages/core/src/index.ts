@@ -7999,7 +7999,7 @@ export function isEventFor(
   unit: object,
 ): boolean {
   if (event.target === (Capsules.cells.get(unit) ?? unit)) return true;
-  return isTag(unit) && Capsules.carries(event.target, [unit]);
+  return isTag(unit) && event.target.tags?.some((fact) => fact.tag === unit) === true;
 }
 
 function runWriteHooks<T>(
@@ -8036,8 +8036,8 @@ type Wired = {
 };
 
 /** What a capsule governs, by identity: its units (a view counts as its cell), and the markers
- * whose facts make an op or cell governed. */
-type Governed = { readonly units: Set<object>; readonly markers: Tag.Handle<unknown>[] };
+ * whose facts make an op or cell governed. A foreign export sits in it too, and matches nothing. */
+type Governed = ReadonlySet<unknown>;
 
 /** The empty fill of a capsule nobody called yet, and the exports of one that exports none. */
 const NO_VALUES: Readonly<Record<string, never>> = Object.freeze({});
@@ -8135,9 +8135,9 @@ class Capsules {
     const govern = def.govern ?? NO_VALUES;
     if (def.governance === true) return { governs: ["*"], governed: undefined };
 
-    const governed: Governed = { units: new Set(), markers: [] };
+    const governed = new Set<unknown>();
     for (const each of [...Object.values(exports), ...Object.values(govern)]) {
-      Capsules.govern(governed, Capsules.cells.get(each as object) ?? each);
+      governed.add(Capsules.cells.get(each as object) ?? each);
     }
 
     Capsules.assertGoverns(def.label, hooks, governed);
@@ -8148,17 +8148,10 @@ class Capsules {
    * A marker may reach either. */
   static assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
     const sees = (kind: (unit: unknown) => boolean): boolean =>
-      governed.markers.length > 0 || [...governed.units].some(kind);
+      [...governed].some((unit) => isTag(unit) || kind(unit));
     if ((hooks.run && !sees(isOperation)) || (hooks.write && !sees(isData))) {
       raise("GovernsNothing", { label });
     }
-  }
-
-  /** Add one export or `govern` entry: a unit by identity, a marker by its facts. A foreign
-   * export is neither. */
-  static govern(governed: Governed, unit: unknown): void {
-    if (isOperation(unit) || isData(unit)) governed.units.add(unit);
-    else if (isTag(unit)) governed.markers.push(unit);
   }
 
   /** The run or write hooks on a root that govern `unit` (ADR 0187), in install order, or `null`
@@ -8186,14 +8179,9 @@ class Capsules {
    * marker the unit carries. */
   static sees(ext: Capsule.Binding, unit: object): boolean {
     const governed = Capsules.wired.get(ext)!.governed;
-    if (governed === undefined || governed.units.has(unit)) return true;
-    return Capsules.carries(unit, governed.markers);
-  }
-
-  /** Whether `unit` carries the fact of one of `markers` in its `tags`. */
-  static carries(unit: object, markers: readonly Tag.Handle<unknown>[]): boolean {
+    if (governed === undefined || governed.has(unit)) return true;
     const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] }).tags;
-    return facts?.some((fact) => markers.includes(fact.tag)) === true;
+    return facts?.some((fact) => governed.has(fact.tag)) === true;
   }
 
   /** A span for a capsule's start or close hook, named `<name>.start` with the attribute
