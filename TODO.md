@@ -90,6 +90,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/erosion-facts** — ADR 0186. `tinker.graph` format 4: `branches{n}` on each operation line; `outside <folder> files{n} lines{m}` lines; `tinker/plain` reads `Object.freeze(v)` as `v`; `core/operation` skill entry "a long run body". From the SCB erosion work (project files `slopbench/handover-erosion-facts.md`).
+  Owner: Claude lead (thread "Add erosion facts to tinker check"); Opus writer, Opus reviewer.
+  Next: writer builds on `cli/erosion-facts`.
+  Verify: a fixture op with 3 branches, one in a closure, prints `branches{3}`; `run: named` prints `branches{?}`; a fixture with `lib/a.ts` prints `outside lib files{1} lines{n}` and an ignored `dist/` adds nothing; a format 3 file is one finding; `const f = Object.freeze(() => 1); f()` inside a `run` is one `tinker/plain` finding (red on main first); `apps/site` and `examples/welcome` graphs rewritten; `vp check`, cli tests, `vp run skills`, `vp run prose` green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
