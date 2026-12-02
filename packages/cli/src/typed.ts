@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type {
   Identifier,
@@ -64,20 +64,29 @@ export declare namespace Typed {
 export const tsrsWhy = "`types` in tinker.json names it; add its package";
 
 /**
- * Where the app's own `tsrs/sync` is: the nearest `node_modules` at or above `root`, as
- * Node finds a package. No answer means the app has no `tsrs`. Any other failure, such as a
- * `tsrs` with no `./sync` export, is thrown as Node gave it: "add its package" would be wrong.
+ * The app's own copy: the nearest `node_modules/<path>` at or above `root`. `NODE_PATH` is
+ * not read: a pnpm shim sets it to the store of the repo that runs the CLI, not the app's
+ * (ADR 0190). The types stage, lint and the graph all find their tool this way.
+ */
+export function inNodeModules(root: string, path: string): string | undefined {
+  for (let dir = root; ; dir = dirname(dir)) {
+    const found = join(dir, "node_modules", path);
+    if (existsSync(found)) return found;
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+/**
+ * Where the app's own `tsrs/sync` is. No `tsrs` folder means the app has no `tsrs`. Node
+ * loads the entry from the folder found, so any other failure, such as a `tsrs` with no
+ * `./sync` export, is Node's own error: "add its package" would be wrong.
  */
 function tsrsAt(root: string) {
-  const require = createRequire(join(root, "package.json"));
-  try {
-    return { require, path: require.resolve("tsrs/sync") };
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "MODULE_NOT_FOUND") {
-      return undefined;
-    }
-    throw error;
-  }
+  const folder = inNodeModules(root, "tsrs");
+  if (!folder) return undefined;
+
+  const require = createRequire(join(folder, "package.json"));
+  return { require, path: require.resolve("tsrs/sync") };
 }
 
 /**

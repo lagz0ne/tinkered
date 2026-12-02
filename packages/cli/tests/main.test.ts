@@ -10,6 +10,28 @@ import { check, isError, main } from "@/index";
 
 const folders: string[] = [];
 
+/** The CLI's own entry, run in a child process. */
+const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+
+/**
+ * Lets plain Node run the CLI's source: it adds the `.ts` ending the source leaves out, as Vite
+ * does for the tests. A child process is the only way to set `NODE_PATH`: Node reads it once,
+ * at start.
+ */
+const tsEndings = `data:text/javascript,${encodeURIComponent(`
+import { registerHooks } from "node:module";
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (!specifier.startsWith(".")) throw error;
+      return next(\`\${specifier}.ts\`, context);
+    }
+  },
+});
+`)}`;
+
 afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
@@ -239,15 +261,29 @@ test("a root that is not there exits 2, before any check", () => {
   });
 });
 
-test("tinker graph with types: tsrs and no tsrs installed exits 2 and names the key", () => {
-  const folder = appOf({ "src/a.ts": `export {};\n`, "tinker.json": `{ "types": "tsrs" }` });
+test(
+  "tinker graph with types: tsrs and no tsrs installed exits 2 and names the key, NODE_PATH or not",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/a.ts": `export {};\n`, "tinker.json": `{ "types": "tsrs" }` });
+    const store = appOf({
+      "tsrs/package.json": `{ "name": "tsrs", "exports": { "./sync": "./sync.js" } }`,
+      "tsrs/sync.js": "",
+    });
+    const env = { ...process.env, NODE_PATH: store };
 
-  expect(main(["graph", folder], "/")).toEqual({
-    code: 2,
-    out: "",
-    err: "tinker graph: no tsrs: `types` in tinker.json names it; add its package\n",
-  });
-});
+    const run = spawnSync(process.execPath, ["--import", tsEndings, cli, "graph", folder], {
+      encoding: "utf8",
+      env,
+    });
+
+    expect({ code: run.status, out: run.stdout, err: run.stderr }).toEqual({
+      code: 2,
+      out: "",
+      err: "tinker graph: no tsrs: `types` in tinker.json names it; add its package\n",
+    });
+  },
+);
 
 test("a tsrs with no ./sync export is not called missing: Node's own error stands", () => {
   const folder = appOf({
@@ -266,7 +302,6 @@ test(
   { timeout: 60_000 },
   () => {
     const folder = appOf({ "src/a.ts": `export {};\n` });
-    const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
     const run = spawnSync("bun", [cli, "check", folder], { encoding: "utf8" });
 

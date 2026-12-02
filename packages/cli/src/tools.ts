@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getLeadingCommentRanges, getTrailingCommentRanges } from "typescript-api/ast";
@@ -19,7 +19,7 @@ import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
 import { gates, taught } from "./rules";
-import { sourceOf, tsrsWhy } from "./typed";
+import { inNodeModules, sourceOf, tsrsWhy } from "./typed";
 import type { Typed } from "./typed";
 
 export declare namespace Tools {
@@ -69,15 +69,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The app's own copy of a tool: the nearest `node_modules/.bin/<name>` at or above `root`. */
-function binOf(root: string, name: string): string | undefined {
-  for (let dir = root; ; dir = dirname(dir)) {
-    const bin = join(dir, "node_modules", ".bin", name);
-    if (existsSync(bin)) return bin;
-    if (dirname(dir) === dir) return undefined;
-  }
-}
-
 /**
  * Run a tool in the app's folder. `stdout` is the tool's answer; `output` is all it said, and
  * why it could not start, for a failure.
@@ -90,7 +81,9 @@ function run(root: string, bin: string, args: readonly string[], env?: NodeJS.Pr
 }
 
 function needed(root: string, name: string, why: string) {
-  return binOf(root, name) ?? raise("MissingTool", { tool: name, reason: why });
+  return (
+    inNodeModules(root, join(".bin", name)) ?? raise("MissingTool", { tool: name, reason: why })
+  );
 }
 
 /** Why the app needs the tool the `types` stage runs. */

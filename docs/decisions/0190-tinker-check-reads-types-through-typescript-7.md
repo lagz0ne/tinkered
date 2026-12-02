@@ -113,7 +113,10 @@ own code is 0.2 s of the 13.6 s.
    - lint: `OXLINT_TSGOLINT_PATH` set to the
      app's `tsrs-lint` (oxlint's own knob for
      its type-aware backend);
-   - graph: `tsrs/sync` in place of TS 7.
+   - graph: `tsrs/sync` in place of TS 7,
+     from the app's own `node_modules`, as the
+     types stage finds its bin (`NODE_PATH` is
+     not read).
      It lands only once each app gives the same
      graph and the same findings with it.
      Hedl lint, probe: 8.5 s with tsgolint,
