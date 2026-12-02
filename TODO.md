@@ -30,11 +30,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: after cli/event-target.
   Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
 
-- **cli/upgrade** — ADR 0192 decisions 2-4: the notice, `tinker upgrade`, `--from`.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
-  Next: after cli/event-target (it builds `--from`). Q2 = A: one command, lockfile finds the package manager.
-  Verify: tests with a fake registry and a fake package manager; README CLI part and `docs/upgrade.md` name it.
-
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -100,6 +95,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/upgrade** — ADR 0192 decisions 2-3: the notice, `tinker upgrade` with no `--from` (fetch, write versions, install, start the new CLI with `--from`).
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target` (on top of card 1).
+  Next: the notice module and its tests, then `tinker upgrade`, then docs and the ADR 0192 "As built" part.
+  Verify: tests with a fake registry and a fake package manager; README CLI part and `docs/upgrade.md` name it.
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

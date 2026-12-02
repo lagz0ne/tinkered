@@ -14,6 +14,8 @@ import { applyGaps } from "./gaps";
 import { graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
 import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
+import { latestUrl, startNotice, withNotice } from "./notice";
+import type { Notice } from "./notice";
 import { readPins } from "./pins";
 import type { Pins } from "./pins";
 import { rules } from "./rules";
@@ -23,11 +25,27 @@ import { runStage, runTests, runTools } from "./tools";
 import type { Tools } from "./tools";
 import type { Typed } from "./typed";
 import { withTypes } from "./typed";
-import { cliVersion, upgradeFrom } from "./upgrade";
+import { upgradeFrom, upgradeTo } from "./upgrade";
+import { cliVersion } from "./version";
 
 export declare namespace Main {
-  /** What the command would print and exit with. Nothing is printed here. */
-  type Result = { code: number; out: string; err: string };
+  /**
+   * What the command would print and exit with. Nothing is printed here. `latest` is the
+   * notice's fetch of npm's latest version, when one is running: the bin drops it at its end.
+   */
+  type Result = { code: number; out: string; err: string; latest?: Notice.Fetch };
+  /**
+   * What a run knows of its own process. `version` is the CLI's own (its `package.json`).
+   * `env` names `CI`, `NO_UPDATE_NOTIFIER` and the cache folder of the notice, and the
+   * `PATH` of the tools `tinker upgrade` starts. `registry` answers npm's latest version of
+   * the CLI. `now` is ms since the epoch: the age of the notice's cache.
+   */
+  type Self = {
+    version: string;
+    env: Readonly<Record<string, string | undefined>>;
+    registry: string;
+    now: number;
+  };
   /** A finding as it prints: the skill's `Right:` lines, or the tool's own hint. */
   type Finding = Omit<Tools.Found, "help"> & { fix: string[]; skill?: string };
   /**
@@ -68,7 +86,7 @@ const usage = `usage:
   tinker pins [root] [--since <ref>] [--json]
   tinker skill list
   tinker skill load <skill>
-  tinker upgrade [root] --from <version>
+  tinker upgrade [root] [--from <version>]
 
 check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
 gate, the cast gate), then its rules (Tinker's rules and the app's other lint), then its
@@ -95,10 +113,17 @@ files that reach the fact, and prints each mutant they let live. --since <ref> k
 ops whose lines changed since ref. A live mutant is a fact, never a failure: either dead API
 or a missing check, and the reader judges. Exit 1 only when it cannot run.
 
-upgrade --from <version> runs each codemod past that version, up to this CLI's own, in
-version order: it rewrites the app's code for the API each version changed. It refuses a git
-tree with changes under the root (package.json and the lockfiles aside), so the diff is only
-the upgrade. It never commits. Then run \`tinker check --write\` and read the diff.
+upgrade moves the app to npm's latest Tinker: it writes that version into each @tinkered/*
+key of package.json, runs the install of the package manager its lockfile names, then starts
+the new CLI as upgrade --from this version. --from <version> runs each codemod past that
+version, up to this CLI's own, in version order: it rewrites the app's code for the API each
+version changed. Both refuse a git tree with changes under the root (package.json and the
+lockfiles aside), so the diff is only the upgrade. Neither commits. Then run
+\`tinker check --write\` and read the diff.
+
+check, graph and pins print two lines above their last block when npm has a newer CLI. They
+read a cache that a fetch, at most once a day, writes. CI, NO_UPDATE_NOTIFIER or --json turn
+it off.
 `;
 
 /** One line per gaps row: marked lines over the row's count, as `G3 5/5`. */
@@ -506,13 +531,13 @@ function pinsCommand(cwd: string, args: readonly string[]): Main.Result {
   }
 }
 
-/** `tinker upgrade`'s words: a root and `--from <version>`; any other is no call. */
+/** `tinker upgrade`'s words: a root, and `--from <version>` or none; any other is no call. */
 function upgradeCall(args: readonly string[]) {
   const options = { from: { type: "string" } } as const;
   try {
     const { values, positionals } = parseArgs({ args: [...args], options, allowPositionals: true });
     const [root = ".", ...rest] = positionals;
-    return rest.length || values.from === undefined ? undefined : { root, from: values.from };
+    return rest.length ? undefined : { root, from: values.from };
   } catch (error) {
     if (
       error instanceof Error &&
@@ -525,13 +550,13 @@ function upgradeCall(args: readonly string[]) {
   }
 }
 
-/** Run the codemods past `--from` over the app (ADR 0192). */
-function upgradeCommand(cwd: string, args: readonly string[], version: string): Main.Result {
+/** Move the app to npm's latest Tinker, or run the codemods past `--from` (ADR 0192). */
+function upgradeCommand(cwd: string, args: readonly string[], self: Main.Self): Main.Result {
   const call = upgradeCall(args);
   if (!call) return { code: 2, out: "", err: usage };
   const root = resolve(cwd, call.root);
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker upgrade: no folder at ${root}\n` };
-  return upgradeFrom(root, call.from, version);
+  return call.from === undefined ? upgradeTo(root, self) : upgradeFrom(root, call.from, self);
 }
 
 function skillCommand(root: string, args: readonly string[]): Main.Result {
@@ -556,18 +581,41 @@ function flagsOf(command: string): readonly string[] {
 
 /**
  * The command, without the process: `argv` is what follows the program name, and `cwd` is
- * the folder a relative root starts from. `version` is the CLI's own, from its `package.json`;
- * `tinker upgrade` reads it. Exit 0 is done, 1 is a finding, 2 is a call, a config or a tool
- * the command cannot use.
+ * the folder a relative root starts from. `self` is what the run knows of its process; a test
+ * passes its own. Exit 0 is done, 1 is a finding, 2 is a call, a config or a tool the command
+ * cannot use.
+ *
+ * `check`, `graph` and `pins` carry the notice (ADR 0192 decision 2): the cached latest
+ * version, when it is newer, goes above the output's last block, and a stale cache starts a
+ * fetch the result hands back. `--json` turns it off.
  */
 export function main(
   argv: readonly string[],
   cwd: string,
-  version: string = cliVersion(),
+  self: Main.Self = {
+    version: cliVersion(),
+    env: process.env,
+    registry: latestUrl,
+    now: Date.now(),
+  },
 ): Main.Result {
+  const [command = ""] = argv;
+  const noticed = noticeCommands.includes(command) && !argv.includes("--json");
+  const { latest, fetch } = noticed ? startNotice(self.env, self.registry, self.now) : {};
+
+  const result = commandOf(argv, cwd, self);
+  const out = withNotice(result.out, latest, self.version);
+  return fetch ? { ...result, out, latest: fetch } : { ...result, out };
+}
+
+/** The commands whose output ends in a summary line, so the notice can go above it. */
+const noticeCommands = ["check", "graph", "pins"];
+
+/** Run the command `argv` names. */
+function commandOf(argv: readonly string[], cwd: string, self: Main.Self): Main.Result {
   const [command, ...args] = argv;
   try {
-    if (command === "upgrade") return upgradeCommand(cwd, args, version);
+    if (command === "upgrade") return upgradeCommand(cwd, args, self);
     return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
   } catch (error) {
     const ran = `tinker ${argv.find((arg) => !arg.startsWith("-"))}`;

@@ -24,6 +24,8 @@ export default defineConfig({
   test: {
     /** Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours). */
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**"],
+    /** No notice, and no fetch of npm, unless a test passes its own `self` to `main`. */
+    env: { NO_UPDATE_NOTIFIER: "1" },
     server: { deps: { inline: ["vite-plus"] } },
   },
 });

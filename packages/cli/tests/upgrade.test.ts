@@ -117,6 +117,9 @@ function appOf(files: Record<string, string>, committed = false) {
   return folder;
 }
 
+/** A run of the 0.37.0 CLI: no notice, no registry, the test's own `PATH`. */
+const self = { version: "0.37.0", env: { PATH: process.env.PATH }, registry: "data:,", now: 0 };
+
 const read = (folder: string, path: string) => readFileSync(join(folder, path), "utf8");
 
 test(
@@ -125,7 +128,7 @@ test(
   () => {
     const folder = appOf({ "src/tap.ts": tapBefore, "src/ask.ts": askBefore });
 
-    const { code, out } = main(["upgrade", folder, "--from", "0.36.12"], "/", "0.37.0");
+    const { code, out } = main(["upgrade", folder, "--from", "0.36.12"], "/", self);
 
     expect({ tap: read(folder, "src/tap.ts"), ask: read(folder, "src/ask.ts") }).toEqual({
       tap: tapAfter,
@@ -142,9 +145,9 @@ test(
 
 test("a second upgrade --from 0.36.12 changes nothing", { timeout: 60_000 }, () => {
   const folder = appOf({ "src/tap.ts": tapBefore, "src/ask.ts": askBefore });
-  main(["upgrade", folder, "--from", "0.36.12"], "/", "0.37.0");
+  main(["upgrade", folder, "--from", "0.36.12"], "/", self);
 
-  const { code, out } = main(["upgrade", folder, "--from", "0.36.12"], "/", "0.37.0");
+  const { code, out } = main(["upgrade", folder, "--from", "0.36.12"], "/", self);
 
   expect({ tap: read(folder, "src/tap.ts"), ask: read(folder, "src/ask.ts") }).toEqual({
     tap: tapAfter,
@@ -165,7 +168,7 @@ test(
     writeFileSync(join(folder, "src/new.ts"), "export {};\n");
     writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "app", version: "1.0.0" }));
 
-    const { code, err } = main(["upgrade", folder, "--from", "0.36.12"], "/", "0.37.0");
+    const { code, err } = main(["upgrade", folder, "--from", "0.36.12"], "/", self);
 
     expect(err).toBe(
       "tinker upgrade: commit or drop the changes first, so the diff is only the upgrade: " +
@@ -179,7 +182,7 @@ test(
 test("upgrade --from 0.37.0 runs no codemod", { timeout: 60_000 }, () => {
   const folder = appOf({ "src/tap.ts": tapBefore });
 
-  const { code, out } = main(["upgrade", folder, "--from", "0.37.0"], "/", "0.37.0");
+  const { code, out } = main(["upgrade", folder, "--from", "0.37.0"], "/", self);
 
   expect(out).toBe(
     "no codemod is past 0.37.0\nNext: run `tinker check --write`, then read the diff.\n",
@@ -191,13 +194,16 @@ test("upgrade --from 0.37.0 runs no codemod", { timeout: 60_000 }, () => {
 test("upgrade runs no codemod newer than the CLI itself", { timeout: 60_000 }, () => {
   const folder = appOf({ "src/tap.ts": tapBefore });
 
-  const { out } = main(["upgrade", folder, "--from", "0.36.0"], "/", "0.36.12");
+  const { out } = main(["upgrade", folder, "--from", "0.36.0"], "/", {
+    ...self,
+    version: "0.36.12",
+  });
 
   expect(out.split("\n")[0]).toBe("no codemod is past 0.36.0");
 });
 
 test("upgrade --from with no version is exit 2", () => {
-  const { code, err } = main(["upgrade", "/", "--from", "latest"], "/", "0.37.0");
+  const { code, err } = main(["upgrade", "/", "--from", "latest"], "/", self);
 
   expect(err).toBe("tinker upgrade: --from latest is no version, as 0.36.12\n");
   expect(code).toBe(2);
