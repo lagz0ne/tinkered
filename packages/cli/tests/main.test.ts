@@ -239,6 +239,16 @@ test("a root that is not there exits 2, before any check", () => {
   });
 });
 
+test("tinker graph with types: tsrs and no tsrs installed exits 2 and names the key", () => {
+  const folder = appOf({ "src/a.ts": `export {};\n`, "tinker.json": `{ "types": "tsrs" }` });
+
+  expect(main(["graph", folder], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: "tinker graph: no tsrs: `types` in tinker.json names it; add its package\n",
+  });
+});
+
 test(
   "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
   { timeout: 60_000 },

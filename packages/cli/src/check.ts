@@ -2,6 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 
 import { findBarrel } from "./barrel";
+import { configName, configOf } from "./config";
 import { raise } from "./errors";
 import { appCode } from "./exits";
 import { applyGaps } from "./gaps";
@@ -60,8 +61,9 @@ export declare namespace Check {
      */
     stages?: readonly string[];
     /**
-     * The tool the `types` stage runs (ADR 0190): `tsc` (the default) or `tsrs`, from the
-     * app's `node_modules/.bin`, with the same flags. Each prints the same error lines.
+     * The types engine (ADR 0190): `tsc` (the default) or `tsrs`. `tsrs` swaps all three
+     * type users: the `types` stage runs the app's `tsrs` bin, lint runs its `tsrs-lint`,
+     * and the graph reads the app's `tsrs/sync`. Each gives the same findings.
      */
     types?: Types;
     /**
@@ -91,123 +93,6 @@ const pageFiles = ["src/**"];
 
 /** A page file by its ending; a `.server.` file never reaches the page. */
 const pageFile = /(?<!\.server|\.d)\.[mc]?[jt]sx?$/;
-
-const configName = "tinker.json";
-
-/** The name before ADR 0156: a file by this name alone stops the run with the new name. */
-const oldName = "tinker-analyze.json";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isReasons(value: unknown) {
-  return isRecord(value) && Object.values(value).every((reason) => typeof reason === "string");
-}
-
-function isEntries(value: unknown) {
-  return isRecord(value) && Object.values(value).every(isReasons);
-}
-
-function isGlobs(value: unknown) {
-  return Array.isArray(value) && value.every((glob) => typeof glob === "string");
-}
-
-/** A `*` part stands for whole label parts: `issues*` is no pattern. */
-function isPattern(value: unknown) {
-  return (
-    typeof value === "string" &&
-    value.split(".").every((part) => part === "*" || (part !== "" && !part.includes("*")))
-  );
-}
-
-/** A rule selects by `writes` or by `uses`: one of the two, never both. */
-function isRule(value: unknown) {
-  if (!isRecord(value) || typeof value.calls !== "string") return false;
-  const { writes, uses } = value;
-  if ((writes === undefined) === (uses === undefined)) return false;
-  return isPattern(writes ?? uses) && (value.except === undefined || isReasons(value.except));
-}
-
-/** A command's name, as `node_modules/.bin` holds it: no path, no flag, no shell line. */
-function isCommands(value: unknown) {
-  return (
-    Array.isArray(value) &&
-    value.every((name) => typeof name === "string" && /^[\w.-]+$/.test(name))
-  );
-}
-
-/** A limit in whole or tenth KB, as size-limit writes one: `"170 KB"`, `"12.5 KB"`. */
-const limitText = /^\d+(?:\.\d)? KB$/;
-
-/** An entry is a page (`.html`) or a cmd (`.ts`, `.tsx`), each with its limit and reason. */
-function isBudgets(value: unknown) {
-  return (
-    isRecord(value) &&
-    Object.entries(value).every(
-      ([entry, budget]) =>
-        /\.(?:html|tsx?)$/.test(entry) &&
-        isRecord(budget) &&
-        typeof budget.limit === "string" &&
-        limitText.test(budget.limit) &&
-        typeof budget.reason === "string",
-    )
-  );
-}
-
-/** Each part of the config: where it is, the test it passes, and what to say when it fails. */
-const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean, why: string][] = [
-  [[], isRecord, "the file is not an object"],
-  [["plain"], isRecord, "`plain` and `page` are objects"],
-  [["page"], isRecord, "`plain` and `page` are objects"],
-  [["plain", "entries"], isEntries, "`plain.entries` maps a file to its names and reasons"],
-  [["page", "files"], isGlobs, "`page.files` is a list of globs"],
-  [["page", "skip"], isReasons, "`page.skip` maps a glob to a reason"],
-  [["gaps"], (value) => typeof value === "string", "`gaps` is the path of the gaps doc"],
-  [["tests"], (value) => typeof value === "string", "`tests` is the command that runs the tests"],
-  [["graph"], isRecord, "`graph` is an object"],
-  [
-    ["graph", "rules"],
-    (value) => Array.isArray(value) && value.every(isRule),
-    "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
-  ],
-  [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
-  [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
-  [
-    ["budgets"],
-    isBudgets,
-    '`budgets` maps a `.html` or `.ts` entry to { limit: "<n> KB", reason }',
-  ],
-];
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return raise("BadConfig", { path: configName, reason: "the file is not JSON" });
-  }
-}
-
-/** The config's one door: the file's JSON becomes a `Check.Config`, or the run stops. */
-function readConfig(root: string): Check.Config {
-  const config = parse(readFileSync(join(root, configName), "utf8"));
-
-  for (const [keys, ok, reason] of parts) {
-    const value = keys.reduce((at, key) => (isRecord(at) ? at[key] : undefined), config);
-    if (keys.length && value === undefined) continue;
-    if (!ok(value)) raise("BadConfig", { path: configName, reason });
-  }
-  return config as Check.Config;
-}
-
-/** The app's `tinker.json`, read once at its door; an app with none has every key absent. */
-export function configOf(root: string): Check.Config {
-  if (globSync(configName, { cwd: root }).length) return readConfig(root);
-  if (globSync(oldName, { cwd: root }).length) {
-    raise("BadConfig", { path: oldName, reason: `rename this file to ${configName}` });
-  }
-  return {};
-}
 
 /** The files a glob names that `keep` accepts: a glob may also name a folder. */
 function sourcesOf(root: string, pattern: string, keep: RegExp): Check.Source[] {
@@ -269,10 +154,11 @@ export function readApp(app: Typed.App) {
 
 /**
  * Read the app at `root` and answer every broken rule. It runs no app code. It reads types
- * through TS 7's own process, which it starts and closes. A `tinker.json` at the root holds
- * the app's own exceptions.
+ * through the engine's own process (TS 7, or the app's `tsrs`), which it starts and closes. A
+ * `tinker.json` at the root holds the app's own exceptions.
  *
  * @throws `BadConfig` when that file is not the shape `Check.Config` names.
+ * @throws `MissingTool` when that file names `tsrs` and the app has no `tsrs`.
  * @throws `NeedsNode` under Bun, before any work: TS 7's API runs only under Node (ADR 0190).
  */
 export function check(root: string): Check.Report {

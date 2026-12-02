@@ -322,6 +322,19 @@ test(
 );
 
 test(
+  "with types: tsrs, the app's tsrs reads the same graph (ADR 0190)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/ops.ts": ops, "tinker.json": `{ "types": "tsrs" }` });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(code).toBe(0);
+    expect(out).toBe(golden);
+  },
+);
+
+test(
   "code that matches its tinker.graph passes, with Windows line ends too",
   { timeout: 60_000 },
   () => {

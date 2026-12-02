@@ -529,8 +529,18 @@ export function main(argv: readonly string[], cwd: string): Main.Result {
   try {
     return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
   } catch (error) {
-    if (!isError(error, "NeedsNode")) throw error;
     const ran = `tinker ${argv.find((arg) => !arg.startsWith("-"))}`;
+
+    if (isError(error, "BadConfig")) {
+      const { path, reason } = error.payload;
+      return { code: 2, out: "", err: `${path}: ${reason}\n` };
+    }
+    if (isError(error, "MissingTool")) {
+      const { tool, reason } = error.payload;
+      return { code: 2, out: "", err: `${ran}: no ${tool}: ${reason}\n` };
+    }
+
+    if (!isError(error, "NeedsNode")) throw error;
     const why = `the TypeScript 7 API cannot run under ${error.payload.runtime}`;
     return {
       code: 2,

@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import type {
@@ -20,6 +21,8 @@ import {
 import { API } from "typescript-api/sync";
 import type { Checker as TsChecker, Project, Symbol as TsSymbol } from "typescript-api/sync";
 
+import type { Check } from "./check";
+import { configOf } from "./config";
 import { raise } from "./errors";
 
 export declare namespace Typed {
@@ -50,16 +53,51 @@ export declare namespace Typed {
   };
 }
 
+/** Why the app needs `tsrs`: the same words for each of its three uses. */
+export const tsrsWhy = "`types` in tinker.json names it; add its package";
+
 /**
- * Open TS 7 at the app's root, give `read` the app, then close TS 7's process, also on a
- * throw: one process serves one run (ADR 0190).
+ * Where the app's own `tsrs/sync` is: the nearest `node_modules` at or above `root`, as
+ * Node finds a package. No answer, for any reason, means the app has no `tsrs` to run.
+ */
+function tsrsAt(root: string) {
+  const require = createRequire(join(root, "package.json"));
+  try {
+    return { require, path: require.resolve("tsrs/sync") };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The engine's API (ADR 0190 decision 5): TS 7 from the CLI's own copy, or `tsrs/sync` from
+ * the app's, when `types` in `tinker.json` names `tsrs`. `tsrs` ships TS 7.1's API files
+ * as they are, kinds and flags too, so the CLI reads its nodes with its own `typescript-api`.
+ *
+ * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`.
+ */
+function apiOf(root: string, types: Check.Types) {
+  if (types === "tsc") return API;
+  const tsrs = tsrsAt(root);
+  if (!tsrs) return raise("MissingTool", { tool: "tsrs", reason: tsrsWhy });
+
+  const engine: { API: typeof API } = tsrs.require(tsrs.path);
+  return engine.API;
+}
+
+/**
+ * Open the engine `types` in `tinker.json` names at the app's root, give `read` the app,
+ * then close the engine's process, also on a throw: one process serves one run (ADR 0190).
  *
  * @throws `NeedsNode` under Bun, before any work: TS 7's sync API reads `stdout._handle.fd`,
  * which Bun does not have.
+ * @throws `BadConfig` when `tinker.json` is not the shape `Check.Config` names.
+ * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`.
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
   if (process.versions.bun) raise("NeedsNode", { runtime: "Bun" });
-  const api = new API({ cwd: root });
+  const Engine = apiOf(root, configOf(root).types ?? "tsc");
+  const api = new Engine({ cwd: root });
   try {
     return read(openApp(root, api));
   } finally {

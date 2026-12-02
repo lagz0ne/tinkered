@@ -3,7 +3,7 @@ import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { configOf } from "./check";
+import { configOf } from "./config";
 import { raise } from "./errors";
 import { graphOf, slotMark, unseen } from "./graph";
 import type { Graph } from "./graph";

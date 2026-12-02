@@ -19,7 +19,7 @@ import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
 import { gates, taught } from "./rules";
-import { sourceOf } from "./typed";
+import { sourceOf, tsrsWhy } from "./typed";
 import type { Typed } from "./typed";
 
 export declare namespace Tools {
@@ -82,8 +82,8 @@ function binOf(root: string, name: string): string | undefined {
  * Run a tool in the app's folder. `stdout` is the tool's answer; `output` is all it said, and
  * why it could not start, for a failure.
  */
-function run(root: string, bin: string, args: readonly string[]) {
-  const done = spawnSync(bin, args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+function run(root: string, bin: string, args: readonly string[], env?: NodeJS.ProcessEnv) {
+  const done = spawnSync(bin, args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, env });
   const error = done.error ? `${done.error.message}\n` : "";
   const stdout = done.stdout ?? "";
   return { status: done.status, stdout, output: `${error}${stdout}${done.stderr ?? ""}` };
@@ -96,7 +96,7 @@ function needed(root: string, name: string, why: string) {
 /** Why the app needs the tool the `types` stage runs. */
 const typesWhy = {
   tsc: "the app has a tsconfig.json; add typescript",
-  tsrs: "`types` in tinker.json names it; add its package",
+  tsrs: tsrsWhy,
 };
 
 /**
@@ -212,14 +212,25 @@ function offGates(root: string, bin: string) {
   return aware ? off : ["options.typeAware", ...off];
 }
 
+/**
+ * The env of the lint run. With `types: "tsrs"`, oxlint's type-aware rules run on the app's
+ * `tsrs-lint` in place of `tsgolint`: `OXLINT_TSGOLINT_PATH` is oxlint's own switch for it
+ * (ADR 0190 decision 5). The run keeps the rest of the env.
+ */
+function lintEnv(root: string, tool: Check.Types) {
+  if (tool === "tsc") return undefined;
+  return { ...process.env, OXLINT_TSGOLINT_PATH: needed(root, "tsrs-lint", tsrsWhy) };
+}
+
 /** `vp lint`: a gate's error goes to `types`, every other error to `rules`. */
-function lint(root: string) {
+function lint(root: string, tool: Check.Types) {
   const bin = needed(root, "vp", "the app has a vite.config; add vite-plus");
   const off = offGates(root, bin);
   const types: Tools.Found[] = [];
   const rules: Tools.Found[] = [];
 
-  for (const diagnostic of lintReport(run(root, bin, ["lint", "--format", "json"]))) {
+  const args = ["lint", "--format", "json"];
+  for (const diagnostic of lintReport(run(root, bin, args, lintEnv(root, tool)))) {
     const { code, message, help, filename: path, span } = diagnostic;
     const line = span?.line ?? 1;
 
@@ -347,7 +358,8 @@ function once(app: Typed.App, found: readonly Tools.Found[]) {
  * `tsc`, a `vite.config` for `vp lint`. The command has no config of its own for either.
  *
  * `sources` are the app files the rules read: a comment there that turns a gate off is a
- * `types` finding. `tool` is the one `tinker.json` names in place of `tsc`.
+ * `types` finding. `tool` is the engine `tinker.json` names: with `tsrs`, the stage runs
+ * `tsrs` in place of `tsc`, and lint runs on `tsrs-lint`.
  *
  * @throws `MissingTool` when the config is there but the tool is not installed.
  * @throws `ToolFailed` when a tool fails and prints no finding.
@@ -369,7 +381,7 @@ export function runTools(
   } else skipped.push(`${tool} (no tsconfig.json)`);
 
   if (globSync(viteConfig, { cwd: root }).length) {
-    const found = lint(root);
+    const found = lint(root, tool);
     types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
     rules.push(...found.rules);
     ran.push("lint");
