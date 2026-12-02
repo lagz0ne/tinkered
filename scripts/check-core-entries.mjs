@@ -102,7 +102,9 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // close hooks, run and write hooks routed by namespace) raised it by 358 B (Duke 2026-12-02
 // 02:19 UTC: 24719 B with 7 merged copies; 03:27 UTC: drop the merge, its speed and slots are
 // not measured, so 24792 B).
-const coreCap = 24792;
+// 0.37.0 removes the run event's `op` and `is` and the write event's `cell` (ADR 0187): 30 B
+// less, so the cap moved down by as much, 24792 to 24762.
+const coreCap = 24762;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -115,7 +117,8 @@ const coreCap = 24792;
 // ADR 0187 with #79 raised it by 114 B, measured after the rebase on #79 (Duke 2026-12-01 13:21
 // UTC: +77 B; 14:46 UTC: 35302 B).
 // ADR 0191 moved it by the same Core code: +343 B (with Duke's 24792 B no-rpc cap, 2026-12-02).
-const runtimeCap = 35645;
+// The removal of `op`, `cell` and `is` (ADR 0187) read 29 B less: 35645 to 35616.
+const runtimeCap = 35616;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
