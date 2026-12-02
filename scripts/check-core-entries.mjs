@@ -98,7 +98,10 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // A capsule names what it governs (ADR 0187: govern, isEventFor, labels with an index, start and
 // close spans, the capsules attribute) raised it by 801 B, measured after the rebase on #79
 // (807 B approved, Duke 2026-12-01 13:21 UTC).
-const coreCap = 24434;
+// Two installs of one capsule, told apart by a namespace (#73, ADR 0191: config, cells, start and
+// close hooks, run and write hooks routed by namespace) raised it by 285 B after 7 merged copies
+// gave back 77 B (Duke 2026-12-02 02:19 UTC card: raise to 24719 B).
+const coreCap = 24719;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -110,7 +113,8 @@ const coreCap = 24434;
 // The plain-name count (#82) read 44 B less: the cap moved down by as much, 35232 to 35188.
 // ADR 0187 with #79 raised it by 114 B, measured after the rebase on #79 (Duke 2026-12-01 13:21
 // UTC: +77 B; 14:46 UTC: 35302 B).
-const runtimeCap = 35302;
+// ADR 0191 moved it by the same Core code: +270 B (with Duke's 24719 B no-rpc cap, 2026-12-02).
+const runtimeCap = 35572;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
