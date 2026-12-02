@@ -393,5 +393,5 @@ Duke, 08:19: no split. So:
 - The graph no longer reads `is` for `wraps{}`:
   with no member, it has no symbol to check.
   It reads `isEventFor` only.
-- After `isEventFor`, an event with no typed
-  member gets the cell's `target` and `value`.
+- `Capsule.Own<X>` for a cell gives `target`
+  and `value`; it gave `cell`.

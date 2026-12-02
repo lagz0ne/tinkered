@@ -29,6 +29,10 @@ and `event.is(x)` to `isEventFor(event, x)`. A
 destructure such as `const { op } = event` it
 leaves to you: it prints the place.
 
+0.37.0 removes `event.op`, `event.cell`
+and `event.is`. An app that skips the
+codemod gets type errors.
+
 Then do these in order, and run `tinker check`.
 
 1. **Give each hook a `govern` record.** A
