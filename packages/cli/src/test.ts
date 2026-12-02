@@ -464,10 +464,10 @@ export const exits = capsule({
   hooks: {
     run(event) {
       const { file: to, store: page } = event.config;
-      const label = "label" in event.op ? event.op.label : undefined;
+      const label = "label" in event.target ? event.target.label : undefined;
       if (!label || (!to.present && !page.present && !traced)) return event.next();
 
-      const run = runOf(label, event.op, event.call);
+      const run = runOf(label, event.target, event.call);
       const say = (value: unknown) => reached({ to, page }, label, run, value);
       const out = run ? placeOf().run(run, () => event.next()) : event.next();
       return out instanceof Promise ? out.then(say) : say(out);
@@ -475,7 +475,7 @@ export const exits = capsule({
     write: writes
       ? (event) => {
           const run = placeOf().getStore();
-          const cell = event.cell.label;
+          const cell = event.target.label;
           if (pins?.trace) note(pins.trace, `write\t${run?.label ?? "-"}\t${cell}`);
           if (dropped(run?.label, cell)) return;
 

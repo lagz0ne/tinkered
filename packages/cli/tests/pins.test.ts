@@ -491,7 +491,7 @@ test("a call that a hook makes inside a slot op's run gets no fail", slow, () =>
     ...frame,
     "src/signup/index.server.ts": lab["src/signup/index.server.ts"] ?? "",
     "src/welcome/index.server.ts": lab["src/welcome/index.server.ts"] ?? "",
-    "src/audit.server.ts": `import { capsule, data, operation } from "@tinkered/core";
+    "src/audit.server.ts": `import { capsule, data, isEventFor, operation } from "@tinkered/core";
 import { z } from "zod";
 import { signup } from "@/signup/index.server";
 const noted = data<string[]>({ label: "audit.noted", initial: [] });
@@ -509,7 +509,7 @@ export const audit = capsule({
   govern: { join: signup.join },
   hooks: {
     async run(event) {
-      if (event.is(signup.join)) {
+      if (isEventFor(event, signup.join)) {
         await event.run(note, { input: "join" }, { role: "handler", explain: "Notes each join" });
       }
       return event.next();

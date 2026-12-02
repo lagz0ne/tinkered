@@ -509,7 +509,7 @@ test("a loop over a list slot names the slot, not `?` (#71)", { timeout: 60_000 
  * touches nothing.
  */
 const hooked = [
-  `import { capsule, data, operation, resource, type Operation, type Scope } from "@tinkered/core";`,
+  `import { capsule, data, isEventFor, operation, resource, type Operation, type Scope } from "@tinkered/core";`,
   ``,
   `const seen = data<string[]>({ label: "tap.seen", initial: [] });`,
   ``,
@@ -529,7 +529,7 @@ const hooked = [
   `  exports: { seen },`,
   `  hooks: {`,
   `    run(event) {`,
-  `      if (event.is(send)) {`,
+  `      if (isEventFor(event, send)) {`,
   `        const letter = event.input;`,
   `        event.load(seen, kept).update((list) => [...list, letter]);`,
   `      }`,
@@ -628,16 +628,14 @@ test(
   },
 );
 
-/** `hooked`, with each `event.is(op)` written as `isEventFor(event, op)` (ADR 0187). */
-const hookedFor = hooked
-  .replace("import { capsule,", "import { capsule, isEventFor,")
-  .replace("event.is(send)", "isEventFor(event, send)");
+/** `hooked`, with `isEventFor(event, op)` written as `event.is(op)`, until Core removes it. */
+const hookedIs = hooked.replace("isEventFor(event, send)", "event.is(send)");
 
 test(
-  "a hook that asks isEventFor(event, op) wraps that op, as event.is(op) does (ADR 0187)",
+  "a hook that asks event.is(op) wraps that op, as isEventFor(event, op) does (ADR 0187)",
   { timeout: 60_000 },
   () => {
-    const folder = appOf({ "src/units.ts": hookedFor, "src/ops.ts": "export {};\n" });
+    const folder = appOf({ "src/units.ts": hookedIs, "src/ops.ts": "export {};\n" });
 
     const { code, out } = main(["graph", folder], "/");
 
@@ -648,7 +646,7 @@ test(
 
 /** A hook that asks `isEventFor` about a cell, and about an op it got as a value. */
 const picks = [
-  hookedFor,
+  hooked,
   ``,
   `const picked: Operation.Handle<unknown, string>[] = [send];`,
   ``,

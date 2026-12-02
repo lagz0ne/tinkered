@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { capsule, createScope, data, operation } from "@tinkered/core";
+import { capsule, createScope, data, isEventFor, operation } from "@tinkered/core";
 import { afterAll, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
@@ -173,7 +173,7 @@ const tap = capsule({
   govern: { knock },
   hooks: {
     run(event) {
-      if (event.is(knock)) event.load(seen, kept).update((list) => [...list, "knock"]);
+      if (isEventFor(event, knock)) event.load(seen, kept).update((list) => [...list, "knock"]);
       return event.next();
     },
   },
@@ -418,7 +418,7 @@ test(
       ...configs,
       "tests.mjs": testsOf(["door.open\topened\tdoors.list,doors.shown,tap.seen"], 0),
       "src/ops.ts": [
-        `import { capsule, data, operation } from "@tinkered/core";`,
+        `import { capsule, data, isEventFor, operation } from "@tinkered/core";`,
         ``,
         `const doors = data<string[]>({ label: "doors.list", initial: [] });`,
         ``,
@@ -443,7 +443,9 @@ test(
         `  exports: { seen },`,
         `  hooks: {`,
         `    run(event) {`,
-        `      if (event.is(open)) event.load(seen, kept).update((list) => [...list, "open"]);`,
+        `      if (isEventFor(event, open)) {`,
+        `        event.load(seen, kept).update((list) => [...list, "open"]);`,
+        `      }`,
         `      return event.next();`,
         `    },`,
         `  },`,
