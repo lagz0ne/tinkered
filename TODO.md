@@ -95,16 +95,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/upgrade** — ADR 0192 decisions 2-3: the notice, `tinker upgrade` with no `--from` (fetch, write versions, install, start the new CLI with `--from`).
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target` (on top of card 1).
-  Next: the notice module and its tests, then `tinker upgrade`, then docs and the ADR 0192 "As built" part.
-  Verify: tests with a fake registry and a fake package manager; README CLI part and `docs/upgrade.md` name it.
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **cli/upgrade** — ADR 0192 decisions 2-3: the notice in `check`, `graph` and `pins`; `tinker upgrade` fetches npm's latest, writes `package.json`, installs, and starts the new CLI with `--from`.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target` (on top of cli/event-target).
+  Next: lead review; report at `/home/paseo/plans/event-target/report.md` (card 2 part).
+  Verify: tests with a fake registry (a `data:` URL) and a fake `bun` on PATH pass; README CLI part and `docs/upgrade.md` name it; cli tests 323/323.
 
 - **cli/event-target** — ADR 0187 next ticket, ADR 0192 decisions 4-5. The graph reads `isEventFor(event, x)` for `wraps{}`; `test.ts` and the cli fixtures use `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target`.
