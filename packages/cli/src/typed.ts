@@ -28,9 +28,16 @@ import { raise } from "./errors";
 export declare namespace Typed {
   /**
    * The app as TS 7 reads it, for one run (ADR 0190). `project` is the app's `tsconfig.json`,
-   * when it has one; `held` are the files its program holds, by full path.
+   * when it has one; `held` are the files its program holds, by full path. `config` is
+   * `tinker.json`, read once for the run.
    */
-  type App = { root: string; api: API; project?: Project; held: ReadonlySet<string> };
+  type App = {
+    root: string;
+    config: Check.Config;
+    api: API;
+    project?: Project;
+    held: ReadonlySet<string>;
+  };
   /**
    * The checker calls the CLI makes. One call is one round trip to TS 7's process, so
    * `getSymbolAtLocation` reads each name of the app's files from one batch per file, asked
@@ -58,14 +65,18 @@ export const tsrsWhy = "`types` in tinker.json names it; add its package";
 
 /**
  * Where the app's own `tsrs/sync` is: the nearest `node_modules` at or above `root`, as
- * Node finds a package. No answer, for any reason, means the app has no `tsrs` to run.
+ * Node finds a package. No answer means the app has no `tsrs`. Any other failure, such as a
+ * `tsrs` with no `./sync` export, is thrown as Node gave it: "add its package" would be wrong.
  */
 function tsrsAt(root: string) {
   const require = createRequire(join(root, "package.json"));
   try {
     return { require, path: require.resolve("tsrs/sync") };
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "MODULE_NOT_FOUND") {
+      return undefined;
+    }
+    throw error;
   }
 }
 
@@ -96,22 +107,24 @@ function apiOf(root: string, types: Check.Types) {
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
   if (process.versions.bun) raise("NeedsNode", { runtime: "Bun" });
-  const Engine = apiOf(root, configOf(root).types ?? "tsc");
+  const config = configOf(root);
+  const Engine = apiOf(root, config.types ?? "tsc");
   const api = new Engine({ cwd: root });
   try {
-    return read(openApp(root, api));
+    return read(openApp(root, config, api));
   } finally {
     api.close();
   }
 }
 
 /** The app with its `tsconfig.json` open: TS 7 reads the config, as `tsc` does. */
-function openApp(root: string, api: API): Typed.App {
-  const config = join(root, "tsconfig.json");
-  if (!existsSync(config)) return { root, api, held: new Set() };
+function openApp(root: string, config: Check.Config, api: API): Typed.App {
+  const tsconfig = join(root, "tsconfig.json");
+  if (!existsSync(tsconfig)) return { root, config, api, held: new Set() };
 
-  const [project] = api.createSnapshot({ openProjects: [config] }).getProjects();
-  return { root, api, project, held: new Set(project?.program.getSourceFileNames()) };
+  const [project] = api.createSnapshot({ openProjects: [tsconfig] }).getProjects();
+  const held = new Set(project?.program.getSourceFileNames());
+  return { root, config, api, project, held };
 }
 
 /**

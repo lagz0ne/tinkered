@@ -1352,7 +1352,7 @@ Each exception carries its reason as text.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
 - `budgets`: see The start budget above.
-- `types`: the types engine, `"tsc"`
+- `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types
   stage, lint (`tsrs-lint`) and the graph
   (`tsrs/sync`), all from the app's own

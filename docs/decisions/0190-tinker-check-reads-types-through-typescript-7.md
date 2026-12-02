@@ -1,6 +1,6 @@
 # 0190 `tinker check` reads types through TypeScript 7
 
-Date: 2026-12-01. Status: proposed.
+Date: 2026-12-01. Status: accepted.
 Plan accepted (Duke, 2026-12-01 22:13 UTC,
 "Agreed": types stage first, then the graph on
 the TS 7 API, then `--changed`).
@@ -119,6 +119,11 @@ own code is 0.2 s of the 13.6 s.
      Hedl lint, probe: 8.5 s with tsgolint,
      2.5 s with `tsrs-lint`; 593 findings on
      both, plus 2 warnings, 0 errors on both.
+     Proof (cli/tsrs-engine): `tinker.graph` is
+     byte-equal on 6 apps (site, welcome, Hedl,
+     omarchy-mail, tinker-app, acountee). Hedl's
+     full check: 43.9 s to 23.6 s, median
+     (`benchctl ab`: b is faster).
 6. `tinker check --changed` is parked (Duke,
    2026-12-02 03:52 UTC: "if we are able to do
    that quickly then technically we don't even

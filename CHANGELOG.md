@@ -86,9 +86,9 @@ what is left. The same steps:
   Run it without `--bun`.
 - The budget build runs on Node too. A Vite
   plugin there must not call `Bun.*`.
-- `"types": "tsrs"` swaps the engine for all
-  three type users. Each comes from the app's
-  own `tsrs` package:
+- `"types": "tsrs"` runs `tsrs` for the three
+  steps that read types. Each comes from the
+  app's own `tsrs` package:
   - types stage: the `tsrs` bin;
   - lint: `vp lint` with
     `OXLINT_TSGOLINT_PATH` set to `tsrs-lint`;
@@ -102,10 +102,13 @@ what is left. The same steps:
   acountee.
 - `tsrs-lint` adds `no-meaningless-void-operator`
   warnings (2 on Hedl). Warnings do not fail
-  the check.
+  the check. At `error`, they do.
 - `types: "tsrs"` with no `tsrs` installed:
   exit `2`, "no tsrs". `tinker graph` and
   `tinker pins` say so too, with no stack.
+- `tinker graph` now reads `tinker.json`. A
+  bad file stops it with exit `2`, as
+  `tinker check` does.
 
 ### A capsule names what it governs (ADR 0187)
 

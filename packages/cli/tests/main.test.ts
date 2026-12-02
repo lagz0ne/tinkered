@@ -249,6 +249,18 @@ test("tinker graph with types: tsrs and no tsrs installed exits 2 and names the 
   });
 });
 
+test("a tsrs with no ./sync export is not called missing: Node's own error stands", () => {
+  const folder = appOf({
+    "src/a.ts": `export {};\n`,
+    "tinker.json": `{ "types": "tsrs" }`,
+    "node_modules/tsrs/package.json": `{ "name": "tsrs", "exports": { ".": "./index.js" } }`,
+  });
+
+  const graph = () => main(["graph", folder], "/");
+
+  expect(graph).toThrow(expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }));
+});
+
 test(
   "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
   { timeout: 60_000 },

@@ -2,7 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 
 import { findBarrel } from "./barrel";
-import { configName, configOf } from "./config";
+import { configName } from "./config";
 import { raise } from "./errors";
 import { appCode } from "./exits";
 import { applyGaps } from "./gaps";
@@ -125,11 +125,10 @@ function gapsDoc(root: string, path: string): Check.Source {
  * The app's files and what Tinker's rules find in them, before the gap rule allows any. `doc`
  * is the gaps doc, when the config names one.
  *
- * @throws `BadConfig` when `tinker.json` is not the shape `Check.Config` names.
+ * @throws `BadConfig` when the gaps doc `tinker.json` names does not exist.
  */
 export function readApp(app: Typed.App) {
-  const { root } = app;
-  const config = configOf(root);
+  const { root, config } = app;
   const code = sourcesOf(root, appFiles, appFile);
   const page = pageSources(root, config.page ?? {});
 

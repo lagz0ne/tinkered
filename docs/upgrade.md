@@ -43,3 +43,6 @@ New, no step needed:
 - With `"types": "tsrs"`, lint and the graph
   use the app's `tsrs` too. Add `tsrs` to the
   app's `devDependencies` (ADR 0190).
+- `tsrs-lint` reports `no-meaningless-void-operator`;
+  tsgolint does not. An app that sets that rule
+  to `error` gets new lint errors with `tsrs`.

@@ -1,13 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -270,37 +261,22 @@ test(
   () => {
     const lint = configs["vite.config.ts"].replace(
       `rules: { curly: "error" }`,
-      `rules: { curly: "error", "typescript/no-floating-promises": "error" }`,
+      `rules: { curly: "error", "typescript/no-meaningless-void-operator": "error" }`,
     );
-    const folder = appOf(
-      {
-        "src/a.ts": [`export const one = 1;`, ``, `Promise.resolve(one);`],
-        "vite.config.ts": [lint],
-        "tinker.json": [`{ "types": "tsrs" }`],
-      },
-      false,
-    );
-    const bin = join(folder, "node_modules/.bin");
-    mkdirSync(bin, { recursive: true });
-    for (const name of readdirSync(at("node_modules")).filter((name) => name !== ".bin")) {
-      symlinkSync(at(`node_modules/${name}`), join(folder, "node_modules", name));
-    }
-    for (const name of readdirSync(at("node_modules/.bin")).filter(
-      (name) => name !== "tsrs-lint",
-    )) {
-      symlinkSync(at(`node_modules/.bin/${name}`), join(bin, name));
-    }
-    const ran = join(folder, "tsrs-lint.ran");
-    const real = at("node_modules/.bin/tsrs-lint");
-    writeFileSync(join(bin, "tsrs-lint"), `#!/bin/sh\ntouch "${ran}"\nexec "${real}" "$@"\n`);
-    chmodSync(join(bin, "tsrs-lint"), 0o755);
+    const code = [`let count = 0;`, `void count++;`, `export const total = count;`];
+    const byTsc = appOf({ "src/a.ts": code, "vite.config.ts": [lint] });
+    const byTsrs = appOf({
+      "src/a.ts": code,
+      "vite.config.ts": [lint],
+      "tinker.json": [`{ "types": "tsrs" }`],
+    });
 
-    const { code, out } = main(["check", folder], "/");
+    const tsc = main(["check", byTsc], "/");
+    const tsrs = main(["check", byTsrs], "/");
 
-    expect({ code, heads: heads(out), ran: existsSync(ran) }).toEqual({
-      code: 1,
-      heads: ["src/a.ts:3 tinker/floating"],
-      ran: true,
+    expect({ tsc: heads(tsc.out), tsrs: heads(tsrs.out) }).toEqual({
+      tsc: [],
+      tsrs: ["src/a.ts:2 typescript/no-meaningless-void-operator"],
     });
   },
 );

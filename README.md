@@ -261,10 +261,11 @@ the same flags and print the same lines.
 { "types": "tsrs" }
 ```
 
-**`tsrs` runs all three type users.** With
-`"types": "tsrs"`, lint runs its type-aware
-rules on `tsrs-lint`, and the graph reads types
-through `tsrs`. Each comes from the app's own
+**`tsrs` runs the three steps that read
+types:** the types stage, lint and the graph.
+With `"types": "tsrs"`, lint runs its
+type-aware rules on `tsrs-lint`, and the graph
+reads types through `tsrs`. Each comes from the app's own
 `tsrs` package, so add it to the app's
 `devDependencies`. The findings and
 `tinker.graph` stay the same. Hedl's full
