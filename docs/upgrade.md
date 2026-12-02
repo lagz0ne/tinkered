@@ -22,6 +22,21 @@ Do these in order, then run `tinker check`.
    lines (ADR 0186, 0187). Run
    `tinker check --write`, read the diff, and
    commit it.
+3. **Drop `--bun` from `check:plain`.**
+   `bun --bun tinker check` becomes
+   `tinker check`. The check reads types
+   through the TypeScript 7 API, which runs
+   only on Node. Under Bun it stops with exit
+   `2` (ADR 0190).
+4. **Keep `Bun.*` out of Vite plugins.** The
+   budget build runs in the check's runtime,
+   so now on Node. A plugin that calls
+   `Bun.write` fails there. Use `node:fs`:
+   `mkdirSync` and `writeFileSync`.
 
-New, no step needed: two installs of one
-capsule, each in its own `{ ns }` (ADR 0191).
+New, no step needed:
+
+- Two installs of one capsule, each in its own
+  `{ ns }` (ADR 0191).
+- `"types": "tsrs"` in `tinker.json` runs
+  `tsrs` for the types stage (ADR 0190).

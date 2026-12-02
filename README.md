@@ -225,8 +225,8 @@ Each is a capsule with a slot, a hook or a cell.
 `tinker check` runs these stages in order.
 Only the first stage that fails prints.
 
-1. **types:** the app's `tsc`, the kind gate,
-   the cast gate.
+1. **types:** the app's `tsc` (or `tsrs`), the
+   kind gate, the cast gate.
 2. **rules:** Tinker's rules, then the app's
    lint.
 3. **graph:** the code's graph must match
@@ -245,6 +245,21 @@ Only the first stage that fails prints.
 Only `tinker check: OK` says the work is done.
 Exit `0` is done, `1` has findings, `2` is a
 bad call, config or tool.
+
+**Run it on Node.** `tinker check` reads types
+through the TypeScript 7 API, which runs only
+on Node. Run `tinker check`, not
+`bun --bun tinker check`. Under Bun it stops
+with exit `2` (ADR 0190).
+
+**Pick the types tool.** `"types"` in
+`tinker.json` picks the tool of the types
+stage: `tsc` (the default) or `tsrs`. Both get
+the same flags and print the same lines.
+
+```json
+{ "types": "tsrs" }
+```
 
 **Read a finding.** One line,
 `<file>:<line> <rule id> <what is there>`, then

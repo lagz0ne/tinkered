@@ -31,6 +31,12 @@ what is left. The same steps:
    `tinker.graph`, and commit it. It is format
    4: erosion facts and capsule lines. An app
    with no op needs a `tinker.graph` now too.
+3. **Run `tinker check` on Node.** Drop
+   `--bun`: `bun --bun tinker check` becomes
+   `tinker check`. Under Bun it stops with
+   exit `2`. The budget build runs on Node
+   too, so a Vite plugin must not call
+   `Bun.*`. Use `node:fs`.
 
 ### What is new
 
@@ -53,6 +59,29 @@ what is left. The same steps:
 - The README and the site home cover three
   things: capsule patterns, the CLI and
   performance.
+- CLI: `tinker check` reads types through the
+  TypeScript 7 API, so Hedl's graph runs in
+  half the time. `"types": "tsrs"` picks
+  `tsrs` (ADR 0190).
+
+### tinker check speed (ADR 0190)
+
+- `@tinkered/cli` reads the app through the
+  sync API of TypeScript 7 (the Go port), not
+  TypeScript 5.9.
+- Hedl's `tinker graph`: 25.3 s to 12.4 s,
+  median (`benchctl ab`: b is faster).
+- `tinker.graph` is byte-equal on site,
+  welcome, Hedl, omarchy-mail and tinker-app.
+- `"types"` in `tinker.json` picks the tool of
+  the types stage: `"tsc"` (the default) or
+  `"tsrs"`. Same flags, same lines.
+- Under Bun the CLI stops with `NeedsNode`,
+  exit `2`: "tinker check needs Node: the
+  TypeScript 7 API cannot run under Bun."
+  Run it without `--bun`.
+- The budget build runs on Node too. A Vite
+  plugin there must not call `Bun.*`.
 
 ### A capsule names what it governs (ADR 0187)
 
