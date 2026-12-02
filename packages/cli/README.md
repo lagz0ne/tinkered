@@ -1078,6 +1078,11 @@ tinker upgrade --from 0.36.12
   to this CLI's own version, in version order.
   A codemod is code that rewrites the app's
   code for one version's API change.
+- `--from` this CLI's own version runs no
+  codemod. Nor does a codemod newer than this
+  CLI run.
+- `--from` with no version, such as
+  `--from latest`, is exit `2`.
 - It reads only the TypeScript files of the
   app's `tsconfig.json`. It edits the text in
   place, and never prints a file anew.
