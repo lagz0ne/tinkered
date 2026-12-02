@@ -97,11 +97,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/event-target** — ADR 0187. Remove `event.op`, `event.cell`, `event.is` from Core; Core's own code, tests, skills, README, site and examples move by the codemod.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer Claude Opus 5.5 (worktree `../tinkered-core-event-target`).
-  Next: review READY and its fix round done (base origin/main e5eeedeb); the lead lands.
-  Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -138,6 +133,21 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/event-target** — done 2026-12-02 (ADR 0187). Core no longer has `event.op`, `event.cell` or `event.is`; Core's own code, tests, skills, README, site and examples moved by the codemod.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer, Opus reviewer.
+  Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
+  Proof: main had not moved (`e5eeedeb`); gates at the branch tip, each exit 0:
+  - `vp run -r build`;
+  - `vp check` (0 errors, 100 warnings);
+  - `VP_RUN_CONCURRENCY_LIMIT=1 vp run -r test`;
+  - `vp run prose`, `vp run skills`;
+  - `node scripts/check-core-entries.mjs`: 24762 B without rpc, 35616 B with rpc, each at its new cap.
+  - `pnpm validate`: every lane passes but fast-code "Engine changed: v26.14.0", red on main too (this box's Node).
+  - `scripts/scip.sh refs`: none in all 7 packages (review).
+  - Review: READY, two doc findings fixed: `/home/paseo/plans/core-event-target/review.md`.
+  - Report: `/home/paseo/plans/core-event-target/land.md`.
+    No version bump: 0.37.0 is a held set.
 
 - **cli/event-target** — done 2026-12-02 (ADR 0187 next ticket, ADR 0192 decisions 4-5). The graph reads `isEventFor(event, x)` for `wraps{}`; `test.ts` and the cli fixtures use `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer, Opus reviewer.
