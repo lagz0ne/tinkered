@@ -1,4 +1,4 @@
-import { capsule, data, operation, resource, tag } from "@tinkered/core";
+import { capsule, data, isEventFor, operation, resource, tag } from "@tinkered/core";
 import type { Data } from "@tinkered/core";
 import { z } from "zod/mini";
 
@@ -133,7 +133,7 @@ export const tide = capsule({
       await next();
     },
     run(event) {
-      if (!event.is(ocean.press)) return event.next();
+      if (!isEventFor(event, ocean.press)) return event.next();
 
       const input = { ...event.input, hue: event.next() };
       return event.run(

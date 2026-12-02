@@ -25,7 +25,7 @@ const observe = capsule({
   hooks: {
     run(event) {
       const value = event.next();
-      const label = event.op.label;
+      const label = event.target.label;
       if (
         label !== undefined &&
         ["search supplier flights", "book supplier order", "create payment intent"].includes(label)

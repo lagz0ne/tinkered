@@ -132,7 +132,7 @@ test.each(replies)(
       governance: true,
       hooks: {
         run(event) {
-          if (event.op.label !== "deliver signed webhook") return event.next();
+          if (event.target.label !== "deliver signed webhook") return event.next();
           return Promise.resolve(event.next()).then((value) => {
             returned.push(value);
             recorded.push(

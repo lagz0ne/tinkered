@@ -1,4 +1,4 @@
-import { capsule, data, tag, type Operation } from "@tinkered/core";
+import { capsule, data, isEventFor, tag, type Operation } from "@tinkered/core";
 
 import type { Letter } from "@/mail/letter";
 
@@ -19,7 +19,7 @@ export const audit = capsule({
   governance: true,
   hooks: {
     run(event) {
-      if (event.is(event.config.of)) {
+      if (isEventFor(event, event.config.of)) {
         const { to, subject } = event.input;
         const line = `${to}: ${subject}`;
         event.load(seen, kept).update((list) => [...list, line]);

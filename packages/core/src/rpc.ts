@@ -748,8 +748,8 @@ export function rpc<const C extends Contracts>(
         return next();
       },
       run(event) {
-        const key = keyOf.get(event.op);
-        const serving = event.op === answer || event.op === stream;
+        const key = keyOf.get(event.target);
+        const serving = event.target === answer || event.target === stream;
         if (key === undefined && !serving) return event.next();
         const s = event.load(own, held).get()!;
         if (key === undefined) return s.serve(def, event as unknown as Event);

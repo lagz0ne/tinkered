@@ -33,7 +33,7 @@ const world = capsule({
   govern: { move },
   hooks: {
     run(event) {
-      const fact = event.op.tags?.find((each) => each.tag === move);
+      const fact = event.target.tags?.find((each) => each.tag === move);
       if (fact) event.load(seen, note).update((list) => [...list, fact.value]);
 
       return event.next();

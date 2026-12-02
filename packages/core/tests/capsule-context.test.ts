@@ -165,7 +165,7 @@ test("run access follows the session owner and inherited or explicit namespace c
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op === readZone) return event.next();
+            if (event.target === readZone) return event.next();
             seen.push(event.ns, event.run(readZone, {}, meta));
             event.load(count, meta).update((n) => n + 1);
             return event.next();
@@ -207,7 +207,7 @@ test("tagged events use the actual child and fire each hook once", async () => {
             return event.next();
           },
           run: (event) => {
-            if (event.op === readZone) return event.next();
+            if (event.target === readZone) return event.next();
             seen.push(event.run(readZone, {}, meta).then((zone) => `run:${zone}`));
             event.load(cell, meta).set(9);
             event.defer(() => {
@@ -291,7 +291,7 @@ test("a write event reads another cell through its controller", async () => {
         governance: true,
         hooks: {
           write: (event) => {
-            seen.push(event.cell === written, event.load(other, meta).get());
+            seen.push(event.target === written, event.load(other, meta).get());
             event.next();
           },
         },
@@ -359,7 +359,7 @@ test("hook-started actions share the active trace and run cleanup", async () => 
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op !== outer) return event.next();
+            if (event.target !== outer) return event.next();
             event.defer(() => {
               events.push("hook cleanup");
             });
@@ -407,7 +407,7 @@ test("a dropped hook-started action keeps its failure on the owner", async () =>
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op === outer) void event.run(child, {}, meta);
+            if (event.target === outer) void event.run(child, {}, meta);
             return event.next();
           },
         },
@@ -436,7 +436,7 @@ test("a hook can settle a child failure without failing its owner", async () => 
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op === outer) settled.push(event.settle(child, {}, meta));
+            if (event.target === outer) settled.push(event.settle(child, {}, meta));
             return event.next();
           },
         },
@@ -453,7 +453,7 @@ test("a hook can settle a child failure without failing its owner", async () => 
 test("an event union narrows its payload by kind", async () => {
   const events: string[] = [];
   const hook = (event: Capsule.Events[keyof Capsule.Events]): unknown => {
-    if (event.kind === "run") events.push(event.op.label ?? "inline");
+    if (event.kind === "run") events.push(event.target.label ?? "inline");
     if (event.kind === "resolve") events.push(event.target.label ?? "unnamed");
     return event.next();
   };
@@ -480,7 +480,7 @@ test("saved controllers stay usable through a waiting hook and its graceful clea
         governance: true,
         hooks: {
           run: async (event) => {
-            if (event.op !== task) return event.next();
+            if (event.target !== task) return event.next();
             const counter = event.load(cell, meta);
             const { run } = event;
             await gate.promise;
@@ -525,7 +525,7 @@ test("a saved operation settle returns cancellation when its waiting hook is for
         governance: true,
         hooks: {
           run: async (event) => {
-            if (event.op !== task) return event.next();
+            if (event.target !== task) return event.next();
             const { settle } = event;
             event.signal.addEventListener("abort", aborted.resolve, { once: true });
             await gate.promise;
@@ -556,7 +556,7 @@ test("a saved operation settle returns failed Disposed after its hook ends", asy
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op !== task) return event.next();
+            if (event.target !== task) return event.next();
             saved.push(event.settle);
             return event.next();
           },

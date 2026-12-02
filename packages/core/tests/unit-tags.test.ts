@@ -47,7 +47,7 @@ function faultsCheck() {
     governance: true,
     hooks: {
       async run(event) {
-        const declared = event.op.tags?.find((b) => b.tag === raises)?.value as
+        const declared = event.target.tags?.find((b) => b.tag === raises)?.value as
           | readonly string[]
           | undefined;
 
@@ -56,7 +56,7 @@ function faultsCheck() {
         } catch (error) {
           const kind = error instanceof Error && "kind" in error ? String(error.kind) : "";
           if (declared !== undefined && !declared.includes(kind)) {
-            breaks.push(`${event.op.label} raised ${kind}, declares ${declared.join("|")}`);
+            breaks.push(`${event.target.label} raised ${kind}, declares ${declared.join("|")}`);
           }
 
           throw error;
@@ -114,7 +114,7 @@ test("an inline op has no tags", async () => {
     governance: true,
     hooks: {
       run(event) {
-        kinds.push(event.op.tags);
+        kinds.push(event.target.tags);
         return event.next();
       },
     },

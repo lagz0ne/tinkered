@@ -42,7 +42,7 @@ test("a subflow run invokes its hook once", async () => {
         governance: true,
         hooks: {
           run: (event) => {
-            seen.push(event.op.label ?? "inline");
+            seen.push(event.target.label ?? "inline");
             return event.next();
           },
         },
@@ -90,7 +90,7 @@ test("an inline run in a session invokes its hook with the inline config", async
         governance: true,
         hooks: {
           run: (event) => {
-            seen.push(event.op);
+            seen.push(event.target);
             return event.next();
           },
         },
@@ -124,7 +124,7 @@ test("a run hook that skips next stops a subflow with its substitute", async () 
         governance: true,
         hooks: {
           run: (event) =>
-            "label" in event.op && event.op.label === "child" ? "denied" : event.next(),
+            "label" in event.target && event.target.label === "child" ? "denied" : event.next(),
         },
       }),
     ],
@@ -157,7 +157,7 @@ test("a run hook that throws stops a subflow before its body", async () => {
         governance: true,
         hooks: {
           run: (event) => {
-            if (event.op.label === "child") throw cause;
+            if (event.target.label === "child") throw cause;
             return event.next();
           },
         },
@@ -240,7 +240,7 @@ test("two run hooks keep registration order on a subflow", async () => {
       governance: true,
       hooks: {
         run: (event) => {
-          if (event.op.label !== "child") return event.next();
+          if (event.target.label !== "child") return event.next();
           order.push(`${label}:before`);
           const result = event.next();
           order.push(`${label}:after`);

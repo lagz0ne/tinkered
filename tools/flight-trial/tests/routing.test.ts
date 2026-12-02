@@ -35,7 +35,10 @@ const failingCalls = capsule({
   governance: true,
   hooks: {
     run(event) {
-      if (event.op.label === "create payment intent" || event.op.label === "read supplier offer") {
+      if (
+        event.target.label === "create payment intent" ||
+        event.target.label === "read supplier offer"
+      ) {
         const fault = event.load(failures, faultMeta).get();
         if (fault.remaining > 0) {
           fault.remaining--;

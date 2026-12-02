@@ -7678,7 +7678,7 @@ class RunEvent extends HookCtx {
     super(run.layer, ext, chain, run);
 
     this.kind = "run";
-    this.op = op;
+    this.target = op;
     this.target = op;
     this.call = call;
     this.next = next;
@@ -7694,7 +7694,7 @@ class RunEvent extends HookCtx {
     op: Operation.Handle<T, I>,
   ): this is Capsule.Matched<T, I> & E & { readonly [forBrand]: Operation.Handle<T, I> };
   is(this: RunEvent, op: Operation.Handle<unknown, unknown>): boolean {
-    return this.op === op;
+    return this.target === op;
   }
 }
 
@@ -7717,7 +7717,7 @@ class WriteEvent extends HookCtx {
     super(owner, ext, chain);
 
     this.kind = "write";
-    this.cell = cell;
+    this.target = cell;
     this.target = cell;
     this.value = value;
     this.next = next;
