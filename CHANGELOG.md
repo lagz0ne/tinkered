@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.37.0
 
 Tinker 0.37.0. A capsule now says what its
 hooks see. One capsule can install twice. And
@@ -62,7 +62,7 @@ what is left. The same steps:
   `tinker.graph` (ADR 0187).
 - Skills: the first screen (#107), a read
   that cannot write (#110), a run-time value
-  is a key (#108).
+  is a key (#108), a pool of one (#111).
 - The README and the site home cover three
   things: capsule patterns, the CLI and
   performance.
