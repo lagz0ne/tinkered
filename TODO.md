@@ -90,17 +90,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/event-target** — ADR 0187. Remove `event.op`, `event.cell`, `event.is` from Core; Core's own code, tests, skills, README, site and examples move by the codemod.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer Claude Opus 5.5 (worktree `../tinkered-core-event-target`).
-  Next: codemod on the repo, then remove the members from Core (base cli/event-target 30fa136e).
-  Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **core/event-target** — ADR 0187. Remove `event.op`, `event.cell`, `event.is` from Core; Core's own code, tests, skills, README, site and examples move by the codemod.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer Claude Opus 5.5 (worktree `../tinkered-core-event-target`).
+  Next: review READY and its fix round done (base origin/main e5eeedeb); the lead lands.
+  Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
