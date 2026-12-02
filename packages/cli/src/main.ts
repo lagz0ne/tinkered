@@ -596,7 +596,7 @@ export function main(
     version: cliVersion(),
     env: process.env,
     registry: latestUrl,
-    now: Date.now(),
+    now: systemNow(),
   },
 ): Main.Result {
   const [command = ""] = argv;
@@ -606,6 +606,16 @@ export function main(
   const result = commandOf(argv, cwd, self);
   const out = withNotice(result.out, latest, self.version);
   return fetch ? { ...result, out, latest: fetch } : { ...result, out };
+}
+
+/**
+ * The bin's one clock read: the age of the notice's cache (ADR 0192). The CLI has no scope, so
+ * no `ctx.clock`; only `main`'s default `self` calls it.
+ *
+ * @ambientSource
+ */
+function systemNow() {
+  return Date.now();
 }
 
 /** The commands whose output ends in a summary line, so the notice can go above it. */

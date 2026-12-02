@@ -12,6 +12,8 @@
 // `ctx.random.next()` / `ctx.random.uuid()`.
 //
 // The ONE sanctioned place these live is the `systemClock` / `systemRandom` source in core.
+// Also the CLI's `systemNow` (packages/cli/src/main.ts): the CLI has no scope, and its update
+// notice needs the age of its cache (ADR 0192).
 // Each is a top-level declaration whose TSDoc carries the `@ambientSource` tag; the scan skips
 // every line of a declaration so marked.
 //
@@ -97,7 +99,9 @@ for (const line of offenders) console.error(`  ${line}`);
 
 console.error(
   "\nUse ctx.clock / ctx.random. Only the systemClock/systemRandom declarations carry the " +
-    "`@ambientSource` TSDoc tag; nothing else may.",
+    "`@ambientSource` TSDoc tag; nothing else may." +
+    "\nThe CLI's systemNow (packages/cli/src/main.ts) carries it too: the CLI has no scope, " +
+    "and its update notice needs the age of its cache (ADR 0192).",
 );
 
 process.exit(1);
