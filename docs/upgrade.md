@@ -40,3 +40,6 @@ New, no step needed:
   `{ ns }` (ADR 0191).
 - `"types": "tsrs"` in `tinker.json` runs
   `tsrs` for the types stage (ADR 0190).
+- With `"types": "tsrs"`, lint and the graph
+  use the app's `tsrs` too. Add `tsrs` to the
+  app's `devDependencies` (ADR 0190).

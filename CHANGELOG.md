@@ -63,6 +63,10 @@ what is left. The same steps:
   TypeScript 7 API, so Hedl's graph runs in
   half the time. `"types": "tsrs"` picks
   `tsrs` (ADR 0190).
+- CLI: `"types": "tsrs"` also runs lint on
+  `tsrs-lint` and reads the graph through
+  `tsrs`. Hedl's full check: 43.9 s to
+  23.6 s (ADR 0190).
 
 ### tinker check speed (ADR 0190)
 
@@ -82,6 +86,26 @@ what is left. The same steps:
   Run it without `--bun`.
 - The budget build runs on Node too. A Vite
   plugin there must not call `Bun.*`.
+- `"types": "tsrs"` swaps the engine for all
+  three type users. Each comes from the app's
+  own `tsrs` package:
+  - types stage: the `tsrs` bin;
+  - lint: `vp lint` with
+    `OXLINT_TSGOLINT_PATH` set to `tsrs-lint`;
+  - graph: `tsrs/sync` in place of TS 7.
+- Hedl's full `tinker check`: 43.9 s with
+  `tsc` to 23.6 s with `tsrs`, median
+  (`benchctl ab`: b is faster).
+- With `tsrs`, `tinker.graph` and every lint
+  and types error stay the same on site,
+  welcome, Hedl, omarchy-mail, tinker-app and
+  acountee.
+- `tsrs-lint` adds `no-meaningless-void-operator`
+  warnings (2 on Hedl). Warnings do not fail
+  the check.
+- `types: "tsrs"` with no `tsrs` installed:
+  exit `2`, "no tsrs". `tinker graph` and
+  `tinker pins` say so too, with no stack.
 
 ### A capsule names what it governs (ADR 0187)
 

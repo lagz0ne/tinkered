@@ -261,6 +261,16 @@ the same flags and print the same lines.
 { "types": "tsrs" }
 ```
 
+**`tsrs` runs all three type users.** With
+`"types": "tsrs"`, lint runs its type-aware
+rules on `tsrs-lint`, and the graph reads types
+through `tsrs`. Each comes from the app's own
+`tsrs` package, so add it to the app's
+`devDependencies`. The findings and
+`tinker.graph` stay the same. Hedl's full
+check: 43.9 s to 23.6 s, median
+(`benchctl ab`: b is faster).
+
 **Read a finding.** One line,
 `<file>:<line> <rule id> <what is there>`, then
 the fix from the skill. The last line says what
