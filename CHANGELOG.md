@@ -58,6 +58,12 @@ capsule mail.warm exports{held=mail.held}
   write it, export the cell from a capsule. No
   Core change.
 
+### Skill core/data: a run-time value is a key (#108)
+
+- A value that changes at run time is a key of
+  a read (`where({ room })`), not a capsule
+  config. No Core change.
+
 ### Docs
 
 - The root README covers three things: capsule

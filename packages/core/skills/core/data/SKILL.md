@@ -121,6 +121,11 @@ const press = operation({
 - `of(key)` reads one member.
 - `where(part)` reads the members whose key
   holds those fields.
+- A value that changes at run time, such as a
+  room a person makes, is a key of a read:
+  `where({ room })`. It is not a capsule config.
+  A config is fixed when the capsule is
+  installed (#108).
 - `where(part, window)` names a window, such as
   `{ order: "-created", limit: 50 }`. The board's
   `load` gets the part and the window, and the
