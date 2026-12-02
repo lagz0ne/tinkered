@@ -438,7 +438,10 @@ The file holds each part, empty too:
   `tap.seen.update`.
 - `runs`: the op of each `run` or `settle`, on
   the event or on a scope a callback gets.
-- `wraps`: the op of each `event.is(op)`.
+- `wraps`: the op of each
+  `isEventFor(event, op)`, or
+  `event.is(op)`. A cell or a tag wraps
+  nothing.
 - `uses`: each resource a `load` builds, as an
   op's `depends` names it: `load(shore)` gives
   `uses{tide.shore}`.

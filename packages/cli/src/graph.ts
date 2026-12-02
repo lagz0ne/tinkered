@@ -974,8 +974,20 @@ function cellTouch(call: CallExpression, unit: Unit | undefined) {
   return touch && (set === "reads" || set === "writes") ? { set, fact: touch.fact } : undefined;
 }
 
+/**
+ * The op `isEventFor(event, unit)` asks about (ADR 0187): `?` when the graph cannot name the
+ * unit. A cell, a resource or a tag is no op, so it adds nothing.
+ */
+function wrapsFact(checker: Typed.Checker, value: Expression | undefined, facts: HookFacts) {
+  const unit = value && unitOf(checker, value);
+  if (unit?.made === "operation") facts.wraps.add(unit.label);
+  else if (!unit) facts.wraps.add(unseen);
+}
+
 /** The facts one call of a Core member adds to a hook line. */
 function memberFacts(checker: Typed.Checker, call: CallExpression, facts: HookFacts) {
+  if (coreName(call) === "isEventFor") return wrapsFact(checker, call.arguments[1], facts);
+
   const member = coreMember(checker, call.expression);
   const [first] = call.arguments;
   if (member === "is") facts.wraps.add(opFact(checker, first));

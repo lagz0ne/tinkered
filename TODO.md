@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **cli/event-target** — ADR 0187 next ticket, ADR 0192 decision 5. The graph reads `isEventFor(event, x)` for `wraps{}` as it reads `event.is(x)`; `test.ts` and every cli fixture move to `event.target` and `isEventFor`; the codemod `0.37.0 event-target` as a module with before/after/twice tests.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
-  Next: start once cli/graph-ts7 is on main (TS 7 sync API).
-  Verify: `tinker.graph` of the site and welcome keep their `wraps{}` after the codemod; `vp check`; cli tests.
-
 - **core/event-target** — ADR 0187. Remove `event.op`, `event.cell`, `event.is` from Core; Core's own code, tests, skills, README, site and examples move by the codemod.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
   Next: after cli/event-target.
@@ -105,6 +100,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/event-target** — ADR 0187 next ticket, ADR 0192 decisions 4-5. The graph reads `isEventFor(event, x)` for `wraps{}` as it reads `event.is(x)`; `test.ts` and every cli fixture move to `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`, with before/after/twice tests.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target`.
+  Next: commit 1 (graph reads `isEventFor`), then commit 2 (cli code and fixtures), then commit 3 (`--from` and the codemod).
+  Verify: `tinker.graph` of the site and welcome keep their `wraps{}` after the codemod; `vp check`; cli tests.
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

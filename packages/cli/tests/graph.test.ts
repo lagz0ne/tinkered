@@ -628,6 +628,61 @@ test(
   },
 );
 
+/** `hooked`, with each `event.is(op)` written as `isEventFor(event, op)` (ADR 0187). */
+const hookedFor = hooked
+  .replace("import { capsule,", "import { capsule, isEventFor,")
+  .replace("event.is(send)", "isEventFor(event, send)");
+
+test(
+  "a hook that asks isEventFor(event, op) wraps that op, as event.is(op) does (ADR 0187)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/units.ts": hookedFor, "src/ops.ts": "export {};\n" });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(out.split("\n").filter((line) => line.startsWith("hook "))).toEqual(hookLines);
+    expect(code).toBe(0);
+  },
+);
+
+/** A hook that asks `isEventFor` about a cell, and about an op it got as a value. */
+const picks = [
+  hookedFor,
+  ``,
+  `const picked: Operation.Handle<unknown, string>[] = [send];`,
+  ``,
+  `export const pick = capsule({`,
+  `  label: "pick",`,
+  `  hooks: {`,
+  `    run(event) {`,
+  `      for (const op of picked) if (isEventFor(event, op)) return event.next();`,
+  `      return event.next();`,
+  `    },`,
+  `    write(event) {`,
+  `      if (isEventFor(event, seen)) void event.run(send, { input: "a" }, pumps);`,
+  `      event.next();`,
+  `    },`,
+  `  },`,
+  `});`,
+].join("\n");
+
+test(
+  "isEventFor of a cell wraps nothing, and of an op the graph cannot name wraps ? (ADR 0187)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/units.ts": picks, "src/ops.ts": "export {};\n" });
+
+    const { code, out } = main(["graph", folder], "/");
+
+    expect(out.split("\n").filter((line) => line.startsWith("hook pick#"))).toEqual([
+      "hook pick#run reads{} writes{} runs{} wraps{?} uses{}",
+      "hook pick#write reads{} writes{} runs{mail.send} wraps{} uses{}",
+    ]);
+    expect(code).toBe(0);
+  },
+);
+
 test(
   "a hook line the file lacks or says wrong is a finding at the hook (#72)",
   { timeout: 60_000 },
