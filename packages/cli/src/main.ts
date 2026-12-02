@@ -23,6 +23,7 @@ import { runStage, runTests, runTools } from "./tools";
 import type { Tools } from "./tools";
 import type { Typed } from "./typed";
 import { withTypes } from "./typed";
+import { cliVersion, upgradeFrom } from "./upgrade";
 
 export declare namespace Main {
   /** What the command would print and exit with. Nothing is printed here. */
@@ -67,6 +68,7 @@ const usage = `usage:
   tinker pins [root] [--since <ref>] [--json]
   tinker skill list
   tinker skill load <skill>
+  tinker upgrade [root] --from <version>
 
 check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
 gate, the cast gate), then its rules (Tinker's rules and the app's other lint), then its
@@ -92,6 +94,11 @@ exit, or an emptied answer, or loses a write, or a call it makes throws. It runs
 files that reach the fact, and prints each mutant they let live. --since <ref> keeps only the
 ops whose lines changed since ref. A live mutant is a fact, never a failure: either dead API
 or a missing check, and the reader judges. Exit 1 only when it cannot run.
+
+upgrade --from <version> runs each codemod past that version, up to this CLI's own, in
+version order: it rewrites the app's code for the API each version changed. It refuses a git
+tree with changes under the root (package.json and the lockfiles aside), so the diff is only
+the upgrade. It never commits. Then run \`tinker check --write\` and read the diff.
 `;
 
 /** One line per gaps row: marked lines over the row's count, as `G3 5/5`. */
@@ -499,6 +506,34 @@ function pinsCommand(cwd: string, args: readonly string[]): Main.Result {
   }
 }
 
+/** `tinker upgrade`'s words: a root and `--from <version>`; any other is no call. */
+function upgradeCall(args: readonly string[]) {
+  const options = { from: { type: "string" } } as const;
+  try {
+    const { values, positionals } = parseArgs({ args: [...args], options, allowPositionals: true });
+    const [root = ".", ...rest] = positionals;
+    return rest.length || values.from === undefined ? undefined : { root, from: values.from };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      String(error.code).startsWith("ERR_PARSE_ARGS")
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** Run the codemods past `--from` over the app (ADR 0192). */
+function upgradeCommand(cwd: string, args: readonly string[], version: string): Main.Result {
+  const call = upgradeCall(args);
+  if (!call) return { code: 2, out: "", err: usage };
+  const root = resolve(cwd, call.root);
+  if (!existsSync(root)) return { code: 2, out: "", err: `tinker upgrade: no folder at ${root}\n` };
+  return upgradeFrom(root, call.from, version);
+}
+
 function skillCommand(root: string, args: readonly string[]): Main.Result {
   const [action, use, ...rest] = args;
   try {
@@ -521,12 +556,18 @@ function flagsOf(command: string): readonly string[] {
 
 /**
  * The command, without the process: `argv` is what follows the program name, and `cwd` is
- * the folder a relative root starts from. Exit 0 is done, 1 is a finding, 2 is a call, a
- * config or a tool the command cannot use.
+ * the folder a relative root starts from. `version` is the CLI's own, from its `package.json`;
+ * `tinker upgrade` reads it. Exit 0 is done, 1 is a finding, 2 is a call, a config or a tool
+ * the command cannot use.
  */
-export function main(argv: readonly string[], cwd: string): Main.Result {
+export function main(
+  argv: readonly string[],
+  cwd: string,
+  version: string = cliVersion(),
+): Main.Result {
   const [command, ...args] = argv;
   try {
+    if (command === "upgrade") return upgradeCommand(cwd, args, version);
     return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
   } catch (error) {
     const ran = `tinker ${argv.find((arg) => !arg.startsWith("-"))}`;

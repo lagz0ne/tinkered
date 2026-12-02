@@ -25,6 +25,7 @@ tinker graph [root] [--write]
 tinker pins [root] [--since <ref>] [--json]
 tinker skill list
 tinker skill load <skill>
+tinker upgrade [root] --from <version>
 ```
 
 Run it with Node, not `bun --bun`.
@@ -1060,6 +1061,57 @@ of its write.
   it gets no fault and no trace.
 - A live mutant may still be checked by a file
   that is not traced.
+
+## Upgrade: `--from`
+
+`tinker upgrade --from <version>` moves the
+app's code to this CLI's version (ADR 0192).
+Run it after you move the `@tinkered/*`
+versions by hand.
+
+```bash
+bun update --latest '@tinkered/*'
+tinker upgrade --from 0.36.12
+```
+
+- It runs each codemod past `<version>`, up
+  to this CLI's own version, in version order.
+  A codemod is code that rewrites the app's
+  code for one version's API change.
+- It reads only the TypeScript files of the
+  app's `tsconfig.json`. It edits the text in
+  place, and never prints a file anew.
+- It refuses a git tree with changes under the
+  root: exit `2`, and it names them. So the
+  diff is only the upgrade. Changes to
+  `package.json` and the lockfiles do not
+  count: the version move made them.
+- It never commits.
+- A second run changes nothing.
+
+It prints one line per codemod, then the next
+step:
+
+```text
+codemod 0.37.0 event-target: 2 files
+Next: run `tinker check --write`, then read
+the diff.
+```
+
+The codemods:
+
+- **`0.37.0 event-target`** (ADR 0187):
+  `event.op` and `event.cell` become
+  `event.target`. `event.is(x)` becomes
+  `isEventFor(event, x)`, and the file
+  imports `isEventFor` from `@tinkered/core`.
+  It changes only a value the checker types as
+  a run or write event. A plain object with an
+  `op` stays.
+- It cannot rewrite a destructure, such as
+  `const { op } = event`. It prints the place
+  and changes nothing there:
+  `src/tap.ts:31 event-target: rewrite by hand`.
 
 ## Stages from outside
 

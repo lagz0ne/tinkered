@@ -67,6 +67,34 @@ what is left. The same steps:
   `tsrs-lint` and reads the graph through
   `tsrs`. Hedl's full check: 43.9 s to
   23.6 s (ADR 0190).
+- CLI: `tinker upgrade --from <version>` runs
+  each codemod past that version. The first
+  moves an app to `event.target` and
+  `isEventFor` (ADR 0192).
+
+### `tinker upgrade --from` (ADR 0192)
+
+- `tinker upgrade --from <version>` runs each
+  codemod past that version, up to the CLI's
+  own, in version order. A codemod rewrites
+  the app's code for one version's API change.
+- It refuses a git tree with changes under the
+  root (exit `2`), so the diff is only the
+  upgrade. `package.json` and the lockfiles do
+  not count.
+- It never commits. Next: run
+  `tinker check --write`, then read the diff.
+- The first codemod, `0.37.0 event-target`:
+  `event.op` and `event.cell` become
+  `event.target`; `event.is(x)` becomes
+  `isEventFor(event, x)`. Only where the
+  checker says the value is a run or write
+  event.
+- A destructure, such as
+  `const { op } = event`, prints
+  `<file>:<line> event-target: rewrite by hand`.
+- The graph reads `isEventFor(event, op)` for
+  `wraps{}`, as it reads `event.is(op)`.
 
 ### tinker check speed (ADR 0190)
 

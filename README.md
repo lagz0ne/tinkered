@@ -317,6 +317,13 @@ start 253.6 KB gzip, over 170 KB;
 most (raw): (app) 583.5 KB, react-dom ...
 ```
 
+**Move to a new Tinker.** After you move the
+`@tinkered/*` versions by hand, run
+`tinker upgrade --from <old version>`. It
+rewrites the code each new version changed.
+Then run `tinker check --write` and read the
+diff.
+
 `tinker skill load <skill>` prints a skill.
 The whole CLI:
 [packages/cli](packages/cli/README.md).
