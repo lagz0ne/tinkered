@@ -102,16 +102,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/upgrade** — ADR 0192 decisions 2-3: the notice in `check`, `graph` and `pins`; `tinker upgrade` fetches npm's latest, writes `package.json`, installs, and starts the new CLI with `--from`.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target` (on top of cli/event-target).
-  Next: lead review; report at `/home/paseo/plans/event-target/report.md` (card 2 part).
-  Verify: tests with a fake registry (a `data:` URL) and a fake `bun` on PATH pass; README CLI part and `docs/upgrade.md` name it; cli tests 331/331.
-
-- **cli/event-target** — ADR 0187 next ticket, ADR 0192 decisions 4-5. The graph reads `isEventFor(event, x)` for `wraps{}`; `test.ts` and the cli fixtures use `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`.
-  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target`.
-  Next: lead review; report at `/home/paseo/plans/event-target/report.md`.
-  Verify: `tinker.graph` of the site and welcome byte-equal after the codemod (seen); `vp check` exit 0; cli tests 312/312.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -148,6 +138,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/event-target** — done 2026-12-02 (ADR 0187 next ticket, ADR 0192 decisions 4-5). The graph reads `isEventFor(event, x)` for `wraps{}`; `test.ts` and the cli fixtures use `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer, Opus reviewer.
+  Verify: `tinker.graph` of the site and welcome byte-equal after the codemod (seen); `vp check` exit 0; cli tests green.
+  Proof: main had not moved (`b8620718`); gates at the branch tip, each exit 0:
+  - `vp install`, `vp run -r build`;
+  - `vp check` (0 errors, 100 warnings);
+  - `vp run -r test` (cli 335/335 tests);
+  - `vp run prose`.
+  - Review: READY; one nit (the test count) fixed at landing.
+  - Report: `/home/paseo/plans/event-target/land.md`.
+    No version bump: 0.37.0 is a held set.
+
+- **cli/upgrade** — done 2026-12-02 (ADR 0192 decisions 2-3). The notice in `check`, `graph` and `pins`; `tinker upgrade` fetches npm's latest, writes `package.json`, installs, and starts the new CLI with `--from`.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer, on branch `cli/event-target`; Opus reviewer.
+  Verify: tests with a fake registry (a `data:` URL) and a fake `bun` on PATH pass; README CLI part and `docs/upgrade.md` name it; cli tests 335/335.
+  Proof: landed with cli/event-target; same gates, each exit 0.
 
 - **cli/tsrs-engine** — done 2026-12-02 (ADR 0190, decision 5). `"types": "tsrs"` also sets `OXLINT_TSGOLINT_PATH` to the app's `tsrs-lint` for lint, and uses `tsrs/sync` for the graph. The app's `tsrs` is found only in its own `node_modules`; `NODE_PATH` is not read.
   Owner: Claude lead (thread "Speed up tinker check"); Opus writer, Opus reviewer.
