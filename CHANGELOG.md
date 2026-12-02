@@ -25,9 +25,7 @@ They move to one version together.
   `DuplicateCapsule`.
 - A `target: "scope"` resource stays one for
   all installs.
-- Seven copied blocks in Core are merged
-  (-77 B).
-- No-rpc size cap +285 B, with-rpc +270 B.
+- No-rpc size cap +358 B, with-rpc +343 B.
 
 ### tinker.graph: capsule lines (ADR 0187)
 
