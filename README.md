@@ -99,6 +99,19 @@ outbox.sendOne exits{failed,idle,sent} faults{?}
 - `depth`: its deepest nesting, through calls.
 - `reach`: how many other ops its calls reach.
 
+Each capsule has a line too (ADR 0187):
+
+```text
+capsule outbox exports{dead=outbox.dead,
+  enqueue=outbox.enqueue,line=outbox.line}
+  governs{} config{everyMs,inner,tries}
+  hooks{start}
+```
+
+- `exports`: each key and its unit's label.
+- `governs`: what its hooks see; `*` for
+  `governance: true`.
+
 - **Test it.** A test installs the same
   capsules, with a test backend in the slot and
   a test clock. No mock, no sleep.
@@ -143,6 +156,39 @@ export const audit = capsule({
 
 The whole example:
 [capsule skill](packages/core/skills/core/capsule/SKILL.md#a-hook-sees-what-its-capsule-governs).
+
+### Two installs of one capsule
+
+Slack takes one post a second; mail takes ten.
+Install `throttler` twice, each in its own
+namespace (ADR 0191):
+
+```ts no-check
+const slack = namespace();
+
+createScope({
+  capsules: [
+    throttler({ gapMs: 100 }),
+    throttler({ gapMs: 1000 }, { ns: slack }),
+    slackPost(
+      { throttle: throttler.runner },
+      { ns: slack },
+    ),
+  ],
+});
+
+await scope.run(slackPost.send, { ns: slack });
+```
+
+- Its config, its exported cells and its hooks
+  live in that namespace.
+- A call in that namespace uses it. A call with
+  none uses the default install.
+- Two installs in one place raise
+  `DuplicateCapsule`.
+
+The whole example:
+[resilience skill](packages/core/skills/core/resilience/SKILL.md#medium-one-capsule-installed-twice).
 
 ### Proven patterns
 

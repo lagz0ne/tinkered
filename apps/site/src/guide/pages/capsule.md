@@ -51,6 +51,53 @@ await live.run(tide.press, { input: { x: 9 } });
 - The cmd is one top-level `createScope`. No
   wrapper function builds it.
 
+## A hook sees what it governs
+
+A `run` or `write` hook sees only its capsule's
+`exports` and its `govern` record.
+`isEventFor(event, unit)` matches by identity
+and types the event:
+
+```ts
+export const audit = capsule({
+  label: "audit",
+  govern: { charge },
+  hooks: {
+    run(event) {
+      if (isEventFor(event, charge)) {
+        event.input.cents;
+      }
+      return event.next();
+    },
+  },
+});
+```
+
+- `governance: true` sees every op and write.
+- A hook with nothing to see raises
+  `GovernsNothing`.
+- Each capsule gets a line in `tinker.graph`:
+  its `exports`, `governs`, `config` and
+  `hooks`.
+
+## Two installs
+
+A capsule installed twice in one place raises
+`DuplicateCapsule`. Give the second its own
+namespace:
+
+```ts
+const slack = namespace();
+const capsules = [
+  throttler({ gapMs: 100 }),
+  throttler({ gapMs: 1000 }, { ns: slack }),
+];
+await live.run(post.send, { ns: slack });
+```
+
+A call in `slack` uses the second install. A
+call with no `ns` uses the first.
+
 ## No barrel
 
 A file exports only what it declares. Import a

@@ -11,94 +11,48 @@ They move to one version together.
 
 ## Unreleased
 
-### Two installs of one capsule (#73, ADR 0191)
+Tinker 0.37.0. A capsule now says what its
+hooks see. One capsule can install twice. And
+`tinker.graph` shows the facts that tell you
+when code starts to erode.
 
-- `@tinkered/core`: an install takes a
-  namespace as a second argument:
-  `throttler({ gapMs }, { ns: slack })`.
-- Its config, its exported cells and its
-  hooks live in that namespace. A call in that
-  namespace uses it, and reaches its run and
-  write hooks.
-- One install may skip it: the default.
-- Two installs in one place raise
-  `DuplicateCapsule`.
-- A `target: "scope"` resource stays one for
-  all installs.
-- No-rpc size cap +358 B, with-rpc +343 B.
+### Upgrade from 0.36
 
-### tinker.graph: capsule lines (ADR 0187)
+Do these in order. Then `tinker check` says
+what is left. The same steps:
+[docs/upgrade.md](docs/upgrade.md).
 
-`@tinkered/cli`: `tinker.graph` has one line
-per capsule. It joins format 4, which is not
-released yet, so the format number stays 4.
+1. **A hook names what it sees.** A capsule
+   with a `run` or `write` hook needs a
+   `govern` record, or `governance: true`.
+   Else its start raises `GovernsNothing`.
+2. **Write the graph once.** Run
+   `tinker check --write`, read the diff of
+   `tinker.graph`, and commit it. It is format
+   4: erosion facts and capsule lines. An app
+   with no op needs a `tinker.graph` now too.
 
-```text
-capsule mail.warm exports{held=mail.held}
-  governs{} config{waitAtMost} hooks{start}
-```
+### What is new
 
-- `exports`: each key and the label of its
-  unit.
-- `governs`: the keys of `govern`. It is `*`
-  for `governance: true`.
-- `config` and `hooks`: their keys.
-- An rpc or a remoteData that a capsule exports
-  gets its own line, named by its path:
-  `sea.api`.
-- A remoteData gets two: `sea.board` and its
-  wire, `sea.board.wire`.
-- No graph rule reads them.
-- Upgrade: run `tinker check --write` once,
-  read the diff, and commit it.
-
-### Skill core/data: a read that cannot write (#110)
-
-- To let other code read a root cell but never
-  write it, export the cell from a capsule. No
-  Core change.
-
-### Skill core/data: a run-time value is a key (#108)
-
-- A value that changes at run time is a key of
-  a read (`where({ room })`), not a capsule
-  config. No Core change.
-
-### Docs
-
-- The root README covers three things: capsule
-  patterns, the tinker CLI and performance.
-  Start, upgrade, the packages and contributing
-  move to `docs/`. The site home shows the same
-  three parts, read from the README.
-
-### A private unit's span names its capsule (#79, ADR 0189)
-
-- `@tinkered/core`: a span of a unit that no
-  capsule exports takes its parent span's
-  `capsule`. With no parent, it takes the
-  capsule whose hook runs it. An exported unit
-  keeps its own.
-- A start hook's pump and its steps now show
-  their capsule in a trace.
-- No-rpc size cap +43 B.
-
-### Skill core/performance: the first screen (#107)
-
-easel's speed lessons, with its numbers. No
-code changed.
-
-- Measure one page load as one trace.
-- Put the first data in the HTML: the server
-  answers through `protocol.answer` and the
-  same guards; a link wraps `ws.client`.
-- Open the socket early (`connect: "eager"`,
-  `socket`).
-- Render while the scope starts;
-  `pendingMs: 0` on a route with its own view.
-- A heavy page loads as its own document.
-- A new mistake: the first screen waits for
-  the socket.
+- Core: a capsule's `govern` record,
+  `isEventFor(event, unit)`, and `target` on
+  every run and write event (ADR 0187).
+- Core: two installs of one capsule, each in
+  its own namespace: `{ ns }` (ADR 0191).
+- Core: a private unit's span names its
+  capsule (ADR 0189).
+- CLI: each op line in `tinker.graph` has
+  `tree`, `own`, `depth`, `reach` and
+  `weight`, plus `copy` and `outside` lines
+  (ADR 0186).
+- CLI: each capsule has a line in
+  `tinker.graph` (ADR 0187).
+- Skills: the first screen (#107), a read
+  that cannot write (#110), a run-time value
+  is a key (#108).
+- The README and the site home cover three
+  things: capsule patterns, the CLI and
+  performance.
 
 ### A capsule names what it governs (ADR 0187)
 
@@ -129,6 +83,33 @@ code changed.
 - Upgrade: give each capsule with a `run` or
   `write` hook a `govern` record, or
   `governance: true` when it must see all.
+
+### Two installs of one capsule (#73, ADR 0191)
+
+- `@tinkered/core`: an install takes a
+  namespace as a second argument:
+  `throttler({ gapMs }, { ns: slack })`.
+- Its config, its exported cells and its
+  hooks live in that namespace. A call in that
+  namespace uses it, and reaches its run and
+  write hooks.
+- One install may skip it: the default.
+- Two installs in one place raise
+  `DuplicateCapsule`.
+- A `target: "scope"` resource stays one for
+  all installs.
+- No-rpc size cap +358 B, with-rpc +343 B.
+
+### A private unit's span names its capsule (#79, ADR 0189)
+
+- `@tinkered/core`: a span of a unit that no
+  capsule exports takes its parent span's
+  `capsule`. With no parent, it takes the
+  capsule whose hook runs it. An exported unit
+  keeps its own.
+- A start hook's pump and its steps now show
+  their capsule in a trace.
+- No-rpc size cap +43 B.
 
 ### `tinker.graph` prints erosion facts (ADR 0186)
 
@@ -180,6 +161,68 @@ as parens do. So
 `@tinkered/core`: the operation skill gets the
 entry "a long run body": move each check to its
 own operation, and name it in `depends`.
+
+### tinker.graph: capsule lines (ADR 0187)
+
+`@tinkered/cli`: `tinker.graph` has one line
+per capsule. It joins format 4, which is not
+released yet, so the format number stays 4.
+
+```text
+capsule mail.warm exports{held=mail.held}
+  governs{} config{waitAtMost} hooks{start}
+```
+
+- `exports`: each key and the label of its
+  unit.
+- `governs`: the keys of `govern`. It is `*`
+  for `governance: true`.
+- `config` and `hooks`: their keys.
+- An rpc or a remoteData that a capsule exports
+  gets its own line, named by its path:
+  `sea.api`.
+- A remoteData gets two: `sea.board` and its
+  wire, `sea.board.wire`.
+- No graph rule reads them.
+- Upgrade: run `tinker check --write` once,
+  read the diff, and commit it.
+
+### Skill core/performance: the first screen (#107)
+
+easel's speed lessons, with its numbers. No
+code changed.
+
+- Measure one page load as one trace.
+- Put the first data in the HTML: the server
+  answers through `protocol.answer` and the
+  same guards; a link wraps `ws.client`.
+- Open the socket early (`connect: "eager"`,
+  `socket`).
+- Render while the scope starts;
+  `pendingMs: 0` on a route with its own view.
+- A heavy page loads as its own document.
+- A new mistake: the first screen waits for
+  the socket.
+
+### Skill core/data: a read that cannot write (#110)
+
+- To let other code read a root cell but never
+  write it, export the cell from a capsule. No
+  Core change.
+
+### Skill core/data: a run-time value is a key (#108)
+
+- A value that changes at run time is a key of
+  a read (`where({ room })`), not a capsule
+  config. No Core change.
+
+### Docs
+
+- The root README covers three things: capsule
+  patterns, the tinker CLI and performance.
+  Start, upgrade, the packages and contributing
+  move to `docs/`. The site home shows the same
+  three parts, read from the README.
 
 ## 0.36.12
 
