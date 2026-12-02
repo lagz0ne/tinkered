@@ -381,9 +381,9 @@ export function createWs() {
 
         return next();
       },
-      /** Every run of the scope passes here: one that is not this transport's reads `op` only. */
+      /** Every run of the scope passes here: one that is not this transport's reads `target` only. */
       run(event): unknown {
-        const { op, call: invocation } = event;
+        const { target: op, call: invocation } = event;
         if (op !== call && op !== watch) return event.next();
 
         const { side, protocol: p } = event.load(held, kept).get()!;

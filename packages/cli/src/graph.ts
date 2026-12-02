@@ -990,8 +990,7 @@ function memberFacts(checker: Typed.Checker, call: CallExpression, facts: HookFa
   if (coreName(call) === "isEventFor") return wrapsFact(checker, second, facts);
 
   const member = coreMember(checker, call.expression);
-  if (member === "is") facts.wraps.add(opFact(checker, first));
-  else if (member && runMembers.includes(member)) facts.runs.add(opFact(checker, first));
+  if (member && runMembers.includes(member)) facts.runs.add(opFact(checker, first));
   else if (member && loadMembers.includes(member)) loadFacts(checker, call, facts);
 }
 

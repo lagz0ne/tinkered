@@ -257,3 +257,42 @@ test("A12 a run event that is an op's takes that op's input and result types", (
     },
   });
 });
+
+test("a run or write event has no op, cell or is: target and isEventFor replace them (ADR 0187)", () => {
+  const press = operation({ label: "tt.press", run: () => 1 });
+  const count = data({ label: "tt.count", initial: 0 });
+  const hooks = {
+    run: (event: core.Capsule.Events["run"]) => {
+      // @ts-expect-error 0.37.0 removes op: read target
+      void event.op;
+      // @ts-expect-error 0.37.0 removes is: call isEventFor(event, op)
+      void event.is;
+      return event.next();
+    },
+    write: (event: core.Capsule.Events["write"]) => {
+      // @ts-expect-error 0.37.0 removes cell: read target
+      void event.cell;
+      event.next();
+    },
+  };
+
+  capsule({ label: "tt.wide", governance: true, hooks });
+  capsule({
+    label: "tt.governs",
+    govern: { press, count },
+    hooks: {
+      run: (event) => {
+        expectTypeOf(event.target).toEqualTypeOf<typeof press>();
+        // @ts-expect-error a governed run event has no op either
+        void event.op;
+        return event.next();
+      },
+      write: (event) => {
+        expectTypeOf(event.target).toEqualTypeOf<core.Data.Cell<number>>();
+        // @ts-expect-error a governed write event has no cell either
+        void event.cell;
+        event.next();
+      },
+    },
+  });
+});

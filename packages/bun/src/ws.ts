@@ -451,9 +451,9 @@ export function createWs() {
         const close = () => going.abort();
         return { upgrade, post, fetch, websocket, maxBody, close };
       },
-      /** Every run of the scope passes here: one that is not this transport's reads `op` only. */
+      /** Every run of the scope passes here: one that is not this transport's reads `target` only. */
       run(event): unknown {
-        const { op, call: invocation } = event;
+        const { target: op, call: invocation } = event;
         if (op !== serve && op !== serveStream) return event.next();
 
         const own = event.load(held, kept).get()!;

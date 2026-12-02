@@ -628,22 +628,6 @@ test(
   },
 );
 
-/** `hooked`, with `isEventFor(event, op)` written as `event.is(op)`, until Core removes it. */
-const hookedIs = hooked.replace("isEventFor(event, send)", "event.is(send)");
-
-test(
-  "a hook that asks event.is(op) wraps that op, as isEventFor(event, op) does (ADR 0187)",
-  { timeout: 60_000 },
-  () => {
-    const folder = appOf({ "src/units.ts": hookedIs, "src/ops.ts": "export {};\n" });
-
-    const { code, out } = main(["graph", folder], "/");
-
-    expect(out.split("\n").filter((line) => line.startsWith("hook "))).toEqual(hookLines);
-    expect(code).toBe(0);
-  },
-);
-
 /** A hook that asks `isEventFor` about a cell, and about an op it got as a value. */
 const picks = [
   hooked,

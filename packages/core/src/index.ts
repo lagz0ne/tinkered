@@ -180,7 +180,7 @@ export declare namespace Tag {
 
   /** A tag made with `on` (ADR 0177): call it for a fact on a unit of kind `K`. It has no
    * `required`, `optional`, `all` or `controller`, so nothing reads it as a dep or a config key.
-   * A hook finds its fact by identity: `event.op.tags?.find((each) => each.tag === marker)`. */
+   * A hook finds its fact by identity: `event.target.tags?.find((each) => each.tag === marker)`. */
   export type Marker<T, K extends On> = Omit<
     Handle<T>,
     "required" | "optional" | "all" | "controller" | "hasDefault" | "def" | "secret" | "eq"
@@ -1087,10 +1087,9 @@ export declare namespace Capsule {
     readonly session: Session;
   };
 
-  /** What a run event holds once `isEventFor` or `is(op)` said yes (ADR 0142, 0187): the op's
-   * own input and result. */
+  /** What a run event holds once `isEventFor` said yes (ADR 0142, 0187): the op's own input
+   * and result. */
   export type Matched<T, I> = {
-    readonly op: Operation.Handle<T, I>;
     readonly target: Operation.Handle<T, I>;
     readonly call: Scope.Invocation<I> | undefined;
     readonly input: I;
@@ -1112,10 +1111,7 @@ export declare namespace Capsule {
     };
     run: {
       readonly kind: "run";
-      readonly op:
-        | Operation.Handle<unknown, unknown>
-        | Scope.Inline<Scope.Depends, unknown, unknown>;
-      /** The op this run is for, as `op`: every run and write event names its unit `target`, and
+      /** The op this run is for: every run and write event names its unit `target`, and
        * `isEventFor` matches it by identity (ADR 0187). */
       readonly target:
         | Operation.Handle<unknown, unknown>
@@ -1126,17 +1122,10 @@ export declare namespace Capsule {
        * raises `DataValidationFailed` here, as `next()` would (ADR 0142). */
       readonly input: unknown;
       readonly next: () => unknown;
-      /** Whether this run is `op`'s. A hook serves every operation, so its event is untyped;
-       * a true answer gives `input`, `call`, and `next()` that operation's types (ADR 0142). */
-      readonly is: <T, I, E>(
-        this: E,
-        op: Operation.Handle<T, I>,
-      ) => this is Matched<T, I> & E & { readonly [forBrand]: Operation.Handle<T, I> };
     };
     write: {
       readonly kind: "write";
-      readonly cell: Data.Cell<unknown>;
-      /** The cell written, as `cell` (ADR 0187). */
+      /** The cell written (ADR 0187). */
       readonly target: Data.Cell<unknown>;
       readonly value: unknown;
       readonly next: () => void;
@@ -1172,7 +1161,7 @@ export declare namespace Capsule {
     X extends Operation.Handle<infer T, infer I>
       ? Matched<T, I>
       : X extends Data.Cell<infer V> | Data.View<infer V>
-        ? { readonly cell: Data.Cell<V>; readonly value: V }
+        ? { readonly target: Data.Cell<V>; readonly value: V }
         : unknown;
 
   /** The members whose input is not `any`: a cast export (rpc, remoteData) makes an `any`
@@ -1199,7 +1188,7 @@ export declare namespace Capsule {
    * marker for ops adds the wide run event, since any op may carry it. */
   export type RunOf<C extends Scope.Config, U> =
     U extends Operation.Handle<infer T, infer I>
-      ? Omit<Events<C>["run"], "op" | "target" | "call" | "input" | "next"> &
+      ? Omit<Events<C>["run"], "target" | "call" | "input" | "next"> &
           Matched<T, I> & {
             readonly target: U;
           }
@@ -1212,9 +1201,8 @@ export declare namespace Capsule {
   /** A governing capsule's write event: one member per governed cell. A marker for cells adds
    * the wide write event. */
   export type WriteOf<C extends Scope.Config, U> = U extends Data.Cell<infer V> | Data.View<infer V>
-    ? Omit<Events<C>["write"], "cell" | "target" | "value"> & {
+    ? Omit<Events<C>["write"], "target" | "value"> & {
         readonly target: Data.Cell<V>;
-        readonly cell: Data.Cell<V>;
         readonly value: V;
       }
     : U extends Tag.Marker<any, infer On>
@@ -7663,22 +7651,20 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
  * not make any access functions. */
 class RunEvent extends HookCtx {
   declare readonly kind: "run";
-  declare readonly op: Capsule.Details["run"]["op"];
-  declare readonly target: Capsule.Details["run"]["op"];
+  declare readonly target: Capsule.Details["run"]["target"];
   declare readonly call: Scope.Invocation<unknown> | undefined;
   declare readonly next: () => unknown;
   constructor(
     run: HookRun,
     ext: Capsule.Binding,
     chain: readonly Namespace[] | undefined,
-    op: Capsule.Details["run"]["op"],
+    op: Capsule.Details["run"]["target"],
     call: Scope.Invocation<unknown> | undefined,
     next: () => unknown,
   ) {
     super(run.layer, ext, chain, run);
 
     this.kind = "run";
-    this.target = op;
     this.target = op;
     this.call = call;
     this.next = next;
@@ -7689,20 +7675,12 @@ class RunEvent extends HookCtx {
     const given = call?.input;
     return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
   }
-  is<T, I, E>(
-    this: E,
-    op: Operation.Handle<T, I>,
-  ): this is Capsule.Matched<T, I> & E & { readonly [forBrand]: Operation.Handle<T, I> };
-  is(this: RunEvent, op: Operation.Handle<unknown, unknown>): boolean {
-    return this.target === op;
-  }
 }
 
 /** Write events take the same direct field writes as {@link RunEvent}: one shape per write hook
  * call, so the hook's reads stay monomorphic. */
 class WriteEvent extends HookCtx {
   declare readonly kind: "write";
-  declare readonly cell: Data.Cell<unknown>;
   declare readonly target: Data.Cell<unknown>;
   declare readonly value: unknown;
   declare readonly next: () => void;
@@ -7717,7 +7695,6 @@ class WriteEvent extends HookCtx {
     super(owner, ext, chain);
 
     this.kind = "write";
-    this.target = cell;
     this.target = cell;
     this.value = value;
     this.next = next;

@@ -210,7 +210,7 @@ export function devtools(options?: Devtools.Options) {
         closeSession(id, result.status);
         return result;
       },
-      write: ({ cell, value, next }) => {
+      write: ({ target: cell, value, next }) => {
         next();
         countWrite(cell.label, value);
       },

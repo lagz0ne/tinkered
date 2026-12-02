@@ -188,7 +188,7 @@ test("a false isEventFor narrows nothing: an op of the same shape reaches the ne
   await scope.close();
 });
 
-test("event.is on a hook that governs one op keeps the event on its false branch", async () => {
+test("isEventFor on a hook that governs one op keeps the event on its false branch", async () => {
   const seen: number[] = [];
   const one = capsule({
     label: "one",
