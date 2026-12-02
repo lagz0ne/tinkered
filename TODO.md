@@ -105,7 +105,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **cli/upgrade** — ADR 0192 decisions 2-3: the notice in `check`, `graph` and `pins`; `tinker upgrade` fetches npm's latest, writes `package.json`, installs, and starts the new CLI with `--from`.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target` (on top of cli/event-target).
   Next: lead review; report at `/home/paseo/plans/event-target/report.md` (card 2 part).
-  Verify: tests with a fake registry (a `data:` URL) and a fake `bun` on PATH pass; README CLI part and `docs/upgrade.md` name it; cli tests 323/323.
+  Verify: tests with a fake registry (a `data:` URL) and a fake `bun` on PATH pass; README CLI part and `docs/upgrade.md` name it; cli tests 331/331.
 
 - **cli/event-target** — ADR 0187 next ticket, ADR 0192 decisions 4-5. The graph reads `isEventFor(event, x)` for `wraps{}`; `test.ts` and the cli fixtures use `event.target` and `isEventFor`; `tinker upgrade --from` runs the codemod `0.37.0 event-target`.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); writer: Claude Opus 5.5, branch `cli/event-target` in `../tinkered-event-target`.

@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,27 +10,65 @@ import { main } from "@/index";
 
 const folders: string[] = [];
 
+/**
+ * A registry in a Node of its own, as `main` waits for the child it starts: `/missing`
+ * answers 404, `/hang` never answers. It prints its port, then a port it freed: no one
+ * listens there.
+ */
+const registry = spawn("node", [
+  "-e",
+  [
+    'const server = require("node:http").createServer((request, response) => {',
+    '  if (request.url === "/missing") response.writeHead(404).end();',
+    "});",
+    'const spare = require("node:net").createServer();',
+    'spare.listen(0, "127.0.0.1", () => {',
+    "  const freed = spare.address().port;",
+    "  spare.close();",
+    '  server.listen(0, "127.0.0.1", () => console.log(server.address().port + " " + freed));',
+    "});",
+  ].join("\n"),
+]);
+
+const [ports] = (await once(registry.stdout, "data")) as [Buffer];
+const [port, freed] = String(ports).trim().split(" ");
+const host = `http://127.0.0.1:${port}`;
+
 afterAll(() => {
+  registry.kill();
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
 /**
- * A fake `bun` on `PATH`: its install notes its words, and puts a CLI 0.38.0 in
- * `node_modules` that prints how it was started and exits 3.
+ * A fake `bun` on `PATH`: its install notes its words, and puts in `node_modules` the CLI
+ * version `package.json` pins (0.36.12 when it pins none). That CLI prints how it was
+ * started and exits 3.
  */
 const tools = mkdtempSync(join(tmpdir(), "tinker-fake-bun-"));
 folders.push(tools);
 
 writeFileSync(
-  join(tools, "bun"),
+  join(tools, "install.mjs"),
   [
-    "#!/bin/sh",
-    'echo "bun $*" >> install.log',
-    "mkdir -p node_modules/@tinkered/cli/dist",
-    `printf '%s' '{"name":"@tinkered/cli","version":"0.38.0","bin":{"tinker":"./dist/cli.mjs"}}' > node_modules/@tinkered/cli/package.json`,
-    `printf '%s\\n' 'console.log("tinker 0.38.0: " + process.argv.slice(2).join(" ")); process.exitCode = 3;' > node_modules/@tinkered/cli/dist/cli.mjs`,
+    'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";',
+    'const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync("package.json", "utf8"));',
+    'const spec = devDependencies["@tinkered/cli"] ?? dependencies["@tinkered/cli"] ?? "";',
+    'const version = /^[~^]?(\\d+\\.\\d+\\.\\d+)$/.exec(spec)?.[1] ?? "0.36.12";',
+    'mkdirSync("node_modules/@tinkered/cli/dist", { recursive: true });',
+    'const cli = { name: "@tinkered/cli", version, bin: { tinker: "./dist/cli.mjs" } };',
+    'writeFileSync("node_modules/@tinkered/cli/package.json", JSON.stringify(cli));',
+    'const said = "tinker " + version + ": ";',
+    'const bin = "console.log(" + JSON.stringify(said) + " + process.argv.slice(2).join(\\" \\")); process.exitCode = 3;";',
+    'writeFileSync("node_modules/@tinkered/cli/dist/cli.mjs", bin + "\\n");',
     "",
   ].join("\n"),
+);
+
+writeFileSync(
+  join(tools, "bun"),
+  ["#!/bin/sh", 'echo "bun $*" >> install.log', `node ${join(tools, "install.mjs")}`, ""].join(
+    "\n",
+  ),
   { mode: 0o755 },
 );
 
@@ -96,18 +136,65 @@ test("upgrade on npm's latest version says it is up to date", { timeout: 60_000 
   expect(code).toBe(0);
 });
 
-test("upgrade with no answer from the registry is exit 2", { timeout: 60_000 }, () => {
-  const folder = appOf({ "bun.lock": "{}\n" });
+test.each([
+  [
+    "no connection",
+    `http://127.0.0.1:${freed}/latest`,
+    "no connection to the registry (ECONNREFUSED)",
+  ],
+  ["an HTTP error", `${host}/missing`, "the registry answered 404 Not Found"],
+  ["no answer", `${host}/hang`, "the registry gave no answer in 10 s"],
+  ["no version", "data:application/json,{}", "the registry's answer has no version"],
+])(
+  "upgrade with %s from the registry is exit 2 and says so",
+  { timeout: 60_000 },
+  (_, registry, why) => {
+    const folder = appOf({ "bun.lock": "{}\n" });
 
-  const { code, err } = main(["upgrade", folder], "/", {
-    ...selfWith("0.38.0"),
-    registry: "http://127.0.0.1:9/latest",
-  });
+    const { code, err } = main(["upgrade", folder], "/", { ...selfWith("0.38.0"), registry });
 
-  expect(err).toMatch(/^tinker upgrade: cannot read the latest version: .+\n$/);
-  expect(read(folder, "package.json")).toBe(manifestText);
-  expect(code).toBe(2);
-});
+    expect(err).toBe(`tinker upgrade: cannot read the latest version: ${why}\n`);
+    expect(read(folder, "package.json")).toBe(manifestText);
+    expect(code).toBe(2);
+  },
+);
+
+test(
+  "upgrade whose install keeps the old CLI is exit 2 and names the keys that pin no version",
+  { timeout: 60_000 },
+  () => {
+    const kept = {
+      dependencies: { "@tinkered/core": ">=0.36.0" },
+      devDependencies: { "@tinkered/cli": "latest", "@tinkered/react": "~0.36.12" },
+    };
+    const folder = appOf({ "bun.lock": "{}\n", "package.json": JSON.stringify(kept) });
+
+    const { code, out, err } = main(["upgrade", folder], "/", selfWith("0.38.0"));
+
+    expect(out).toBe("tinker upgrade: 0.36.12 to 0.38.0 (1 package)\nran: bun install\n");
+    expect(err).toBe(
+      "tinker upgrade: bun install left @tinkered/cli at 0.36.12, not 0.38.0; " +
+        'these keys pin no version: @tinkered/core ">=0.36.0", @tinkered/cli "latest"\n',
+    );
+    expect(code).toBe(2);
+  },
+);
+
+test(
+  "upgrade with a package.json that is no JSON is exit 2 in one line",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "bun.lock": "{}\n", "package.json": '{ "name": ' });
+
+    const { code, out, err } = main(["upgrade", folder], "/", selfWith("0.38.0"));
+
+    expect([code, out, err]).toEqual([
+      2,
+      "",
+      `tinker upgrade: package.json at ${folder} is no JSON\n`,
+    ]);
+  },
+);
 
 test("upgrade with no lockfile, or two, is exit 2 and names them", { timeout: 60_000 }, () => {
   const none = appOf({});
@@ -118,7 +205,7 @@ test("upgrade with no lockfile, or two, is exit 2 and names them", { timeout: 60
 
   expect([missing.code, missing.err]).toEqual([
     2,
-    "tinker upgrade: no lockfile: bun.lock, bun.lockb, pnpm-lock.yaml, yarn.lock, package-lock.json\n",
+    `tinker upgrade: no lockfile at ${none}: bun.lock, bun.lockb, pnpm-lock.yaml, yarn.lock, package-lock.json\n`,
   ]);
   expect([both.code, both.err]).toEqual([
     2,

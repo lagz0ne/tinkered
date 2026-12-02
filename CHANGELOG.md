@@ -86,6 +86,12 @@ what is left. The same steps:
   install of the package manager the lockfile
   names, then starts the new CLI with
   `--from` this version.
+- An install that leaves the old CLI in
+  `node_modules` is exit `2`. The line names
+  each key that pins no version, such as
+  `latest`. A failed read of npm's latest says
+  why: no connection, an HTTP status, or no
+  answer in 10 s.
 - `check`, `graph` and `pins` print two lines
   above their last block when npm has a newer
   CLI: `tinker 0.38.0 is out; this is 0.37.0.`

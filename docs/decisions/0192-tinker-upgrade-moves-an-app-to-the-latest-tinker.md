@@ -203,3 +203,25 @@ it.
 - An event that may be undefined or null
   (`e?.op`, `e?.is(o)`) is left to the writer,
   by its place.
+- A failed read of npm's latest names its
+  cause: no connection (with its code), the
+  HTTP status, no answer in 10 s, or no
+  version in the answer.
+- After the install, it reads the version of
+  `node_modules/@tinkered/cli`. Not the new
+  one is exit `2`: a key that pins no version
+  (`latest`, `>=0.36.0`) kept the old CLI. The
+  line names those keys. So an app that did
+  not move never reads as done.
+- A `package.json` that is no JSON is exit
+  `2`. A leading byte-order mark is dropped,
+  as npm does.
+- The lockfile is read at the root only. The
+  no-lockfile line names the root. In a
+  workspace, move the versions by hand, then
+  run `--from`.
+- The notice's worker is a module, loaded from
+  a `data:` URL: its top-level `await` holds
+  the one `try`.
+- `Main.Result.fetch` is the notice's fetch,
+  so `latest` names only a version.

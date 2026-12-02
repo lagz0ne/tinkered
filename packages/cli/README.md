@@ -1074,20 +1074,31 @@ tinker upgrade
 1. It refuses a git tree with changes under the
    root: exit `2`, and it names them.
 2. It reads npm's latest `@tinkered/cli` now.
-   No answer from the registry, as offline:
-   exit `2`. On that version already, it
-   prints `up to date`.
+   On that version already, it prints
+   `up to date`. A failed read is exit `2`,
+   and it says why: no connection, an HTTP
+   status, no answer in 10 s, or no version in
+   the answer.
 3. It writes that version into each
    `@tinkered/*` key of `dependencies` and
    `devDependencies`. It keeps the range
-   prefix: `^`, `~`, or none.
+   prefix: `^`, `~`, or none. A key that pins
+   no plain version stays as it is: `latest`,
+   `>=0.36.0`, `workspace:*`. A
+   `package.json` that is no JSON is exit `2`.
 4. It runs the install of the package manager
    the lockfile names: `bun.lock` or
    `bun.lockb` (bun), `pnpm-lock.yaml`,
    `yarn.lock`, `package-lock.json` (npm).
-   No lockfile, or two: exit `2`, and it
-   names them.
-5. It starts the new CLI as
+   No lockfile at the root, or two: exit `2`.
+   The line names the root and the files. In a
+   workspace the lockfile is higher up: move
+   the versions by hand, then run `--from`.
+5. It reads the version of the
+   `@tinkered/cli` the install put in
+   `node_modules`. Not the new one: exit `2`,
+   and it names each key that pins no version.
+6. It starts the new CLI as
    `tinker upgrade --from <this version>`, and
    passes on its output and exit code.
 

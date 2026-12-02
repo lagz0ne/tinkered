@@ -18,10 +18,11 @@ const lockfiles = [
 ];
 
 /**
- * The files a version move writes before `--from` runs: `bun update` by hand, or the install
- * of `tinker upgrade`. A change to one of them is no reason to refuse.
+ * Whether a version move writes this file before `--from` runs: `bun update` by hand, or the
+ * install of `tinker upgrade`. A change to one of them is no reason to refuse.
  */
-const moveFiles = new Set(["package.json", ...lockfiles.map(({ file }) => file)]);
+const isMoveFile = (name: string) =>
+  name === "package.json" || lockfiles.some(({ file }) => file === name);
 
 /** An exit 2 of `tinker upgrade`, with its one line. */
 const refused = (why: string): Main.Result => ({
@@ -53,7 +54,7 @@ function changesUnder(root: string, env: Main.Self["env"]) {
     if (entry) paths.push(entry.slice(3));
     if (/^[RC]|^.[RC]/.test(entry)) at += 1;
   }
-  return paths.filter((path) => !moveFiles.has(basename(path)));
+  return paths.filter((path) => !isMoveFile(basename(path)));
 }
 
 /** The refusal of a tree with changes under the root, so the diff is only the upgrade. */
@@ -99,16 +100,32 @@ export function upgradeFrom(root: string, from: string, self: Main.Self): Main.R
   return { code: 0, out: [...lines, next, ""].join("\n"), err: "" };
 }
 
-/** Reads npm's latest version in a Node of its own, and prints its `version` field. */
+/**
+ * Reads npm's latest version in a Node of its own. It prints the `version` field, or one line
+ * on stderr with the cause and exit 1: no connection (with its code), the HTTP status, no
+ * answer in 10 s, or an answer with no version.
+ */
 const latestScript = `
 const [, url] = process.argv;
-const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-if (!response.ok) throw new Error(response.status + " " + response.statusText);
-const { version } = await response.json();
-process.stdout.write(String(version));
+const failed = (why) => {
+  process.stderr.write(why);
+  process.exitCode = 1;
+};
+try {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  const body = response.ok ? await response.json() : undefined;
+  if (!response.ok) failed("the registry answered " + response.status + " " + response.statusText);
+  else if (typeof body?.version === "string") process.stdout.write(body.version);
+  else failed("the registry's answer has no version");
+} catch (error) {
+  const code = error?.cause?.code;
+  if (error?.name === "TimeoutError") failed("the registry gave no answer in 10 s");
+  else if (code) failed("no connection to the registry (" + code + ")");
+  else failed("fetch failed: " + String(error?.cause?.message ?? error?.message ?? error));
+}
 `;
 
-/** npm's latest version, read now: this command waits for it. `why` is the fetch's last word. */
+/** npm's latest version, read now: this command waits for it. `why` is the script's cause. */
 function latestOf({ env, registry }: Main.Self): { version: string } | { why: string } {
   const done = spawnSync("node", ["--input-type=module", "-e", latestScript, registry], {
     env,
@@ -117,8 +134,8 @@ function latestOf({ env, registry }: Main.Self): { version: string } | { why: st
   });
   const version = done.status === 0 ? done.stdout.trim() : "";
   if (isVersion(version)) return { version };
-  const said = `${done.stderr ?? ""}`.trim().split("\n").at(-1);
-  return { why: said || "no answer" };
+  const said = `${done.stderr ?? ""}`.trim() || done.error?.message;
+  return { why: said || `the registry's latest is no version: ${version}` };
 }
 
 /** The package manager the root's lockfile names, or why there is none to pick. */
@@ -130,7 +147,9 @@ function managerOf(root: string): { tool: string } | { why: string } {
 
   const files = (found.length ? found : lockfiles).map(({ file }) => file).join(", ");
   return {
-    why: found.length ? `two package managers: ${files}; keep one` : `no lockfile: ${files}`,
+    why: found.length
+      ? `two package managers: ${files}; keep one`
+      : `no lockfile at ${root}: ${files}`,
   };
 }
 
@@ -140,57 +159,106 @@ const pinned = /^([\^~]?)\d+\.\d+\.\d+$/;
 /** The keys of a package.json that list packages. */
 type Manifest = Partial<Record<"dependencies" | "devDependencies", Record<string, string>>>;
 
-/** Write `to` into each `@tinkered/*` key of one list that pins a version, its prefix kept. */
+/**
+ * What the move did to one list: `to` written into each `@tinkered/*` key that pins a
+ * version, its prefix kept. `kept` names each `@tinkered/*` key that pins none, with its spec.
+ */
 function movedIn(listed: Record<string, string>, to: string) {
+  const kept: string[] = [];
   let moved = 0;
   for (const [name, spec] of Object.entries(listed)) {
-    const prefix = name.startsWith("@tinkered/") ? pinned.exec(spec)?.[1] : undefined;
-    if (prefix === undefined) continue;
-    listed[name] = `${prefix}${to}`;
-    moved += 1;
+    if (!name.startsWith("@tinkered/")) continue;
+    const prefix = pinned.exec(spec)?.[1];
+    if (prefix === undefined) kept.push(`${name} "${spec}"`);
+    else listed[name] = `${prefix}${to}`;
+    if (prefix !== undefined) moved += 1;
   }
-  return moved;
+  return { moved, kept };
+}
+
+/** A `package.json` as read: its keys, and its text for the indent. */
+type Read = { manifest: Manifest; text: string };
+
+/** The root's `package.json`, read at the door: a leading byte-order mark dropped, as npm does. */
+function manifestAt(root: string): Read | { why: string } {
+  const file = join(root, "package.json");
+  if (!existsSync(file)) return { why: `no package.json at ${root}` };
+
+  const raw = readFileSync(file, "utf8");
+  const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  try {
+    const manifest: unknown = JSON.parse(text);
+    const isObject = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest);
+    return isObject
+      ? { manifest: manifest as Manifest, text }
+      : { why: `package.json at ${root} is no object` };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return { why: `package.json at ${root} is no JSON` };
+  }
 }
 
 /**
  * Write `to` into each `@tinkered/*` key of `dependencies` and `devDependencies`, with its
- * range prefix kept. A key that pins no version (`workspace:*`) stays. The indent stays.
+ * range prefix kept. A key that pins no version (`workspace:*`, `latest`) stays, and is
+ * named in `kept`. The indent stays.
  */
-function moveManifest(file: string, to: string) {
-  const text = readFileSync(file, "utf8");
-  const manifest = JSON.parse(text) as Manifest;
-  const moved =
-    movedIn(manifest.dependencies ?? {}, to) + movedIn(manifest.devDependencies ?? {}, to);
-
+function moveManifest(root: string, { manifest, text }: Read, to: string) {
+  const lists = [manifest.dependencies ?? {}, manifest.devDependencies ?? {}].map((listed) =>
+    movedIn(listed, to),
+  );
   const indent = /^[ \t]+(?=")/m.exec(text)?.[0] ?? "  ";
-  writeFileSync(file, `${JSON.stringify(manifest, null, indent)}\n`);
-  return moved;
+  writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, indent)}\n`);
+  return {
+    moved: lists.reduce((sum, { moved }) => sum + moved, 0),
+    kept: lists.flatMap(({ kept }) => kept),
+  };
 }
 
-/** The `tinker` bin of the CLI the install put in the root's `node_modules`. */
-function binOf(root: string) {
+/** The CLI the install put in the root's `node_modules`: its version and its `tinker` bin. */
+function installedCli(root: string) {
   const folder = join(root, "node_modules", "@tinkered", "cli");
   const file = join(folder, "package.json");
   if (!existsSync(file)) return undefined;
 
-  const { bin } = JSON.parse(readFileSync(file, "utf8")) as {
+  const { version, bin } = JSON.parse(readFileSync(file, "utf8")) as {
+    version?: string;
     bin?: string | Record<string, string>;
   };
   const path = typeof bin === "string" ? bin : bin?.tinker;
-  return path ? join(folder, path) : undefined;
+  return path ? { version: String(version), bin: join(folder, path) } : undefined;
 }
 
-/** Install with the root's package manager, then run the new CLI's `upgrade --from <from>`. */
-function installThenFrom(root: string, tool: string, from: string, env: Main.Self["env"]) {
-  const install = spawnSync(tool, ["install"], { cwd: root, env, encoding: "utf8" });
-  if (install.status !== 0) {
-    const output = `${install.stdout ?? ""}${install.stderr ?? ""}${install.error?.message ?? ""}`;
-    return { code: 2, out: "", err: `tinker upgrade: ${tool} install failed:\n${output}\n` };
-  }
+/** One move: the manager, the version it moves from and to, and the keys it did not move. */
+type Move = { tool: string; from: string; to: string; kept: string[] };
 
-  const bin = binOf(root);
-  if (!bin) return refused(`${tool} install left no @tinkered/cli in node_modules`);
-  const args = [bin, "upgrade", ".", "--from", from];
+/** The refusal of an install that left the CLI on another version than `to`. */
+function notMoved({ tool, to, kept }: Move, at: string) {
+  const keys = kept.length ? `; these keys pin no version: ${kept.join(", ")}` : "";
+  return refused(`${tool} install left @tinkered/cli at ${at}, not ${to}${keys}`);
+}
+
+/** Install with the root's package manager: none when it worked, else exit 2 with its output. */
+function failedInstall(root: string, tool: string, env: Main.Self["env"]) {
+  const install = spawnSync(tool, ["install"], { cwd: root, env, encoding: "utf8" });
+  if (install.status === 0) return undefined;
+  const output = `${install.stdout ?? ""}${install.stderr ?? ""}${install.error?.message ?? ""}`;
+  return { code: 2, out: "", err: `tinker upgrade: ${tool} install failed:\n${output}\n` };
+}
+
+/**
+ * Install with the root's package manager, then run the new CLI's `upgrade --from <from>`.
+ * An install that left the CLI on another version than `to` is exit 2: the app did not move.
+ */
+function installThenFrom(root: string, move: Move, env: Main.Self["env"]): Main.Result {
+  const { tool, from, to } = move;
+  const failed = failedInstall(root, tool, env);
+  if (failed) return failed;
+
+  const cli = installedCli(root);
+  if (!cli) return refused(`${tool} install left no @tinkered/cli in node_modules`);
+  if (cli.version !== to) return notMoved(move, cli.version);
+  const args = [cli.bin, "upgrade", ".", "--from", from];
   const next = spawnSync("node", args, { cwd: root, env, encoding: "utf8" });
   return { code: next.status ?? 2, out: next.stdout, err: next.stderr };
 }
@@ -199,7 +267,8 @@ function installThenFrom(root: string, tool: string, from: string, env: Main.Sel
  * `tinker upgrade` (ADR 0192 decision 3): move the app to npm's latest Tinker in one command.
  * It refuses a tree with changes, reads the latest version now, writes it into `package.json`,
  * installs with the package manager the lockfile names, then starts the new CLI as
- * `tinker upgrade --from <this version>`, whose output and exit code it passes on.
+ * `tinker upgrade --from <this version>`, whose output and exit code it passes on. A bad
+ * `package.json`, or an install that left the CLI on another version, is exit 2.
  */
 export function upgradeTo(root: string, self: Main.Self): Main.Result {
   const refusal = dirtyTree(root, self.env);
@@ -212,12 +281,17 @@ export function upgradeTo(root: string, self: Main.Self): Main.Result {
   }
 
   const manager = managerOf(root);
-  const manifest = join(root, "package.json");
   if ("why" in manager) return refused(manager.why);
-  if (!existsSync(manifest)) return refused(`no package.json at ${root}`);
+  const read = manifestAt(root);
+  if ("why" in read) return refused(read.why);
 
-  const moved = moveManifest(manifest, latest.version);
-  const head = `tinker upgrade: ${self.version} to ${latest.version} (${counted(moved, "package")})\nran: ${manager.tool} install\n`;
-  const next = installThenFrom(root, manager.tool, self.version, self.env);
+  const to = latest.version;
+  const { moved, kept } = moveManifest(root, read, to);
+  const head = `tinker upgrade: ${self.version} to ${to} (${counted(moved, "package")})\nran: ${manager.tool} install\n`;
+  const next = installThenFrom(
+    root,
+    { tool: manager.tool, from: self.version, to, kept },
+    self.env,
+  );
   return { ...next, out: `${head}${next.out}` };
 }
