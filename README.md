@@ -317,12 +317,16 @@ start 253.6 KB gzip, over 170 KB;
 most (raw): (app) 583.5 KB, react-dom ...
 ```
 
-**Move to a new Tinker.** After you move the
-`@tinkered/*` versions by hand, run
-`tinker upgrade --from <old version>`. It
-rewrites the code each new version changed.
-Then run `tinker check --write` and read the
-diff.
+**Move to a new Tinker.** Run
+`tinker upgrade`. It moves each `@tinkered/*`
+package to npm's latest, installs, and rewrites
+the code each new version changed. Then run
+`tinker check --write` and read the diff. Moved
+the versions by hand? Run
+`tinker upgrade --from <old version>`.
+
+When npm has a newer CLI, `tinker check` says so
+in two lines above its last block.
 
 `tinker skill load <skill>` prints a skill.
 The whole CLI:

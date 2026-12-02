@@ -1,16 +1,35 @@
 # Upgrade
 
 ```bash
-bun update --latest '@tinkered/*'
+tinker upgrade
 ```
 
-Then run `bunx tinker check`.
+It moves each `@tinkered/*` package to npm's
+latest, installs, and rewrites the code each
+new version changed. Then run
+`tinker check --write`, read the diff, and run
+`tinker check`.
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
 ## To 0.37.0
 
-Do these in order, then run `tinker check`.
+An app on 0.36 has no `tinker upgrade` yet. So
+move the versions by hand, once, then let the
+new CLI rewrite the code:
+
+```bash
+bun update --latest '@tinkered/*'
+tinker upgrade --from 0.36.12
+```
+
+The codemod `0.37.0 event-target` moves
+`event.op` and `event.cell` to `event.target`,
+and `event.is(x)` to `isEventFor(event, x)`. A
+destructure such as `const { op } = event` it
+leaves to you: it prints the place.
+
+Then do these in order, and run `tinker check`.
 
 1. **Give each hook a `govern` record.** A
    capsule with a `run` or `write` hook names

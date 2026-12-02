@@ -25,7 +25,7 @@ tinker graph [root] [--write]
 tinker pins [root] [--since <ref>] [--json]
 tinker skill list
 tinker skill load <skill>
-tinker upgrade [root] --from <version>
+tinker upgrade [root] [--from <version>]
 ```
 
 Run it with Node, not `bun --bun`.
@@ -1062,11 +1062,76 @@ of its write.
 - A live mutant may still be checked by a file
   that is not traced.
 
-## Upgrade: `--from`
+## Upgrade
+
+`tinker upgrade` moves the app to npm's latest
+Tinker in one command (ADR 0192).
+
+```bash
+tinker upgrade
+```
+
+1. It refuses a git tree with changes under the
+   root: exit `2`, and it names them.
+2. It reads npm's latest `@tinkered/cli` now.
+   Offline, it exits `2`. On that version
+   already, it prints `up to date`.
+3. It writes that version into each
+   `@tinkered/*` key of `dependencies` and
+   `devDependencies`. It keeps the range
+   prefix: `^`, `~`, or none.
+4. It runs the install of the package manager
+   the lockfile names: `bun.lock` or
+   `bun.lockb` (bun), `pnpm-lock.yaml`,
+   `yarn.lock`, `package-lock.json` (npm).
+   No lockfile, or two: exit `2`, and it
+   names them.
+5. It starts the new CLI as
+   `tinker upgrade --from <this version>`, and
+   passes on its output and exit code.
+
+```text
+tinker upgrade: 0.37.0 to 0.38.0: 3 packages
+in package.json, then bun install
+codemod 0.38.0 <name>: 2 files
+Next: run `tinker check --write`, then read
+the diff.
+```
+
+### The notice
+
+`check`, `graph` and `pins` say when npm has a
+newer CLI. Two lines go above the last block of
+the output, so the last line still says how the
+command ended:
+
+```text
+tinker 0.38.0 is out; this is 0.37.0.
+Run: tinker upgrade (notes: <release url>)
+```
+
+- The notes link is the GitHub release of that
+  version.
+- It reads the cache
+  `$XDG_CACHE_HOME/tinker/latest.json`, else
+  `~/.cache/tinker/latest.json`.
+- A cache older than a day, or none, starts a
+  fetch of npm's latest version on its own
+  thread. The command never waits for it. A
+  fetch done before the command ends writes the
+  cache; else it is dropped.
+- It shows when the output is no terminal too:
+  an agent reads it.
+- `CI`, `NO_UPDATE_NOTIFIER` or `--json` turn it
+  off. A failed fetch or a bad cache prints
+  nothing.
+
+### `--from`
 
 `tinker upgrade --from <version>` moves the
-app's code to this CLI's version (ADR 0192).
-Run it after you move the `@tinkered/*`
+app's code to this CLI's version. `tinker
+upgrade` runs it after the install. Run it
+yourself after you move the `@tinkered/*`
 versions by hand.
 
 ```bash

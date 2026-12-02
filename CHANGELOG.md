@@ -22,16 +22,22 @@ Do these in order. Then `tinker check` says
 what is left. The same steps:
 [docs/upgrade.md](docs/upgrade.md).
 
-1. **A hook names what it sees.** A capsule
+1. **Move the versions, then the code.** Run
+   `bun update --latest '@tinkered/*'`, then
+   `tinker upgrade --from 0.36.12`. It moves
+   `event.op`, `event.cell` and `event.is` to
+   `event.target` and `isEventFor`. A
+   destructure it leaves to you, by its place.
+2. **A hook names what it sees.** A capsule
    with a `run` or `write` hook needs a
    `govern` record, or `governance: true`.
    Else its start raises `GovernsNothing`.
-2. **Write the graph once.** Run
+3. **Write the graph once.** Run
    `tinker check --write`, read the diff of
    `tinker.graph`, and commit it. It is format
    4: erosion facts and capsule lines. An app
    with no op needs a `tinker.graph` now too.
-3. **Run `tinker check` on Node.** Drop
+4. **Run `tinker check` on Node.** Drop
    `--bun`: `bun --bun tinker check` becomes
    `tinker check`. Under Bun it stops with
    exit `2`. The budget build runs on Node
@@ -67,13 +73,25 @@ what is left. The same steps:
   `tsrs-lint` and reads the graph through
   `tsrs`. Hedl's full check: 43.9 s to
   23.6 s (ADR 0190).
-- CLI: `tinker upgrade --from <version>` runs
-  each codemod past that version. The first
-  moves an app to `event.target` and
-  `isEventFor` (ADR 0192).
+- CLI: `tinker upgrade` moves an app to npm's
+  latest Tinker in one command; `--from`
+  runs the codemods. `check` says when a newer
+  CLI is out (ADR 0192).
 
-### `tinker upgrade --from` (ADR 0192)
+### `tinker upgrade` and the notice (ADR 0192)
 
+- `tinker upgrade` reads npm's latest version,
+  writes it into each `@tinkered/*` key of
+  `package.json` (prefix kept), runs the
+  install of the package manager the lockfile
+  names, then starts the new CLI with
+  `--from` this version.
+- `check`, `graph` and `pins` print two lines
+  above their last block when npm has a newer
+  CLI: `tinker 0.38.0 is out; this is 0.37.0.`
+  They read a cache a fetch writes at most
+  once a day. `CI`, `NO_UPDATE_NOTIFIER` and
+  `--json` turn it off.
 - `tinker upgrade --from <version>` runs each
   codemod past that version, up to the CLI's
   own, in version order. A codemod rewrites

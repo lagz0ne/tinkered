@@ -130,3 +130,64 @@ it.
 - The README's CLI part and `docs/upgrade.md`
   name `tinker upgrade`. The site home shows
   the README.
+
+## As built (cli/event-target, cli/upgrade)
+
+- The dirty-tree refusal skips `package.json`
+  and the five lockfiles, in any folder under
+  the root. A move by hand (`bun update`) and
+  the install of `tinker upgrade` both change
+  them before `--from` runs.
+- `--from` refuses a dirty tree too. A file
+  git does not track counts. A root in no repo
+  is not refused. The line names each path from
+  the repo's top.
+- The codemod checks the type of `x` in
+  `x.op`, not the member: `x` has Core's
+  `target` and a `kind` of `"run"` or
+  `"write"`. After 0.37.0 removes the members,
+  they have no symbol to check.
+- A destructure (`const { op } = event`), an
+  `is` not called, and `x?.is(y)` are left to
+  the writer. Each prints
+  `<file>:<line> event-target: rewrite by hand`,
+  and the codemod line counts them.
+- With no codemod to run, it prints
+  `no codemod is past <version>`, then the next
+  step.
+- `main` takes what a run knows of its process:
+  the CLI's version, the env, the registry and
+  now. So a test runs the 0.37.0 codemod on a
+  0.36.12 CLI, with a fake registry.
+- The graph reads `isEventFor(event, x)` for
+  `wraps{}`. A cell or a marker adds nothing. A
+  unit the graph cannot name gives `?`, of any
+  kind.
+- Only `check`, `graph` and `pins` carry the
+  notice: their output ends in a summary.
+  `skill` prints a document, and `upgrade`
+  reads npm itself.
+- The last block starts after the last blank
+  line. An output with no blank line gets the
+  notice at its top.
+- The fetch runs on a worker thread. The
+  command's work is synchronous, so a fetch on
+  the main thread could not finish before the
+  end. At the end the worker is let go: a fetch
+  not done is dropped.
+- `checkedAt` is ms since the epoch. A bad
+  cache counts as none, so it starts a fetch.
+- `tinker upgrade` reads npm's latest in a
+  child `node`, as the command is synchronous.
+  It starts the new CLI with the `node` on
+  `PATH`.
+- A latest version equal to or older than the
+  CLI's own is `up to date`.
+- `package.json` is written back with its own
+  indent, as `JSON.stringify` lays it out. A
+  key that pins no plain version
+  (`workspace:*`, a tag) stays as it is.
+- `bun.lock` and `bun.lockb` together name one
+  manager. Two managers are exit `2`.
+- The install's own output shows only when it
+  fails.
