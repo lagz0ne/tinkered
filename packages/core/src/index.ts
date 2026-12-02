@@ -8030,18 +8030,18 @@ class Capsules {
     bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
     exts: readonly Capsule.Binding[],
   ): void {
-    const byNs = new Map<Namespace, readonly Tag.Binding<unknown>[]>();
+    let byNs: Map<Namespace, readonly Tag.Binding<unknown>[]> | undefined;
     for (const ext of exts) {
       const { ns, exports } = Capsules.wired.get(ext)!;
       if (!ns) continue;
 
-      byNs.set(ns, [...(bound.get(ns) ?? []), ...ns.tags]);
+      const tags = [...(bound.get(ns) ?? []), ...ns.tags];
+      Capsules.nsTags.set(root, (byNs ??= new Map()).set(ns, tags));
       for (const each of Object.values(exports)) {
         const unit = isReader(each) ? Capsules.cells.get(each) : each;
         if (isData(unit)) ownNsCell(root, unit, ns, unit.initial);
       }
     }
-    Capsules.nsTags.set(root, byNs);
   }
 
   /** Where a start or close hook works: its install's namespace, else the root's. */
