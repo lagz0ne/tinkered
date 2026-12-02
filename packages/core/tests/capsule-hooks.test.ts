@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { createScope, data, capsule, isError, operation } from "@/index";
+import { createScope, data, capsule, isError, isEventFor, operation } from "@/index";
 
 const asNumber = (v: unknown): number => {
   if (typeof v !== "number") throw new Error("not a number");
@@ -262,7 +262,7 @@ test("a run hook that asks which op it wraps changes that op only", async () => 
     label: "twice",
     governance: true,
     hooks: {
-      run: (event) => (event.is(press) ? event.next() + event.input.x : event.next()),
+      run: (event) => (isEventFor(event, press) ? event.next() + event.input.x : event.next()),
     },
   });
   const scope = createScope({ capsules: [twice] });

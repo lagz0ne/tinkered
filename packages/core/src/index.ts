@@ -7685,7 +7685,7 @@ class RunEvent extends HookCtx {
   }
   /** On the prototype: an event that never asks pays nothing, and its shape stays the same. */
   get input(): unknown {
-    const { op, call } = this;
+    const { target: op, call } = this;
     const given = call?.input;
     return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
   }

@@ -1,7 +1,16 @@
 import { expectTypeOf, test } from "vite-plus/test";
 
 import * as core from "@/index";
-import { capsule, createScope, data, operation, resource, tag, type Scope } from "@/index";
+import {
+  capsule,
+  createScope,
+  data,
+  isEventFor,
+  operation,
+  resource,
+  tag,
+  type Scope,
+} from "@/index";
 
 const smtpUrl = tag<string>({ label: "tt.smtpUrl" });
 const from = tag({ label: "tt.from", default: "noreply@example.com" });
@@ -237,7 +246,7 @@ test("A12 a run event that is an op's takes that op's input and result types", (
     hooks: {
       run: (event) => {
         expectTypeOf(event.input).toBeUnknown();
-        if (!event.is(press)) return event.next();
+        if (!isEventFor(event, press)) return event.next();
 
         expectTypeOf(event.input).toEqualTypeOf<{ x: number }>();
         expectTypeOf(event.call?.input).toEqualTypeOf<{ x: number } | undefined>();

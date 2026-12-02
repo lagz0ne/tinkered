@@ -195,7 +195,7 @@ test("event.is on a hook that governs one op keeps the event on its false branch
     govern: { twinA },
     hooks: {
       run(event) {
-        if (!event.is(twinA)) return event.next();
+        if (!isEventFor(event, twinA)) return event.next();
 
         seen.push(event.input.n);
         return event.next();

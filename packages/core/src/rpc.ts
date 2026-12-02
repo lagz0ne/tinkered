@@ -499,7 +499,7 @@ const steps = resource({
 
     /** answer and stream: the protocol asks; the key runs here; failures become the envelope. */
     const serve = (def: Def, event: Event) => {
-      const { op, config } = event;
+      const { target: op, config } = event;
       const { input, rawInput } = event.call ?? {};
       const asked = (input ?? rawInput) as z.infer<typeof watchInput>;
       const answering = op === def.answer;

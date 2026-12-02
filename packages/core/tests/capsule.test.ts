@@ -73,7 +73,7 @@ test("I1 load, run and settle in a hook use that hook's own owner and namespace"
     label: "probe",
     governance: true,
     hooks: {
-      run: async ({ op, next, load, run, settle }) => {
+      run: async ({ target: op, next, load, run, settle }) => {
         if (op !== request) return next();
         seen.push(await load(perSession, state));
         seen.push(await run(readZone, {}, setup));
@@ -100,7 +100,7 @@ test("I1b a hook's run is a child span of the hook's own run, in the same trace"
     label: "probe",
     governance: true,
     hooks: {
-      run: async ({ op, next, run }) => {
+      run: async ({ target: op, next, run }) => {
         if (op !== request) return next();
         await run(inner, {}, setup);
         return next();
@@ -137,7 +137,7 @@ test("I1c aborting the outer run aborts a run the hook started", async () => {
     label: "probe",
     governance: true,
     hooks: {
-      run: ({ op, next, settle }) => {
+      run: ({ target: op, next, settle }) => {
         if (op !== request) return next();
         return settle(slow, {}, worker);
       },
@@ -335,7 +335,7 @@ test("N1 two sessions settle one exported op in a run hook at the same tick, eac
     exports: { tool },
     govern: { request },
     hooks: {
-      run: ({ op, next, settle, signal }) => {
+      run: ({ target: op, next, settle, signal }) => {
         if (op !== request) return next();
         const result = settle(tool, { signal }, handler);
         settled.push(result);
@@ -506,7 +506,7 @@ test("A07 MCP shape: two sessions settle one tool through a run hook; each sees 
     exports: { tool },
     govern: { request },
     hooks: {
-      run: ({ op, next, settle, signal }) => {
+      run: ({ target: op, next, settle, signal }) => {
         if (op !== request) return next();
         hookSignals.push(signal);
         return settle(tool, { signal }, handler);
@@ -810,7 +810,7 @@ test("A21 an exported tag is bound per call by the capsule; each session reads i
     exports: { request, handler },
     govern: { serve },
     hooks: {
-      run: ({ op, call, next, run }) => {
+      run: ({ target: op, call, next, run }) => {
         if (op !== serve) return next();
         return run(handler, { tags: [request(String(call?.input))] }, serving);
       },
@@ -891,7 +891,7 @@ for (const [kind, make] of [
       label: "router",
       governance: true,
       hooks: {
-        run: async ({ op, next, run, settle }) => {
+        run: async ({ target: op, next, run, settle }) => {
           if (op !== request) return next();
           hooked.push(await settle(jump, {}, handler));
           hooked.push(await run(jump, {}, handler).catch((error: unknown) => error));
@@ -1094,7 +1094,7 @@ test("A16d with a run hook, an op slot holding mail.send with no mail: CapsuleMi
     label: "audit",
     governance: true,
     hooks: {
-      run: ({ op, next }) => {
+      run: ({ target: op, next }) => {
         seen.push(op.label ?? "inline");
         return next();
       },
@@ -1440,7 +1440,7 @@ test("S1e a session opened in a run hook is a child of that run's session and jo
     label: "probe",
     governance: true,
     hooks: {
-      run: ({ op, next, session }) => {
+      run: ({ target: op, next, session }) => {
         if (op !== request) return next();
 
         const plain = session({}, handler);
@@ -1589,7 +1589,7 @@ test("S1k two requests at the same tick each open a session from their run hook;
     label: "probe",
     governance: true,
     hooks: {
-      run: ({ op, next, session }) => {
+      run: ({ target: op, next, session }) => {
         if (op !== request) return next();
 
         const own = session({}, handler);
@@ -1624,7 +1624,7 @@ test("S1l a caller's options.trace wins over the hook's trace", async () => {
     label: "probe",
     governance: true,
     hooks: {
-      run: ({ op, next, session }) => {
+      run: ({ target: op, next, session }) => {
         if (op !== request) return next();
 
         const own = session({ trace: remote }, handler);
@@ -1653,7 +1653,7 @@ test("S1m with no options.ns a hook session reads through the hook's ns; a calle
     label: "probe",
     governance: true,
     hooks: {
-      run: ({ op, next, session }) => {
+      run: ({ target: op, next, session }) => {
         if (op !== request) return next();
 
         zones.push(session({}, handler).resolve(zone));

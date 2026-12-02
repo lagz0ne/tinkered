@@ -48,7 +48,7 @@ const failures = capsule({
   label: "wire diff faults",
   hooks: {
     run(event) {
-      if (["read supplier offer", "create payment intent"].includes(event.op.label)) {
+      if (["read supplier offer", "create payment intent"].includes(event.target.label)) {
         const state = event.load(fault, faultMeta).get();
         if (state.remaining) {
           state.remaining--;

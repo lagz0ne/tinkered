@@ -305,7 +305,7 @@ export function createMemory() {
         return next();
       },
       run(event): unknown {
-        const { op, call: invocation } = event;
+        const { target: op, call: invocation } = event;
         if (op !== call && op !== watch) return event.next();
 
         const { run, log, load } = event;
@@ -340,7 +340,7 @@ export function createMemory() {
         return next();
       },
       run(event): unknown {
-        const { op, call: invocation } = event;
+        const { target: op, call: invocation } = event;
         if (op !== serve && op !== serveStream) return event.next();
 
         const { run, load, closing: stop } = event;

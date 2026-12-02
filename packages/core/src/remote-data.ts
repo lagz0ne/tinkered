@@ -1233,7 +1233,7 @@ export function remoteData<const D extends Cells>(cells: D) {
         return end;
       },
 
-      write({ cell, value, next, load, run, log }) {
+      write({ target: cell, value, next, load, run, log }) {
         const key = keyOf.get(cell);
         if (key === undefined) return next();
         const served = load(state, meta).get();
