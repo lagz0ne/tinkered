@@ -30,10 +30,10 @@ import { cliVersion } from "./version";
 
 export declare namespace Main {
   /**
-   * What the command would print and exit with. Nothing is printed here. `latest` is the
+   * What the command would print and exit with. Nothing is printed here. `fetch` is the
    * notice's fetch of npm's latest version, when one is running: the bin drops it at its end.
    */
-  type Result = { code: number; out: string; err: string; latest?: Notice.Fetch };
+  type Result = { code: number; out: string; err: string; fetch?: Notice.Fetch };
   /**
    * What a run knows of its own process. `version` is the CLI's own (its `package.json`).
    * `env` names `CI`, `NO_UPDATE_NOTIFIER` and the cache folder of the notice, and the
@@ -605,7 +605,7 @@ export function main(
 
   const result = commandOf(argv, cwd, self);
   const out = withNotice(result.out, latest, self.version);
-  return fetch ? { ...result, out, latest: fetch } : { ...result, out };
+  return fetch ? { ...result, out, fetch } : { ...result, out };
 }
 
 /**

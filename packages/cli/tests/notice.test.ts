@@ -123,7 +123,7 @@ test("CI or NO_UPDATE_NOTIFIER turns the notice off", { timeout: 60_000 }, () =>
   const asked = main(["graph", app], "/", selfAt(home, { NO_UPDATE_NOTIFIER: "1" }));
 
   expect([ci.out, asked.out]).toEqual([plain, plain]);
-  expect([ci.latest, asked.latest]).toEqual([undefined, undefined]);
+  expect([ci.fetch, asked.fetch]).toEqual([undefined, undefined]);
 });
 
 test("--json output has no notice", { timeout: 60_000 }, () => {
@@ -137,8 +137,8 @@ test("--json output has no notice", { timeout: 60_000 }, () => {
 test("a bad cache prints no notice", { timeout: 60_000 }, async () => {
   const home = cacheHome("{ not json");
 
-  const { out, latest } = main(["graph", app], "/", selfAt(home));
-  await latest?.done;
+  const { out, fetch } = main(["graph", app], "/", selfAt(home));
+  await fetch?.done;
 
   expect(out).toBe(plain);
 });
@@ -149,8 +149,8 @@ test(
   async () => {
     const home = cacheHome(JSON.stringify({ version: "0.38.0", checkedAt: now - 2 * 86_400_000 }));
 
-    const { latest } = main(["graph", app], "/", selfAt(home));
-    await latest?.done;
+    const { fetch } = main(["graph", app], "/", selfAt(home));
+    await fetch?.done;
 
     expect(JSON.parse(readFileSync(join(home, "tinker", "latest.json"), "utf8"))).toEqual({
       version: "0.39.0",
@@ -162,11 +162,11 @@ test(
 test("a failed fetch writes no cache and prints nothing", { timeout: 60_000 }, async () => {
   const home = cacheHome();
 
-  const { out, latest } = main(["graph", app], "/", {
+  const { out, fetch } = main(["graph", app], "/", {
     ...selfAt(home),
     registry: "http://127.0.0.1:9/latest",
   });
-  await latest?.done;
+  await fetch?.done;
 
   expect(out).toBe(plain);
   expect(existsSync(join(home, "tinker", "latest.json"))).toBe(false);

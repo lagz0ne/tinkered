@@ -27,25 +27,23 @@ const day = 86_400_000;
 const fetchMs = 5_000;
 
 /**
- * The fetch's own thread. It writes the cache only from an answer with a string `version`; a
- * failed fetch writes nothing. It is a script, not a module, so the CLI ships it in its code.
+ * The fetch's own thread, a module the worker loads from a `data:` URL, so the CLI ships it in
+ * its code. It writes the cache only from an answer with a string `version`; a failed fetch
+ * writes nothing.
  */
 const fetchScript = `
-const { workerData } = require("node:worker_threads");
-const { mkdirSync, writeFileSync } = require("node:fs");
-const { dirname } = require("node:path");
+import { workerData } from "node:worker_threads";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-async function check() {
-  try {
-    const response = await fetch(workerData.url, { signal: AbortSignal.timeout(workerData.ms) });
-    const body = response.ok ? await response.json() : undefined;
-    if (typeof body?.version !== "string") return;
+try {
+  const response = await fetch(workerData.url, { signal: AbortSignal.timeout(workerData.ms) });
+  const body = response.ok ? await response.json() : undefined;
+  if (typeof body?.version === "string") {
     mkdirSync(dirname(workerData.file), { recursive: true });
     writeFileSync(workerData.file, JSON.stringify({ version: body.version, checkedAt: workerData.now }));
-  } catch {}
-}
-
-void check();
+  }
+} catch {}
 `;
 
 /**
@@ -81,10 +79,8 @@ function readCache(file: string): Notice.Cache | undefined {
 
 /** Start the fetch on its own thread. */
 function startFetch(url: string, file: string, now: number): Notice.Fetch {
-  const worker = new Worker(fetchScript, {
-    eval: true,
-    workerData: { url, file, now, ms: fetchMs },
-  });
+  const script = new URL(`data:text/javascript,${encodeURIComponent(fetchScript)}`);
+  const worker = new Worker(script, { workerData: { url, file, now, ms: fetchMs } });
   const done = new Promise<void>((resolve) => {
     worker.once("exit", () => resolve());
   });
