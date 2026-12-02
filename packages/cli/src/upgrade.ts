@@ -83,6 +83,9 @@ function ran(root: string, { version, name, run }: Codemod.Of) {
  */
 export function upgradeFrom(root: string, from: string, self: Main.Self): Main.Result {
   if (!isVersion(from)) return refused(`--from ${from} is no version, as 0.36.12`);
+  if (!existsSync(join(root, "tsconfig.json"))) {
+    return refused(`no tsconfig.json at ${root}: a codemod reads the app's files through it`);
+  }
   const refusal = dirtyTree(root, self.env);
   if (refusal) return refusal;
 
@@ -213,7 +216,7 @@ export function upgradeTo(root: string, self: Main.Self): Main.Result {
   if (!existsSync(manifest)) return refused(`no package.json at ${root}`);
 
   const moved = moveManifest(manifest, latest.version);
-  const head = `tinker upgrade: ${self.version} to ${latest.version}: ${counted(moved, "package")} in package.json, then ${manager.tool} install\n`;
+  const head = `tinker upgrade: ${self.version} to ${latest.version} (${counted(moved, "package")})\nran: ${manager.tool} install\n`;
   const next = installThenFrom(root, manager.tool, self.version, self.env);
   return { ...next, out: `${head}${next.out}` };
 }

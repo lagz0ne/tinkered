@@ -1092,11 +1092,10 @@ tinker upgrade
    passes on its output and exit code.
 
 ```text
-tinker upgrade: 0.37.0 to 0.38.0: 3 packages
-in package.json, then bun install
+tinker upgrade: 0.37.0 to 0.38.0 (3 packages)
+ran: bun install
 codemod 0.38.0 <name>: 2 files
-Next: run `tinker check --write`, then read
-the diff.
+Next: run `tinker check --write`, then read the diff.
 ```
 
 ### The notice
@@ -1171,8 +1170,7 @@ step:
 
 ```text
 codemod 0.37.0 event-target: 2 files
-Next: run `tinker check --write`, then read
-the diff.
+Next: run `tinker check --write`, then read the diff.
 ```
 
 The codemods:

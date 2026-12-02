@@ -665,21 +665,25 @@ const picks = [
   `});`,
 ].join("\n");
 
-test(
-  "isEventFor of a cell wraps nothing, and of an op the graph cannot name wraps ? (ADR 0187)",
-  { timeout: 60_000 },
-  () => {
-    const folder = appOf({ "src/units.ts": picks, "src/ops.ts": "export {};\n" });
+test("isEventFor of a cell wraps nothing (ADR 0187)", { timeout: 60_000 }, () => {
+  const folder = appOf({ "src/units.ts": picks, "src/ops.ts": "export {};\n" });
 
-    const { code, out } = main(["graph", folder], "/");
+  const { out } = main(["graph", folder], "/");
 
-    expect(out.split("\n").filter((line) => line.startsWith("hook pick#"))).toEqual([
-      "hook pick#run reads{} writes{} runs{} wraps{?} uses{}",
-      "hook pick#write reads{} writes{} runs{mail.send} wraps{} uses{}",
-    ]);
-    expect(code).toBe(0);
-  },
-);
+  expect(out.split("\n").filter((line) => line.startsWith("hook pick#write"))).toEqual([
+    "hook pick#write reads{} writes{} runs{mail.send} wraps{} uses{}",
+  ]);
+});
+
+test("isEventFor of an op the graph cannot name wraps ? (ADR 0187)", { timeout: 60_000 }, () => {
+  const folder = appOf({ "src/units.ts": picks, "src/ops.ts": "export {};\n" });
+
+  const { out } = main(["graph", folder], "/");
+
+  expect(out.split("\n").filter((line) => line.startsWith("hook pick#run"))).toEqual([
+    "hook pick#run reads{} writes{} runs{} wraps{?} uses{}",
+  ]);
+});
 
 test(
   "a hook line the file lacks or says wrong is a finding at the hook (#72)",

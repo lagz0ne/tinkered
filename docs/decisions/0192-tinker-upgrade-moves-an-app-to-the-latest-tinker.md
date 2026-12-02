@@ -191,3 +191,15 @@ it.
   manager. Two managers are exit `2`.
 - The install's own output shows only when it
   fails.
+- The notice's age check reads the clock in
+  one place, `systemNow` in `main.ts`, tagged
+  `@ambientSource`. The CLI has no scope, so no
+  `ctx.clock`. `scripts/check-ambient.mjs` names
+  it beside Core's `systemClock`.
+- `--from` on a root with no `tsconfig.json` is
+  exit `2`: a codemod reads the app's files
+  through it, so a wrong root must not read as
+  done.
+- An event that may be undefined or null
+  (`e?.op`, `e?.is(o)`) is left to the writer,
+  by its place.

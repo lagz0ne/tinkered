@@ -536,3 +536,4 @@ New sections are lists, one term per item (vertical layout,
 - **graph mutant** — One fault at one fact of `tinker.graph`, put in by the `exits` capsule's hooks at run time: `swap` (another declared exit), `empty` (the answer's other fields emptied), `drop` (a write lost), `fail` (a call throws). No source edit (ADR 0173, as Descartes' extreme mutation).
 - **pinned** — A fact is pinned when a test that reached it fails under its graph mutant. A **live** mutant: every test that reached the fact still passes (ADR 0173).
 - **`tinker pins`** — The command that runs graph mutants on the ops a change touches, only in the test files that reached each fact, and prints each live one; it never fails for one (ADR 0173).
+- **codemod** — Code that rewrites an app's code for one version's API change: `0.37.0 event-target` moves `event.op` to `event.target`. `tinker upgrade --from <version>` runs each codemod past that version (ADR 0192, as `ng update`'s migrations).

@@ -93,6 +93,18 @@ const askAfter = [
   `  isEventFor(event, op);`,
 ].join("\n");
 
+/** Helpers that may get no event: each place is left to the writer, by its line. */
+const maybe = [
+  `import { operation, type Capsule } from "@tinkered/core";`,
+  ``,
+  `export const send = operation({ label: "mail.send", run: () => "sent" });`,
+  ``,
+  `export const sent = (event: Capsule.Events["run"] | undefined) => event?.is(send) && event?.op;`,
+  ``,
+  `export const written = (event: Capsule.Events["write"] | null) => event?.cell;`,
+  ``,
+].join("\n");
+
 /** A git hook sets `GIT_DIR`, which would point `git` at the hook's repo, not the app's: drop it. */
 const gitFree = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
@@ -178,6 +190,39 @@ test(
     expect(code).toBe(2);
   },
 );
+
+test(
+  "an event that may be undefined or null is left to the writer, by its place",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/maybe.ts": maybe });
+
+    const { code, out } = main(["upgrade", folder, "--from", "0.36.12"], "/", self);
+
+    expect(read(folder, "src/maybe.ts")).toBe(maybe);
+    expect(out).toBe(
+      "src/maybe.ts:5 event-target: rewrite by hand\n" +
+        "src/maybe.ts:5 event-target: rewrite by hand\n" +
+        "src/maybe.ts:7 event-target: rewrite by hand\n" +
+        "codemod 0.37.0 event-target: 0 files, 3 places to rewrite by hand\n" +
+        "Next: run `tinker check --write`, then read the diff.\n",
+    );
+    expect(code).toBe(0);
+  },
+);
+
+test("upgrade --from on a root with no tsconfig.json is exit 2", { timeout: 60_000 }, () => {
+  const folder = appOf({ "src/tap.ts": tapBefore });
+  rmSync(join(folder, "tsconfig.json"));
+
+  const { code, err } = main(["upgrade", folder, "--from", "0.36.12"], "/", self);
+
+  expect(err).toBe(
+    `tinker upgrade: no tsconfig.json at ${folder}: a codemod reads the app's files through it\n`,
+  );
+  expect(read(folder, "src/tap.ts")).toBe(tapBefore);
+  expect(code).toBe(2);
+});
 
 test("upgrade --from 0.37.0 runs no codemod", { timeout: 60_000 }, () => {
   const folder = appOf({ "src/tap.ts": tapBefore });

@@ -986,10 +986,10 @@ function wrapsFact(checker: Typed.Checker, value: Expression | undefined, facts:
 
 /** The facts one call of a Core member adds to a hook line. */
 function memberFacts(checker: Typed.Checker, call: CallExpression, facts: HookFacts) {
-  if (coreName(call) === "isEventFor") return wrapsFact(checker, call.arguments[1], facts);
+  const [first, second] = call.arguments;
+  if (coreName(call) === "isEventFor") return wrapsFact(checker, second, facts);
 
   const member = coreMember(checker, call.expression);
-  const [first] = call.arguments;
   if (member === "is") facts.wraps.add(opFact(checker, first));
   else if (member && runMembers.includes(member)) facts.runs.add(opFact(checker, first));
   else if (member && loadMembers.includes(member)) loadFacts(checker, call, facts);

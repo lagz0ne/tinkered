@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 
-import { SyntaxKind } from "typescript-api/ast";
+import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
   ImportDeclaration,
@@ -59,7 +59,8 @@ function removedMember(checker: Typed.Checker, access: PropertyAccessExpression)
   const name = access.name.text;
   const kind = kindOf(name);
   if (!kind) return undefined;
-  return isEvent(checker, checker.getTypeAtLocation(access.expression), kind) ? name : undefined;
+  const type = checker.getNonNullableType(checker.getTypeAtLocation(access.expression));
+  return isEvent(checker, type, kind) ? name : undefined;
 }
 
 /** The removed member a destructure takes from an event: `op` in `const { op } = event`. */
@@ -143,13 +144,19 @@ type Asked = { call: CallExpression; access: PropertyAccessExpression };
 type Found = { edits: Edit[]; asked: Asked[]; byHand: Node[] };
 
 /**
- * Note what one property access on an event needs. An `is` that is called is kept as a call to
- * rewrite, and given back, so the walk reads only its arguments. An `is` that is not called,
- * or called as `x?.is(y)`, is left to the writer.
+ * Note what one property access on an event needs. An event that may be undefined or null
+ * (`x?.op`, `x?.is(y)`, or after any `?.`) is left to the writer: `isEventFor(x, y)` would
+ * read it where `x?.is(y)` did not. So is an `is` that is not called, or called as
+ * `x.is?.(y)`. An `is` that is called is kept as a call to rewrite, and given back, so the
+ * walk reads only its arguments.
  */
 function accessed(checker: Typed.Checker, access: PropertyAccessExpression, found: Found) {
   const member = removedMember(checker, access);
   if (!member) return undefined;
+  if (access.flags & NodeFlags.OptionalChain) {
+    found.byHand.push(access);
+    return undefined;
+  }
   if (member !== "is") {
     found.edits.push({ start: access.name.getStart(), end: access.end, text: "target" });
     return undefined;
@@ -195,7 +202,8 @@ function applied(text: string, edits: readonly Edit[]) {
  * The `0.37.0 event-target` codemod (ADR 0187, 0192 decision 5): on a run or write event,
  * `x.op` and `x.cell` become `x.target`, and `x.is(y)` becomes `isEventFor(x, y)`, with
  * `isEventFor` imported from `@tinkered/core`. Only where the checker says `x` is Core's
- * event. A destructure of a removed member is left to the writer.
+ * event. A destructure of a removed member, and an event that may be undefined or null, are
+ * left to the writer.
  */
 export function eventTarget({ root, project, held }: Typed.App): Codemod.Result {
   if (!project) return { texts: new Map(), byHand: [] };

@@ -78,7 +78,8 @@ test(
     });
     expect(read(folder, "install.log")).toBe("bun install\n");
     expect(out).toBe(
-      "tinker upgrade: 0.36.12 to 0.38.0: 3 packages in package.json, then bun install\n" +
+      "tinker upgrade: 0.36.12 to 0.38.0 (3 packages)\n" +
+        "ran: bun install\n" +
         "tinker 0.38.0: upgrade . --from 0.36.12\n",
     );
     expect(code).toBe(3);
