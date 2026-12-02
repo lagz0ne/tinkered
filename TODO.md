@@ -105,11 +105,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/tsrs-engine** — ADR 0190, decision 5. `"types": "tsrs"` also sets `OXLINT_TSGOLINT_PATH` to the app's `tsrs-lint` for lint, and uses `tsrs/sync` for the graph.
-  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
-  Next: after cli/graph-ts7 lands.
-  Verify: with `types: "tsrs"`, `tinker.graph` byte-equal and the same error findings on site, template, Hedl, omarchy-mail, tinker-app, acountee; Hedl full `tinker check` by `benchctl ab` (tsc vs tsrs) says "b is faster"; `vp check` and cli tests green.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -153,6 +148,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/tsrs-engine** — done 2026-12-02 (ADR 0190, decision 5). `"types": "tsrs"` also sets `OXLINT_TSGOLINT_PATH` to the app's `tsrs-lint` for lint, and uses `tsrs/sync` for the graph. The app's `tsrs` is found only in its own `node_modules`; `NODE_PATH` is not read.
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer, Opus reviewer.
+  Verify: with `types: "tsrs"`, `tinker.graph` byte-equal and the same error findings on site, template, Hedl, omarchy-mail, tinker-app, acountee; Hedl full `tinker check` by `benchctl ab` (tsc vs tsrs) says "b is faster"; `vp check` and cli tests green.
+  Proof: main had not moved (`f5e39340`); gates at `8a95a3ea`, each exit 0:
+  - `vp install` (workspace yaml unchanged), `vp run -r build`;
+  - `vp check` (0 errors, 100 warnings);
+  - `vp run -r test` (cli 308/308 tests, also under the pre-push PATH);
+  - `vp run prose`.
+  - `tinker.graph` byte-equal, tsc vs tsrs: site, welcome, Hedl, omarchy-mail, tinker-app, acountee; same error findings.
+  - Hedl full `tinker check`, `benchctl ab`: tsc 43.9 s, tsrs 23.6 s, "b is faster".
+  - Review: READY; one fix round (`cdaf748f`).
+  - Land fix (`8a95a3ea`): pnpm's `vp` shim sets `NODE_PATH`, so an app with no `tsrs` found the repo's; the pre-push test caught it.
+    No version bump: 0.37.0 is a held set.
 
 - **cli/graph-ts7** — done 2026-12-02 (ADR 0190, decisions 2-4). The CLI reads the app through the TS 7 sync API (`typescript-api` = `npm:typescript@7.1.0-beta`), not the TS 5.9 JS API; one batch of `getSymbolAtLocation` per app file primes a map the walk reads. Under Bun, tinker stops with `NeedsNode` (decision 7).
   Owner: Claude lead (thread "Speed up tinker check"); Opus writer, Opus reviewer.
