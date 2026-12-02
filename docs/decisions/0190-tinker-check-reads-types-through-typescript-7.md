@@ -107,11 +107,27 @@ own code is 0.2 s of the 13.6 s.
    by one.
 4. `tinker.graph` stays the same, byte for
    byte, on every app and fixture.
-5. The graph uses `tsrs/sync` only when the app
-   opts in and gives the same graph on every
-   app. Until then, TS 7 is the only engine.
-6. `tinker check --changed` is a later card,
-   with its own ADR.
+5. `"types": "tsrs"` names the engine for all
+   three type users, each by its own switch:
+   - types stage: the `tsrs` bin;
+   - lint: `OXLINT_TSGOLINT_PATH` set to the
+     app's `tsrs-lint` (oxlint's own knob for
+     its type-aware backend);
+   - graph: `tsrs/sync` in place of TS 7.
+     It lands only once each app gives the same
+     graph and the same findings with it.
+     Hedl lint, probe: 8.5 s with tsgolint,
+     2.5 s with `tsrs-lint`; 593 findings on
+     both, plus 2 warnings, 0 errors on both.
+6. `tinker check --changed` is parked (Duke,
+   2026-12-02 03:52 UTC: "if we are able to do
+   that quickly then technically we don't even
+   need that ... choose the obvious way,
+   similar to other toolings, don't
+   reinvent"). It restarts only if the full
+   check is still slow after decision 5. Its
+   shape then: the tools' own partial modes
+   (lint on changed files, as lint-staged).
 
 7. The CLI runs on Node, never on Bun. The TS 7
    sync API reads `stdout._handle.fd`, which

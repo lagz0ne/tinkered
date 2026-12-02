@@ -100,6 +100,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: the cli/graph-ts7 writer does it first, as its own commit.
   Verify: a fixture with `tsrs` gives the same findings as with `tsc`; Hedl types stage 4.7 s to about 1.1 s; `vp check` and cli tests green.
 
+- **cli/tsrs-engine** — ADR 0190, decision 5. `"types": "tsrs"` also sets `OXLINT_TSGOLINT_PATH` to the app's `tsrs-lint` for lint, and uses `tsrs/sync` for the graph.
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
+  Next: after cli/graph-ts7 lands.
+  Verify: with `types: "tsrs"`, `tinker.graph` byte-equal and the same error findings on site, template, Hedl, omarchy-mail, tinker-app, acountee; Hedl full `tinker check` by `benchctl ab` (tsc vs tsrs) says "b is faster"; `vp check` and cli tests green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
