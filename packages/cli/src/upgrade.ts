@@ -101,7 +101,8 @@ export function upgradeFrom(root: string, from: string, self: Main.Self): Main.R
 
 /** Reads npm's latest version in a Node of its own, and prints its `version` field. */
 const latestScript = `
-const response = await fetch(process.argv[1], { signal: AbortSignal.timeout(10000) });
+const [, url] = process.argv;
+const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
 if (!response.ok) throw new Error(response.status + " " + response.statusText);
 const { version } = await response.json();
 process.stdout.write(String(version));
