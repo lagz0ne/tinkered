@@ -105,16 +105,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/graph-ts7** — ADR 0190, decisions 2-4. The CLI reads the app through the TS 7 sync API (`typescript-api` = `npm:typescript@7.1.0-beta`), not the TS 5.9 JS API; one batch of `getSymbolAtLocation` per app file primes a map the walk reads. Brief: project files `tinkered/check-speed/brief-graph-ts7.md`.
-  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
-  Next: writer starts after cli/capsule-line lands.
-  Verify: `tinker graph` byte-equal to the TS 5.9 build on every cli fixture, apps/site, Hedl, omarchy-mail, tinker-app; Hedl graph time by `benchctl ab` says "b is faster"; `vp check` and cli tests green.
-
-- **cli/types-tsrs** — ADR 0190, decision 1 (Q1 option B). `tinker.json` `types`: `"tsc"` (default) or `"tsrs"`; the stage runs that tool from the app's `node_modules/.bin`.
-  Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
-  Next: the cli/graph-ts7 writer does it first, as its own commit.
-  Verify: a fixture with `tsrs` gives the same findings as with `tsc`; Hedl types stage 4.7 s to about 1.1 s; `vp check` and cli tests green.
-
 - **cli/tsrs-engine** — ADR 0190, decision 5. `"types": "tsrs"` also sets `OXLINT_TSGOLINT_PATH` to the app's `tsrs-lint` for lint, and uses `tsrs/sync` for the graph.
   Owner: Claude lead (thread "Speed up tinker check"); Opus writer.
   Next: after cli/graph-ts7 lands.
@@ -163,6 +153,24 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/graph-ts7** — done 2026-12-02 (ADR 0190, decisions 2-4). The CLI reads the app through the TS 7 sync API (`typescript-api` = `npm:typescript@7.1.0-beta`), not the TS 5.9 JS API; one batch of `getSymbolAtLocation` per app file primes a map the walk reads. Under Bun, tinker stops with `NeedsNode` (decision 7).
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer, Opus reviewer.
+  Verify: `tinker graph` byte-equal to the TS 5.9 build; Hedl graph by `benchctl ab`; `vp check` and cli tests.
+  Proof: main had not moved (`da2fbdf1`); gates at `3cf725c3`, each exit 0:
+  - `vp install` (workspace yaml unchanged), `vp run -r build`;
+  - `vp check` (0 errors, 97 warnings, as main);
+  - `vp run -r test` (cli 304 tests);
+  - `vp run prose`.
+  - `tinker.graph` byte-equal, main cli vs branch: site, welcome, Hedl, omarchy-mail, tinker-app.
+  - Hedl graph, `benchctl ab`: main 25.3 s, branch 12.4 s, "b is faster".
+  - Review: 6 findings (1 important: `check()` TSDoc); one fix round (`b3c789dd`) closed them all.
+    No version bump: 0.37.0 is a held set.
+
+- **cli/types-tsrs** — done 2026-12-02 (ADR 0190, decision 1, Q1 option B). `tinker.json` `types`: `"tsc"` (default) or `"tsrs"`; the stage runs that tool from the app's `node_modules/.bin`.
+  Owner: Claude lead (thread "Speed up tinker check"); Opus writer, as the first commit of cli/graph-ts7 (`046da2c9`).
+  Verify: a fixture with `tsrs` gives the same findings as with `tsc`; `vp check` and cli tests.
+  Proof: landed with cli/graph-ts7; same gates, each exit 0.
 
 - **cli/capsule-line** — done 2026-12-01 (ADR 0187 decision 7). `tinker.graph` format 4 gains one `capsule` line per capsule: `exports`, `governs`, `config`, `hooks`; an exported rpc or remoteData gets its own line by path, a remoteData also its wire.
   Owner: Claude lead (thread "Promote performance best practices in Tinker"); Opus writer, Opus reviewer (one fix round, head `8b6f2b2b`).
