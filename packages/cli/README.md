@@ -1166,7 +1166,8 @@ tinker upgrade --from 0.36.12
 - `--from` with no version, such as
   `--from latest`, is exit `2`.
 - It reads only the TypeScript files of the
-  app's `tsconfig.json`. It edits the text in
+  app's `tsconfig.json`. No `tsconfig.json` at
+  the root is exit `2`. It edits the text in
   place, and never prints a file anew.
 - It refuses a git tree with changes under the
   root: exit `2`, and it names them. So the
