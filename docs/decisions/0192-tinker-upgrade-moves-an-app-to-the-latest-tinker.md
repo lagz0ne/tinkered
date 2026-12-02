@@ -1,8 +1,8 @@
 # 0192 tinker upgrade moves an app to the latest Tinker
 
-Date: 2026-12-02. Status: proposed. Decision 1
-accepted (Duke, 04:43 UTC, Q1 option B).
-Decision 3 waits for Q2.
+Date: 2026-12-02. Status: accepted (Duke:
+Q1 option B at 04:43 UTC, Q2 option A at
+05:17 UTC).
 Builds on: ADR 0156 (the tinker CLI), ADR 0187
 (the `event.target` codemod).
 
@@ -74,8 +74,9 @@ it.
      set, and in `--json` output.
    - A failed fetch prints nothing.
 
-3. **`tinker upgrade`.** (Q2 open: A, one
-   command, is the lead's pick.)
+3. **`tinker upgrade`: one command** (Q2 A,
+   as `ng update`; not B, two runs as
+   `nx migrate`).
    - It refuses a git tree with changes
      (exit 2), as `ng update` does.
    - `from` is the CLI's own version. `to` is
@@ -84,12 +85,15 @@ it.
    - It writes `to` into each `@tinkered/*`
      key of `package.json`, and keeps the
      range prefix (`^`, `~`, none).
-   - Q2 A: it finds the package manager by its
-     lockfile, runs its install, then starts
+   - It finds the package manager by its
+     lockfile (`bun.lock`, `bun.lockb`,
+     `pnpm-lock.yaml`, `yarn.lock`,
+     `package-lock.json`), as
+     package-manager-detector does. None, or
+     two: exit 2, and it names them.
+   - It runs that tool's install, then starts
      the new CLI as
      `tinker upgrade --from <from>`.
-   - Q2 B: it stops after `package.json`.
-     The user installs and runs it again.
 
 4. **`tinker upgrade --from <version>`** runs
    each codemod past `<version>`, up to the

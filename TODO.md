@@ -37,7 +37,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/upgrade** — ADR 0192 decisions 2-4: the notice, `tinker upgrade`, `--from`.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
-  Next: Duke picks Q2 (install in one command or two).
+  Next: after cli/event-target (it builds `--from`). Q2 = A: one command, lockfile finds the package manager.
   Verify: tests with a fake registry and a fake package manager; README CLI part and `docs/upgrade.md` name it.
 
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
