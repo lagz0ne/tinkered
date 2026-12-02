@@ -24,10 +24,11 @@ what is left. The same steps:
 
 1. **Move the versions, then the code.** Run
    `bun update --latest '@tinkered/*'`, then
-   `tinker upgrade --from 0.36.12`. It moves
-   `event.op`, `event.cell` and `event.is` to
-   `event.target` and `isEventFor`. A
-   destructure it leaves to you, by its place.
+   `tinker upgrade --from 0.36.12`. Its codemod
+   `0.37.0 event-target` moves `event.op`,
+   `event.cell` and `event.is`, which 0.37.0
+   removes, to `event.target` and `isEventFor`.
+   A destructure it leaves to you, by its place.
 2. **A hook names what it sees.** A capsule
    with a `run` or `write` hook needs a
    `govern` record, or `governance: true`.
@@ -118,7 +119,7 @@ what is left. The same steps:
   `const { op } = event`, prints
   `<file>:<line> event-target: rewrite by hand`.
 - The graph reads `isEventFor(event, op)` for
-  `wraps{}`, as it reads `event.is(op)`.
+  `wraps{}`.
 
 ### tinker check speed (ADR 0190)
 
@@ -177,8 +178,9 @@ what is left. The same steps:
   index: `pool[2]`.
 - core: `scope.capsules[n].governs` lists the
   `govern` keys (`["*"]` for all).
-- core: a false `event.is(op)` now narrows
-  nothing, as `isEventFor` does.
+- core: run and write events no longer have
+  `op`, `cell` or `is`. Read `target`, or call
+  `isEventFor(event, unit)`.
 - core: a capsule's `start` and `close` are
   spans. An op span names the capsules that saw
   it, and marks a body a hook `replaced`.

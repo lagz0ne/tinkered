@@ -119,7 +119,7 @@ const send = operation({
  * `tide({ room })`, after `ocean(...)` and the sea's board and api in the cmd's capsules.
  * - start: loads `shore`, so the room's waves land here, each at its real age.
  * - run: it governs one move, `press` (ADR 0187), so its run hook sees only that op.
- *   `event.is(ocean.press)` stays for the graph's wraps line until `isEventFor` replaces it.
+ *   `isEventFor(event, ocean.press)` names it for the graph's wraps line.
  *   The press runs here first (`next`), so the wave starts on the touch. Then the hook sends it
  *   to the room, with the hue this tab dealt. The storm presses through it as well.
  */

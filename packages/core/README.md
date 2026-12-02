@@ -200,7 +200,7 @@ For a marker, it says if the op or cell carries the marker's fact.
 A capsule's view of an exported cell (`lib.tally`) matches the cell itself.
 On a `governance: true` event it gives the unit's own types too.
 Write the hook as `run(event)`: a destructured event cannot narrow.
-`event.is(op)` (ADR 0142) still works for a run; `isEventFor` replaces it.
+0.37.0 removed `op`, `cell` and `is` from the run and write events: read `target`, or call `isEventFor`.
 `event.input` is the input the body gets: the caller's `input`, or its `rawInput` through the
 operation's parser. A bad raw input raises `DataValidationFailed` at the read.
 
@@ -1203,7 +1203,7 @@ const extend = operation({
 - `data({ tags: [move(…)] })` and `createScope({ tags: [move(…)] })` are type errors.
 - A marker has no `required`, `optional`, `all` or `controller`.
 - Write the value type and the unit kinds, or give a `parse` and write neither.
-- A run hook finds the fact by identity: `event.op.tags?.find((each) => each.tag === move)`.
+- A run hook finds the fact by identity: `event.target.tags?.find((each) => each.tag === move)`.
 - `on` is a control in the types. The run does not read it.
 
 ## Observation

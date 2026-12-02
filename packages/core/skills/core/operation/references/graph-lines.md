@@ -70,8 +70,8 @@ capsule hook that touches a unit.
 `hook tap#run reads{} writes{tap.seen.update}
 runs{} wraps{mail.send} uses{}` names each cell
 its `load` reads or writes, each op it runs, each
-op its `event.is(op)` wraps, and each resource it
-loads. No graph rule reads it.
+op its `isEventFor(event, op)` wraps, and each
+resource it loads. No graph rule reads it.
 
 A mark line follows the hook lines: one per fact
 of a marker in a unit's `tags`.

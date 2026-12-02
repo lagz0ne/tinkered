@@ -1,6 +1,6 @@
 ---------------------------- MODULE RunLife ----------------------------
 (* One root scope L with one capsule run hook. The app runs `outer` (run A). The hook
-   asks event.is(outer): for outer it calls next() once, twice, or not at all (it
+   asks isEventFor(event, outer): for outer it calls next() once, twice, or not at all (it
    returns a stand-in value); for any other op it calls next() once. Each body of outer
    registers one ctx.defer, keeps its `deps.inner` controller (a leak), and calls `inner`
    (run B) once, and catches what B throws. B is called plain, with its own signal (a
@@ -23,7 +23,7 @@ VARIABLES
   a,           \* run A: hook (the hook runs), body (a body awaits B), ended, done
   bodies,      \* bodies of outer that ran (0, 1, 2)
   leakLive,    \* OperationCtx.live of the ctx whose deps.inner the first body kept
-  isSeen,      \* what event.is(outer) answered per run: none, yes, no
+  isSeen,      \* what isEventFor(event, outer) answered per run: none, yes, no
   b,           \* run B: none, running, ended
   bRan,        \* B's body ran
   bOut,        \* how B ended: none, ok, panic, managed, own (its signal's reason), wrapped
@@ -56,7 +56,7 @@ Init ==
   /\ stale = "none" /\ staleWhen = "none"
   /\ preAborted = FALSE /\ bSig = FALSE
 
-(* The hook runs for A: event.is(outer) is true. next() runs a body (runHookBody). With
+(* The hook runs for A: isEventFor(event, outer) is true. next() runs a body (runHookBody). With
    twice, body 1 runs and returns at once, then body 2 runs: run.ctx becomes body 2's ctx;
    body 1's ctx keeps live = true. Skip returns a stand-in and runs no body. *)
 HookRuns ==
@@ -78,8 +78,8 @@ CallerAbortsSignal ==
 
 (* The body of outer calls inner. ensureRunning(L, ctx) lets a live caller in during a
    graceful close. A signal that is already aborted rejects with its reason and starts no
-   body (signal.throwIfAborted in runSessionWith). Else the hook runs for B: event.is(outer)
-   is false, so it calls next(). *)
+   body (signal.throwIfAborted in runSessionWith). Else the hook runs for B:
+   isEventFor(event, outer) is false, so it calls next(). *)
 CallsInner ==
   /\ a = "body" /\ b = "none"
   /\ IF kind # "plain" /\ sig
@@ -216,7 +216,7 @@ EachDeferOnceAtRunEnd ==
 \* ADR 0050 decision 1: a hook that does not call next() short-circuits: no body runs.
 NoNextNoBody == mode = "skip" => bodies = 0 /\ ~bRan
 
-\* ADR 0142 decision 1: event.is(op) says if this run is op's.
+\* ADR 0142 decision 1, ADR 0187: isEventFor(event, op) says if this run is op's.
 IsNamesTheOp == isSeen["A"] \in {"none", "yes"} /\ isSeen["B"] \in {"none", "no"}
 
 \* ADR 0090 decision: an already-aborted signal starts no body.

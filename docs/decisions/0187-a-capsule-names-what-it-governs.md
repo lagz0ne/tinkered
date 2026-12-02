@@ -381,3 +381,17 @@ Duke, 08:19: no split. So:
   them by name, as it holds contract members. A
   CLI test checks its config keys and hooks
   against Core's own handles.
+
+## As built (core/event-target)
+
+- 0.37.0 removes `op` and `is` from the run
+  event, and `cell` from the write event. Each
+  event names its unit `target`.
+- The repo's own code moved by the codemod
+  `0.37.0 event-target` (ADR 0192). Each
+  destructure it left moved by hand.
+- The graph no longer reads `is` for `wraps{}`:
+  with no member, it has no symbol to check.
+  It reads `isEventFor` only.
+- After `isEventFor`, an event with no typed
+  member gets the cell's `target` and `value`.

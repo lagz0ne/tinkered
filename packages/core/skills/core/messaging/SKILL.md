@@ -283,14 +283,15 @@ governs. The op comes in a slot, so the cmd
 names which install to watch:
 `tap({ of: mailer.send })`. A slot's op is not
 governed, so the tap sees every run
-(`governance: true`). `event.is(op)` says yes
-for one op, and types its input. The hook calls
+(`governance: true`). `isEventFor(event, op)`
+says yes for one op, and types its input. The hook calls
 `next()` and changes nothing.
 
 ```ts
 import {
   capsule,
   data,
+  isEventFor,
   tag,
   type Operation,
 } from "@tinkered/core";
@@ -318,7 +319,7 @@ export const tap = capsule({
   governance: true,
   hooks: {
     run(event) {
-      if (event.is(event.config.of)) {
+      if (isEventFor(event, event.config.of)) {
         const subject = event.input.subject;
         event
           .load(seen, kept)
