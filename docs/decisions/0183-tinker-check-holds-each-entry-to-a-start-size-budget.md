@@ -115,4 +115,5 @@ count. So a split moves code out of the budget.
   page with its own limit and reason, then
   lowers it as it splits.
 - The build runs in the runtime that runs the
-  check: Bun for `bun --bun tinker check`.
+  check: Node for `tinker check`
+  (ADR 0190 decision 7).

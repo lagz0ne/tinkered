@@ -268,10 +268,12 @@ export function readApp(app: Typed.App) {
 }
 
 /**
- * Read the app at `root` and answer every broken rule. It reads files and nothing else: it
- * runs no app code. A `tinker.json` at the root holds the app's own exceptions.
+ * Read the app at `root` and answer every broken rule. It runs no app code. It reads types
+ * through TS 7's own process, which it starts and closes. A `tinker.json` at the root holds
+ * the app's own exceptions.
  *
  * @throws `BadConfig` when that file is not the shape `Check.Config` names.
+ * @throws `NeedsNode` under Bun, before any work: TS 7's API runs only under Node (ADR 0190).
  */
 export function check(root: string): Check.Report {
   const { sources, found, doc } = withTypes(root, readApp);

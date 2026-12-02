@@ -224,7 +224,7 @@ test("a clean app prints what ran, then OK, and exits 0", { timeout: 60_000 }, (
   });
 });
 
-test("types: tsrs gives the same findings as tsc, and names itself", { timeout: 60_000 }, () => {
+test("types: tsrs gives the same findings as tsc", { timeout: 60_000 }, () => {
   const view = [
     ...answer,
     `export function view(out: Answer) {`,

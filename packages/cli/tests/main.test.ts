@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vite-plus/test";
 
@@ -236,6 +238,23 @@ test("a root that is not there exits 2, before any check", () => {
     err: `tinker graph: no folder at ${folder}\n`,
   });
 });
+
+test(
+  "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "src/a.ts": `export {};\n` });
+    const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+
+    const run = spawnSync("bun", [cli, "check", folder], { encoding: "utf8" });
+
+    expect({ code: run.status, out: run.stdout, err: run.stderr }).toEqual({
+      code: 2,
+      out: "",
+      err: "tinker check needs Node: the TypeScript 7 API cannot run under Bun. Run `tinker check` without `--bun`.\n",
+    });
+  },
+);
 
 test("an unknown command or a spare argument prints the usage and exits 2", () => {
   const folder = appOf({});
