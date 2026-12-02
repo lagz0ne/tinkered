@@ -1074,8 +1074,9 @@ tinker upgrade
 1. It refuses a git tree with changes under the
    root: exit `2`, and it names them.
 2. It reads npm's latest `@tinkered/cli` now.
-   Offline, it exits `2`. On that version
-   already, it prints `up to date`.
+   No answer from the registry, as offline:
+   exit `2`. On that version already, it
+   prints `up to date`.
 3. It writes that version into each
    `@tinkered/*` key of `dependencies` and
    `devDependencies`. It keeps the range
@@ -1122,8 +1123,14 @@ Run: tinker upgrade (notes: <release url>)
   cache; else it is dropped.
 - It shows when the output is no terminal too:
   an agent reads it.
-- `CI`, `NO_UPDATE_NOTIFIER` or `--json` turn it
-  off. A failed fetch or a bad cache prints
+- `CI` or `NO_UPDATE_NOTIFIER` turns it off.
+- `--json` output has no notice, so it stays
+  JSON.
+- A cache that names this version, or an older
+  one, prints no notice.
+- A bad cache prints no notice, and starts a
+  fetch.
+- A failed fetch writes no cache and prints
   nothing.
 
 ### `--from`
