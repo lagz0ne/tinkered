@@ -25,6 +25,21 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **cli/event-target** — ADR 0187 next ticket, ADR 0192 decision 5. The graph reads `isEventFor(event, x)` for `wraps{}` as it reads `event.is(x)`; `test.ts` and every cli fixture move to `event.target` and `isEventFor`; the codemod `0.37.0 event-target` as a module with before/after/twice tests.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
+  Next: start once cli/graph-ts7 is on main (TS 7 sync API).
+  Verify: `tinker.graph` of the site and welcome keep their `wraps{}` after the codemod; `vp check`; cli tests.
+
+- **core/event-target** — ADR 0187. Remove `event.op`, `event.cell`, `event.is` from Core; Core's own code, tests, skills, README, site and examples move by the codemod.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
+  Next: after cli/event-target.
+  Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.
+
+- **cli/upgrade** — ADR 0192 decisions 2-4: the notice, `tinker upgrade`, `--from`.
+  Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer.
+  Next: Duke picks Q2 (install in one command or two).
+  Verify: tests with a fake registry and a fake package manager; README CLI part and `docs/upgrade.md` name it.
+
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
