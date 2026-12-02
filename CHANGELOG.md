@@ -320,6 +320,12 @@ code changed.
   write it, export the cell from a capsule. No
   Core change.
 
+### Skill core/testing: a pool of one (#111)
+
+- Test with a db pool of one connection. A held
+  transaction that waits on a second one hangs,
+  and the test timeout finds it. No code change.
+
 ### Skill core/data: a run-time value is a key (#108)
 
 - A value that changes at run time is a key of

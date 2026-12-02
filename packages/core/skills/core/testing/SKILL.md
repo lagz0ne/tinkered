@@ -306,6 +306,26 @@ again to make a finding go away.
 tinker check --write
 ```
 
+### MEDIUM: a held transaction waits on a second one
+
+A call with `signal` or `tags` runs in a child
+session. A session resource, such as a
+transaction, is a second one there. A step that
+holds a transaction and calls such a step takes
+two connections. With a full pool, it waits
+forever (#111).
+
+Test with a pool of one connection. A held
+transaction that waits on a second one then
+hangs, and the test timeout finds it. One short
+transaction per step passes.
+
+```ts no-check
+createScope({
+  capsules: [bunSql({ url, max: 1 })],
+});
+```
+
 ### MEDIUM: a scope that stays open
 
 An open scope keeps timers and sockets. Close
