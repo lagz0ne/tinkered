@@ -1642,12 +1642,8 @@ export function resource(config: {
     return Object.assign(unit, { unit });
   }
   const depends = (config.depends ?? {}) as Scope.Depends;
-  const mayHook =
-    config.factory.length >= 2 ||
-    Object.values(depends).some((dep) => isResource(dep) && (dep as HookFlag).mayHook !== false);
   return {
     [resourceSym]: true,
-    mayHook: mayHook,
     label: config.label,
     tags: readMany(config.tags),
     target: config.target ?? "scope",
@@ -1661,8 +1657,6 @@ export function resource(config: {
 
 /** A resource whose `depends` name a slot (ADR 0151): its build swaps each slot for the unit it holds. */
 type SlotFlag = { readonly slots?: boolean };
-
-type HookFlag = { readonly mayHook?: boolean };
 
 type Entry = { value: unknown };
 /** A releasable node: a data cell or a resource. Release cascades from a node to its dependents. */
@@ -3899,11 +3893,6 @@ function instanceOf(
   return owned;
 }
 
-function hasPresetLayers(layer: Layer): boolean {
-  for (let cur: Layer | undefined = layer; cur; cur = cur.up) if (cur.presets) return true;
-  return false;
-}
-
 function hasRetainedInstance(state: ResourceState): boolean {
   return !!(state.owned?.hooks.length || state.owned?.needs?.size);
 }
@@ -3915,7 +3904,7 @@ function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: Resour
   if (state.busy) return false;
   if (hasRetainedInstance(state)) return true;
   if (state.built || state.failed) return false;
-  return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
+  return true;
 }
 
 function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
@@ -4097,44 +4086,6 @@ function failResourceBuild(
   throw error;
 }
 
-function buildHooklessResource<T>(
-  owner: Layer,
-  caller: Layer,
-  target: Resource.Handle<T>,
-  up: SpanImpl | undefined,
-  chain: readonly Namespace[] | undefined,
-  rec: ResourceState,
-  resolveDeps: typeof resolveResourceDeps,
-): unknown {
-  const gen = rec.gen;
-  const obs = owner.obs;
-  const span = openSpan(obs, caller, up, target.label, "resource", chain, target);
-
-  rec.busy = true;
-  buildDepth++;
-  try {
-    const deps = resolveDeps(owner, target, span, gen, chain, rec, undefined);
-    const pending = parked;
-    const ctx = emptyCtxFor(owner, chain);
-    const fn = target.factory;
-    const result =
-      pending === undefined ? fn(deps, ctx) : settleDeps(deps, pending).then(() => fn(deps, ctx));
-
-    if (!isThenable(result)) {
-      if (rec.gen === gen && !owner.closed) rec.built = { value: result };
-      closeSpan(obs, span, "ok");
-      return result;
-    }
-
-    return finishAsyncBuild(owner, rec, gen, result, noop, obs, span);
-  } catch (error) {
-    return failResourceBuild(owner, target, rec, gen, undefined, error, obs, span);
-  } finally {
-    buildDepth--;
-    rec.busy = false;
-  }
-}
-
 function buildResource<T>(
   owner: Layer,
   caller: Layer,
@@ -4146,13 +4097,6 @@ function buildResource<T>(
 ): unknown {
   if (rec.busy) raise("CircularResource", { label: target.label });
   Capsules.check(owner, target);
-  if (
-    (target as HookFlag).mayHook === false &&
-    rec.owned === undefined &&
-    !hasPresetLayers(owner)
-  ) {
-    return buildHooklessResource(owner, caller, target, up, chain, rec, resolveDeps);
-  }
   return buildTrackedResource(owner, caller, target, up, chain, rec, resolveDeps);
 }
 
