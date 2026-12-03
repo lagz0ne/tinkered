@@ -234,10 +234,8 @@ export const protocol = resource({
       traceparent,
       given,
       routesOf,
-      asking,
       callOver,
       watchOver,
-      broke,
       answer,
       stream,
     };
