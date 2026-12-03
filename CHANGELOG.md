@@ -11,6 +11,16 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a dead guard out of `remoteData`
+
+- A reading board checked `read` two times at
+  start. The second check could not fail.
+  It is gone.
+- No API change. A board with no `serve` and
+  no `read` still fails at start with
+  `MissingConfig`, key `serve | read`.
+- Core with rpc is 25 B smaller (gzip).
+
 ### Core: one defer drain at close
 
 - Core had two copies of the code that runs

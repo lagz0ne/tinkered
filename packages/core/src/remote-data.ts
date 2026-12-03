@@ -880,8 +880,7 @@ const steps = resource({
 
     /** Read: fill every cell from the backend, then keep it fresh. */
     const readStart = async (def: Def, event: StartEvent) => {
-      const { config, raise, next, load } = event;
-      if (!config.read.present) return raise("MissingConfig", { label: name, key: "read" });
+      const { next, load } = event;
 
       // A fault on the first value does not fail start: the cell keeps its initial value, and
       // `board.faults` shows the fault.

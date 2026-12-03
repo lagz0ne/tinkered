@@ -134,6 +134,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/read-start-guard** — done 2026-12-03 (daily triage three, run 2). `readStart` in `remote-data.ts` checked `config.read.present` after its one caller had made the same check (`serve | read`). The second guard is gone. No API change.
+  Owner: Claude lead (thread "Daily triage three").
+  Verify: Core tests; `vp check`; size caps; the perf lanes of `pnpm validate` on base and cut.
+  Proof: `tests/remote-data-edges.test.ts:56` (key `serve | read`) passes on the cut. Gates, each exit 0: `vp run -r build`; `vp check`; `vp run -r test`; `node scripts/check-core-entries.mjs`: 24684 B without rpc, 35513 B with rpc at its new cap (25 B less). Perf lanes, base and cut the same: promises 0 sync and 5 async, live heap per request, kept heap per stop, slots. The guard ran one time per start, not on a read, write, run or close path.
+
 - **core/one-defer-drain** — done 2026-12-03 (daily triage three). Core had two copies of the close-time defer drain. The async copy (`drainDefers`, `drainEntries`, `drainCloseEntry`, `finishCloseInstance`) is gone; `drainDefersSync` does the work. No API change.
   Owner: Claude lead (thread "Daily triage three").
   Verify: Core and React tests; `vp check`; size caps; a test for the drain order.

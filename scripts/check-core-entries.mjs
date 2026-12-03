@@ -121,7 +121,8 @@ const coreCap = 24684;
 // ADR 0191 moved it by the same Core code: +343 B (with Duke's 24792 B no-rpc cap, 2026-12-02).
 // The removal of `op`, `cell` and `is` (ADR 0187) read 29 B less: 35645 to 35616.
 // One defer drain at close in place of two read 78 B less: 35616 to 35538.
-const runtimeCap = 35538;
+// readStart lost a guard that could not fire (triage three, 2026-12-03): 35538 to 35513.
+const runtimeCap = 35513;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
