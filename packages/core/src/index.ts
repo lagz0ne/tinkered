@@ -1387,36 +1387,27 @@ function isNothing(input: Many<unknown>): input is null | undefined | false {
   return input === undefined || input === null || input === false;
 }
 
-/** The default item discriminator for {@link readMany}: an item is whatever is not a list.
+/** An item is whatever is not a list.
  * Named because `Array.isArray` alone does not narrow a `readonly` list. */
 function isNotList<T>(value: T | readonly Many<T>[]): value is T {
   return !Array.isArray(value);
 }
 
-function pushMany<T>(
-  out: T[],
-  input: Many<T>,
-  isItem: (value: T | readonly Many<T>[]) => value is T,
-): void {
+function pushMany<T>(out: T[], input: Many<T>): void {
   if (isNothing(input)) return;
-  if (isItem(input)) {
+  if (isNotList(input)) {
     out.push(input);
     return;
   }
-  for (const item of input) pushMany(out, item, isItem);
+  for (const item of input) pushMany(out, item);
 }
 
 /** Read a {@link Many} into a flat list, in authored order — nothing skipped, lists opened to
- * any depth. `isItem` tells an item from a list when the items are themselves arrays (a sync
- * row is a tuple); by default an item is whatever is not an array. The seam every config list
- * is read at, in core and in a driver alike. */
-export function readMany<T>(
-  input: Many<T>,
-  isItem: (value: T | readonly Many<T>[]) => value is T = isNotList,
-): readonly T[] {
+ * any depth. The seam every config list is read at, in core and in a driver alike. */
+export function readMany<T>(input: Many<T>): readonly T[] {
   if (isNothing(input)) return NO_ITEMS;
   const out: T[] = [];
-  pushMany(out, input, isItem);
+  pushMany(out, input);
   return out.length === 0 ? NO_ITEMS : out;
 }
 
@@ -4435,7 +4426,7 @@ function readBindings(
   for (const item of list) {
     if (isNothing(item)) continue;
     if (out === undefined && isNotList(item)) out = [item];
-    else pushMany((out ??= []), item, isNotList);
+    else pushMany((out ??= []), item);
   }
   return out ?? NO_ITEMS;
 }
