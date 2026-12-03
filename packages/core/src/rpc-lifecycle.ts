@@ -92,11 +92,11 @@ export type Hooks = {
 
 /**
  * A key's entry in a service's `implement`: a plain operation inherits the capsule's hooks;
- * `{ run, ...hooks }` adds after them; `{ run, inherit: false, ...hooks }` drops them.
+ * `{ run, ...hooks }` adds after them.
  */
-export type Entry<Op> = Op | (Hooks & { readonly run: Op; readonly inherit?: boolean });
+export type Entry<Op> = Op | (Hooks & { readonly run: Op });
 
-type Own = Hooks & { readonly run: unknown; readonly inherit?: boolean };
+type Own = Hooks & { readonly run: unknown };
 
 const why = { role: "handler", explain: "A lifecycle hook" } as const;
 type Run = (op: any, call: any, m: typeof why) => Promise<unknown>;
@@ -172,11 +172,9 @@ export const lifecycle = resource({
       onFinish: both(capsule.onFinish, entry.onFinish),
     });
 
-    /** The hooks of one key: the capsule's, then the entry's; or, `inherit: false`, its own. */
+    /** The hooks of one key: the capsule's, then the entry's. */
     const hooksOf = (capsule: Hooks, entry: unknown): Hooks => {
       if (!isOwn(entry)) return capsule;
-      if (entry.inherit === false) return { ...listsOf({}, entry), retry: entry.retry ?? {} };
-
       return { ...listsOf(capsule, entry), retry: entry.retry ?? capsule.retry };
     };
 

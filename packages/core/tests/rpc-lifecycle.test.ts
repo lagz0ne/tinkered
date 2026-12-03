@@ -506,17 +506,6 @@ test("L14: an implement entry adds to, or replaces, the capsule's hooks and retr
   await both.client.run(api.echo, { input: { n: 1 } });
   expect(order).toEqual(["cap", "entry"]);
 
-  order.length = 0;
-  const alone = await pair(
-    {
-      implement: { ...here, echo: { run: impl, inherit: false, onStart: [entry] } },
-      onStart: [cap],
-    },
-    { remote: memory.client },
-  );
-  await alone.client.run(api.echo, { input: { n: 1 } });
-  expect(order).toEqual(["entry"]);
-
   // An entry's retry replaces the capsule's: the capsule would try 4 times, the entry does not.
   let runs = 0;
   const once = operation({
