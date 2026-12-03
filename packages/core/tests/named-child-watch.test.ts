@@ -101,7 +101,7 @@ test("releasing a parent's named entry notifies a child watcher of its fallback"
   const seen: number[] = [];
   child.controller(cell, { ns: a }).watch((next) => seen.push(next));
 
-  root.releaseNs(cell, a);
+  root.release(cell, a);
 
   expect(seen).toEqual([0]);
   await root.close({ graceful: true });

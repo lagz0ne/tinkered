@@ -643,7 +643,7 @@ class ResourceOwner<T> {
   private refetch = (): void => {
     const selected = this.ns ?? this.inherited;
     if (selected === undefined || this.handle.target === "scope") this.scope.release(this.handle);
-    else this.scope.releaseNs(this.handle, selected);
+    else this.scope.release(this.handle, selected);
     this.force();
   };
 
@@ -1075,7 +1075,7 @@ export function useRelease(
       if (selected === undefined || ("target" in node && node.target === "scope")) {
         scope.release(node);
       } else {
-        scope.releaseNs(node, selected);
+        scope.release(node, selected);
       }
     },
     [scope, selected],

@@ -966,9 +966,7 @@ export declare namespace Scope {
     /** Reset a node: a data cell reverts to its inherited/initial value and notifies
      * watchers; a resource runs its cleanup, drops its instance, and a re-resolve rebuilds
      * a fresh generation (a late build from the released generation never publishes). */
-    release(this: void, target: Data.Cell<unknown> | Resource.Handle<unknown>): void;
-    /** Unlink only the named bucket of a resource or cell at this layer. */
-    releaseNs(target: Data.Cell<unknown> | Resource.Handle<unknown>, ns: Namespace): void;
+    release(this: void, target: Data.Cell<unknown> | Resource.Handle<unknown>, ns?: unknown): void;
     /** Register a userland teardown hook, run (LIFO) when this scope closes. */
     onClose(fn: () => void | PromiseLike<void>): void;
     /** The retained span history (bounded by `observe.history`; empty when observation is off). */
@@ -5393,9 +5391,6 @@ class ScopeHandle implements Scope.Handle {
       else releaseNode(layer, target);
     });
   }
-  get releaseNs(): (target: Data.Cell<unknown> | Resource.Handle<unknown>, ns?: unknown) => void {
-    return this.release;
-  }
   spans(): readonly Observe.Span[] {
     return this.layer.obs.history.slice();
   }
@@ -6907,9 +6902,6 @@ class StartingFace {
   }
   get release(): Scope.Handle["release"] {
     return this.target.release;
-  }
-  get releaseNs(): Scope.Handle["releaseNs"] {
-    return this.release;
   }
   get capsules(): readonly Capsule.Record[] {
     return this.target.capsules;

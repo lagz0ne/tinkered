@@ -52,7 +52,7 @@ test("a failed async named build stays on its bucket until releaseNs", async () 
   expect(ctl.resolve()).toBe(first);
   expect(ctl.get()).toBe(first);
 
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   const second = ctl.resolve();
   expect(second).not.toBe(first);
   await expect(second).rejects.toBe(cause);
@@ -104,11 +104,11 @@ test("a named run borrows the bucket selected after earlier dependencies resolve
   });
 
   const running = scope.run(hold, { ns: [a, b] });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   expect(held).toEqual({ tenant: "A", closed: false });
   expect(ended).toEqual([]);
 
-  scope.releaseNs(client, b);
+  scope.release(client, b);
   expect(ended).toEqual(["B"]);
 
   finish();
@@ -142,7 +142,7 @@ test("a named run borrows a replacement built after an earlier dependency releas
     label: "trigger",
     target: "session",
     factory: () => {
-      scope.releaseNs(client, a);
+      scope.release(client, a);
       return {};
     },
   });
@@ -157,7 +157,7 @@ test("a named run borrows a replacement built after an earlier dependency releas
   });
 
   const running = scope.run(hold, { ns: a });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
 
   expect(held.closed).toBe(false);
   expect(ended).toEqual([]);
@@ -219,7 +219,7 @@ test("a named run keeps a late dependency cleanup alive through its dependent", 
 
   const scope = createScope();
   const running = scope.run(hold, { ns: a });
-  scope.releaseNs(pool, a);
+  scope.release(pool, a);
   finishBuild();
   await entered;
   expect(held.closed).toBe(false);
@@ -275,8 +275,8 @@ test("a named run keeps dependencies borrowed after its dependent is released", 
 
   const scope = createScope();
   const running = scope.run(hold, { ns: a });
-  scope.releaseNs(client, a);
-  scope.releaseNs(pool, a);
+  scope.release(client, a);
+  scope.release(pool, a);
 
   expect(held.closed).toBe(false);
   expect(ended).toEqual([]);
@@ -358,7 +358,7 @@ test("releaseNs cleans one resource bucket and close drains the buckets left beh
   const plain = scope.resolve(client);
   const firstA = scope.resolve(client, { ns: a });
   const firstB = scope.resolve(client, { ns: b });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   await scope.idle();
 
   expect(ended).toEqual([`${firstA.build}:released`]);
@@ -430,10 +430,10 @@ test("releaseNs waits for its own live borrow but not a sibling namespace", asyn
   scope.resolve(client, { ns: b });
 
   const running = scope.run(hold, { ns: a });
-  scope.releaseNs(client, b);
+  scope.release(client, b);
   expect(ended).toEqual(["released"]);
 
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   expect(ended).toEqual(["released"]);
 
   finish();
@@ -478,7 +478,7 @@ test("releaseNs keeps a dependency alive until its named dependent borrow ends",
   });
   const scope = createScope();
   const running = scope.run(hold, { ns: a });
-  scope.releaseNs(base, a);
+  scope.release(base, a);
   expect(ended).toEqual([]);
 
   finish();
@@ -598,7 +598,7 @@ test("releaseNs still unlinks a new named client after release(cell)", async () 
   root.release(cell);
   root.controller(cell, { ns: a }).set(6);
   const first = root.resolve(client, { ns: a });
-  root.releaseNs(cell, a);
+  root.release(cell, a);
 
   expect(ended).toEqual([6]);
   expect(root.resolve(client, { ns: a })).not.toBe(first);
@@ -614,7 +614,7 @@ test("releaseNs resets one data bucket and leaves its sibling and default", asyn
   scope.controller(cell, { ns: a }).set(1);
   scope.controller(cell, { ns: b }).set(2);
 
-  scope.releaseNs(cell, a);
+  scope.release(cell, a);
 
   expect(scope.resolve(cell, { ns: a })).toBe(3);
   expect(scope.resolve(cell, { ns: b })).toBe(2);
@@ -643,7 +643,7 @@ test("releaseNs on named data invalidates only resources that read that bucket",
   const first = scope.resolve(client, { ns: a });
   const sibling = scope.resolve(client, { ns: b });
 
-  scope.releaseNs(config, a);
+  scope.release(config, a);
 
   expect(scope.resolve(config, { ns: a })).toBe(0);
   expect(scope.resolve(client, { ns: a })).toEqual({ config: 0 });
@@ -673,7 +673,7 @@ test("releaseNs on parent data invalidates a child resource that read its bucket
   scope.controller(config, { ns: a }).set(1);
   const first = child.resolve(client, { ns: a });
 
-  scope.releaseNs(config, a);
+  scope.release(config, a);
 
   expect(ended).toEqual(["1:released"]);
   expect(child.resolve(client, { ns: a })).toEqual({ config: 0 });
@@ -702,7 +702,7 @@ test("releaseNs on parent data cleans child resources before parent resources", 
   child.resolve(client, { ns: a });
   scope.resolve(client, { ns: a });
 
-  scope.releaseNs(config, a);
+  scope.release(config, a);
 
   expect(ended).toEqual([1, 2]);
   await scope.close();
@@ -721,7 +721,7 @@ test("releaseNs leaves a namespace-blind scope resource built", async () => {
   });
   const scope = createScope();
   const first = scope.resolve(shared, { ns: a });
-  scope.releaseNs(shared, a);
+  scope.release(shared, a);
 
   expect(scope.resolve(shared)).toBe(first);
   expect(ended).toEqual([]);
@@ -750,7 +750,7 @@ test("releaseNs waits for an async cleanup without a live borrow", async () => {
   const scope = createScope();
   scope.resolve(client, { ns: a });
 
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   expect(ended).toBe(false);
 
   finish();
@@ -812,7 +812,7 @@ test("a late named resource build cleans up and never fills its released bucket"
   });
   const scope = createScope();
   const first = scope.resolve(client, { ns: a });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
 
   finish();
   expect(await first).toEqual({ build: 1 });
@@ -882,17 +882,17 @@ test("a rebuilt chain dependent leaves its old fallback bucket", async () => {
   scope.resolve(base, { ns: b });
 
   scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   scope.resolve(base, { ns: a });
 
   const rebuilt = scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(base, b);
+  scope.release(base, b);
   await scope.idle();
 
   expect(scope.resolve(client, { ns: [a, b] })).toBe(rebuilt);
   expect(ended).toEqual(["client:1", "base:1"]);
 
-  scope.releaseNs(base, a);
+  scope.release(base, a);
   await scope.idle();
   expect(ended).toEqual(["client:1", "base:1", "client:2", "base:2"]);
   await scope.close();
@@ -924,7 +924,7 @@ test("a throwing named data watcher still runs the extracted release cleanup (N2
 
   let threw = false;
   try {
-    scope.releaseNs(cell, ns);
+    scope.release(cell, ns);
   } catch {
     threw = true;
   }
@@ -953,7 +953,7 @@ test("a failed named build's cleanup is still run by releaseNs (N3)", async () =
     scope.resolve(client, { ns });
   } catch {}
 
-  scope.releaseNs(client, ns);
+  scope.release(client, ns);
 
   expect(ended).toEqual(["failed"]);
   await scope.close({ graceful: true });
@@ -1002,7 +1002,7 @@ test("releasing a far named data bucket does not invalidate a client reading a n
   const first = child.resolve(client, { ns: [a] });
   expect(first.value).toBe(2);
 
-  scope.releaseNs(config, a);
+  scope.release(config, a);
   const second = child.resolve(client, { ns: [a] });
   expect(second).toBe(first);
 });
@@ -1022,16 +1022,16 @@ test("releaseNs ignores data and resource buckets that were never built or alrea
     },
   });
   const scope = createScope();
-  scope.releaseNs(cell, ns);
-  scope.releaseNs(pool, ns);
+  scope.release(cell, ns);
+  scope.release(pool, ns);
 
   scope.controller(cell, { ns }).set(1);
   scope.resolve(pool, { ns });
 
-  scope.releaseNs(cell, ns);
-  scope.releaseNs(pool, ns);
-  scope.releaseNs(cell, ns);
-  scope.releaseNs(pool, ns);
+  scope.release(cell, ns);
+  scope.release(pool, ns);
+  scope.release(cell, ns);
+  scope.release(pool, ns);
 
   expect(scope.resolve(cell, { ns })).toBe(0);
   expect(ended).toBe(1);
@@ -1050,7 +1050,7 @@ test("releaseNs from a closed session cannot unlink the root's named pool", asyn
   const first = child.resolve(pool, { ns });
   await child.close({ graceful: true });
 
-  expect(() => child.releaseNs(pool, ns)).toThrow("Disposed");
+  expect(() => child.release(pool, ns)).toThrow("Disposed");
   expect(root.resolve(pool, { ns })).toBe(first);
   await root.close({ graceful: true });
 });
@@ -1068,7 +1068,7 @@ test("releaseNs cannot unlink a root pool after its owner begins closing", async
 
   const closing = root.close({ graceful: true });
 
-  expect(() => child.releaseNs(pool, ns)).toThrow("Disposed");
+  expect(() => child.release(pool, ns)).toThrow("Disposed");
   await closing;
 });
 
@@ -1093,7 +1093,7 @@ test("releaseNs unlinks a namespace-target resource at the root from a child", a
   const first = child.resolve(pool, { ns: a });
   const sibling = child.resolve(pool, { ns: b });
   const plain = child.resolve(pool);
-  child.releaseNs(pool, a);
+  child.release(pool, a);
 
   expect(ended).toEqual([`${first.build}:released`]);
   expect(root.resolve(pool, { ns: a })).not.toBe(first);
@@ -1122,15 +1122,15 @@ test("a rebuilt named data dependent leaves its old fallback entry", async () =>
   scope.controller(config, { ns: b }).set(2);
 
   scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   scope.controller(config, { ns: a }).set(1);
   const rebuilt = scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(config, b);
+  scope.release(config, b);
 
   expect(scope.resolve(client, { ns: [a, b] })).toBe(rebuilt);
   expect(ended).toEqual([2]);
 
-  scope.releaseNs(config, a);
+  scope.release(config, a);
   expect(ended).toEqual([2, 1]);
   await scope.close({ graceful: true });
 });
@@ -1153,7 +1153,7 @@ test("releaseNs rebuilds a hookless named client without touching its sibling", 
   const scope = createScope();
   const first = scope.resolve(client, { ns: a });
   const sibling = scope.resolve(client, { ns: b });
-  scope.releaseNs(pool, a);
+  scope.release(pool, a);
 
   expect(scope.resolve(client, { ns: a })).not.toBe(first);
   expect(scope.resolve(client, { ns: a }).pool).toBe(3);
@@ -1187,7 +1187,7 @@ test("a fallback client survives release of a different pool bucket, with or wit
 
     const first = scope.resolve(client, { ns: [a, b] });
     scope.resolve(pool, { ns: a });
-    scope.releaseNs(pool, a);
+    scope.release(pool, a);
 
     expect(scope.resolve(client, { ns: [a, b] })).toBe(first);
     await scope.close({ graceful: true });
@@ -1219,7 +1219,7 @@ test("a fallback client rebuilds when its selected pool bucket is released, with
     scope.resolve(pool, { ns: a });
 
     const first = scope.resolve(client, { ns: [c, a] });
-    scope.releaseNs(pool, a);
+    scope.release(pool, a);
     const rebuilt = scope.resolve(client, { ns: [c, a] });
 
     expect(rebuilt).not.toBe(first);
@@ -1254,10 +1254,10 @@ test("a rebuilt client drops the named resource link from its failed build", asy
   scope.resolve(pool, { ns: b });
 
   expect(() => scope.resolve(client, { ns: [a, b] })).toThrow();
-  scope.releaseNs(client, a);
+  scope.release(client, a);
   scope.resolve(pool, { ns: a });
   const rebuilt = scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(pool, b);
+  scope.release(pool, b);
 
   expect(scope.resolve(client, { ns: [a, b] })).toBe(rebuilt);
   await scope.close({ graceful: true });
@@ -1292,7 +1292,7 @@ test("releaseNs on a named pool drops a dependent's sticky async failure", async
   await expect(failed).rejects.toThrow("failed client");
 
   expect(scope.resolve(client, { ns: [a, b] })).toBe(failed);
-  scope.releaseNs(pool, b);
+  scope.release(pool, b);
   const rebuilt = scope.resolve(client, { ns: [a, b] });
   expect(rebuilt).not.toBe(failed);
   await expect(rebuilt).resolves.toEqual({ pool: 2 });
@@ -1350,7 +1350,7 @@ test("releaseNs finishes a named diamond once, dependent before its pool", async
   scope.resolve(pool, { ns: b });
 
   const first = scope.resolve(client, { ns: [a, b] });
-  scope.releaseNs(pool, b);
+  scope.release(pool, b);
 
   expect(ended).toEqual(["client", "right", "left", "pool"]);
   expect(scope.resolve(client, { ns: [a, b] })).not.toBe(first);
@@ -1393,7 +1393,7 @@ test("releaseNs does not run a closing child's cleanup twice", async () => {
 
   const closing = child.close({ graceful: true });
   await enteredCleanup;
-  root.releaseNs(pool, ns);
+  root.release(pool, ns);
 
   finish();
   await closing;
@@ -1430,7 +1430,7 @@ test("closed sessions leave a root named pool usable for later clients", async (
     await child.close({ graceful: true });
   }
 
-  root.releaseNs(pool, ns);
+  root.release(pool, ns);
   const next = root.createSession({ ns });
 
   expect(next.resolve(client).id).toBe(2);
@@ -1462,7 +1462,7 @@ test("closed sessions leave a root named data entry usable for later clients", a
     await child.close({ graceful: true });
   }
 
-  root.releaseNs(cell, ns);
+  root.release(cell, ns);
   const next = root.createSession({ ns });
 
   expect(next.resolve(client)).toBe(0);
@@ -1499,7 +1499,7 @@ test("releaseNs on a root pool unlinks child clients built on that namespace", a
   const child = root.createSession();
   const first = child.resolve(client, { ns: a });
   const sibling = child.resolve(client, { ns: b });
-  root.releaseNs(pool, a);
+  root.release(pool, a);
 
   expect(ended).toEqual(["client", "pool"]);
   expect(child.resolve(client, { ns: a })).not.toBe(first);
@@ -1530,7 +1530,7 @@ test("releaseNs notifies only chains containing the released key", async () => {
   scope.controller(cell, { ns: c }).watch(() => seen.push("c"));
 
   comparisons = 0;
-  scope.releaseNs(cell, a);
+  scope.release(cell, a);
 
   expect(comparisons).toBe(2);
   expect(seen).toEqual(["a-b", "a"]);
@@ -1550,7 +1550,7 @@ test("releaseNs notifies a chain watcher of its fallback value", async () => {
     changes.push(value);
   });
 
-  scope.releaseNs(cell, a);
+  scope.release(cell, a);
 
   expect(changes).toEqual([2]);
   await scope.close({ graceful: true });
@@ -1590,7 +1590,7 @@ test("a watcher starting another namespace cannot hold the released instance (N4
     running = scope.run(hold, { ns: b });
   });
 
-  scope.releaseNs(cell, a);
+  scope.release(cell, a);
   expect(ended).toEqual(["1"]);
 
   finishRun();
@@ -1643,12 +1643,12 @@ test("a late named dependency finishes after its dependent (N5)", async () => {
 
   const scope = createScope();
   const running = scope.run(hold, { ns });
-  scope.releaseNs(pool, ns);
+  scope.release(pool, ns);
   finishBuild();
   await runningBody;
   expect(ended).toEqual([]);
 
-  scope.releaseNs(client, ns);
+  scope.release(client, ns);
   finishRun();
   await running;
   await scope.idle();

@@ -234,7 +234,6 @@ test("the starting handle has every member of a started root", async () => {
     createSession: 1,
     resolve: 1,
     release: 1,
-    releaseNs: 1,
     onClose: 1,
     spans: 1,
     id: 1,

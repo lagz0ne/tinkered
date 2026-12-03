@@ -359,7 +359,7 @@ for (const named of [false, true]) {
     const running = session.run(read, named ? { ns } : undefined);
     const closing = session.close({ graceful: true });
 
-    if (named) root.releaseNs(input, ns);
+    if (named) root.release(input, ns);
     else root.release(input);
 
     finish.resolve();
@@ -598,7 +598,7 @@ for (const named of [false, true]) {
     const closing = root.close({ graceful: true });
 
     try {
-      if (named) session.releaseNs(owned, ns);
+      if (named) session.release(owned, ns);
       else session.release(owned);
       expect.unreachable();
     } catch (error) {
@@ -622,7 +622,7 @@ test("a draining session refuses a named release", async () => {
   const closing = session.close({ graceful: true });
 
   try {
-    session.releaseNs(owned, ns);
+    session.release(owned, ns);
     expect.unreachable();
   } catch (error) {
     if (!isError(error, "Disposed")) throw error;

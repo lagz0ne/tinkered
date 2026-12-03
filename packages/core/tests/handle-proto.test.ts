@@ -57,7 +57,6 @@ test("scope and both session forms share their verbs on one prototype", async ()
     "createSession",
     "session",
     "release",
-    "releaseNs",
     "spans",
     "onClose",
     "idle",
