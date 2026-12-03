@@ -1164,7 +1164,7 @@ export function remoteData<const D extends Cells>(cells: D) {
     input: z.object({
       key: z.string(),
       value: z.unknown(),
-      watchers: z.array(z.custom<Push>((v) => typeof v === "function")),
+      watchers: z.custom<Push[]>(Array.isArray),
     }),
     depends: { protocol },
     run: ({ protocol }, { input, obs, log }) => {

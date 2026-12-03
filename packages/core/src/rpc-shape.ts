@@ -104,22 +104,6 @@ export function record<V>(
   });
 }
 
-export function array<V>(item: Data.Schema<V>): Shape<V[]> {
-  return make<V[]>((v) => {
-    if (!Array.isArray(v)) return fail("expected an array");
-
-    const out: V[] = [];
-    for (const each of v) {
-      const got = checkWith(item, each);
-      if (got.issues) return { issues: got.issues };
-
-      out.push(got.value);
-    }
-
-    return { value: out };
-  });
-}
-
 export function object<F extends Fields>(fields: F): ObjectShape<F> {
   const check = (v: unknown): Result<Flat<ObjectOf<F>>> => {
     if (typeof v !== "object" || v === null) return fail("expected an object");
