@@ -4644,11 +4644,6 @@ const SUCCESS: Scope.Outcome = { status: "success" };
 /** A scope with no capsules is ready at once: one shared, already-resolved promise. */
 const READY: Promise<void> = Promise.resolve();
 
-/** An empty drain still yields at its caller's await, without allocating an async task. */
-function drainDefers(layer: Layer, entries: DeferEntry[], end: Scope.End): Promise<void> {
-  return entries.length === 0 ? READY : drainEntries(layer, entries, end);
-}
-
 /** The reality-only settlement reducer (ADR 0028): a real failure wins — the body threw, an owned-work
  * op rejected, or a descendant really failed (bubbled into `layer.failed`/`childError`) — then
  * an interrupted body settles `cancelled`, else `success`. No wished outcome participates. Records the
@@ -4911,7 +4906,7 @@ function startClose(
     const settled = settleOutcome(layer, body);
     const built = collectLayerInstances(layer);
     if (built.length) await closeInstances(layer, settled, built);
-    else await drainDefers(layer, layer.hooks, settled);
+    else await drainDefersSync(layer, layer.hooks, settled);
 
     /** Re-settle once more: a late real failure (pushed up from a child whose cleanup was parked on a
      * gate) can land WHILE we await the defers; `settleOutcome` never downgrades a recorded failure, so
@@ -4948,7 +4943,11 @@ async function joinPending(layer: Layer): Promise<void> {
   while (layer.pending.size) await Promise.all(layer.pending);
 }
 
-/** {@link drainEntries} in this job until an entry returns a promise; the rest waits on it. */
+/** Drain a layer's `defer`s in reverse registration order (LIFO, ADR 0026), awaiting each before the
+ * next, passing the settled `end`; teardown failures collect in `layer.errors` in execution order
+ * (→ `TeardownFailed`). The teardown guard spans the synchronous call so a callback that synchronously
+ * re-enters `close()` is acked (Q3 no-hang).
+ * Runs in this job until an entry returns a promise; the rest waits on it. */
 function drainDefersSync(
   layer: Layer,
   entries: DeferEntry[],
@@ -4969,10 +4968,10 @@ async function drainRest(
   end: Scope.End,
 ): Promise<void> {
   await pending;
-  for (let j = i - 1; j >= 0; j--) await drainCloseEntry(layer, entries[j], end);
+  for (let j = i - 1; j >= 0; j--) await drainEntrySync(layer, entries[j], end);
 }
 
-/** One {@link drainCloseEntry} step: `undefined` when it finished in this job. */
+/** One drain step: `undefined` when it finished in this job. */
 function drainEntrySync(
   layer: Layer,
   entry: DeferEntry,
@@ -7344,11 +7343,6 @@ function addError(layer: Layer, cause: unknown): void {
   layer.errors.push(cause);
 }
 
-/** {@link drainDefers}'s work when there is any: each entry in reverse order, awaited in turn. */
-async function drainEntries(layer: Layer, entries: DeferEntry[], end: Scope.End): Promise<void> {
-  for (let i = entries.length - 1; i >= 0; i--) await drainCloseEntry(layer, entries[i], end);
-}
-
 /** Drive every currently-attached child to close (children first, awaited sequentially). The mode is
  * re-checked per child: once an EARLIER child's failure has been collected (pushed into this layer's
  * `childError` while we awaited it), the remaining children close FORCED so their resources roll
@@ -7933,39 +7927,6 @@ class NsResourceState {
     this.layer = owner;
     this.target = target;
     this.key = key;
-  }
-}
-
-/** Drain a layer's `defer`s in reverse registration order (LIFO, ADR 0026), awaiting each before the
- * next, passing the settled `end`; teardown failures collect in `layer.errors` in execution order
- * (→ `TeardownFailed`). The teardown guard spans the synchronous call so a callback that synchronously
- * re-enters `close()` is acked (Q3 no-hang). */
-async function finishCloseInstance(entry: DeferEntry): Promise<void> {
-  const owned = entry.owned as ResourceInstance;
-  if (isHeld(owned)) {
-    finishTracked(owned);
-    return;
-  }
-  const finished = finishHook(owned, entry.fn);
-  if (finished) await finished;
-}
-
-async function drainCloseEntry(layer: Layer, entry: DeferEntry, end: Scope.End): Promise<void> {
-  if (entry.owned) return finishCloseInstance(entry);
-  let pending: void | PromiseLike<void>;
-  tearing.push(layer);
-  try {
-    pending = entry.fn(end);
-  } catch (cause) {
-    addError(layer, cause);
-    return;
-  } finally {
-    tearing.pop();
-  }
-  try {
-    await pending;
-  } catch (cause) {
-    addError(layer, cause);
   }
 }
 

@@ -134,6 +134,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/one-defer-drain** — done 2026-12-03 (daily triage three). Core had two copies of the close-time defer drain. The async copy (`drainDefers`, `drainEntries`, `drainCloseEntry`, `finishCloseInstance`) is gone; `drainDefersSync` does the work. No API change.
+  Owner: Claude lead (thread "Daily triage three").
+  Verify: Core and React tests; `vp check`; size caps; a test for the drain order.
+  Proof: `tests/close-drain.test.ts` passes on main `f6a487bf` and on the cut (sync, async, throwing and rejecting hooks: same order, same `teardownErrors`). Gates, each exit 0: `vp run -r build`; `vp check`; `vp run -r test`; `node scripts/check-core-entries.mjs`: 24684 B without rpc, 35538 B with rpc, each at its new cap (78 B less).
+
 - **core/event-target** — done 2026-12-02 (ADR 0187). Core no longer has `event.op`, `event.cell` or `event.is`; Core's own code, tests, skills, README, site and examples moved by the codemod.
   Owner: Claude lead (thread "Conclude the Tinker 0.37.0 release"); Opus writer, Opus reviewer.
   Verify: `scripts/ticket.sh`; `scripts/scip.sh refs` for each member finds none; size caps.

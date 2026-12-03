@@ -11,6 +11,18 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: one defer drain at close
+
+- Core had two copies of the code that runs
+  `onClose` hooks and `defer`s at close.
+  The async copy is gone.
+- No API change. The hooks run in the same
+  order, one at a time. `teardownErrors` is
+  the same.
+- Sync hooks now run in one job. Before, each
+  one took a microtask turn.
+- Core is 78 B smaller (gzip).
+
 ### Skills core/rpc, core/resilience: a call that never left (#64)
 
 - A `link` fault with `sent: false` never ran
