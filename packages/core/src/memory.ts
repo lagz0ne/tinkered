@@ -23,15 +23,11 @@ type Watch = transport.Watch;
 // trace, with a request bound (`transport.request`, the fixed headers). A peer holds one server.
 
 /** The text a memory client hands its server: the value as text, and the call's id. */
-const textInput = callInput.extend({ value: z.unknown().optional(), text: z.string() });
+type TextIn = Omit<z.infer<typeof callInput>, "value"> & { value?: unknown; text: string };
+type StreamIn = TextIn & { push: (text: string) => void; left?: AbortSignal };
 
-const streamInput = textInput.extend({
-  push: z.custom<(text: string) => void>((v) => typeof v === "function"),
-  left: z.custom<AbortSignal>((v) => v instanceof AbortSignal).optional(),
-});
-
-type TextServe = Operation.Handle<Promise<string | null>, z.infer<typeof textInput>>;
-type TextStream = Operation.Handle<Promise<boolean>, z.infer<typeof streamInput>>;
+type TextServe = Operation.Handle<Promise<string | null>, TextIn>;
+type TextStream = Operation.Handle<Promise<boolean>, StreamIn>;
 
 /** The codec when none is given. */
 const json: Codec = {
@@ -140,8 +136,6 @@ const served = data<{ serve: TextServe; serveStream: TextStream } | null>({
   initial: null,
 });
 
-type StreamIn = z.infer<typeof streamInput>;
-
 /** What a started server holds: the route table, its codec, and the protocol's steps. */
 type Held = { readonly side: ServerSide; readonly codec: Codec; readonly protocol: Protocol };
 
@@ -175,7 +169,6 @@ export function createMemory() {
   // second's server unknown to Core (CapsuleMissing); the peer's `served` names the right one.
   const serve = operation({
     label: "memory.serve",
-    input: textInput,
     run: (): Promise<string | null> => {
       throw new Error("memory: no server here");
     },
@@ -183,7 +176,6 @@ export function createMemory() {
 
   const serveStream = operation({
     label: "memory.serveStream",
-    input: streamInput,
     run: (): Promise<boolean> => {
       throw new Error("memory: no server here");
     },
