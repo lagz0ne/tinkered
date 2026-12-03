@@ -372,7 +372,12 @@ A failed call is a fault from a fixed set:
   log line has the same id, with tracing off too.
 - `invalid`, `encode`, `decode`: a bad shape.
   `invalid` is the server's answer.
-- `link`: the wire is down.
+- `link`: the wire is down. `error.sent` is
+  `false` when nothing left, so the server ran
+  nothing: a call again is safe. Tinker never
+  sends it again by itself (#64). To send it
+  again, fill the retry capsule's slot with the
+  call (`core/resilience`).
 
 A bad input on the calling side is no fault.
 It is this side's bug, so nothing is sent: the

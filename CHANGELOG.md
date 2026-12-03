@@ -9,6 +9,15 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+### Skills core/rpc, core/resilience: a call that never left (#64)
+
+- A `link` fault with `sent: false` never ran
+  on the server. Tinker does not send it again
+  by itself; the retry capsule does it when the
+  app asks. No code change.
+
 ## 0.37.0
 
 Tinker 0.37.0. A capsule now says what its

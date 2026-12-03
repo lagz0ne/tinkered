@@ -253,6 +253,9 @@ export const retry = capsule({
 - Retry only a call that is safe to repeat: a
   read, or a write the provider takes once per
   key.
+- An rpc `link` fault with `sent: false` never
+  reached the server, so any call is safe to
+  repeat. Core does not repeat it for you (#64).
 
 ### Breaker (circuit breaker)
 
