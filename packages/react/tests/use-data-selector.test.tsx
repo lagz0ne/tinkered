@@ -39,7 +39,7 @@ const sbox = data({ label: "sbox", initial: { a: 1, b: 1 } });
 const pickS = (v: { a: number; b: number }): { a: number } => ({ a: v.a });
 
 function SliceOpts({ onRender }: { onRender: () => void }): React.ReactElement {
-  const [slice] = useData(sbox, pickS, { isEqual: (x, y) => x.a === y.a, writable: true });
+  const slice = useData(sbox, pickS, (x, y) => x.a === y.a);
   onRender();
   return <p>opts-a:{slice.a}</p>;
 }
@@ -74,7 +74,11 @@ test("a selector with an options object applies its isEqual", async () => {
 });
 
 function AlwaysEqual({ onRender }: { onRender: () => void }): React.ReactElement {
-  const [value] = useData(sbox, { isEqual: () => true, writable: true });
+  const value = useData(
+    sbox,
+    (v) => v,
+    () => true,
+  );
   onRender();
   return <p>ae-a:{value.a}</p>;
 }
@@ -109,7 +113,7 @@ test("useData with only isEqual reads the raw value", async () => {
   const count = data({ label: "count-eq", initial: 4 });
 
   function Raw(): React.ReactElement {
-    const [value] = useData(count, { isEqual: Object.is, writable: true });
+    const value = useData(count, (v) => v, Object.is);
     return <p>raw:{value}</p>;
   }
 

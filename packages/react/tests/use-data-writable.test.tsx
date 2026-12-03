@@ -3,10 +3,11 @@ import { createScope, data } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 import { render } from "vitest-browser-react";
 
-import { ScopeProvider, useData } from "@/index";
+import { ScopeProvider, useController, useData } from "@/index";
 
 function Counter({ cell }: { cell: Data.Cell<number> }): React.ReactElement {
-  const [count, setCount] = useData(cell, { writable: true });
+  const count = useData(cell);
+  const setCount = useController(cell).set;
   return (
     <button type="button" onClick={() => setCount(count + 1)}>
       count:{count}
@@ -15,7 +16,8 @@ function Counter({ cell }: { cell: Data.Cell<number> }): React.ReactElement {
 }
 
 function Doubled({ cell }: { cell: Data.Cell<number> }): React.ReactElement {
-  const [twice, set] = useData(cell, (n) => n * 2, { writable: true });
+  const twice = useData(cell, (n) => n * 2);
+  const set = useController(cell).set;
   return (
     <button type="button" onClick={() => set(10)}>
       twice:{twice}
@@ -65,7 +67,8 @@ test("the writable setter keeps its identity across a cell update", async () => 
   const seen: Array<(value: number) => void> = [];
 
   function Stable(): React.ReactElement {
-    const [value, set] = useData(count, { writable: true });
+    const value = useData(count);
+    const set = useController(count).set;
     seen.push(set);
     return <p>stable:{value}</p>;
   }

@@ -282,21 +282,10 @@ function useBound(hook: string): Bound {
   return bound;
 }
 
-export declare namespace UseData {
-  /** Options for {@link useData}: `writable` returns `[value, set]` (a `useState`-like pair) instead
-   * of the bare value; `isEqual` compares selected slices (default `Object.is`). */
-  export type Options<S> = {
-    readonly isEqual?: (a: S, b: S) => boolean;
-    readonly writable?: boolean;
-  };
-  /** The pair `useData(cell, { writable: true })` returns: the (selected) value and the cell's `set`. */
-  export type Pair<T, S> = readonly [value: S, set: (value: T) => void];
-}
-
 /** Reactively read a `data` cell: returns its current value and re-renders when it changes. */
 export function useData<T>(cell: Data.Cell<T>): T;
 
-/** Reactively read a capsule's cell export (`talk.point`, ADR 0123). Read-only: no writable pair. */
+/** Reactively read a capsule's cell export (`talk.point`, ADR 0123). Read-only. */
 export function useData<T>(view: Data.View<T>): T;
 
 /** Reactively read one member or one part of a keyed cell, with the key given at each render:
@@ -324,61 +313,25 @@ export function useData<T, S>(
   isEqual?: (a: S, b: S) => boolean,
 ): S;
 
-export function useData<T>(
-  cell: Data.Cell<T>,
-  options: UseData.Options<T> & { readonly writable: true },
-): UseData.Pair<T, T>;
-
-/** Read a slice and write the whole cell: `[selector(value), set]`. */
-export function useData<T, S>(
-  cell: Data.Cell<T>,
-  selector: (value: T) => S,
-  options: UseData.Options<S> & { readonly writable: true },
-): UseData.Pair<T, S>;
-
 export function useData<T, S>(
   cell: Source<T>,
-  a?: ((value: T) => S) | UseData.Options<T>,
-  b?: ((a: S, b: S) => boolean) | UseData.Options<S>,
-): T | S | UseData.Pair<T, T | S> {
-  return IS_SERVER ? readData(useScope(), cell, a, b) : useStoreData(cell, a, b);
-}
-
-function useStoreData<T, S>(
-  cell: Source<T>,
-  a: ((value: T) => S) | UseData.Options<T> | undefined,
-  b: ((a: S, b: S) => boolean) | UseData.Options<S> | undefined,
-): T | S | UseData.Pair<T, T | S> {
-  const selector = typeof a === "function" ? a : undefined;
-  const options = typeof a === "function" ? (typeof b === "function" ? undefined : b) : a;
-  const isEqual = typeof b === "function" ? b : options?.isEqual;
-  const writable = wantsPair(cell, options);
+  selector?: (value: T) => S,
+  isEqual?: (a: S, b: S) => boolean,
+): T | S {
+  if (IS_SERVER) return readData(useScope(), cell, selector);
 
   const store = useDataStore(cell, selector, isEqual);
-  const value = useSyncExternalStore(store.subscribe, store.read, store.read);
-
-  return writable ? [value, store.set] : value;
+  return useSyncExternalStore(store.subscribe, store.read, store.read);
 }
 
-/** A server read: no controller and no store. `set` is built here and finds its controller only
- * when called. */
+/** A server read: no controller and no store. */
 function readData<T, S>(
   scope: Scope.Handle,
   cell: Source<T>,
-  a: ((value: T) => S) | UseData.Options<T> | undefined,
-  b: ((a: S, b: S) => boolean) | UseData.Options<S> | undefined,
-): T | S | UseData.Pair<T, T | S> {
-  if (isView(cell)) {
-    const value = readableOf(scope, cell).get();
-    return typeof a === "function" ? a(value) : value;
-  }
-
-  const raw = scope.resolve(cell);
-  const value = typeof a === "function" ? a(raw) : raw;
-  const options = typeof a === "function" ? b : a;
-  if (typeof options !== "object" || options.writable !== true) return value;
-
-  return [value, (next: T) => scope.controller(cell).set(next)];
+  selector: ((value: T) => S) | undefined,
+): T | S {
+  const value = isView(cell) ? readableOf(scope, cell).get() : scope.resolve(cell);
+  return selector === undefined ? value : selector(value);
 }
 
 function useDataStore<T, S>(
@@ -430,16 +383,8 @@ type Source<T> = Data.Cell<T> | Data.View<T> | Data.Read<T> | Data.Built<T>;
 const isView = <T>(target: Source<T>): target is Data.View<T> | Data.Read<T> | Data.Built<T> =>
   (target as { kind?: unknown }).kind !== undefined;
 
-/** A writable pair only for a cell: a capsule's cell export answers the bare value. */
-function wantsPair<T>(
-  cell: Source<T>,
-  options: { readonly writable?: boolean } | undefined,
-): boolean {
-  return options?.writable === true && !isView(cell);
-}
-
 /** What a store reads through: a cell's controller, or a capsule export's reader (no `set`). */
-type Readable<T> = Data.Reader<T> & { readonly set?: (value: T) => void };
+type Readable<T> = Data.Reader<T>;
 
 /** A cell reads through its controller; a view, a keyed read, and a keyed resource read through the
  * reader the scope resolves them to. */
@@ -447,11 +392,10 @@ function readableOf<T>(scope: Scope.Handle, cell: Source<T>): Readable<T> {
   return isView(cell) ? scope.resolve(cell) : scope.controller(cell);
 }
 
-/** What `useSyncExternalStore` needs from a cell, plus the write half of the writable pair. */
+/** What `useSyncExternalStore` needs from a cell. */
 type DataStore<T, S> = {
   subscribe: (notify: () => void) => () => void;
   read: () => S;
-  set: (value: T) => void;
 };
 
 /** Raw and selected stores keep the same fields in the same order at the hook's read sites.
@@ -512,7 +456,6 @@ function createRawStore<T>(
       }
     },
     read: () => (store.closed ? store.last : (store.last = controller.get())),
-    set: (value) => controller.set?.(value),
   };
   (controller as RawHolder<T>)[RAW] = store;
   return store;
@@ -575,7 +518,6 @@ function createDataStore<T, S>(
 
       return fresh;
     },
-    set: (value: T) => controller.set?.(value),
   };
   return store;
 }

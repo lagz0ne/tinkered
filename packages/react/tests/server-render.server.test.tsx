@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { prerender } from "react-dom/static";
 import { expect, test } from "vite-plus/test";
 
-import { ScopeProvider, useData, useResource, useRun, type UseData } from "@/index";
+import { ScopeProvider, useController, useData, useResource, useRun } from "@/index";
 
 import { deferred } from "./support/deferred";
 
@@ -23,9 +23,9 @@ function Pair({
   keep,
 }: {
   cell: Data.Cell<{ s: string }>;
-  keep: (pair: UseData.Pair<{ s: string }, string>) => void;
+  keep: (pair: readonly [string, (value: { s: string }) => void]) => void;
 }): ReactNode {
-  const pair = useData(cell, (v) => v.s, { writable: true });
+  const pair = [useData(cell, (v) => v.s), useController(cell).set] as const;
   keep(pair);
   return <p>{`pair:${pair[0]}`}</p>;
 }
@@ -56,7 +56,7 @@ test("a server render reads data from the session it renders", async () => {
   const app = createScope();
   const session = app.createSession();
   session.controller(cell).set({ s: "sess" });
-  let pair: UseData.Pair<{ s: string }, string> | undefined;
+  let pair: readonly [string, (value: { s: string }) => void] | undefined;
 
   const html = renderToString(
     <ScopeProvider scope={session}>
@@ -154,11 +154,7 @@ test("a server render reads a capsule's cell export, raw and sliced", async () =
   const scope = await createScope({ capsules: [talk] }).ready;
 
   function Word(): ReactNode {
-    // @ts-expect-error a capsule's cell export has no writable pair: the value comes back bare
-    const bare: unknown = useData(talk.word, { writable: true });
-    return (
-      <p>{`${useData(talk.word)}:${useData(talk.word, (v) => v.toUpperCase())}:${String(bare)}`}</p>
-    );
+    return <p>{`${useData(talk.word)}:${useData(talk.word, (v) => v.toUpperCase())}`}</p>;
   }
 
   const html = renderToString(
@@ -167,27 +163,5 @@ test("a server render reads a capsule's cell export, raw and sliced", async () =
     </ScopeProvider>,
   );
 
-  expect(html).toContain("hi:HI:hi");
-});
-
-test("a server render gives a pair for writable options alone", async () => {
-  const cell = data({ label: "cell", initial: "init" });
-  const scope = createScope();
-  let pair: UseData.Pair<string, string> | undefined;
-
-  function Views(): ReactNode {
-    pair = useData(cell, { writable: true });
-    return <p>{`pair:${pair[0]}`}</p>;
-  }
-
-  const html = renderToString(
-    <ScopeProvider scope={scope}>
-      <Views />
-    </ScopeProvider>,
-  );
-  pair?.[1]("next");
-
-  expect(html).toContain("pair:init");
-  expect(scope.resolve(cell)).toBe("next");
-  await scope.close();
+  expect(html).toContain("hi:HI");
 });

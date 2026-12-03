@@ -52,8 +52,10 @@ function Field({
 }
 
 function Form({ life, work, seen }: FormProps): React.ReactElement {
-  const [value, setValue] = useData(title, { writable: true });
-  const [other, setOther] = useData(note, { writable: true });
+  const value = useData(title);
+  const setValue = useController(title).set;
+  const other = useData(note);
+  const setOther = useController(note).set;
   const reset = useRelease();
   const live = useResource(life);
   const query = useResource(life, { ns: project, suspense: false });
