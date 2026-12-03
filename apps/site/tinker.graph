@@ -85,7 +85,7 @@ capsule ocean exports{View,board=ocean.board,clear=ocean.clear,heading=ocean.hea
 capsule play exports{files=play.files,status=play.status} governs{} config{debounce,inbox,storage,wasm} hooks{}
 capsule sea exports{api=sea.api,board=sea.board} governs{} config{} hooks{}
 capsule sea.api exports{answer=rpc.answer,clock.now=sea.api/clock.now,stream=rpc.stream,wave.press=sea.api/wave.press} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
-capsule sea.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,states=remoteData.states,waves=sea.waves} governs{waves} config{load,read,refetchInterval,serve} hooks{session,start,write}
+capsule sea.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,states=remoteData.states,waves=sea.waves} governs{waves} config{load,read,serve} hooks{session,start,write}
 capsule sea.board.wire exports{answer=remoteData.answer,stream=remoteData.stream,waves.ask=sea.board.wire/waves.ask,waves=sea.board.wire/waves} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule stackblitz exports{open=stackblitz.open,project=stackblitz.project,sdk=stackblitz.sdk} governs{} config{} hooks{}
 capsule tide exports{} governs{press} config{room} hooks{run,start}

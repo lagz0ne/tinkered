@@ -175,9 +175,8 @@ const list = useData(
 - Watching `board.status(read)` also holds the part.
 - `board.invalidate` marks a part dirty, so its
   readers ask again.
-- `sea.board({ read, refetchInterval: { waves:
-30_000 } })` makes each part in use ask again
-  every 30 s. With none, it never asks by time.
+- A part never asks again by time. To ask every
+  30 s, run `board.invalidate` on your own timer.
 - A call ends at its reply, as a TanStack Query
   mutation. To see your own write at once, run
   `board.invalidate` on its part after the call.

@@ -18,7 +18,7 @@ type Read = { readonly call: Call; readonly watch: Watch };
 /** The job, picked by the config: serve the cells here, or fill them from a backend. */
 type Job<D = Cells> =
   | { readonly serve: true; readonly load?: Loads<D>; readonly read?: never }
-  | { readonly read: Read; readonly refetchInterval?: Intervals<D>; readonly serve?: never };
+  | { readonly read: Read; readonly serve?: never };
 
 /** The lifecycle hooks go to the wire: rpc runs them, on each side, per key. */
 type Config<D = Cells> = Job<D> & Hooks;
@@ -35,12 +35,6 @@ type Loads<D> = {
 };
 
 type Load = Readonly<Record<string, Operation.Handle<unknown, any> | undefined>>;
-
-/** By keyed key: how often, in ms, a part in use asks again (ADR 0139 3). With none, it never
- * does by time: TanStack's `refetchInterval` is off by default too. */
-type Intervals<D> = {
-  readonly [K in keyof D as D[K] extends Data.Keyed<any, any> ? K : never]?: number;
-};
 
 /** What a keyed key's stream takes and its signal names, and what its ask takes (ADR 0137):
  * one member (`of` a key) or one part (`where` a part). */
@@ -325,7 +319,6 @@ type Shape = {
   readonly serve: Tag.Presence<true>;
   readonly load: Tag.Presence<Load>;
   readonly read: Tag.Presence<Read>;
-  readonly refetchInterval: Tag.Presence<Readonly<Record<string, number | undefined>>>;
 };
 
 type StartEvent = Omit<Capsule.Events["start"], "config"> & { readonly config: Shape };
@@ -660,8 +653,7 @@ const steps = resource({
       mark: (k: string, e: RemoteFault | null) => void,
       states: States,
     ) => {
-      const { run, clock, signal, log, config } = event;
-      const every = (config.refetchInterval as { value?: Record<string, number> }).value?.[key];
+      const { run, clock, signal, log } = event;
       const cell = event.load(def.made[key]!, meta) as unknown as Keyed;
       const joined = new Map<string, Joined>();
       /** Sets the state of a part, and of each part in use that it holds whole. With `member`, it
@@ -827,15 +819,6 @@ const steps = resource({
           (j) => j.ask !== asked && !j.ask.window && !asked.window && holds(j.ask, asked.part),
         );
 
-      /** A part asks again each `ms` while it is in use, as TanStack's `refetchInterval`. A part
-       * that waits on a fault wakes: the time is a trigger (ADR 0139 3, 4). */
-      const tick = async (part: Joined, ms: number) => {
-        for (;;) {
-          await clock.sleep(ms, part.stop.signal);
-          void (part.wake ? part.wake() : ask(part.ask));
-        }
-      };
-
       /** A part's own stream, until the part leaves or the root closes. */
       const own = (part: Joined) => {
         signal.addEventListener("abort", () => part.stop.abort(), {
@@ -843,7 +826,6 @@ const steps = resource({
           signal: part.stop.signal,
         });
         void follow(part);
-        if (every) tick(part, every).catch(() => undefined);
       };
 
       /** One holder of a part: a reader of the part, or a watch of its status (ADR 0164). */
@@ -962,9 +944,6 @@ export function remoteData<const D extends Cells>(cells: D) {
   const serveKey = tag<true>({ label: `${name}.serve` });
   const loadKey = tag<Load>({ label: `${name}.load` });
   const readKey = tag<Read>({ label: `${name}.read` });
-  const refetchKey = tag<Readonly<Record<string, number | undefined>>>({
-    label: `${name}.refetchInterval`,
-  });
 
   const state = data<Served | null>({ label: `${name}.state`, initial: null });
   /**
@@ -1197,7 +1176,6 @@ export function remoteData<const D extends Cells>(cells: D) {
       serve: serveKey.optional,
       load: loadKey.optional,
       read: readKey.optional,
-      refetchInterval: refetchKey.optional,
     },
     exports: { ...made, faults, states, drop, invalidate } as unknown as {
       drop: typeof drop;

@@ -1247,7 +1247,7 @@ function boardParts(checker: Typed.Checker, name: string, call: CallExpression) 
     cells: [
       listed("exports", sorted(shown)),
       listed("governs", sorted(new Set(cells.map(({ key }) => key)))),
-      listed("config", ["load", "read", "refetchInterval", "serve"]),
+      listed("config", ["load", "read", "serve"]),
       listed("hooks", ["session", "start", "write"]),
     ],
     wire: rpcParts(`${name}.wire`, "remoteData", sorted(new Set(wire))),

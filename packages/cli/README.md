@@ -390,7 +390,7 @@ capsule sea.api exports{…,
   hooks{run,start}
 capsule sea.board exports{…,waves=sea.waves}
   governs{waves}
-  config{load,read,refetchInterval,serve}
+  config{load,read,serve}
   hooks{session,start,write}
 capsule sea.board.wire exports{…,
   waves=sea.board.wire/waves}

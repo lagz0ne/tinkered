@@ -274,10 +274,7 @@ const server = await createScope({
 const tab = await createScope({
   capsules: [
     memory.client({ peer: server }),
-    board({
-      read: memory.client,
-      refetchInterval: { messages: 30_000 },
-    }),
+    board({ read: memory.client }),
     warm(),
   ],
 }).ready;
@@ -285,6 +282,14 @@ const tab = await createScope({
 // the page: useData(inbox({ box })) in React
 const page = tab.resolve(inbox({ box: "inbox" }));
 page.get().kind;
+
+// the app's own timer keeps the held part fresh
+const timer = setInterval(() => {
+  void tab.run(board.invalidate, {
+    input: { messages: { box: "inbox" } },
+  });
+}, 30_000);
+clearInterval(timer);
 
 await tab.close();
 await server.close();
@@ -297,8 +302,9 @@ await server.close();
   tells "empty" from "loading".
 - A build alone does not keep a part in use. The
   holder watches each read and `defer`s the stop.
-- `refetchInterval` asks again on a timer, so a
-  held part stays fresh with no reader on screen.
+- `board.invalidate` on the app's own timer asks
+  again, so a held part stays fresh with no
+  reader on screen.
 - With the part held, the page's first read is
   `ready`. No route loader is needed.
 
