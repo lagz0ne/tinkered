@@ -4884,6 +4884,10 @@ function startClose(
     return wait ? wait.then(tail) : tail();
   };
 
+  /** Re-settle once more: a late real failure (pushed up from a child whose cleanup was parked on a
+   * gate) can land WHILE the defers drain; `settleOutcome` never downgrades a recorded failure, so
+   * the result stays monotonic and a collecting ancestor still sees it. `bodyDone` is the end
+   * that `bodyEnd` resolved with. */
   const tail = (): Scope.Result | Promise<Scope.Result> => {
     const finalSettled = settleOutcome(layer, layer.bodyDone);
     const keeps = hooks !== undefined || withData;
@@ -4908,15 +4912,7 @@ function startClose(
     if (built.length) await closeInstances(layer, settled, built);
     else await drainDefersSync(layer, layer.hooks, settled);
 
-    /** Re-settle once more: a late real failure (pushed up from a child whose cleanup was parked on a
-     * gate) can land WHILE we await the defers; `settleOutcome` never downgrades a recorded failure, so
-     * the result stays monotonic and a collecting ancestor still sees it. */
-    const finalSettled = settleOutcome(layer, body);
-    const keeps = hooks !== undefined || withData;
-    const teardownErrors = finishLayer(layer, keeps);
-    const ended = buildResult(finalSettled, layer, teardownErrors);
-
-    return keeps ? keepData(layer, ended, hooks, withData) : ended;
+    return tail();
   };
 
   return READY.then(first);
@@ -5464,9 +5460,8 @@ class ScopeHandle implements Scope.Handle {
     ensureLive(this.layer);
     addDefer(this.layer, { fn: () => fn(), owned: undefined });
   }
-  async idle(): Promise<void> {
-    const layer = this.layer;
-    while (layer.pending.size) await Promise.all(layer.pending);
+  idle(): Promise<void> {
+    return joinPending(this.layer);
   }
   /** `await using scope = createScope(...)` closes it at the block's end (TC39 dispose). */
   async [Symbol.asyncDispose](): Promise<void> {
