@@ -134,6 +134,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/autoresearch-2026-12-04** — done 2026-12-04 (daily autoresearch, 5 experiments, 5 kept). Core held some facts two times; each copy is gone. (1) `createSession` reads the `session` hook list from the layer's routes: the `HookedHandle` class and the `chain` field are gone. (2) The async close calls the sync close's last step; `idle()` calls `joinPending`. (3) `ExtendedRoot` and `HookedSession` are gone: the root and a hooked session use the plain handle class. (4) The `EXTENSIONS` map is gone: the routes hold the capsule records. (5) The routes hold the lines of `scope.capsules`: no map by root, no walk. No API change.
+  Owner: Claude lead (thread "Daily autoresearch").
+  Verify: `pnpm validate` on Node 26.13.1 for each commit; instructions per call on 8 call paths, each at most 0.1% over its base; the public `.d.mts` text the same.
+  Proof: each of the 5 commits: `pnpm validate` with no failing lane, public types the same, no test file changed. Core gzip (all `.mjs` in `dist`): 38040 B to 37861 B, 179 B less (69, 29, 47, 19, 15). `node scripts/check-core-entries.mjs`: 24503 B without rpc (cap 24684 B), 35332 B with rpc (cap 35513 B); the caps are not lowered. Largest count change against the day's base `7284fcee`: `session` +0.08% (52636 to 52676); `rpc` -0.05%; the other 6 paths are the same or lower. Log: `results.tsv` of the autoresearch folder.
+
 - **core/read-start-guard** — done 2026-12-03 (daily triage three, run 2). `readStart` in `remote-data.ts` checked `config.read.present` after its one caller had made the same check (`serve | read`). The second guard is gone. No API change.
   Owner: Claude lead (thread "Daily triage three").
   Verify: Core tests; `vp check`; size caps; the perf lanes of `pnpm validate` on base and cut.

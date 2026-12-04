@@ -11,6 +11,58 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: one way to open a session
+
+- A handle under `session` hooks had its own
+  class. The class kept a copy of the hook
+  list. The copy is gone: `createSession`
+  reads the list from the scope.
+- No API change. A session made under a
+  session still runs the `session` hooks.
+- Core is 69 B smaller (gzip).
+
+### Core: one copy of the last close step
+
+- The async close had a copy of the last step
+  of the sync close. `idle()` had a copy of
+  the wait for owned work. Both copies are
+  gone.
+- No API change. `close` gives the same
+  `Result` in the same order.
+- Core is 29 B smaller (gzip).
+
+### Core: one handle class
+
+- A root with capsules or a `signal`, and a
+  session under `session` hooks, each had a
+  class of its own. Both now use the plain
+  handle class.
+- A root with capsules made two handles. It
+  now makes one.
+- No API change. `ready`, `settled`, `closed`
+  and `close` work as before.
+- Core is 47 B smaller (gzip).
+
+### Core: the capsule records are in one place
+
+- Core kept each root's capsule records two
+  times. One copy is gone.
+- `scope.resolve(capsule)` in a session no
+  longer walks up to the root.
+- No API change. A capsule that is not
+  installed, or not started, still fails with
+  `NotResolved`.
+- Core is 19 B smaller (gzip).
+
+### Core: `scope.capsules` reads with no walk
+
+- A session walked up to its root to read
+  `scope.capsules`. The lines now sit where
+  every scope under one root can read them.
+- No API change. The list is the same array
+  on each read.
+- Core is 15 B smaller (gzip).
+
 ### Core: a dead guard out of `remoteData`
 
 - A reading board checked `read` two times at
