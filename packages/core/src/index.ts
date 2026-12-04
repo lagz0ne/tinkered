@@ -1909,8 +1909,6 @@ type ExtRec = {
 /** A record's session line; only {@link HookCtx.session} counts it up. */
 type OpenedLine = Capsule.Loaded & { opened: number };
 
-const EXTENSIONS = new WeakMap<Layer, Map<object, ExtRec>>();
-
 /** A session under the root's `session` hooks (ADR 0051, 0069), off the Layer record: registered
  * when the session is made, so `closeLayer` finds it with the one lookup it already made for the
  * `next()` settler. `settle` is a wrapped bare session's `next()` resolver: `closeLayer` settles it
@@ -3858,17 +3856,12 @@ function emptyCtxFor(owner: Layer, chain: readonly Namespace[] | undefined): Res
   return chain?.length ? new EmptyCtx(owner, chain) : (owner.ctx ??= new EmptyCtx(owner));
 }
 
-/** Read what a capsule's `start` returned: the root layer holds one record per installed
- * capsule, so a session walks up (ADR 0050). Unsettled or not installed is `NotResolved`. */
+/** Read what a capsule's `start` returned: the root's routes hold one record per installed
+ * capsule, and every layer shares them (ADR 0050). Unsettled or not installed is `NotResolved`. */
 function resolveCapsule(layer: Layer, ext: Capsule.Binding): unknown {
-  for (let current: Layer | undefined = layer; current !== undefined; current = current.up) {
-    const rec = EXTENSIONS.get(current)?.get(ext);
-    if (rec !== undefined) {
-      if (!rec.settled) raise("NotResolved", { label: ext.label });
-      return rec.value;
-    }
-  }
-  raise("NotResolved", { label: ext.label });
+  const rec = layer.exts.recs?.get(ext);
+  if (!rec?.settled) raise("NotResolved", { label: ext.label });
+  return rec.value;
 }
 
 function instanceOf(
@@ -5731,7 +5724,6 @@ function extendHandle(
   }
 
   const records = Capsules.records(extended, exts);
-  EXTENSIONS.set(layer, records);
   Capsules.lines.set(
     layer,
     exts.map((ext) => records.get(ext)!.line),
@@ -6422,7 +6414,7 @@ function runStartChain(
 
     pending.add(ext);
     try {
-      const rec = EXTENSIONS.get(layer)!.get(ext)!;
+      const rec = Capsules.recordOf(layer, ext);
       const own = Capsules.span(layer, rec, "start");
       try {
         rec.value = await ext.hooks.start!(
