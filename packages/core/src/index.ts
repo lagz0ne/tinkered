@@ -5425,8 +5425,7 @@ class ScopeHandle implements Scope.Handle {
     }
   }
   createSession(options?: Scope.Options): Scope.Handle {
-    ensureAccepting(this.layer);
-    return new ScopeHandle(makeLayer(this.layer, options));
+    return openSession(this.layer, options);
   }
   session<R>(fn: (scope: Scope.Handle) => R | PromiseLike<R>): Promise<R>;
   session<R>(options: Scope.Options, fn: (scope: Scope.Handle) => R | PromiseLike<R>): Promise<R>;
@@ -5741,7 +5740,7 @@ function extendHandle(
 
   layer.exts = readExtRoutes(exts, records);
   Capsules.installed.set(layer.exts, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
-  const { close: closing = [], resolve: resolvers, session } = layer.exts;
+  const { close: closing = [], resolve: resolvers } = layer.exts;
   const closers = closing.toReversed();
 
   let settleReady!: () => void;
@@ -5765,7 +5764,7 @@ function extendHandle(
   };
 
   const lifetime: RootLifetime = {};
-  const extended = new ExtendedRoot(layer, ready, settled, session);
+  const extended = new ExtendedRoot(layer, ready, settled);
 
   if (signal) {
     extended.closed = new Promise<Scope.Result>((resolveClosed) => {
@@ -6685,19 +6684,10 @@ class HookCtx implements Capsule.Ctx {
   get session(): Capsule.Session {
     return (this.opener ??= (options, meta) => {
       const line = Capsules.opens(this.record, meta);
-      const handle = this.use(() => this.open(this.reach(options)));
+      const handle = this.use(() => openSession(this.layer, this.reach(options)));
       line.opened++;
       return handle;
     });
-  }
-  /** What `createSession` does on the owner's own handle: under `session` hooks the child runs
-   * their chain (ADR 0051), else it is a bare child. */
-  private open(options: Scope.Options): Scope.Handle {
-    const session = this.layer.exts.session;
-    if (session !== undefined) return wrapSession(this.layer, options, session);
-
-    ensureAccepting(this.layer);
-    return new ScopeHandle(makeLayer(this.layer, options));
   }
   /** A session's options with this hook's namespace and trace filled in where the caller named
    * none; a run hook's trace parents the session's spans on the run's span. */
@@ -6795,21 +6785,6 @@ class CloseEvent extends HookCtx {
   }
 }
 
-/** A handle whose `createSession` wraps every child in the root's `session` chain (ADR 0051): the
- * direct `resolve` stays plain; run and write hooks follow the inherited routes.
- * Only built when hooks exist; the unwrapped path never enters. A class, not `Object.create` over
- * a fresh handle: every session then shares one V8 shape instead of minting a prototype. */
-class HookedHandle extends ScopeHandle {
-  declare private chain: readonly Capsule.Binding[];
-  constructor(layer: Layer, chain: readonly Capsule.Binding[]) {
-    super(layer);
-    this.chain = chain;
-  }
-  override createSession(options?: Scope.Options): Scope.Handle {
-    return wrapSession(this.layer, options, this.chain);
-  }
-}
-
 /** A root given capsules or a signal: its own `ready`, a `close` that runs the close hooks, and,
  * when set, `closed` and a `resolve` through the `resolve` hooks (ADR 0051, 0085). A class, not
  * `Object.create` over the plain handle, so roots with the same options share one V8 shape. */
@@ -6817,34 +6792,19 @@ class ExtendedRoot extends ScopeHandle {
   declare readonly ready: Promise<void>;
   declare readonly settled: Promise<Scope.StartOutcome>;
   declare closed?: Promise<Scope.Result>;
-  declare private chain: readonly Capsule.Binding[] | undefined;
-  constructor(
-    layer: Layer,
-    ready: Promise<void>,
-    settled: Promise<Scope.StartOutcome>,
-    chain: readonly Capsule.Binding[] | undefined,
-  ) {
+  constructor(layer: Layer, ready: Promise<void>, settled: Promise<Scope.StartOutcome>) {
     super(layer);
     this.ready = ready;
     this.settled = settled;
-    this.chain = chain;
-  }
-  override createSession(options?: Scope.Options): Scope.Handle {
-    if (this.chain === undefined) return super.createSession(options);
-    return wrapSession(this.layer, options, this.chain);
   }
 }
 
 /** The handle a hooked session's caller gets: its `close` joins the teardown, then the chain's
  * outcome. */
-class HookedSession extends HookedHandle {
+class HookedSession extends ScopeHandle {
   declare private outcome: Promise<{ ended: Scope.Result }>;
-  constructor(
-    layer: Layer,
-    chain: readonly Capsule.Binding[],
-    outcome: Promise<{ ended: Scope.Result }>,
-  ) {
-    super(layer, chain);
+  constructor(layer: Layer, outcome: Promise<{ ended: Scope.Result }>) {
+    super(layer);
     this.outcome = outcome;
   }
   override close(opts?: Scope.CloseOptions): Promise<Scope.Result> {
@@ -7012,6 +6972,16 @@ function startingHandle(
   return new Face(root, gate.ready, gate) as unknown as Scope.Starting;
 }
 
+/** A child session of `up`. Under `session` hooks it runs their chain (ADR 0051): the layer's
+ * route says so, so a session made under a session stays wrapped. Else it is a bare child. */
+function openSession(up: Layer, options: Scope.Options | undefined): Scope.Handle {
+  const session = up.exts.session;
+  if (session !== undefined) return wrapSession(up, options, session);
+
+  ensureAccepting(up);
+  return new ScopeHandle(makeLayer(up, options));
+}
+
 /** A bare session wrapped in the `session` chain: the onion starts NOW (before-code runs right after
  * the child layer exists, before any work in it); `next()` settles with the structural close's
  * `Result` however the session closes — through this handle's `close`, or felled by its parent's
@@ -7032,13 +7002,13 @@ function wrapSession(
   const hooks: SessionHooks = { settle: settleNext, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
 
-  const base = new HookedHandle(child, session);
+  const base = new ScopeHandle(child);
   const outcome = sessionThrough(session, base, child, () =>
     nextPromise.then((ended) => ({ result: undefined, ended })),
   ).finally(() => freeAfterHooks(child, hooks));
   ignoreRejection(outcome);
 
-  return new HookedSession(child, session, outcome);
+  return new HookedSession(child, outcome);
 }
 
 /** Once per root, so these names sit below the hot block (perf/session-slots). */
@@ -7271,7 +7241,7 @@ async function runSessionWrapped<R>(
   if (child.cells) return endSession(child, runBodyWith(child, body));
   const hooks: SessionHooks = { settle: undefined, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
-  const handle = new HookedHandle(child, session);
+  const handle = new ScopeHandle(child);
   let wrapped: { result: unknown; ended: Scope.Result };
   try {
     wrapped = await sessionThrough(session, handle, child, async () => {
