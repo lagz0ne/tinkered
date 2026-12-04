@@ -1809,6 +1809,8 @@ type ExtRoutes = {
   governed: Map<object, Capsule.Binding[] | null> | undefined;
   /** True when an install named a namespace, so hooks are routed by it (ADR 0191). */
   placed?: boolean;
+  /** The lines of `scope.capsules`, in `capsules` order. */
+  lines?: readonly Capsule.Record[];
 };
 
 /** A layer's node store, child set, owned-work set, defer list, and teardown errors start as these
@@ -5724,11 +5726,6 @@ function extendHandle(
   }
 
   const records = Capsules.records(extended, exts);
-  Capsules.lines.set(
-    layer,
-    exts.map((ext) => records.get(ext)!.line),
-  );
-
   layer.exts = readExtRoutes(exts, records);
   Capsules.installed.set(layer.exts, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
   const { close: closing = [], resolve: resolvers } = layer.exts;
@@ -7055,6 +7052,7 @@ function readExtRoutes(exts: readonly Capsule.Binding[], recs: Map<object, ExtRe
     ...NO_EXTS,
     recs,
     placed: exts.some((ext) => Capsules.wired.get(ext)!.ns),
+    lines: exts.map((ext) => recs.get(ext)!.line),
   };
   for (const key of Capsules.hookNames) {
     for (const ext of exts) {
@@ -7991,8 +7989,6 @@ class Capsules {
   static tagsIn(root: Layer, key: Namespace): readonly Tag.Binding<unknown>[] {
     return Capsules.nsTags.get(root)?.get(key) ?? key.tags;
   }
-  /** Each root's lines of `scope.capsules`, in `capsules` order. */
-  static readonly lines = new WeakMap<Layer, Capsule.Record[]>();
   static readonly noLines: readonly Capsule.Record[] = Object.freeze([]);
   /** The handles each root installs, keyed by its routes, for the capsule check. */
   static readonly installed = new WeakMap<ExtRoutes, Set<object>>();
@@ -8347,11 +8343,9 @@ class Capsules {
     return (rec.opens = line);
   }
 
-  /** What `scope.capsules` reads on any layer: its root's records, in `capsules` order. */
+  /** What `scope.capsules` reads on any layer: its root's lines, which the routes hold. */
   static linesOf(layer: Layer): readonly Capsule.Record[] {
-    let root = layer;
-    while (root.up) root = root.up;
-    return Capsules.lines.get(root) ?? Capsules.noLines;
+    return layer.exts.lines ?? Capsules.noLines;
   }
 
   /** Check `unit` and its direct dependencies on first touch in a root (ADR 0121): an exported
