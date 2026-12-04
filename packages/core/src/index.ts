@@ -5278,8 +5278,12 @@ function runInline<R, I>(
 
 class ScopeHandle implements Scope.Handle {
   declare protected layer: Layer;
-  declare readonly ready: Promise<void>;
-  declare readonly settled: Promise<Scope.StartOutcome>;
+  /** A root given capsules or a signal gets its own `ready` and `settled`, a `close` that runs
+   * the close hooks, and, when set, `closed` and a `resolve` through the `resolve` hooks (ADR
+   * 0051, 0085): see {@link extendHandle}. */
+  declare ready: Promise<void>;
+  declare settled: Promise<Scope.StartOutcome>;
+  declare closed?: Promise<Scope.Result>;
   declare private releaser:
     | ((target: Data.Cell<unknown> | Resource.Handle<unknown>, ns?: unknown) => void)
     | undefined;
@@ -5711,13 +5715,13 @@ function resolveHeld(layer: Layer, target: unknown, ns: Scope.NsArg | undefined)
     : resolveNs(layer, target, chain);
 }
 
-/** Build the {@link ExtendedRoot} with the capsules' plumbing (ADR 0050, 0121): store one record
- * per installed capsule (`plain` serves only the config reads), set `close` to the close chain
+/** Extend the root's handle with the capsules' plumbing (ADR 0050, 0121): store one record per
+ * installed capsule (the config reads use the handle as it is), set `close` to the close chain
  * (reverse order), then kick the start chain with the extended root. Cold path only: plain
  * scopes never enter. */
 function extendHandle(
   layer: Layer,
-  plain: Scope.Handle,
+  extended: ScopeHandle,
   exts: readonly Capsule.Binding[],
   signal: AbortSignal | undefined,
   startTimeout: number,
@@ -5726,7 +5730,7 @@ function extendHandle(
     layer.obs = makeObs(undefined, layer.clock);
   }
 
-  const records = Capsules.records(plain, exts);
+  const records = Capsules.records(extended, exts);
   EXTENSIONS.set(layer, records);
   Capsules.lines.set(
     layer,
@@ -5759,7 +5763,8 @@ function extendHandle(
   };
 
   const lifetime: RootLifetime = {};
-  const extended = new ExtendedRoot(layer, ready, settled);
+  extended.ready = ready;
+  extended.settled = settled;
 
   if (signal) {
     extended.closed = new Promise<Scope.Result>((resolveClosed) => {
@@ -6780,35 +6785,6 @@ class CloseEvent extends HookCtx {
   }
 }
 
-/** A root given capsules or a signal: its own `ready`, a `close` that runs the close hooks, and,
- * when set, `closed` and a `resolve` through the `resolve` hooks (ADR 0051, 0085). A class, not
- * `Object.create` over the plain handle, so roots with the same options share one V8 shape. */
-class ExtendedRoot extends ScopeHandle {
-  declare readonly ready: Promise<void>;
-  declare readonly settled: Promise<Scope.StartOutcome>;
-  declare closed?: Promise<Scope.Result>;
-  constructor(layer: Layer, ready: Promise<void>, settled: Promise<Scope.StartOutcome>) {
-    super(layer);
-    this.ready = ready;
-    this.settled = settled;
-  }
-}
-
-/** The handle a hooked session's caller gets: its `close` joins the teardown, then the chain's
- * outcome. */
-class HookedSession extends ScopeHandle {
-  declare private outcome: Promise<{ ended: Scope.Result }>;
-  constructor(layer: Layer, outcome: Promise<{ ended: Scope.Result }>) {
-    super(layer);
-    this.outcome = outcome;
-  }
-  override close(opts?: Scope.CloseOptions): Promise<Scope.Result> {
-    return closeLayer(this.layer, !opts?.graceful, opts?.withData === true).then(() =>
-      this.outcome.then(({ ended }) => ended),
-    );
-  }
-}
-
 type Verb = (...args: unknown[]) => unknown;
 
 /** What every face of one root shares: whether its start ended, its `ready`, and the root's
@@ -7003,7 +6979,13 @@ function wrapSession(
   ).finally(() => freeAfterHooks(child, hooks));
   ignoreRejection(outcome);
 
-  return new HookedSession(child, outcome);
+  /** The handle the caller gets: its `close` joins the teardown, then the chain's outcome. */
+  const handle = new ScopeHandle(child);
+  handle.close = (opts) =>
+    closeLayer(child, !opts?.graceful, opts?.withData === true).then(() =>
+      outcome.then(({ ended }) => ended),
+    );
+  return handle;
 }
 
 /** Once per root, so these names sit below the hot block (perf/session-slots). */
