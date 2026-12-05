@@ -11,6 +11,67 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: three hook events lose their class
+
+- The `write`, `resolve` and `session` hook
+  events each had a class. The class only
+  set the event's fields.
+- One builder sets them now, as it does for
+  a `start` event.
+- No API change. Each event has the same
+  fields and the same tools.
+- Core is 39 B smaller (gzip).
+
+### Core: rpc reads its job one time
+
+- An rpc root has one job: `remote` or
+  `implement`. The start checks it.
+- Each call then checked it again, in four
+  places. Those checks could not fail.
+- The run hook now reads the job and gives
+  it to the step.
+- No API change. A root with no job, or
+  with both, still fails its start with
+  `MissingConfig`.
+- Core is 38 B smaller (gzip).
+
+### Core: a start reports one outcome
+
+- A start settled `ready` and `settled` by
+  hand, one after the other.
+- It now settles only `settled`. `ready`
+  follows it: it resolves on `success`, and
+  rejects with the error or the reason.
+- `ready` now settles one microtask after
+  `settled`. Before, it settled first.
+- No API change. `ready` rejects with the
+  same value that `settled` names.
+- Core is 22 B smaller (gzip).
+
+### Core: one record of the placed installs
+
+- A root kept two facts for one. A flag said
+  that an install named a namespace. A map
+  kept each such namespace's bindings.
+- The map is now the only record.
+- A tag read in a namespace is faster:
+  `resolve` takes 2.2% fewer instructions,
+  and `close` 1.8% fewer.
+- No API change. An install in a namespace
+  reads its own config, as before.
+- Core is 16 B smaller (gzip).
+
+### Core: one close promise for a root
+
+- A root with capsules made its close
+  promise in two places: at the start when
+  it had a `signal`, else at the first close.
+- It makes the promise one time now. A root
+  with a `signal` shows it as `closed`.
+- No API change. `close()` and `closed` give
+  the same `Result`.
+- Core is 15 B smaller (gzip).
+
 ### Core: one way to open a session
 
 - A handle under `session` hooks had its own
