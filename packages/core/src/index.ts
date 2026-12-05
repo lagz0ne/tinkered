@@ -5731,25 +5731,16 @@ function extendHandle(
   const { close: closing = [], resolve: resolvers } = layer.exts;
   const closers = closing.toReversed();
 
-  let settleReady!: () => void;
-  let failReady!: (error: unknown) => void;
-  const ready = new Promise<void>((resolveReady, rejectReady) => {
-    settleReady = resolveReady;
-    failReady = rejectReady;
-  });
-  ignoreRejection(ready);
   let report!: (outcome: Scope.StartOutcome) => void;
   const settled = new Promise<Scope.StartOutcome>((resolve) => {
     report = resolve;
   });
-  const done = (): void => {
-    settleReady();
-    report(STARTED);
-  };
-  const failed = (error: unknown, cancelled: boolean): void => {
-    failReady(error);
-    report(cancelled ? { status: "cancelled", reason: error } : { status: "failed", error });
-  };
+  /** `ready` is the twin of `settled` (ADR 0165): it rejects with what `settled` names. */
+  const ready = settled.then((outcome) => {
+    if (outcome.status === "failed") throw outcome.error;
+    if (outcome.status === "cancelled") throw outcome.reason;
+  });
+  ignoreRejection(ready);
 
   const lifetime: RootLifetime = {};
   extended.ready = ready;
@@ -5765,7 +5756,7 @@ function extendHandle(
   if (resolvers) extended.resolve = resolveThrough(layer, resolvers);
   if (signal) listenForStop(extended, signal, lifetime);
 
-  runStartChain(layer, extended, lifetime, done, failed, startTimeout, signal);
+  runStartChain(layer, extended, lifetime, report, startTimeout, signal);
   return extended;
 }
 
@@ -6346,16 +6337,12 @@ function runStartChain(
   layer: Layer,
   scope: Scope.Handle,
   lifetime: RootLifetime,
-  done: () => void,
-  failed: (error: unknown, cancelled: boolean) => void,
+  report: (outcome: Scope.StartOutcome) => void,
   timeout: number,
   signal: AbortSignal | undefined,
 ): void {
   const starters = layer.exts.start;
-  if (!starters) {
-    done();
-    return;
-  }
+  if (!starters) return report(STARTED);
 
   const pending = new Set<Capsule.Binding>();
   /** A first tap stays direct; only another tap creates the fan-out. */
@@ -6444,7 +6431,7 @@ function runStartChain(
     if (!claim()) return;
     return halt ? finish(halt.reason, true) : finish(error, closing);
   };
-  /** Close the claimed start, then reject `ready` with its cause. */
+  /** Close the claimed start, then report its cause: `ready` rejects with it. */
   const finish = async (cause: unknown, cancelled: boolean): Promise<void> => {
     if (cancelled) await Promise.resolve();
     else layer.failed ??= { cause };
@@ -6452,7 +6439,9 @@ function runStartChain(
     try {
       await (lifetime.closing ?? layer.closing ?? scope.close());
     } finally {
-      failed(cause, cancelled);
+      report(
+        cancelled ? { status: "cancelled", reason: cause } : { status: "failed", error: cause },
+      );
     }
   };
   /** A close claims the start. It is forced when a stop signal came first (ADR 0134 d2). */
@@ -6477,7 +6466,7 @@ function runStartChain(
     at(0).then(
       () => {
         if (halted()) return end(halt?.reason, true);
-        if (claim()) done();
+        if (claim()) report(STARTED);
       },
       (error: unknown) => end(error),
     ),
