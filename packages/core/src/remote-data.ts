@@ -11,7 +11,10 @@ import type { Answer, Call, Hooks, Stream, Watch } from "./rpc-transport";
 // the value now, then each write. rpc owns the serving, the faults, the codec use and the hooks;
 // remoteData owns the cells: who watches which key, what a write pushes, and the client's copy.
 
-type Cells = Readonly<Record<string, Data.Cell<any>>>;
+/** A board's cells: a keyed one shows its member as `keyed` (#112). */
+type Cells = Readonly<Record<string, Cell>>;
+
+type Cell = Data.Cell<any> & { readonly keyed?: Data.Keyed<any, any>["keyed"] };
 
 type Read = { readonly call: Call; readonly watch: Watch };
 
@@ -187,8 +190,7 @@ const shares = (a: Ask, b: Ask): boolean =>
   a.window || b.window ? partSlot("", a) === partSlot("", b) : !!narrowed(a, b.part);
 
 /** The key function of a keyed cell: it reads a member's key. */
-const memberKey = (cell: Data.Cell<unknown>) =>
-  (Object(cell).keyed as { key: (member: unknown) => Data.Key }).key;
+const memberKey = (cell: Cell) => cell.keyed!.key;
 
 /** The slots of the readers that hold one member: the member's own, and each part of its key
  * (2^d parts for d fields). */
@@ -222,16 +224,12 @@ const reserved =
   );
 
 /** A cell of the same shape with a new identity. A keyed cell keeps its key, parse and eq. */
-const remake = (shape: Data.Cell<unknown>): Data.Cell<unknown> => {
+const remake = (shape: Cell): Data.Cell<unknown> => {
   if (shape.mode === "single") {
     return data({ initial: shape.initial, parse: shape.parse, eq: (a, b) => shape.eq(a, b) });
   }
-  const spec = Object(shape).keyed as {
-    key: (member: unknown) => Data.Key;
-    parse: Data.Parse<unknown> | undefined;
-    eq: (a: unknown, b: unknown) => boolean;
-  };
-  return data({ mode: "keyed", key: spec.key, parse: spec.parse, eq: spec.eq });
+  const { key, parse, eq } = shape.keyed!;
+  return data({ mode: "keyed", key, parse, eq });
 };
 
 /** The part of any keyed cell of a definition: a field that every key has reads with no cast. */

@@ -216,6 +216,10 @@ Each is a capsule with a slot, a hook or a cell.
 - **Observer:** a list slot of listener ops, run
   in the cmd's order.
   [Skill](packages/core/skills/core/messaging/SKILL.md#listeners-observer-pub-sub).
+- **Fixture from a keyed cell:** `cell.keyed`
+  gives one member's `key`, `parse` and `eq`
+  (#112).
+  [Skill](packages/core/skills/core/data/SKILL.md#keep-members-under-keys).
 - **Wire tap:** a run hook sees each run of the
   op in its slot, and changes nothing.
   [Skill](packages/core/skills/core/messaging/SKILL.md#wire-tap-interceptor).

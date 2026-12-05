@@ -11,6 +11,17 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a keyed cell shows its member (#112)
+
+- `cell.keyed` is now on the type of a keyed
+  cell: `key`, `parse` and `eq` of one member.
+  It was there at run time, but private.
+- A fixture or a schema tool reads the member
+  schema from it. `cell.parse` still reads the
+  whole list.
+- remoteData reads it with no cast.
+- 0 B: only the type is new.
+
 ### Core: three hook events lose their class
 
 - The `write`, `resolve` and `session` hook

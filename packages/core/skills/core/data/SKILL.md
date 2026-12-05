@@ -133,6 +133,10 @@ const press = operation({
   window needs `remoteData` with a `load`.
 - A write to one member wakes the readers of that
   member and of its parts. No other reader runs.
+- `waves.keyed` is one member: `key`, `parse`
+  and `eq`. Read the member schema there, not
+  in `waves.parse`, which reads the whole list
+  (#112).
 
 ### Compute a value from sources
 

@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vite-plus/test";
 
-import { createScope, data, isError, operation, type Scope } from "@/index";
+import { createScope, data, isError, operation, type Data, type Scope } from "@/index";
 
 type Task = { project: string; id: string; title: string };
 
@@ -40,6 +40,17 @@ test("a keyed cell starts empty and reads all members in the order they came", (
 
   expect(empty).toEqual([]);
   expect(items.get()).toEqual([task("p2", "c", "renamed"), task("p1", "a")]);
+});
+
+test("a keyed cell shows the key, schema and equality of one member as keyed (#112)", () => {
+  const member = tasks.keyed;
+
+  expect(member.parse).toBe(asTask);
+  expect(member.key(task("p1", "a", "x"))).toEqual({ project: "p1", id: "a" });
+  expect(member.eq(task("p1", "a"), task("p1", "a"))).toBe(false);
+  expect(tasks.parse).not.toBe(asTask);
+  expectTypeOf(member.key).returns.toEqualTypeOf<{ project: string; id: string }>();
+  expectTypeOf(member.parse).toEqualTypeOf<Data.Parse<Task> | undefined>();
 });
 
 test("of reads one member and where reads the members of a part", () => {

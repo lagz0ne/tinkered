@@ -28,11 +28,14 @@ const waves = data({
 ```
 
 - `set(member)` adds or replaces a member.
-- `update(key, fn)` changes one member.
 - `delete(key)` removes one.
 - `waves.of({ room, id })` reads one member.
 - `waves.where({ room })` reads the members
   whose key holds those fields.
+- `waves.keyed` is one member: its `key`, its
+  `parse` and its `eq`. A fixture or a schema
+  tool reads it (#112). `waves.parse` reads the
+  whole list.
 
 A write to one member wakes the readers of that
 member and of its parts. No other reader runs.

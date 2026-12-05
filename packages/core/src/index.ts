@@ -98,9 +98,10 @@ export declare namespace Data {
   export type Part<K extends Key> = K extends string ? never : { readonly [F in keyof K]?: K[F] };
 
   /** A cell that holds members (ADR 0135). Each member is under the key that `key` reads from it
-   * (ADR 0138). The cell's value is all members, in the order they came; `parse` and `eq` are
-   * for one member. */
+   * (ADR 0138). The cell's value is all members, in the order they came. `parse` and `eq` read the
+   * whole list; `keyed` holds the ones for one member (#112). */
   export type Keyed<V, K extends Key> = Cell<readonly V[]> & {
+    readonly keyed: Member<V, K>;
     readonly mode: "keyed";
     readonly controller: Edge<"controller", Keyed<V, K>>;
     readonly atScope: { readonly controller: Edge<"controller", Keyed<V, K>> };
@@ -424,6 +425,15 @@ export declare namespace Resource {
   export type Keyed<C extends Scope.Config, T> = ((...values: Capsule.Args<C>) => Data.Built<T>) &
     ([Scope.Unfilled<C>] extends [never] ? Data.Built<T> : unknown);
 }
+
+/** One member of a keyed cell (#112): the key it is under, its schema, and when two are equal.
+ * Read it as `cell.keyed`, for a fixture or a schema tool. No name of its own: the API keeps one
+ * name, `keyed`. */
+type Member<V, K extends Data.Key> = {
+  readonly key: (member: V) => K;
+  readonly parse: Data.Parse<V> | undefined;
+  readonly eq: (a: V, b: V) => boolean;
+};
 
 /** Whether a config key must be filled: a required edge, or a tag with no default. */
 type EntryNeeds<E> =
