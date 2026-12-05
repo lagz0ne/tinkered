@@ -6290,7 +6290,9 @@ function sessionThrough(
 
     let outcome: Promise<Scope.Result>;
     try {
-      outcome = ext.hooks!.session!(new SessionEvent(owner, ext, handle, next));
+      outcome = ext.hooks!.session!(
+        hookEvent({ kind: "session", handle, next }, owner, ext, owner.ns),
+      );
     } catch (error) {
       const done = inner ?? ensure();
       ignoreRejection(done);
@@ -6415,7 +6417,7 @@ function runStartChain(
       const own = Capsules.span(layer, rec, "start");
       try {
         rec.value = await ext.hooks.start!(
-          hookEvent({ kind: "start", next, tap }, layer, ext, own),
+          hookEvent({ kind: "start", next, tap }, layer, ext, Capsules.chainOf(layer, ext), own),
         );
       } catch (error) {
         closeSpan(layer.obs, own, "failed", error);
@@ -7173,7 +7175,7 @@ function resolveThrough(
     if (index >= resolvers.length) return resolveNs(layer, target, chain);
     const next = (): unknown => at(target, index + 1, chain);
     const ext = resolvers[index];
-    return ext.hooks!.resolve!(new ResolveEvent(layer, ext, chain, target, next));
+    return ext.hooks!.resolve!(hookEvent({ kind: "resolve", target, next }, layer, ext, chain));
   };
   const chained = (target: OnionTarget, ns?: Scope.NsArg): unknown => {
     ensureOpen(layer);
@@ -7565,21 +7567,20 @@ function finishHookDone(run: HookRun): void {
   releaseBorrows(run.held);
 }
 
+/** A start, write, resolve, or session event: the hook context, with the event's own fields
+ * written in one order, so each kind keeps one shape. */
 function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
   detail: D,
   owner: Layer,
   ext: Capsule.Binding,
-  own: SpanImpl | undefined,
+  chain: readonly Namespace[] | undefined,
+  own?: SpanImpl,
 ): Capsule.Ctx & D {
-  return Object.assign(
-    new HookCtx(owner, ext, Capsules.chainOf(owner, ext), undefined, own),
-    detail,
-  );
+  return Object.assign(new HookCtx(owner, ext, chain, undefined, own), detail);
 }
 
-/** Run, write, resolve, and session events use one object with direct field writes; start and
- * close, once per root, stay on the cold event builder. Reading only the call and `next` does
- * not make any access functions. */
+/** A run event has its own class with direct field writes: reading only the call and `next`
+ * makes no access functions. Every other event but close comes from {@link hookEvent}. */
 class RunEvent extends HookCtx {
   declare readonly kind: "run";
   declare readonly target: Capsule.Details["run"]["target"];
@@ -7605,67 +7606,6 @@ class RunEvent extends HookCtx {
     const { target: op, call } = this;
     const given = call?.input;
     return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
-  }
-}
-
-/** Write events take the same direct field writes as {@link RunEvent}: one shape per write hook
- * call, so the hook's reads stay monomorphic. */
-class WriteEvent extends HookCtx {
-  declare readonly kind: "write";
-  declare readonly target: Data.Cell<unknown>;
-  declare readonly value: unknown;
-  declare readonly next: () => void;
-  constructor(
-    owner: Layer,
-    ext: Capsule.Binding,
-    chain: readonly Namespace[] | undefined,
-    cell: Data.Cell<unknown>,
-    value: unknown,
-    next: () => void,
-  ) {
-    super(owner, ext, chain);
-
-    this.kind = "write";
-    this.target = cell;
-    this.value = value;
-    this.next = next;
-  }
-}
-
-/** Resolve events, built like {@link WriteEvent}: one shape per resolve hook call. */
-class ResolveEvent extends HookCtx {
-  declare readonly kind: "resolve";
-  declare readonly target: Capsule.Details["resolve"]["target"];
-  declare readonly next: () => unknown;
-  constructor(
-    owner: Layer,
-    ext: Capsule.Binding,
-    chain: readonly Namespace[] | undefined,
-    target: Capsule.Details["resolve"]["target"],
-    next: () => unknown,
-  ) {
-    super(owner, ext, chain);
-    this.kind = "resolve";
-    this.target = target;
-    this.next = next;
-  }
-}
-
-/** Session events, built like {@link WriteEvent}: one shape per session hook call. */
-class SessionEvent extends HookCtx {
-  declare readonly kind: "session";
-  declare readonly handle: Scope.Handle;
-  declare readonly next: () => Promise<Scope.Result>;
-  constructor(
-    owner: Layer,
-    ext: Capsule.Binding,
-    handle: Scope.Handle,
-    next: () => Promise<Scope.Result>,
-  ) {
-    super(owner, ext);
-    this.kind = "session";
-    this.handle = handle;
-    this.next = next;
   }
 }
 
@@ -7917,7 +7857,7 @@ function runWriteHooks<T>(
     if (index === writes.length) return writeCell(layer, target, value, chain);
     const ext = writes[index];
     const next = (): void => at(index + 1);
-    ext.hooks!.write!(new WriteEvent(layer, ext, chain, target, value, next));
+    ext.hooks!.write!(hookEvent({ kind: "write", target, value, next }, layer, ext, chain));
   };
   at(0);
 }
