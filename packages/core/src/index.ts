@@ -5748,13 +5748,15 @@ function extendHandle(
   extended.ready = ready;
   extended.settled = settled;
 
-  if (signal) {
-    extended.closed = new Promise<Scope.Result>((resolveClosed) => {
-      lifetime.finish = resolveClosed;
-    });
-  }
+  /** The root's one close promise: every `close()` answers it, and a root given a `signal`
+   * shows it as `closed`. */
+  let finish!: (ended: Scope.Result) => void;
+  const closed = new Promise<Scope.Result>((resolveClosed) => {
+    finish = resolveClosed;
+  });
+  if (signal) extended.closed = closed;
 
-  extended.close = watchRootClose(layer, extended, closers, lifetime);
+  extended.close = watchRootClose(layer, closed, finish, closers, lifetime);
   if (resolvers) extended.resolve = resolveThrough(layer, resolvers);
   if (signal) listenForStop(extended, signal, lifetime);
 
@@ -7060,7 +7062,6 @@ type RootLifetime = {
   /** Asks a start under way to end once its running hooks return. */
   halt?: (reason: unknown) => void;
   closing?: Promise<Scope.Result>;
-  finish?: (ended: Scope.Result) => void;
   detach?: () => void;
 };
 
@@ -7070,7 +7071,8 @@ type RootLifetime = {
  * call gets {@link ackClose}, while the hooks' `next()` gets Core's real close. */
 function watchRootClose(
   layer: Layer,
-  scope: Scope.Handle & { readonly closed?: Promise<Scope.Result> },
+  closed: Promise<Scope.Result>,
+  finish: (ended: Scope.Result) => void,
   closers: readonly Capsule.Binding[],
   lifetime: RootLifetime,
 ): Scope.Handle["close"] {
@@ -7078,11 +7080,7 @@ function watchRootClose(
     if (lifetime.stopStart?.()) options = { ...options, graceful: false };
     lifetime.detach?.();
     if (!lifetime.closing) {
-      lifetime.closing =
-        scope.closed ??
-        new Promise<Scope.Result>((resolve) => {
-          lifetime.finish = resolve;
-        });
+      lifetime.closing = closed;
 
       layer.swept = true;
       markSwept(layer);
@@ -7116,7 +7114,7 @@ function watchRootClose(
 
       ignoreRejection(
         at(0).then((ended) => {
-          lifetime.finish!(
+          finish(
             layer.errors.length
               ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
               : ended,
