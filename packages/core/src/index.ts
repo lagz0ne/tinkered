@@ -1807,8 +1807,9 @@ type ExtRoutes = {
   /** Per op or cell: the run or write hooks that govern it (ADR 0187), found on its first run or
    * write on this root and kept; `null` when none does. */
   governed: Map<object, Capsule.Binding[] | null> | undefined;
-  /** True when an install named a namespace, so hooks are routed by it (ADR 0191). */
-  placed?: boolean;
+  /** Set when an install named a namespace, so hooks are routed by it (ADR 0191): the bindings
+   * of each such namespace on this root. */
+  placed?: Map<Namespace, readonly Tag.Binding<unknown>[]>;
   /** The lines of `scope.capsules`, in `capsules` order. */
   lines?: readonly Capsule.Record[];
 };
@@ -5510,9 +5511,9 @@ export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.S
   const layer = makeRootLayer(
     wired === undefined ? options : { ...options, tags: [wired, options?.tags] },
   );
-  Capsules.place(layer, bound, exts);
   const plain = new ScopeHandle(layer);
   if (exts.length === 0 && signal === undefined) return startingHandle(plain, capsules);
+  layer.exts = readExtRoutes(exts, Capsules.place(layer, bound, exts));
   return startingHandle(extendHandle(layer, plain, exts, signal, startTimeout), capsules);
 }
 
@@ -5725,10 +5726,11 @@ function extendHandle(
     layer.obs = makeObs(undefined, layer.clock);
   }
 
-  const records = Capsules.records(extended, exts);
-  layer.exts = readExtRoutes(exts, records);
-  Capsules.installed.set(layer.exts, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
-  const { close: closing = [], resolve: resolvers } = layer.exts;
+  const routes = layer.exts;
+  const recs = (routes.recs = Capsules.records(extended, exts));
+  routes.lines = exts.map((ext) => recs.get(ext)!.line);
+  Capsules.installed.set(routes, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
+  const { close: closing = [], resolve: resolvers } = routes;
   const closers = closing.toReversed();
 
   let report!: (outcome: Scope.StartOutcome) => void;
@@ -7038,13 +7040,10 @@ function makeRootLayer(options: Scope.Options | undefined): Layer {
   );
 }
 
-function readExtRoutes(exts: readonly Capsule.Binding[], recs: Map<object, ExtRec>): ExtRoutes {
-  const routes: ExtRoutes = {
-    ...NO_EXTS,
-    recs,
-    placed: exts.some((ext) => Capsules.wired.get(ext)!.ns),
-    lines: exts.map((ext) => recs.get(ext)!.line),
-  };
+/** A root's routes, before a capsule has a record: {@link extendHandle} adds the records and
+ * the lines, since a record's config reads need `placed`. */
+function readExtRoutes(exts: readonly Capsule.Binding[], placed: ExtRoutes["placed"]): ExtRoutes {
+  const routes: ExtRoutes = { ...NO_EXTS, placed };
   for (const key of Capsules.hookNames) {
     for (const ext of exts) {
       if (ext.hooks?.[key]) (routes[key] ??= []).push(ext);
@@ -7884,28 +7883,27 @@ type Exported = { capsule?: Capsule.Binding; passed?: ExtRoutes };
  * names. */
 class Capsules {
   static readonly wired = new WeakMap<object, Wired>();
-  /** Each root's bindings by namespace: an install's config, then the namespace's own tags. */
-  static readonly nsTags = new WeakMap<Layer, Map<Namespace, readonly Tag.Binding<unknown>[]>>();
 
-  /** Keep the bindings of each install that named a namespace on its root, and start its
-   * exported cells there, so they never read the default install's values (ADR 0191). */
+  /** The bindings of each install that named a namespace: its config, then the namespace's own
+   * tags. The root's routes keep them. Each such install's exported cells start in its
+   * namespace, so they never read the default install's values (ADR 0191). */
   static place(
     root: Layer,
     bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
     exts: readonly Capsule.Binding[],
-  ): void {
-    let byNs: Map<Namespace, readonly Tag.Binding<unknown>[]> | undefined;
+  ): ExtRoutes["placed"] {
+    let byNs: ExtRoutes["placed"];
     for (const ext of exts) {
       const { ns, exports } = Capsules.wired.get(ext)!;
       if (!ns) continue;
 
-      const tags = [...(bound.get(ns) ?? []), ...ns.tags];
-      Capsules.nsTags.set(root, (byNs ??= new Map()).set(ns, tags));
+      (byNs ??= new Map()).set(ns, [...(bound.get(ns) ?? []), ...ns.tags]);
       for (const each of Object.values(exports)) {
         const unit = isReader(each) ? Capsules.cells.get(each) : each;
         if (isData(unit)) ownNsCell(root, unit, ns, unit.initial);
       }
     }
+    return byNs;
   }
 
   /** Where a start or close hook works: its install's namespace, else the root's. */
@@ -7916,7 +7914,7 @@ class Capsules {
 
   /** A namespace's bindings on a root: with an install's config when one named it. */
   static tagsIn(root: Layer, key: Namespace): readonly Tag.Binding<unknown>[] {
-    return Capsules.nsTags.get(root)?.get(key) ?? key.tags;
+    return root.exts.placed?.get(key) ?? key.tags;
   }
   static readonly noLines: readonly Capsule.Record[] = Object.freeze([]);
   /** The handles each root installs, keyed by its routes, for the capsule check. */
