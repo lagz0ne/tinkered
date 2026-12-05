@@ -346,14 +346,10 @@ const steps = resource({
     };
 
     /** remote: the key goes through the lifecycle's hooks, then the protocol. A fault throws, branded. */
-    const sendKey = (def: Def, event: Event, key: string) => {
-      const { call: invocation, run, config, raise, log, obs } = event;
+    const sendKey = (def: Def, event: Event, key: string, remote: Remote) => {
+      const { call: invocation, run, config, log, obs } = event;
       const traceId = obs.span?.traceId;
       const contract = def.contracts[key]!;
-      if (!config.remote.present) {
-        return raise("MissingConfig", { label: def.name, key: "remote" });
-      }
-      const remote = config.remote.value;
       const input = inputOf(def, event, key);
       const reply = (contract.mode ?? "reply") === "reply";
       const watch = remote.watch;
@@ -421,15 +417,11 @@ const steps = resource({
     };
 
     /** implement: the key runs here, through the capsule's hooks and its entry, then the app's op. */
-    const runHere = (def: Def, event: Event, key: string) => {
-      const { call: invocation, run, config, raise, obs } = event;
+    const runHere = (def: Def, event: Event, key: string, entry: unknown) => {
+      const { call: invocation, run, config, obs } = event;
       const traceId = obs.span?.traceId;
       const contract = def.contracts[key]!;
       const input = inputOf(def, event, key);
-      if (!config.implement.present) {
-        return raise("MissingConfig", { label: def.name, key: "implement" });
-      }
-      const entry = config.implement.value[key];
       const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       const reply = (contract.mode ?? "reply") === "reply";
 
@@ -509,7 +501,10 @@ const steps = resource({
 
       const parsed = fits(def, asked.address, joined(def, asked));
       const here = answering ? answerHere : streamHere;
-      return parsed.issues ? invalid(answering, asked.push) : here(def, event, asked, parsed.value);
+      const entry = config.implement.value[asked.address];
+      return parsed.issues
+        ? invalid(answering, asked.push)
+        : here(def, event, asked, parsed.value, entry);
     };
 
     /** The caller's execution id as a tag, when it is a plain id. */
@@ -522,12 +517,12 @@ const steps = resource({
       event: Event,
       { address, meta, execution: id }: z.infer<typeof callInput>,
       input: unknown,
+      entry: unknown,
     ) => {
       // A key answers only in its own mode: a stream key never runs from a call.
       if (def.contracts[address]!.mode === "stream") return Promise.resolve(null);
 
       const { run, config } = event;
-      const entry = config.implement.present ? config.implement.value[address] : undefined;
       const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       const contract = def.contracts[address]!;
       // A bad output throws out of `runHooks`: catch it too, so it is `failed` and not a crash.
@@ -568,6 +563,7 @@ const steps = resource({
       event: Event,
       { address, meta, push, left }: z.infer<typeof watchInput>,
       input: unknown,
+      entry: unknown,
     ) => {
       const { run, config } = event;
       const contract = def.contracts[address]!;
@@ -575,7 +571,6 @@ const steps = resource({
       // link on another site can send with the user's cookies.
       if (contract.mode !== "stream") return Promise.resolve(false);
 
-      const entry = config.implement.present ? config.implement.value[address] : undefined;
       const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       const send = sendOf(push, contract.output);
       const out = channel({ send, closed: left ?? event.signal ?? new AbortController().signal });
@@ -753,11 +748,14 @@ export function rpc<const C extends Contracts>(
         if (key === undefined && !serving) return event.next();
         const s = event.load(own, held).get()!;
         if (key === undefined) return s.serve(def, event as unknown as Event);
-        const job = event.config.remote.present ? s.sendKey : s.runHere;
+        const { remote, implement } = event.config;
+        const entry = implement.present ? implement.value[key] : undefined;
 
         // A key answers with a promise, so a throw before it rejects it, as Web IDL does (#102).
         try {
-          return job(def, event as unknown as Event, key);
+          return remote.present
+            ? s.sendKey(def, event as unknown as Event, key, remote.value)
+            : s.runHere(def, event as unknown as Event, key, entry);
         } catch (error) {
           return Promise.reject(error);
         }
