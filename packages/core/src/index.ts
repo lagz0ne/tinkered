@@ -6386,15 +6386,12 @@ function runStartChain(
       };
     }
   };
-  /** A stop asked during start: set once, by the root's signal (ADR 0134). */
-  let halt = signal?.aborted ? { reason: signal.reason } : undefined;
-  lifetime.halt = (reason) => void (halt ??= { reason });
   /** After a stop or a timeout, no hook starts and `next()` rejects: no after-work runs. */
   const stopped = (): void => {
-    if (halt || stop.signal.aborted) throw CLOSING_REASON;
+    if (signal?.aborted || stop.signal.aborted) throw CLOSING_REASON;
   };
   /** A stop signal cut the start short, and no close claimed it: the start ends with its reason. */
-  const halted = (): boolean => halt !== undefined && lifetime.stopStart !== undefined;
+  const halted = (): boolean => signal?.aborted === true && lifetime.stopStart !== undefined;
   const at = async (index: number): Promise<void> => {
     if (index >= starters.length) return;
     stopped();
@@ -6438,7 +6435,7 @@ function runStartChain(
    * fails `closed` nor joins its `teardownErrors`. */
   const end = async (error: unknown, closing = false): Promise<void> => {
     if (!claim()) return;
-    return halt ? finish(halt.reason, true) : finish(error, closing);
+    return signal?.aborted ? finish(signal.reason, true) : finish(error, closing);
   };
   /** Close the claimed start, then report its cause: `ready` rejects with it. */
   const finish = async (cause: unknown, cancelled: boolean): Promise<void> => {
@@ -6456,7 +6453,7 @@ function runStartChain(
   /** A close claims the start. It is forced when a stop signal came first (ADR 0134 d2). */
   lifetime.stopStart = () => {
     ignoreRejection(end(CLOSING_REASON, true));
-    return halt !== undefined;
+    return signal?.aborted === true;
   };
   if (timeout > 0 && timeout !== Infinity) {
     try {
@@ -6474,7 +6471,7 @@ function runStartChain(
   ignoreRejection(
     at(0).then(
       () => {
-        if (halted()) return end(halt?.reason, true);
+        if (halted()) return end(signal?.reason, true);
         if (claim()) report(STARTED);
       },
       (error: unknown) => end(error),
@@ -7064,8 +7061,6 @@ function readExtRoutes(exts: readonly Capsule.Binding[], placed: ExtRoutes["plac
 type RootLifetime = {
   /** Claims a start under way; true when a stop signal came first, so the close is forced. */
   stopStart?: () => boolean;
-  /** Asks a start under way to end once its running hooks return. */
-  halt?: (reason: unknown) => void;
   closing?: Promise<Scope.Result>;
   detach?: () => void;
 };
@@ -7135,7 +7130,6 @@ function watchRootClose(
 
 function listenForStop(scope: Scope.Handle, signal: AbortSignal, lifetime: RootLifetime): void {
   const stop = (): void => {
-    lifetime.halt?.(signal.reason);
     ignoreRejection(
       scope.ready.then(() => {
         if (lifetime.closing === undefined) return scope.close({ graceful: true });
