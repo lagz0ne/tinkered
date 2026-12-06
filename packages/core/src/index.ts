@@ -8532,10 +8532,8 @@ class KeyedSpec {
     return slots;
   }
 
-  /** Whether a member's key is in a part: the `of` key's own text, or each `where` field equal. */
-  holds(slot: KeyedSlot, text: string, read: "of" | "where", part: Data.Key): boolean {
-    if (read === "of") return this.text(slot.key) === text;
-
+  /** Whether a member's key is in a `where` part: each field of the part is equal. */
+  holds(slot: KeyedSlot, part: Data.Key): boolean {
     const key = slot.key as Record<string, unknown>;
     return Object.keys(part).every((f) => key[f] === (part as Record<string, unknown>)[f]);
   }
@@ -8654,7 +8652,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
           })
       : (index: KeyedIndex) =>
           [...index.slots.values()]
-            .filter((slot) => this.spec.holds(slot, text, "where", key))
+            .filter((slot) => this.spec.holds(slot, key))
             .map((slot) => slot.member);
     return this.reader("where", key, window, text, (value) => {
       const index = this.spec.indexOf(value);
@@ -8732,14 +8730,17 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     given: Map<string, KeyedSlot>,
     keep: (key: Data.Key) => boolean,
   ): void {
-    const text = this.spec.text(part);
-    const one = index.slots.get(text);
-    // An `of` part is one slot, found by its text: no pass over the members.
-    const held = read === "where" ? index.slots : new Map(one ? [[text, one]] : []);
-    for (const [at, slot] of held) {
-      if (given.has(at) || !this.spec.holds(slot, text, read, part) || keep(slot.key)) continue;
-      slots.delete(at);
+    const gone = (at: string, slot: KeyedSlot | undefined): unknown =>
+      slot && !given.has(at) && !keep(slot.key) && slots.delete(at);
+
+    if (read === "of") {
+      // An `of` part is one slot, found by its text: no pass over the members.
+      const text = this.spec.text(part);
+      gone(text, index.slots.get(text));
+      return;
     }
+
+    for (const [at, slot] of index.slots) if (this.spec.holds(slot, part)) gone(at, slot);
   }
 
   /** Keeps a window's member keys as text, or drops them when it has none. */
