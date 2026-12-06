@@ -2998,7 +2998,7 @@ function isCancel(layer: Layer, error: unknown): boolean {
   return layer.aborted && (error === layer.reason || isCancelReason(error));
 }
 
-function endFor(layer: Layer, status: "ok" | "failed", error: unknown): Scope.End {
+function endFor(layer: Layer, status: "ok" | "failed", error: unknown): Scope.Outcome {
   if (status === "failed") {
     return isCancel(layer, error) ? { status: "cancelled" } : { status: "failed", error };
   }
@@ -5124,28 +5124,27 @@ function endInPlace(layer: Layer): void {
   finishLayer(layer, false);
 }
 
+/** Watch a session's body. One reaction classifies its end the moment it settles, and keeps the
+ * end on the layer. The answer is the body's value, or `undefined` for a body that threw. */
+function bodyValue<R>(child: Layer, started: Promise<R>): Promise<R | undefined> {
+  child.bodyEnd = started.then(
+    () => (child.bodyDone = endFor(child, "ok", undefined)),
+    (cause: unknown) => (child.bodyDone = endFor(child, "failed", cause)),
+  );
+  return started.then(
+    (value) => value,
+    () => undefined,
+  );
+}
+
 /** The waiting half of a session's life: the body is a promise, or the session has something to
  * tear down. One reaction keeps the body's value and classifies its end the moment it settled
  * (an abort after that does not flip it, Q5). A body that ended clean on a session with nothing
  * left to tear down ends in place; anything else force-closes through the protocol. */
 async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<R> {
-  let result: R | undefined;
-  const ended = started.then(
-    (value: R): Scope.Outcome => {
-      result = value;
-      child.bodyDone = child.aborted ? { status: "cancelled" } : SUCCESS;
-      return child.bodyDone;
-    },
-    (cause: unknown): Scope.Outcome => {
-      child.bodyDone = isCancel(child, cause)
-        ? { status: "cancelled" }
-        : { status: "failed", error: cause };
-      return child.bodyDone;
-    },
-  );
-  child.bodyEnd = ended;
+  const result = await bodyValue(child, started);
 
-  if ((await ended) === SUCCESS && canEndIdle(child)) {
+  if (child.bodyDone === SUCCESS && canEndIdle(child)) {
     endInPlace(child);
     return result as R;
   }
@@ -7206,22 +7205,7 @@ async function runSessionWrapped<R>(
   let wrapped: { result: unknown; ended: Scope.Result };
   try {
     wrapped = await sessionThrough(session, handle, child, async () => {
-      const started = Promise.resolve(runBodyWith(child, body, handle));
-      child.bodyEnd = started.then(
-        (): Scope.Outcome => {
-          return (child.bodyDone = child.aborted ? { status: "cancelled" } : SUCCESS);
-        },
-        (cause: unknown): Scope.Outcome => {
-          return (child.bodyDone = isCancel(child, cause)
-            ? { status: "cancelled" }
-            : { status: "failed", error: cause });
-        },
-      );
-
-      const result = await started.then(
-        (value) => value,
-        () => undefined,
-      );
+      const result = await bodyValue(child, Promise.resolve(runBodyWith(child, body, handle)));
 
       /** The body is done, so force-close any owned work. Its own outcome decides cancellation;
        * the close Result decides resolve/reject in {@link settleSessionEnded} (ADR 0027/0028). */
