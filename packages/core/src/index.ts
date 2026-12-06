@@ -5729,7 +5729,6 @@ function extendHandle(
   const routes = layer.exts;
   const recs = (routes.recs = Capsules.records(extended, exts));
   routes.lines = exts.map((ext) => recs.get(ext)!.line);
-  Capsules.installed.set(routes, new Set(exts.map((ext) => Capsules.wired.get(ext)!.of)));
   const { close: closing = [], resolve: resolvers } = routes;
   const closers = closing.toReversed();
 
@@ -7883,8 +7882,6 @@ class Capsules {
     return root.exts.placed?.get(key) ?? key.tags;
   }
   static readonly noLines: readonly Capsule.Record[] = Object.freeze([]);
-  /** The handles each root installs, keyed by its routes, for the capsule check. */
-  static readonly installed = new WeakMap<ExtRoutes, Set<object>>();
   /** The hooks of a capsule that declares none. */
   static readonly noHooks: Capsule.Hooks = Object.freeze({});
   /** The hooks a root routes, in {@link ExtRoutes}. */
@@ -8270,7 +8267,7 @@ class Capsules {
 
   static need(routes: ExtRoutes, unit: object): void {
     const owner = (unit as Exported).capsule;
-    if (owner === undefined || Capsules.installed.get(routes)?.has(owner)) return;
+    if (owner === undefined || routes.recs?.has(owner)) return;
     raise("CapsuleMissing", { unit: (unit as { label: string }).label, capsule: owner.label });
   }
 
