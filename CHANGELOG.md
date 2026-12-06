@@ -11,6 +11,18 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: the capsule check reads the routes
+
+- A root kept a map from its routes to the
+  set of its capsule handles, for the check
+  that a capsule is installed.
+- The routes already hold each installed
+  handle, in their records.
+- The check reads the records now. The map
+  is gone.
+- No API change.
+- Core is 25 B smaller (gzip).
+
 ### Core: a first `watch` no longer calls `eq` with nothing
 
 - A bug fix. A `data` cell with its own `eq`
