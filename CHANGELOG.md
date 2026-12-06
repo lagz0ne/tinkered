@@ -11,6 +11,33 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a first `watch` no longer calls `eq` with nothing
+
+- A bug fix. A `data` cell with its own `eq`
+  threw on its first `watch()` when `eq`
+  read a field of its first value.
+- The first watcher compared an unset value
+  (`undefined`) with the cell's value.
+- Now the first watcher takes the value at
+  subscribe time as `prev`, as the README
+  says. No `eq` runs at subscribe.
+- Core is 7 B smaller (gzip).
+
+### Core: the start and the session end say each fact once
+
+- The start's last step had a `halted` test.
+  `end` already tests the same two facts:
+  the stop signal, and the close's claim.
+  The test is gone.
+- A session's end went through a helper with
+  a failure flag and a copy of the teardown
+  errors. The `Result` holds both. One
+  function reads it now.
+- A named write checked the layer was open
+  twice. The second check is gone.
+- No API change.
+- Core is 36 B smaller (gzip).
+
 ### Core: a start reads its stop signal
 
 - A root with capsules kept a record of

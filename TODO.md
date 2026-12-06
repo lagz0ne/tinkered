@@ -134,6 +134,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/autoresearch-2026-12-06-3** — done 2026-12-06 (third autoresearch run of the day, five discovery slots; 5 measured, 5 passed, 4 landed now). (1) Exploit, base 5, start-close: the `halted` test is out; `end` holds both facts. (2) Exploit, base 5, session-hooks: `settleSession` is folded into `settleSessionEnded`. (3) Clean room J2: a bug fix, a first `watch` no longer calls `eq` with `undefined`; test in `data.test.ts`, red before the fix. (4) A named write checks the layer once. (5) Held for Duke: `Capsules.installed` out (-25 B), it needs a name out of `private-fields.json`. No API change.
+  Owner: Claude lead (thread "Daily triage three").
+  Verify: `pnpm validate` on Node 26.13.1 for each commit; instructions per call on 8 call paths, each at most 0.1% over its base; the public `.d.mts` text the same.
+  Proof: each commit measured on the one before: `pnpm validate` with no failing lane, public types the same; only the bug fix changed a test file (one new test). Core gzip: 37604 B to 37561 B, 43 B less (25, 6, 7, 5). The head against `9bb7b3ee`: largest change +0.05% (`resolve`). Log: `results.tsv` and `cells.tsv` of the autoresearch folder.
+
 - **core/autoresearch-2026-12-06-2** — done 2026-12-06 (second autoresearch run of the day, the first with five discovery slots: 3 exploit, 1 empty cell, 1 clean room; 5 experiments, 4 kept). (1) Exploit, base 5: a start reads the root's stop signal; the `halt` record and `lifetime.halt` are gone. (2) Empty cell, base 4: one drain step for both close routes was discarded, `close` +0.52%. (3) Clean room J1: `originOf` walks `causesOf`. (4) Exploit, base 5: the call site, not `runSessionWrapped`, skips session hooks for a cancel scope. (5) Exploit, base 6: `remoteData` install tests `job.serve` only. No API change.
   Owner: Claude lead (thread "Daily triage three").
   Verify: `pnpm validate` on Node 26.13.1 for each commit; instructions per call on 8 call paths, each at most 0.1% over its base; the public `.d.mts` text the same.
