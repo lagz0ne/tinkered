@@ -5030,17 +5030,6 @@ function finishLayer(layer: Layer, keeps: boolean): unknown[] | undefined {
   return teardownErrors;
 }
 
-function settleSession(
-  hasFailure: boolean,
-  cause: unknown,
-  teardownCauses: unknown[] | undefined,
-): void {
-  if (teardownCauses) {
-    raise("TeardownFailed", { causes: hasFailure ? [cause, ...teardownCauses] : teardownCauses });
-  }
-  if (hasFailure) throw cause;
-}
-
 /** Run `body` in a child session of `parent`, then close it (ADR 0038): the body receives the
  * child layer directly (no handle→layer registry). The public `session()` passes
  * `(child, handle) => fn(handle ?? new ScopeHandle(child))`; a tagged call under `session` hooks passes
@@ -5166,10 +5155,16 @@ async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<
  * (with the cause / abort reason), a clean run resolves the body value; teardown errors aggregate
  * into `TeardownFailed` either way (ADR 0017). */
 function settleSessionEnded(ended: Scope.Result): void {
-  const teardownCauses = ended.teardownErrors ? [...ended.teardownErrors] : undefined;
-  if (ended.status === "failed") settleSession(true, ended.error, teardownCauses);
-  else if (ended.status === "cancelled") settleSession(true, ended.reason, teardownCauses);
-  else settleSession(false, undefined, teardownCauses);
+  const failed = ended.status !== "success";
+  const cause =
+    ended.status === "failed"
+      ? ended.error
+      : ended.status === "cancelled"
+        ? ended.reason
+        : undefined;
+  const causes = ended.teardownErrors;
+  if (causes) raise("TeardownFailed", { causes: failed ? [cause, ...causes] : [...causes] });
+  if (failed) throw cause;
 }
 
 function runSession<R>(
