@@ -101,12 +101,6 @@ type Own = Hooks & { readonly run: unknown; readonly inherit?: boolean };
 const why = { role: "handler", explain: "A lifecycle hook" } as const;
 type Run = (op: any, call: any, m: typeof why) => Promise<unknown>;
 
-/** How a call ended inside `runHooks`, before `onFinish` reads it. */
-type Settled =
-  | { readonly kind: "output"; readonly output: unknown }
-  | { readonly kind: "refused"; readonly value: Refused }
-  | { readonly kind: "error"; readonly error: unknown };
-
 /**
  * What `runHooks` needs beside the hooks: whether this call is a reply or a stream, the tags
  * bound so far, the call's signal (no run again after it aborts), the contract's output shape
@@ -284,7 +278,7 @@ export const lifecycle = resource({
       hooks: Hooks,
       state: State,
       first: unknown,
-    ): Promise<Settled> => {
+    ): Promise<Outcome> => {
       let error = first;
 
       for (const one of hooks.onError ?? []) {
@@ -297,7 +291,7 @@ export const lifecycle = resource({
         }
 
         if (said === undefined) continue;
-        if (isRefused(said)) return { kind: "refused", value: said };
+        if (isRefused(said)) return { kind: "refused", payload: said.payload };
         // A stream has no one value to answer: recovery there is a bug, and says so.
         if (!frame.reply) throw new TypeError("onError cannot recover a stream");
 
@@ -308,10 +302,10 @@ export const lifecycle = resource({
     };
 
     /** Steps 1 to 3: the hooks before the work, the work, then the success hooks. */
-    const onceOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Settled> => {
+    const onceOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
       try {
         const refused = await startOf(frame, hooks, state);
-        if (refused) return { kind: "refused", value: refused };
+        if (refused) return { kind: "refused", payload: refused.payload };
 
         await workOf(frame, hooks, state);
         if (frame.reply) await successOf(frame, hooks, state);
@@ -323,7 +317,7 @@ export const lifecycle = resource({
     };
 
     /** The output shape checks a value a hook gave, as it checked the work's own. */
-    const shapeOf = (frame: Frame, settled: Settled): Settled => {
+    const shapeOf = (frame: Frame, settled: Outcome): Outcome => {
       if (settled.kind !== "output" || !frame.reply || !frame.shape) return settled;
 
       try {
@@ -334,7 +328,7 @@ export const lifecycle = resource({
     };
 
     /** Steps 1 to 4, as one outcome: `onFinish` reads it, whoever threw. */
-    const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Settled> => {
+    const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
       try {
         return shapeOf(frame, await onceOf(frame, hooks, state));
       } catch (error) {
@@ -342,17 +336,9 @@ export const lifecycle = resource({
       }
     };
 
-    /** How one call ended, as `onFinish` reads it. */
-    const outcomeOf = (settled: Settled): Outcome =>
-      settled.kind === "output"
-        ? { kind: "output", output: settled.output }
-        : settled.kind === "refused"
-          ? { kind: "refused", payload: settled.value.payload }
-          : { kind: "error", error: settled.error };
-
     /** What the call answers: the output, the `Refused` value, or the throw that still stands. */
-    const endOf = (settled: Settled): unknown => {
-      if (settled.kind === "refused") return settled.value;
+    const endOf = (settled: Outcome): unknown => {
+      if (settled.kind === "refused") return refuse(settled.payload);
       if (settled.kind === "error") throw settled.error;
 
       return settled.output;
@@ -385,7 +371,7 @@ export const lifecycle = resource({
       const state: State = { meta, tags: options.tags ?? [], context: {}, output: undefined };
 
       const settled = await settleOf(frame, hooks, state);
-      const outcome = outcomeOf(settled);
+      const outcome = { ...settled };
       // Always, with the outcome: its answer is ignored and its throw is thrown, as `finally`.
       for (const one of hooks.onFinish ?? []) {
         await hookOf(frame, one, state, { outcome });
