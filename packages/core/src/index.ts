@@ -2134,7 +2134,6 @@ function writeCellNs(
   chain: readonly Namespace[],
   next: unknown,
 ): void {
-  ensureOpen(layer);
   const value = admit(target.label, target.parse, next);
   const current = readCell(layer, target, chain);
   if (cellEq(target, current, value)) return;
