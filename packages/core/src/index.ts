@@ -6261,13 +6261,11 @@ function appendBindings(
 }
 
 /** Wrap a session's whole life in the capsules' `session` onion (ADR 0051): registration order,
- * first is outermost. `run` is the session's own life — run the body, force-close, keep the body's
- * value beside the close `Result` — so `next()` resolves with whatever `closeLayer` produced (never
- * rejects, ADR 0027). Code before `await next()` runs right after the child layer exists, before any
+ * first is outermost. `run` is the session's own life — run the body, force-close — so `next()`
+ * resolves with whatever `closeLayer` produced (never rejects, ADR 0027). Code before `await next()` runs right after the child layer exists, before any
  * work in it; code after runs after the close settled. Each level reports the hook's own return as
- * its `ended` (the onion may transform it, like `close`); the body's `result` threads through from
- * the innermost `run`. A hook that skips `next()` observes only: the session's own life still runs
- * (`ensure`), only the skipping hook's `result` is the body's, not a substitute. A throwing hook
+ * its `ended` (the onion may transform it, like `close`); the caller of `run` keeps the body's
+ * value. A hook that skips `next()` observes only: the session's own life still runs (`ensure`). A throwing hook
  * rejects the session with its error — hooks must not throw; when both the hook and the life fail,
  * the hook's error wins. The life runs at most once per session no matter how many hooks call
  * `next()` (`ensure` memo). */
@@ -6275,18 +6273,18 @@ function sessionThrough(
   session: readonly Capsule.Binding[],
   handle: Scope.Handle,
   owner: Layer,
-  run: () => Promise<{ result: unknown; ended: Scope.Result }>,
-): Promise<{ result: unknown; ended: Scope.Result }> {
-  let life: Promise<{ result: unknown; ended: Scope.Result }> | undefined;
-  const ensure = (): Promise<{ result: unknown; ended: Scope.Result }> => (life ??= run());
-  const at = (index: number): Promise<{ result: unknown; ended: Scope.Result }> => {
+  run: () => Promise<Scope.Result>,
+): Promise<Scope.Result> {
+  let life: Promise<Scope.Result> | undefined;
+  const ensure = (): Promise<Scope.Result> => (life ??= run());
+  const at = (index: number): Promise<Scope.Result> => {
     if (index >= session.length) return ensure();
     const ext = session[index];
 
     /** The inner life this hook observes: memoized so calling `next()` twice still runs the
      * session once, and so a hook that skips `next()` leaves `inner` unset for `ensure` below. */
-    let inner: Promise<{ result: unknown; ended: Scope.Result }> | undefined;
-    const next = (): Promise<Scope.Result> => (inner ??= at(index + 1)).then(({ ended }) => ended);
+    let inner: Promise<Scope.Result> | undefined;
+    const next = (): Promise<Scope.Result> => (inner ??= at(index + 1));
 
     let outcome: Promise<Scope.Result>;
     try {
@@ -6302,7 +6300,7 @@ function sessionThrough(
     }
 
     return outcome.then(
-      (ended) => (inner ?? ensure()).then(({ result }) => ({ result, ended })),
+      (ended) => (inner ?? ensure()).then(() => ended),
       (hookError: unknown) => {
         ignoreRejection(inner ?? ensure());
         throw hookError;
@@ -6963,17 +6961,15 @@ function wrapSession(
   SESSION_HOOKS.set(child, hooks);
 
   const base = new ScopeHandle(child);
-  const outcome = sessionThrough(session, base, child, () =>
-    nextPromise.then((ended) => ({ result: undefined, ended })),
-  ).finally(() => freeAfterHooks(child, hooks));
+  const outcome = sessionThrough(session, base, child, () => nextPromise).finally(() =>
+    freeAfterHooks(child, hooks),
+  );
   ignoreRejection(outcome);
 
   /** The handle the caller gets: its `close` joins the teardown, then the chain's outcome. */
   const handle = new ScopeHandle(child);
   handle.close = (opts) =>
-    closeLayer(child, !opts?.graceful, opts?.withData === true).then(() =>
-      outcome.then(({ ended }) => ended),
-    );
+    closeLayer(child, !opts?.graceful, opts?.withData === true).then(() => outcome);
   return handle;
 }
 
@@ -7202,22 +7198,22 @@ async function runSessionWrapped<R>(
   const hooks: SessionHooks = { settle: undefined, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
   const handle = new ScopeHandle(child);
-  let wrapped: { result: unknown; ended: Scope.Result };
+  let result: R | undefined;
+  let ended: Scope.Result;
   try {
-    wrapped = await sessionThrough(session, handle, child, async () => {
-      const result = await bodyValue(child, Promise.resolve(runBodyWith(child, body, handle)));
+    ended = await sessionThrough(session, handle, child, async () => {
+      result = await bodyValue(child, Promise.resolve(runBodyWith(child, body, handle)));
 
       /** The body is done, so force-close any owned work. Its own outcome decides cancellation;
        * the close Result decides resolve/reject in {@link settleSessionEnded} (ADR 0027/0028). */
-      const ended = await closeLayer(child, true, false);
-      return { result, ended };
+      return await closeLayer(child, true, false);
     });
   } finally {
     freeAfterHooks(child, hooks);
   }
 
-  settleSessionEnded(wrapped.ended);
-  return wrapped.result as R;
+  settleSessionEnded(ended);
+  return result as R;
 }
 
 /** Keep the preset loop out of the empty path so V8 can inline scope setup. */

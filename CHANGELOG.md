@@ -60,6 +60,24 @@ They move to one version together.
 - No API change.
 - Core is 25 B smaller (gzip).
 
+### Core: the session hook chain carries one result
+
+- The chain of `session` hooks carried a pair:
+  the body's value and the close result.
+- A session from `createSession` has no body
+  value. Its pair held `undefined`.
+- The chain now carries the close result only.
+  The caller keeps the body's value.
+- One difference in time: `next()` answers the
+  promise of the inner chain. It settles one
+  microtask earlier in `scope.session`, and two
+  microtasks earlier in `createSession`.
+- No API change. `next()` answers the same
+  `Result`.
+- `private-fields.json` loses the names `ended`
+  and `result`: no object has them now.
+- Core is 39 B smaller (gzip).
+
 ### Core: one keyed member change skips the part
 
 - A set on the server makes a reader ask for
