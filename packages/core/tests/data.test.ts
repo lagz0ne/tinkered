@@ -51,3 +51,19 @@ test("an operation depending on a non-unit fails with InvalidDependency", () => 
   if (!isError(thrown, "InvalidDependency")) throw thrown;
   expect(thrown.payload.label).toBe("unknown");
 });
+
+test("a first watch does not call eq with an unset value", () => {
+  const user = data({
+    label: "user",
+    initial: { id: 1 },
+    eq: (a: { id: number }, b: { id: number }) => a.id === b.id,
+  });
+  const scope = createScope();
+  const ctl = scope.controller(user);
+  const seen: number[][] = [];
+  ctl.watch((next, prev) => seen.push([prev.id, next.id]));
+
+  ctl.set({ id: 2 });
+
+  expect(seen).toEqual([[1, 2]]);
+});

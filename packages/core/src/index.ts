@@ -2292,10 +2292,8 @@ function addWatcher(
   fn: (next: unknown, prev: unknown) => void,
 ): () => void {
   ensureOpen(layer);
-  if (!rec.watch?.size) {
-    const next = readCell(layer, target);
-    if (!cellEq(target, rec.prev, next)) rec.prev = next;
-  }
+  /** The first watcher measures against the value at subscribe time; `prev` may still be unset. */
+  if (!rec.watch?.size) rec.prev = readCell(layer, target);
 
   markWatched(layer);
   const w: Watcher = { fn };
