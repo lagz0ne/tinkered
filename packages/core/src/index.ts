@@ -5060,7 +5060,7 @@ function runSessionWith<R>(
    * that fails its parse. The body's own throw is not here; {@link runBodyWith} keeps it. */
   try {
     signal?.throwIfAborted();
-    const session = up.exts.session;
+    let session = up.exts.session;
     ensureRunning(up, caller);
     child = makeLayer(up, options);
     child.caller = caller;
@@ -5068,7 +5068,10 @@ function runSessionWith<R>(
     if (signal) {
       /** A child that only a signal opened is a cancel scope, not a session (ADR 0182): its
        * writes land where its caller's do, and no `session` hook runs for it. */
-      if (!hasCallSession({ tags: options?.tags })) child.cells = up;
+      if (!hasCallSession({ tags: options?.tags })) {
+        child.cells = up;
+        session = undefined;
+      }
       /** Seal writes and begin closing now (ADR 0104: a wait that ends from `ctx.closing` lets
        * the call end), then let the session join its body and cleanup before it detaches. */
       const abort = (): void => {
@@ -7191,8 +7194,6 @@ async function runSessionWrapped<R>(
   body: (child: Layer, handle?: Scope.Handle) => R | PromiseLike<R>,
   session: readonly Capsule.Binding[],
 ): Promise<R> {
-  /** A cancel scope runs no `session` hook (ADR 0182). */
-  if (child.cells) return endSession(child, runBodyWith(child, body));
   const hooks: SessionHooks = { settle: undefined, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
   const handle = new ScopeHandle(child);
