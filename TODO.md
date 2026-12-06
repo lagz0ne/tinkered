@@ -134,6 +134,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/autoresearch-2026-12-06-2** — done 2026-12-06 (second autoresearch run of the day, the first with five discovery slots: 3 exploit, 1 empty cell, 1 clean room; 5 experiments, 4 kept). (1) Exploit, base 5: a start reads the root's stop signal; the `halt` record and `lifetime.halt` are gone. (2) Empty cell, base 4: one drain step for both close routes was discarded, `close` +0.52%. (3) Clean room J1: `originOf` walks `causesOf`. (4) Exploit, base 5: the call site, not `runSessionWrapped`, skips session hooks for a cancel scope. (5) Exploit, base 6: `remoteData` install tests `job.serve` only. No API change.
+  Owner: Claude lead (thread "Daily triage three").
+  Verify: `pnpm validate` on Node 26.13.1 for each commit; instructions per call on 8 call paths, each at most 0.1% over its base; the public `.d.mts` text the same.
+  Proof: each kept commit measured alone on base `8aeef27c`: `pnpm validate` with no failing lane, public types the same, no test file changed. Core gzip (all `.mjs` in `dist`): 37668 B to 37604 B, 64 B less. `node scripts/check-core-entries.mjs`: 24314 B without rpc (cap 24684 B), 35076 B with rpc (cap 35513 B). The head against `8aeef27c`: all gates pass; largest change +0.02% (`run`, `session`, `rpc`). Log: `results.tsv` and `cells.tsv` of the autoresearch folder.
+
 - **core/autoresearch-2026-12-06** — done 2026-12-06 (daily autoresearch, 5 experiments, 4 kept, 1 proposal). (1) The layer field `body` is gone: a body runs when `bodyEnd` is set and `bodyDone` is not; `ensureRunning` tests the caller first, then these two. (2) One helper, `bodyValue`, records how a session's body ended; the two copies are gone. (3) Proposal, not on main: the session hook chain carries the close result only (39 B); it needs `private-fields.json` to lose two names. (4) rpc lifecycle: the end of a call is one record; the `Settled` union and `outcomeOf` are gone. (5) A keyed answer tests an `of` part one time; `holds` tests a `where` part only. No API change.
   Owner: Claude lead (thread "Daily autoresearch").
   Verify: `pnpm validate` on Node 26.13.1 for each commit; instructions per call on 8 call paths, each at most 0.1% over its base; the public `.d.mts` text the same.

@@ -11,6 +11,43 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a start reads its stop signal
+
+- A root with capsules kept a record of
+  "the stop signal fired" while it started.
+- The signal already holds that fact:
+  `signal.aborted` and `signal.reason`.
+- The start reads the signal now. The record
+  and its setter are gone.
+- One edge moves to what ADR 0134 says.
+  An abort listener that you add before
+  `createScope`, and that closes the scope
+  gracefully in the same abort, now gets a
+  forced close. A stop signal came first.
+- No API change.
+- Core is 37 B smaller (gzip).
+
+### Core: `originOf` walks the chain once
+
+- `originOf` had its own walk of the cause
+  chain, with a set against loops.
+- `causesOf` in the same file does the same
+  walk. `originOf` reads its links now.
+- No API change.
+- Core is 17 B smaller (gzip).
+
+### Core: two small dead tests are gone
+
+- `remoteData` tested `"serve" in job`
+  before `job.serve`. The first test never
+  changed the branch.
+- A call with only a signal is a cancel
+  scope. It runs no `session` hook
+  (ADR 0182). The session wrapper tested
+  this again; the call site decides it now.
+- No API change.
+- Core is 10 B smaller (gzip).
+
 ### Core: a session's body state is held one time
 
 - A layer had the field `body`. It was set
