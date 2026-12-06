@@ -1266,7 +1266,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       Object.entries({ retry, onStart: starts, onSuccess, onError, onFinish }).filter(([, v]) => v),
     );
     return [
-      wire("serve" in job && job.serve ? { implement, ...hooks } : { remote: job.read, ...hooks }),
+      wire(job.serve ? { implement, ...hooks } : { remote: job.read, ...hooks }),
       base(job as never),
     ];
   };
