@@ -1983,7 +1983,7 @@ function ensureAccepting(layer: Layer): void {
  * ensureAccepting without this access, so it cannot tear down helpers during a drain. */
 function ensureRunning(layer: Layer, caller?: RunState): void {
   const live = caller === RECOVERED ? OperationControl.settling === layer : caller?.live;
-  if (!layer.closed && ((layer.bodyEnd !== undefined && layer.bodyDone === undefined) || live)) {
+  if (!layer.closed && (live || (layer.bodyEnd !== undefined && layer.bodyDone === undefined))) {
     return;
   }
   ensureAccepting(layer);
