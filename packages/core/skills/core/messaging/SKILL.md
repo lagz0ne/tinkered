@@ -220,7 +220,7 @@ export const outbox = capsule({
 ### Listeners (observer, pub-sub)
 
 The capsule declares a list slot. It runs each
-listener in the cmd's order.
+listener in the cmd's order (ADR 0193).
 
 ```ts
 import {

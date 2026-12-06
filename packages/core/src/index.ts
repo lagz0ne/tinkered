@@ -924,8 +924,8 @@ export declare namespace Scope {
     resolve<T>(read: Data.View<T> | Data.Read<T> | Data.Built<T>): Data.Reader<T>;
     resolve<T>(res: Resource.Handle<T>, ns?: NsArg): ResourceValue<T>;
     resolve<T>(tag: Tag.Handle<T>, ns?: NsArg): T;
-    /** A tag edge reads its bindings as bound (ADR 0020/0036): `.all` → every binding
-     * nearest-first, `.optional` → a presence, `.required` → the value or `MissingTag`. A unit in
+    /** A tag edge reads its bindings as bound (ADR 0020/0036): `.all` → every binding, nearest
+     * layer first, each layer in registration order (ADR 0193), `.optional` → a presence, `.required` → the value or `MissingTag`. A unit in
      * it stays a handle; only `depends` delivers it (ADR 0151). The way a driver reads a whole
      * routing table off the scope (core/t29). */
     resolve<T>(edge: Edge<"all", Tag.Handle<T>>, ns?: NsArg): T[];
@@ -6245,13 +6245,15 @@ function appendLayerTags(out: unknown[], cur: Layer, target: Tag.Handle<unknown>
   if (cur.tags !== undefined) appendBindings(out, cur.tags, target);
 }
 
-/** Every value bound to `target` in `bindings`, last first. */
+/** Every value bound to `target` in `bindings`, in the order they were bound (#114): a layer
+ * keeps its registration order; only the layers go nearest first. A single read still takes the
+ * last binding, so a later one overrides. */
 function appendBindings(
   out: unknown[],
   tags: readonly Tag.Binding<unknown>[],
   target: Tag.Handle<unknown>,
 ): void {
-  for (let i = tags.length - 1; i >= 0; i--) if (tags[i].tag === target) out.push(tags[i].value);
+  for (const binding of tags) if (binding.tag === target) out.push(binding.value);
 }
 
 /** Wrap a session's whole life in the capsules' `session` onion (ADR 0051): registration order,

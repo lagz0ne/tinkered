@@ -134,6 +134,10 @@ await live.close();
 - `sighted({ next: thread })` and
   `sighted({ next: browser })` are two values of
   one keyed resource: one decorator, two keys.
+- A list slot (`tag.all`) gives its items in
+  the cmd's order. A tag bound in several
+  layers reads the nearest layer first, each
+  layer in the order it was bound (ADR 0193).
 - A keyed read in a tag slot reaches `run` as its
   reader: type the tag `Data.Built<T>`, and call
   `.get()`.

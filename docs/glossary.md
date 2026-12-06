@@ -26,7 +26,7 @@
 - **`atScope` / `atNamespace`** — `cell.atScope.controller` writes the root outside any namespace; `cell.atNamespace.controller` writes the root in the caller's namespace; `cell.controller` writes its own layer. The use picks; the cell declares no place; a read view has neither (ADR 0126).
 - **reader** — What a read view hands a unit: `get()` and `watch()`, never a write (ADR 0123).
 - **foreign export** — A value in a capsule's `exports` that is not a unit, such as a React component; copied as is (ADR 0125).
-- **list key** — A config key declared as `tag.all`: the call takes a list, and every item is one binding. Reads last first.
+- **list key** — A config key declared as `tag.all`: the call takes a list, and every item is one binding. Reads in the call's order (ADR 0193).
 - **slot key** — A config key whose tag holds a unit (a resource or operation handle), so the app picks the unit the library uses.
 - **data** — A mutable value cell that callers can read, watch, and write.
 - **mode (of data)** — What a cell holds: `"single"` is one value, the default; `"keyed"` is members under keys (ADR 0135).

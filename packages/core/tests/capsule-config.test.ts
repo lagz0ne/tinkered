@@ -165,7 +165,7 @@ test("a tags binding on the root wins over the capsule's", async () => {
 
 /** A list reads last binding first, the same rule that makes a later binding win, so a list key
  * reads back in reverse of the call's order. */
-test("a list key binds one tag per item, and all reads them last first", async () => {
+test("a list key binds one tag per item, and all reads them in the call's order (#114)", async () => {
   const hook = tag<string>({ label: "auth.hook" });
   const hooks = resource({
     label: "hooks",
@@ -177,8 +177,44 @@ test("a list key binds one tag per item, and all reads them last first", async (
   const scope = createScope({ capsules: [auth({ hook: ["first", "second"] })] });
   await scope.ready;
 
-  expect(scope.resolve(hook.all)).toEqual(["second", "first"]);
-  expect(scope.resolve(hooks)).toEqual(["second", "first"]);
+  expect(scope.resolve(hook.all)).toEqual(["first", "second"]);
+  expect(scope.resolve(hooks)).toEqual(["first", "second"]);
+  await scope.close();
+});
+
+test("a list slot gives its ops in the cmd's order, to start and to depends (#114)", async () => {
+  const slot = tag<Operation.Handle<string, void>>({ label: "repro.items" });
+  const seen: { config?: string[]; depends?: string[] } = {};
+  const a = operation({ label: "items.a", run: () => "a" });
+  const b = operation({ label: "items.b", run: () => "b" });
+  const c = operation({ label: "items.c", run: () => "c" });
+  const items = capsule({ label: "items", exports: { a, b, c } });
+  const read = operation({
+    label: "repro.read",
+    depends: { items: slot.all },
+    run: ({ items }) => {
+      seen.depends = items.map((one) => one.run());
+    },
+  });
+  const host = capsule({
+    label: "repro",
+    config: { items: slot.all },
+    exports: { read },
+    hooks: {
+      start({ next, config }) {
+        seen.config = config.items.map((one) => one.label);
+        return next();
+      },
+    },
+  });
+
+  const scope = await createScope({ capsules: [items(), host({ items: [c, a, b] })] }).ready;
+  scope.run(read);
+
+  expect(seen).toEqual({
+    config: ["items.c", "items.a", "items.b"],
+    depends: ["c", "a", "b"],
+  });
   await scope.close();
 });
 

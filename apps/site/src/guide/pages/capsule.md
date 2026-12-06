@@ -48,6 +48,9 @@ await live.run(tide.press, { input: { x: 9 } });
 - A feature that needs another feature's op
   takes it in a slot, filled from an install:
   `welcome({ send: mailer.send })`.
+- A list slot (`tag.all`) gives its items in
+  the cmd's order: `signup({ on: [a, b] })`
+  runs `a` first (ADR 0193).
 - The cmd is one top-level `createScope`. No
   wrapper function builds it.
 

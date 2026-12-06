@@ -1099,7 +1099,7 @@ test("tag.all skips other tags bound on the same layer", () => {
   const zone = tag<string>({ label: "zone" });
   const other = tag<string>({ label: "other" });
   const scope = createScope({ tags: [zone("a"), other("b"), zone("c")] });
-  expect(scope.resolve(zone.all)).toEqual(["c", "a"]);
+  expect(scope.resolve(zone.all)).toEqual(["a", "c"]);
   return scope.close();
 });
 
@@ -1109,6 +1109,6 @@ test("tag.all skips other tags bound on the same namespace", () => {
   const far = namespace({ tags: [zone("a"), other("b"), zone("c")] });
   const scope = createScope();
 
-  expect(scope.resolve(zone.all, { ns: far })).toEqual(["c", "a"]);
+  expect(scope.resolve(zone.all, { ns: far })).toEqual(["a", "c"]);
   return scope.close();
 });

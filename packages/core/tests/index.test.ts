@@ -434,13 +434,13 @@ test("optional reads a missing tag as absent", () => {
   expect(createScope().controller(readSecret).run()).toEqual({ present: false });
 });
 
-test("all returns every binding nearest-first, with no default fallback", () => {
+test("all returns every binding in registration order (#114), with no default fallback", () => {
   const readAll = operation({ label: "all", depends: { xs: region.all }, run: ({ xs }) => xs });
   expect(
     createScope({ tags: [region("a"), region("b")] })
       .controller(readAll)
       .run(),
-  ).toEqual(["b", "a"]);
+  ).toEqual(["a", "b"]);
   expect(createScope().controller(readAll).run()).toEqual([]);
 });
 

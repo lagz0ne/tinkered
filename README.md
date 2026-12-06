@@ -214,7 +214,7 @@ Each is a capsule with a slot, a hook or a cell.
   list slots.
   [Skill](packages/core/skills/core/server/SKILL.md#setup).
 - **Observer:** a list slot of listener ops, run
-  in the cmd's order.
+  in the cmd's order (ADR 0193).
   [Skill](packages/core/skills/core/messaging/SKILL.md#listeners-observer-pub-sub).
 - **Fixture from a keyed cell:** `cell.keyed`
   gives one member's `key`, `parse` and `eq`

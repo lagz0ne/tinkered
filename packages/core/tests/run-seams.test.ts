@@ -69,7 +69,7 @@ test("a run's borrow is released after its sync defer, so a release and a close 
   expect((await scope.close()).status).toBe("cancelled");
 });
 
-test("more than eight bindings on one layer: nearest wins and .all keeps authored order, newest first", () => {
+test("more than eight bindings on one layer: the last wins and .all keeps authored order (#114)", () => {
   const many = tag<number>({ label: "many" });
   const bindings = Array.from({ length: 10 }, (_, i) => many(i));
   const scope = createScope({ tags: bindings });
@@ -77,17 +77,17 @@ test("more than eight bindings on one layer: nearest wins and .all keeps authore
   const all = operation({ label: "all", depends: { all: many.all }, run: ({ all }) => all });
 
   expect(scope.run(nearest)).toBe(9);
-  expect(scope.run(all)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  expect(scope.run(all)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test(".all reads a handful of bindings across layers, nearest layer first, newest first", () => {
+test(".all reads a handful of bindings across layers, nearest layer first, each in registration order (#114)", () => {
   const few = tag<string>({ label: "few" });
   const all = operation({ label: "all", depends: { all: few.all }, run: ({ all }) => all });
   const scope = createScope({ tags: [few("r1"), few("r2"), few("r3")] });
   const session = scope.createSession({ tags: [few("s1"), few("s2")] });
 
-  expect(session.run(all)).toEqual(["s2", "s1", "r3", "r2", "r1"]);
-  expect(scope.run(all)).toEqual(["r3", "r2", "r1"]);
+  expect(session.run(all)).toEqual(["s1", "s2", "r1", "r2", "r3"]);
+  expect(scope.run(all)).toEqual(["r1", "r2", "r3"]);
 });
 
 test("a closed scope with session hooks refuses a new session", async () => {

@@ -1227,7 +1227,7 @@ test("A25a a capsule's fixed tags bind on the root, so a unit reads them with no
 /** Today's rule for one tag bound twice in one root list (index.test.ts "all returns every
  * binding nearest-first"): the last binding wins. Capsule tags sit in install order, before the
  * cmd's own `tags`. */
-test("A25b a tag bound twice follows the root list rule: the later capsule, then the cmd, wins", async () => {
+test("A25b a tag bound twice follows the root list rule: the later capsule, then the cmd, wins; all reads in registration order", async () => {
   const side = tag<string>({ label: "telemetry.side" });
   const readSide = operation({ label: "read", depends: { side }, run: ({ side }) => side });
   const readAll = operation({
@@ -1243,9 +1243,9 @@ test("A25b a tag bound twice follows the root list rule: the later capsule, then
   await Promise.all([two.ready, withCmd.ready]);
 
   expect(two.run(readSide)).toBe("second");
-  expect(two.run(readAll)).toEqual(["second", "first"]);
+  expect(two.run(readAll)).toEqual(["first", "second"]);
   expect(withCmd.run(readSide)).toBe("cmd");
-  expect(withCmd.run(readAll)).toEqual(["cmd", "second", "first"]);
+  expect(withCmd.run(readAll)).toEqual(["first", "second", "cmd"]);
   await Promise.all([two.close(), withCmd.close()]);
 });
 

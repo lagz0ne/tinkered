@@ -11,6 +11,22 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a list slot keeps the cmd's order (#114, ADR 0193)
+
+Upgrade: a capsule that reversed a list slot
+by hand (`toReversed()`) must stop.
+
+- `host({ items: [a, b, c] })` now gives
+  `a, b, c` to `config` and to `depends`. It
+  gave `c, b, a`.
+- `tag.all` reads the nearest layer first: the
+  call, the session, the namespace, then the
+  scope. Each layer keeps the order its
+  bindings were made in.
+- A single read is unchanged: the nearest
+  layer wins, and in a layer the last binding
+  wins. A later binding still overrides.
+
 ### Core: the capsule check reads the routes
 
 - A root kept a map from its routes to the
