@@ -1875,7 +1875,6 @@ type Layer = {
    * (ADR 0182), so the session owns the work but not the data. Undefined = this layer. */
   cells: Layer | undefined;
   errors: unknown[];
-  body: Promise<unknown> | undefined;
   closed: boolean;
   /** Created only by the first closing read, including the parent's linked signal. */
   closeAbort?: AbortController;
@@ -1984,7 +1983,9 @@ function ensureAccepting(layer: Layer): void {
  * ensureAccepting without this access, so it cannot tear down helpers during a drain. */
 function ensureRunning(layer: Layer, caller?: RunState): void {
   const live = caller === RECOVERED ? OperationControl.settling === layer : caller?.live;
-  if (!layer.closed && (layer.body !== undefined || live)) return;
+  if (!layer.closed && ((layer.bodyEnd !== undefined && layer.bodyDone === undefined) || live)) {
+    return;
+  }
   ensureAccepting(layer);
 }
 
@@ -3261,7 +3262,6 @@ class TaggedFrame {
   declare failed: { cause: unknown } | undefined;
   declare childError: { cause: unknown } | undefined;
   declare errors: unknown[];
-  declare body: Promise<unknown> | undefined;
   declare closed: boolean;
   declare closing: Promise<Scope.Result> | undefined;
   declare lastTarget: object | undefined;
@@ -4583,7 +4583,6 @@ function layerRecord(
     caller: undefined,
     cells: undefined,
     errors: NO_DEFERS,
-    body: undefined,
     closed: false,
     closing: undefined,
     lastTarget: undefined,
@@ -5130,17 +5129,14 @@ function endInPlace(layer: Layer): void {
  * (an abort after that does not flip it, Q5). A body that ended clean on a session with nothing
  * left to tear down ends in place; anything else force-closes through the protocol. */
 async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<R> {
-  child.body = started;
   let result: R | undefined;
   const ended = started.then(
     (value: R): Scope.Outcome => {
-      child.body = undefined;
       result = value;
       child.bodyDone = child.aborted ? { status: "cancelled" } : SUCCESS;
       return child.bodyDone;
     },
     (cause: unknown): Scope.Outcome => {
-      child.body = undefined;
       child.bodyDone = isCancel(child, cause)
         ? { status: "cancelled" }
         : { status: "failed", error: cause };
@@ -7211,14 +7207,11 @@ async function runSessionWrapped<R>(
   try {
     wrapped = await sessionThrough(session, handle, child, async () => {
       const started = Promise.resolve(runBodyWith(child, body, handle));
-      child.body = started;
       child.bodyEnd = started.then(
         (): Scope.Outcome => {
-          child.body = undefined;
           return (child.bodyDone = child.aborted ? { status: "cancelled" } : SUCCESS);
         },
         (cause: unknown): Scope.Outcome => {
-          child.body = undefined;
           return (child.bodyDone = isCancel(child, cause)
             ? { status: "cancelled" }
             : { status: "failed", error: cause });
@@ -7312,7 +7305,6 @@ const FRAME_STATE = {
   childError: undefined,
   cells: undefined,
   errors: NO_DEFERS,
-  body: undefined,
   closed: false,
   closing: undefined,
   lastTarget: undefined,
