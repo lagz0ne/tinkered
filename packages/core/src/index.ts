@@ -6393,8 +6393,6 @@ function runStartChain(
   const stopped = (): void => {
     if (signal?.aborted || stop.signal.aborted) throw CLOSING_REASON;
   };
-  /** A stop signal cut the start short, and no close claimed it: the start ends with its reason. */
-  const halted = (): boolean => signal?.aborted === true && lifetime.stopStart !== undefined;
   const at = async (index: number): Promise<void> => {
     if (index >= starters.length) return;
     stopped();
@@ -6474,7 +6472,8 @@ function runStartChain(
   ignoreRejection(
     at(0).then(
       () => {
-        if (halted()) return end(signal?.reason, true);
+        /** A stop signal cut the start short: `end` reports its reason, unless a close claimed it. */
+        if (signal?.aborted) return end(undefined);
         if (claim()) report(STARTED);
       },
       (error: unknown) => end(error),
