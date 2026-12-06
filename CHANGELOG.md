@@ -11,6 +11,55 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: a session's body state is held one time
+
+- A layer had the field `body`. It was set
+  while the session's body ran.
+- Two other fields held the same fact: the
+  promise of the body's end, and the end
+  when it was known.
+- The check before a run now reads those two.
+  The field `body` is gone.
+- No API change.
+- A session costs 0.24% fewer instructions.
+  `run` costs 0.07% more, and `settle` costs
+  0.10% more: the check reads two fields.
+- Core is 22 B smaller (gzip).
+
+### Core: one watcher for a session's body
+
+- Two session paths each had a copy of the
+  code that records how a body ended: one for
+  a root with `session` hooks, one without.
+- One helper records the end now. Both paths
+  call it.
+- No API change.
+- Core is 11 B smaller (gzip).
+
+### Core: an rpc call's end is one record
+
+- The lifecycle kept the end of a call in two
+  shapes: one for its own code, and one for
+  `onFinish`.
+- They differed only for a refusal.
+- The end is now the record that `onFinish`
+  reads. `onFinish` gets a copy of it.
+- No API change. For a refusal, `runHooks`
+  answers a new `Refused` value with the same
+  payload. Before, it was the value that the
+  hook made.
+- Core is 17 B smaller (gzip).
+
+### Core: a keyed answer tests an `of` part one time
+
+- An answer for an `of` part finds the member
+  by its key text.
+- It then made that member's key text again
+  and compared the two. They are always equal.
+- The second test is gone.
+- No API change.
+- Core is 25 B smaller (gzip).
+
 ### Core: one keyed member change skips the part
 
 - A set on the server makes a reader ask for
