@@ -1466,6 +1466,7 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - A part whose last reader leaves while its stream opens ends that
   stream once it opens.
 - A set on the server makes each reader of its part ask for one member.
+  The answer finds that member by its key, with no pass over the part.
 - An answer that arrives after a later ask started is dropped.
 - With a load, the server keeps no member.
 - `board.part(call)` gives a guard the part of a keyed join or ask, typed;

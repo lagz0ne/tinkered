@@ -8757,7 +8757,10 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     keep: (key: Data.Key) => boolean,
   ): void {
     const text = this.spec.text(part);
-    for (const [at, slot] of index.slots) {
+    const one = index.slots.get(text);
+    // An `of` part is one slot, found by its text: no pass over the members.
+    const held = read === "where" ? index.slots : new Map(one ? [[text, one]] : []);
+    for (const [at, slot] of held) {
       if (given.has(at) || !this.spec.holds(slot, text, read, part) || keep(slot.key)) continue;
       slots.delete(at);
     }

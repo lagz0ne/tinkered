@@ -35,6 +35,8 @@ const one = useData(
 - A guard runs at each ask.
 - A write sends the member it changed, not the
   list.
+- The client finds that member by its key, so
+  one change costs the same in a big part.
 - `board.invalidate` marks a part dirty, so its
   readers ask again.
 

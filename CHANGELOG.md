@@ -11,6 +11,17 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: one keyed member change skips the part
+
+- A set on the server makes a reader ask for
+  one member. Its answer walked every member
+  of the part and made each one's key text.
+- The answer now finds the member by its key.
+- One row of a 1000-row part reaches a reader
+  in about half the time: Node 1,404 to
+  675 µs, Bun 1,179 to 530 µs (worker scratch).
+- No API change.
+
 ### Core: a keyed cell shows its member (#112)
 
 - `cell.keyed` is now on the type of a keyed
