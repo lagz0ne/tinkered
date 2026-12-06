@@ -2134,7 +2134,6 @@ function writeCellNs(
   chain: readonly Namespace[],
   next: unknown,
 ): void {
-  ensureOpen(layer);
   const value = admit(target.label, target.parse, next);
   const current = readCell(layer, target, chain);
   if (cellEq(target, current, value)) return;
@@ -2292,10 +2291,8 @@ function addWatcher(
   fn: (next: unknown, prev: unknown) => void,
 ): () => void {
   ensureOpen(layer);
-  if (!rec.watch?.size) {
-    const next = readCell(layer, target);
-    if (!cellEq(target, rec.prev, next)) rec.prev = next;
-  }
+  /** The first watcher measures against the value at subscribe time; `prev` may still be unset. */
+  if (!rec.watch?.size) rec.prev = readCell(layer, target);
 
   markWatched(layer);
   const w: Watcher = { fn };
@@ -5030,17 +5027,6 @@ function finishLayer(layer: Layer, keeps: boolean): unknown[] | undefined {
   return teardownErrors;
 }
 
-function settleSession(
-  hasFailure: boolean,
-  cause: unknown,
-  teardownCauses: unknown[] | undefined,
-): void {
-  if (teardownCauses) {
-    raise("TeardownFailed", { causes: hasFailure ? [cause, ...teardownCauses] : teardownCauses });
-  }
-  if (hasFailure) throw cause;
-}
-
 /** Run `body` in a child session of `parent`, then close it (ADR 0038): the body receives the
  * child layer directly (no handle→layer registry). The public `session()` passes
  * `(child, handle) => fn(handle ?? new ScopeHandle(child))`; a tagged call under `session` hooks passes
@@ -5060,7 +5046,7 @@ function runSessionWith<R>(
    * that fails its parse. The body's own throw is not here; {@link runBodyWith} keeps it. */
   try {
     signal?.throwIfAborted();
-    const session = up.exts.session;
+    let session = up.exts.session;
     ensureRunning(up, caller);
     child = makeLayer(up, options);
     child.caller = caller;
@@ -5068,7 +5054,10 @@ function runSessionWith<R>(
     if (signal) {
       /** A child that only a signal opened is a cancel scope, not a session (ADR 0182): its
        * writes land where its caller's do, and no `session` hook runs for it. */
-      if (!hasCallSession({ tags: options?.tags })) child.cells = up;
+      if (!hasCallSession({ tags: options?.tags })) {
+        child.cells = up;
+        session = undefined;
+      }
       /** Seal writes and begin closing now (ADR 0104: a wait that ends from `ctx.closing` lets
        * the call end), then let the session join its body and cleanup before it detaches. */
       const abort = (): void => {
@@ -5163,10 +5152,16 @@ async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<
  * (with the cause / abort reason), a clean run resolves the body value; teardown errors aggregate
  * into `TeardownFailed` either way (ADR 0017). */
 function settleSessionEnded(ended: Scope.Result): void {
-  const teardownCauses = ended.teardownErrors ? [...ended.teardownErrors] : undefined;
-  if (ended.status === "failed") settleSession(true, ended.error, teardownCauses);
-  else if (ended.status === "cancelled") settleSession(true, ended.reason, teardownCauses);
-  else settleSession(false, undefined, teardownCauses);
+  const failed = ended.status !== "success";
+  const cause =
+    ended.status === "failed"
+      ? ended.error
+      : ended.status === "cancelled"
+        ? ended.reason
+        : undefined;
+  const causes = ended.teardownErrors;
+  if (causes) raise("TeardownFailed", { causes: failed ? [cause, ...causes] : [...causes] });
+  if (failed) throw cause;
 }
 
 function runSession<R>(
@@ -6384,15 +6379,10 @@ function runStartChain(
       };
     }
   };
-  /** A stop asked during start: set once, by the root's signal (ADR 0134). */
-  let halt = signal?.aborted ? { reason: signal.reason } : undefined;
-  lifetime.halt = (reason) => void (halt ??= { reason });
   /** After a stop or a timeout, no hook starts and `next()` rejects: no after-work runs. */
   const stopped = (): void => {
-    if (halt || stop.signal.aborted) throw CLOSING_REASON;
+    if (signal?.aborted || stop.signal.aborted) throw CLOSING_REASON;
   };
-  /** A stop signal cut the start short, and no close claimed it: the start ends with its reason. */
-  const halted = (): boolean => halt !== undefined && lifetime.stopStart !== undefined;
   const at = async (index: number): Promise<void> => {
     if (index >= starters.length) return;
     stopped();
@@ -6436,7 +6426,7 @@ function runStartChain(
    * fails `closed` nor joins its `teardownErrors`. */
   const end = async (error: unknown, closing = false): Promise<void> => {
     if (!claim()) return;
-    return halt ? finish(halt.reason, true) : finish(error, closing);
+    return signal?.aborted ? finish(signal.reason, true) : finish(error, closing);
   };
   /** Close the claimed start, then report its cause: `ready` rejects with it. */
   const finish = async (cause: unknown, cancelled: boolean): Promise<void> => {
@@ -6454,7 +6444,7 @@ function runStartChain(
   /** A close claims the start. It is forced when a stop signal came first (ADR 0134 d2). */
   lifetime.stopStart = () => {
     ignoreRejection(end(CLOSING_REASON, true));
-    return halt !== undefined;
+    return signal?.aborted === true;
   };
   if (timeout > 0 && timeout !== Infinity) {
     try {
@@ -6472,7 +6462,8 @@ function runStartChain(
   ignoreRejection(
     at(0).then(
       () => {
-        if (halted()) return end(halt?.reason, true);
+        /** A stop signal cut the start short: `end` reports its reason, unless a close claimed it. */
+        if (signal?.aborted) return end(undefined);
         if (claim()) report(STARTED);
       },
       (error: unknown) => end(error),
@@ -7060,8 +7051,6 @@ function readExtRoutes(exts: readonly Capsule.Binding[], placed: ExtRoutes["plac
 type RootLifetime = {
   /** Claims a start under way; true when a stop signal came first, so the close is forced. */
   stopStart?: () => boolean;
-  /** Asks a start under way to end once its running hooks return. */
-  halt?: (reason: unknown) => void;
   closing?: Promise<Scope.Result>;
   detach?: () => void;
 };
@@ -7131,7 +7120,6 @@ function watchRootClose(
 
 function listenForStop(scope: Scope.Handle, signal: AbortSignal, lifetime: RootLifetime): void {
   const stop = (): void => {
-    lifetime.halt?.(signal.reason);
     ignoreRejection(
       scope.ready.then(() => {
         if (lifetime.closing === undefined) return scope.close({ graceful: true });
@@ -7193,8 +7181,6 @@ async function runSessionWrapped<R>(
   body: (child: Layer, handle?: Scope.Handle) => R | PromiseLike<R>,
   session: readonly Capsule.Binding[],
 ): Promise<R> {
-  /** A cancel scope runs no `session` hook (ADR 0182). */
-  if (child.cells) return endSession(child, runBodyWith(child, body));
   const hooks: SessionHooks = { settle: undefined, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
   const handle = new ScopeHandle(child);

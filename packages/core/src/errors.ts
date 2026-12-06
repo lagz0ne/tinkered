@@ -97,12 +97,9 @@ function isObject(value: unknown): value is object {
 
 /** Read the first stamped error in a cause chain; primitive throws have no origin. */
 export function originOf(error: unknown): Origin | undefined {
-  const seen = new Set<object>();
-  while (isObject(error) && !seen.has(error)) {
-    const stamp = stamps.get(error);
+  for (const link of causesOf(error)) {
+    const stamp = stamps.get(link as object);
     if (stamp) return stamp.origin;
-    seen.add(error);
-    error = (error as { cause?: unknown }).cause;
   }
   return undefined;
 }
