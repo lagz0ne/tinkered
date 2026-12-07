@@ -6803,13 +6803,10 @@ function later(gate: Gate, target: object, verb: string, args: unknown[]): Promi
   }
 }
 
-/** Every starting face Core made, for {@link isStarting}. */
-const startingFaces = new WeakSet<object>();
-
 /** Whether `scope` is a root given `capsules`, still in its starting type (ADR 0128). A binding
  * such as React's provider reads it to wait for `ready` before it hands out a sync handle. */
 export function isStarting(scope: Scope.Handle | Scope.Starting): scope is Scope.Starting {
-  return startingFaces.has(scope);
+  return scope instanceof StartingFace;
 }
 
 /**
@@ -6833,8 +6830,6 @@ class StartingFace {
     this.settled = settledAs(gate, target);
     this.gate = gate;
     this.closer = undefined;
-
-    startingFaces.add(this);
   }
   run(...args: unknown[]): Promise<unknown> {
     return later(this.gate, this.target, "run", args);
