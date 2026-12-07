@@ -226,7 +226,7 @@ const reserved =
 /** A cell of the same shape with a new identity. A keyed cell keeps its key, parse and eq. */
 const remake = (shape: Cell): Data.Cell<unknown> => {
   if (shape.mode === "single") {
-    return data({ initial: shape.initial, parse: shape.parse, eq: (a, b) => shape.eq(a, b) });
+    return data({ initial: shape.initial, parse: shape.parse, eq: shape.eq });
   }
   const { key, parse, eq } = shape.keyed!;
   return data({ mode: "keyed", key, parse, eq });
