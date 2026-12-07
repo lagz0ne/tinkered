@@ -8501,17 +8501,6 @@ class KeyedSpec {
     return new KeyedControl(this, inner, layer);
   }
 
-  /** Members from the wire, each through `parse` and then `key` (ADR 0138), by key text. */
-  slotsOf(members: readonly unknown[]): Map<string, KeyedSlot> {
-    const slots = new Map<string, KeyedSlot>();
-    for (const raw of members) {
-      const member = admit(this.label, this.parse, raw);
-      const key = this.key(member);
-      slots.set(this.text(key), { key, member });
-    }
-    return slots;
-  }
-
   /** Whether a member's key is in a `where` part: each field of the part is equal. */
   holds(slot: KeyedSlot, part: Data.Key): boolean {
     const key = slot.key as Record<string, unknown>;
@@ -8663,7 +8652,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   ): void {
     const index = this.spec.indexOf(this.get());
     const slots = new Map(index.slots);
-    const given = this.spec.slotsOf(members);
+    const given = this.spec.indexOf(admit(this.spec.label, this.spec.admitAll, members)).slots;
     // A window's answer is its list. A member it leaves out may still be in the store, so it
     // goes only when the window is empty: then the part is empty too.
     if (window) this.list(this.windowText(part, window), [...given.keys()]);
