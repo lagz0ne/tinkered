@@ -11,6 +11,46 @@ They move to one version together.
 
 ## Unreleased
 
+### Core: `isStarting` tests the class of the face
+
+- Core kept each starting face in a set, for
+  `isStarting`.
+- A starting face already has its own class.
+- `isStarting` tests the class now. The set
+  is gone.
+- No API change.
+- Core is 26 B smaller (gzip).
+
+### Core: rpc drops two branches that cannot run
+
+- Core calls a capsule's `run` hook only for
+  a unit that the capsule governs. For rpc,
+  these are its keys, `answer` and `stream`.
+- The rpc hook had a branch for any other
+  target. It is gone.
+- A stream on the server closes on the
+  caller's `left` signal, or on the hook's
+  signal. A hook always has a signal. The
+  spare signal after these two is gone.
+- No API change.
+- Core is 36 B smaller (gzip).
+
+### Core: `remoteData` and keyed data say two facts once
+
+- `remoteData` makes a copy of each plain
+  cell. The copy takes the cell's `eq` as it
+  is. A function around `eq` gave the same
+  answer; it is gone.
+- A keyed cell had two loops that parse each
+  member and find its key: one for a list
+  write, one for an answer from the wire.
+- An answer goes through the list loop now.
+  The second loop is gone.
+- An answer with a member whose key is not
+  valid still gives the `invalid` fault.
+- No API change.
+- Core is 35 B smaller (gzip).
+
 ### Core: a list slot keeps the cmd's order (#114, ADR 0193)
 
 Upgrade: a capsule that reversed a list slot
