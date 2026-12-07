@@ -573,7 +573,7 @@ const steps = resource({
 
       const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       const send = sendOf(push, contract.output);
-      const out = channel({ send, closed: left ?? event.signal ?? new AbortController().signal });
+      const out = channel({ send, closed: left ?? event.signal });
 
       return flow
         .runHooks(
