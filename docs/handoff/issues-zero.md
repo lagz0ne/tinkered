@@ -1,0 +1,77 @@
+# Handoff: issues-zero
+
+Written 2026-12-08 by paseo-bbcd338.
+Repo: `/home/rocky/dev/tinkered`.
+Mission page: `docs/missions/issues-zero.md`.
+Leads so far: paseo-bbcd338. Do not resume it.
+
+## Goal
+
+Keep the open issues of `lagz0ne/tinkered` at 0.
+
+## Done
+
+- #103 closed as exists (`z.lazy`), 2026-12-08.
+- 0.38.0 bump on main, `e620f130`. It carries
+  the fixes of #112 and #114.
+
+## In flight
+
+In the ledger:
+`mission ledger tinkered/issues-zero --verify`.
+Take `rel038` first: the two issues close when
+npm shows 0.38.0.
+
+## Next steps
+
+1. Watch `ci` and `mutation` on `e620f130`.
+   Then check npm, comment, close #112 and #114.
+2. #106: the writer works in
+   `../tinkered-remote-initial`. Then the
+   reviewer, one fix round, land, bump.
+3. #113: the test build is in
+   `../tinkered-spike-113`. Build only after
+   Duke picks.
+
+## Waiting on the human
+
+See the ask legs: `mission road tinkered/issues-zero`.
+
+## Traps
+
+- No toolchain on vibea. `npx pnpm` fails inside
+  the repo (devEngines): start it from `/tmp`.
+- The offload copy has no `.git`. Two test
+  files need one: the scripts run `git init`.
+- No git hook runs here (`core.hooksPath` is not
+  set). Run `vp check` through the gate before
+  each push.
+- `npm view` fails inside the repo. Read
+  `registry.npmjs.org` with `curl`.
+
+## How
+
+The gate, from inside a worktree:
+
+```bash
+D=~/work/tmp/2026-12-08-tinkered-issues
+offload --timeout 55min -- \
+  bash -c "$(cat $D/gate.sh)"
+```
+
+One command with the tools on PATH:
+
+```bash
+offload --timeout 40min -- \
+  bash -c "$(cat $D/with-tools.sh)" _ \
+  'vp check'
+```
+
+## Start here
+
+1. Read this file and the mission page.
+2. Run `mission ledger tinkered/issues-zero --verify`.
+   A FAIL or DO line is your first job.
+3. Run `git log --oneline -10` and
+   `git status --short`.
+4. Run `gh issue list --state open`.
