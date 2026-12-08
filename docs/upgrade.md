@@ -12,6 +12,23 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To 0.38.0
+
+`tinker upgrade` moves the versions. No
+codemod runs. Then do one step by hand.
+
+1. **Stop reversing a list slot.** A list slot
+   (`tag.all`) now gives its items in the
+   cmd's order: `a, b, c` for
+   `items: [a, b, c]` (ADR 0193). It gave
+   `c, b, a`. Remove each `toReversed()` that
+   put the order right.
+
+New, no step needed:
+
+- `cell.keyed` is on the type of a keyed cell:
+  `key`, `parse` and `eq` of one member.
+
 ## To 0.37.0
 
 An app on 0.36 has no `tinker upgrade` yet. So

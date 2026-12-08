@@ -9,7 +9,33 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.38.0
+
+Tinker 0.38.0. A list slot gives its items in
+the cmd's order. A keyed cell shows its member
+on its type. The rest is smaller Core code,
+with no API change.
+
+### Upgrade from 0.37
+
+Run `tinker upgrade`. No codemod runs. The
+same step: [docs/upgrade.md](docs/upgrade.md).
+
+1. **Stop reversing a list slot.** A capsule
+   that called `toReversed()` on a list slot
+   (`tag.all`) must stop. For
+   `items: [a, b, c]` the slot now gives
+   `a, b, c`. It gave `c, b, a` (#114,
+   ADR 0193).
+
+### What is new
+
+- Core: `cell.keyed` is on the type of a
+  keyed cell: `key`, `parse` and `eq` of one
+  member (#112).
+- Core: a `data` cell with its own `eq` no
+  longer throws on its first `watch()`.
+- Skills: a call that never left (#64).
 
 ### Core: `isStarting` tests the class of the face
 
