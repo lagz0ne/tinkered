@@ -30,6 +30,8 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - #115 closed, 2026-12-09: three of its four
   Core facts are in the Core skills. The loop
   itself is the Parked card `harness/package`.
+- 0.39.0 is on npm (another lead's bump,
+  `0a9d7e29`).
 
 ## In flight
 
@@ -44,8 +46,12 @@ In the ledger:
 - Then: the reviewer's verdict, one fix round,
   the lead's gate, a bump. #113 closes with
   the release.
-- The fix round makes the link strict: only
-  while the hook's span is open (ADR 0196 1).
+- The lead's pick for the fix round: the link
+  also after the hook's span has ended. The
+  reviewer and the writer say the same.
+  Duke decides.
+- Bump 0.39.1 carries the #115 skill lines
+  (stream `sweep.rel0391`).
 - #113 waits on Duke: two picks from the
   review are on the road (leg `gh113`).
 
