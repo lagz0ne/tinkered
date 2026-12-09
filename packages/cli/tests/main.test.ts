@@ -313,21 +313,202 @@ test(
   },
 );
 
-test("an unknown command or a spare argument prints the usage and exits 2", () => {
-  const folder = appOf({});
-  const { err: usage } = main([], folder);
+/** The first page (ADR 0194 decision 1), word for word. */
+const firstPage = [
+  "tinker: the check for an app an agent writes.",
+  "",
+  "After each edit:",
+  "  tinker check",
+  "  Fix each finding, then run it again. Only",
+  '  "tinker check: OK" means the work is done.',
+  "After you change an operation or a test:",
+  "  tinker check --write",
+  "  Then read the diff of tinker.graph and",
+  "  tinker.effects, and commit them. A changed",
+  "  line you did not mean is a bug.",
+  "To learn an app you did not write:",
+  "  tinker graph",
+  "A finding names its skill:",
+  "  tinker skill load <skill>",
+  "",
+  "Commands:",
+  "  tinker check [root] [--json] [--write] [--no-tests]",
+  "  tinker graph [root] [--write]",
+  "  tinker pins [root] [--since <ref>] [--json]",
+  "  tinker skill list",
+  "  tinker skill load <skill>",
+  "  tinker upgrade [root] [--from <version>]",
+  "More on one: tinker <command> --help",
+  "",
+].join("\n");
 
-  expect(main([], folder)).toMatchObject({ code: 2, out: "" });
-  expect(main(["lint"], folder).err).toContain("tinker check [root] [--json]");
-  expect(main(["check", ".", "more"], folder).code).toBe(2);
-  expect(main(["skill"], folder).code).toBe(2);
-  expect(main(["skill", "list", "more"], folder).code).toBe(2);
-  expect(main(["skill", "load"], folder).code).toBe(2);
-  expect(main(["skill", "load", "a#b", "more"], folder).code).toBe(2);
-  expect(main(["skill", "list", "--json"], folder).code).toBe(2);
-  expect(main(["check", ".", "--since"], folder).code).toBe(2);
-  expect(main(["graph", ".", "--json"], folder).code).toBe(2);
-  expect(main(["check", "--help"], folder)).toMatchObject({ code: 2, err: usage });
+const checkUsage = "usage: tinker check [root] [--json] [--write] [--no-tests]";
+const skillUsage = "usage: tinker skill list\n       tinker skill load <skill>";
+const pinsUsage = "usage: tinker pins [root] [--since <ref>] [--json]";
+const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
+
+/** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
+const wrongCalls: [string[], string][] = [
+  [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
+  [["check", ".", "--since"], `tinker check: no flag --since.\n${checkUsage}`],
+  [["check", ".", "more"], `tinker check: spare argument more.\n${checkUsage}`],
+  [["skill"], `tinker skill: it needs list or load.\n${skillUsage}`],
+  [["skill", "find"], `tinker skill: no action find.\n${skillUsage}`],
+  [["skill", "load"], `tinker skill: load needs a skill.\n${skillUsage}`],
+  [["skill", "list", "more"], `tinker skill: spare argument more.\n${skillUsage}`],
+  [["skill", "load", "a#b", "more"], `tinker skill: spare argument more.\n${skillUsage}`],
+  [["skill", "list", "--json"], `tinker skill: no flag --json.\n${skillUsage}`],
+  [["pins", "--since"], `tinker pins: --since needs a value.\n${pinsUsage}`],
+  [["pins", ".", "--write"], `tinker pins: no flag --write.\n${pinsUsage}`],
+  [["pins", ".", "--json=yes"], `tinker pins: --json takes no value.\n${pinsUsage}`],
+  [["pins", ".", "more"], `tinker pins: spare argument more.\n${pinsUsage}`],
+  [["upgrade", "--from"], `tinker upgrade: --from needs a value.\n${upgradeUsage}`],
+  [["upgrade", ".", "more"], `tinker upgrade: spare argument more.\n${upgradeUsage}`],
+];
+
+/** The table's answers (ADR 0194 decision 6), each line under 60 characters. */
+const noServer = [
+  "tinker starts no server. To check a change,",
+  "run `tinker check`: it runs the tests that",
+  "tinker.json names.",
+];
+
+const answers: [string, string[]][] = [
+  ["dev", noServer],
+  ["serve", noServer],
+  ["start", noServer],
+  [
+    "test",
+    [
+      "`tinker check` runs the tests that tinker.json",
+      "names, after the types, the rules and the graph.",
+    ],
+  ],
+  ["lint", ["`tinker check` runs the app's lint in its", "rules stage, after the types."]],
+  ["fix", ["tinker fixes nothing by itself. Each finding", "of `tinker check` prints its fix."]],
+  [
+    "init",
+    [
+      "tinker has no setup command. A new app starts",
+      "from the template lagz0ne/tinker-app; an app",
+      "you have follows docs/start.md.",
+    ],
+  ],
+  ["skills", ["The command is `tinker skill list`."]],
+];
+
+test.each([["--help"], ["-h"], ["help"]])(
+  "tinker %s prints the first page to stdout, exit 0",
+  (ask) => {
+    expect(main([ask], "/")).toEqual({ code: 0, out: firstPage, err: "" });
+  },
+);
+
+test("a bare tinker, or one with only a flag, prints the first page to stderr, exit 2", () => {
+  expect(main([], "/")).toEqual({ code: 2, out: "", err: firstPage });
+  expect(main(["--json"], "/")).toEqual({ code: 2, out: "", err: firstPage });
+});
+
+test("tinker graph --help prints its usage line, then its part of the old text", () => {
+  expect(main(["graph", "--help"], "/")).toEqual({
+    code: 0,
+    out: [
+      "usage: tinker graph [root] [--write]",
+      "",
+      "graph prints the app's graph: one line per operation, with its exits and what its run reads,",
+      "writes and calls. The lines are facts; the reader judges them. --write writes them to",
+      "tinker.graph, for the app to commit.",
+      "",
+    ].join("\n"),
+    err: "",
+  });
+});
+
+test.each([
+  ["check", '"tinker check: OK" and exit 0 is the only sign that the work is done.'],
+  ["graph", "The lines are facts; the reader judges them."],
+  ["pins", "A live mutant is a fact, never a failure"],
+  ["skill", "A finding's\nmore: line names the skill to load."],
+  ["upgrade", "CI, NO_UPDATE_NOTIFIER or --json turn\nit off."],
+])("tinker %s --help, -h and help <command> print one help to stdout, exit 0", (command, line) => {
+  const flag = main([command, "--help"], "/");
+  const others = [main([command, "-h"], "/"), main(["help", command], "/")];
+
+  expect(flag).toEqual({ code: 0, out: expect.stringContaining(line), err: "" });
+  expect(flag.out.startsWith(`usage: tinker ${command}`)).toBe(true);
+  expect(others).toEqual([flag, flag]);
+});
+
+test.each(wrongCalls)(
+  "the wrong call %j names what is wrong, then the usage and where to read more, exit 2",
+  (argv, head) => {
+    const command = argv[0];
+
+    expect(main(argv, "/")).toEqual({
+      code: 2,
+      out: "",
+      err: `${head}\nMore: tinker ${command} --help\n`,
+    });
+  },
+);
+
+test.each([[["dev"]], [["help", "dev"]], [["dev", "--json"]]])(
+  "the unknown command %j says what to run in its place, exit 2",
+  (argv) => {
+    expect(main(argv, "/")).toEqual({
+      code: 2,
+      out: "",
+      err: [
+        "tinker dev: no such command.",
+        "tinker starts no server. To check a change,",
+        "run `tinker check`: it runs the tests that",
+        "tinker.json names.",
+        "Commands: check, graph, pins, skill, upgrade.",
+        "More: tinker --help",
+        "",
+      ].join("\n"),
+    });
+  },
+);
+
+test.each([[["deploy"]], [["help", "deploy"]], [["deploy", "--help"]]])(
+  "an unknown command %j that is no word of the table gets the command list alone",
+  (argv) => {
+    expect(main(argv, "/")).toEqual({
+      code: 2,
+      out: "",
+      err: [
+        "tinker deploy: no such command.",
+        "Commands: check, graph, pins, skill, upgrade.",
+        "More: tinker --help",
+        "",
+      ].join("\n"),
+    });
+  },
+);
+
+test.each(answers)("tinker %s, a word of the table, prints its answer", (word, answer) => {
+  const { err } = main([word], "/");
+
+  expect(err).toBe(
+    [
+      `tinker ${word}: no such command.`,
+      ...answer,
+      "Commands: check, graph, pins, skill, upgrade.",
+      "More: tinker --help",
+      "",
+    ].join("\n"),
+  );
+  expect(err.split("\n").filter((line) => line.length >= 60)).toEqual([]);
+});
+
+test("each wrong call prints under 400 bytes", () => {
+  const calls = [...wrongCalls.map(([argv]) => argv), ...answers.map(([word]) => [word])];
+
+  const sizes = calls.map((argv) => Buffer.byteLength(main(argv, "/").err));
+
+  expect(sizes.filter((size) => size >= 400)).toEqual([]);
+  expect(sizes.every((size) => size > 0)).toBe(true);
 });
 
 test.each([

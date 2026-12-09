@@ -171,3 +171,19 @@ test("a failed fetch writes no cache and prints nothing", { timeout: 60_000 }, a
   expect(out).toBe(plain);
   expect(existsSync(join(home, "tinker", "latest.json"))).toBe(false);
 });
+
+test("a help call or a wrong call prints no notice and starts no fetch", () => {
+  const home = cacheHome(JSON.stringify({ version: "0.38.0", checkedAt: now - 2 * 86_400_000 }));
+  const calls = [
+    ["check", "--help"],
+    ["help", "pins"],
+    ["pins", app, "--since"],
+    ["graph", "-x"],
+  ];
+
+  const results = calls.map((argv) => main(argv, "/", selfAt(home)));
+
+  expect(results.map(({ fetch }) => fetch)).toEqual([undefined, undefined, undefined, undefined]);
+  expect(results.filter(({ out, err }) => `${out}${err}`.includes(" is out;"))).toEqual([]);
+  expect(results.map(({ code }) => code)).toEqual([0, 0, 2, 2]);
+});

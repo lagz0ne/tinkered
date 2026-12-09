@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { ParseArgsOptionsConfig } from "node:util";
 
 import { IntentCoreError } from "@tanstack/intent/core";
 
@@ -14,6 +15,8 @@ import { applyGaps } from "./gaps";
 import { graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
 import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
+import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
+import type { Help } from "./help";
 import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
 import { readPins } from "./pins";
@@ -79,52 +82,6 @@ const lines = 40;
 function tail(output: string) {
   return output.trimEnd().split("\n").slice(-lines).join("\n");
 }
-
-const usage = `usage:
-  tinker check [root] [--json] [--write] [--no-tests]
-  tinker graph [root] [--write]
-  tinker pins [root] [--since <ref>] [--json]
-  tinker skill list
-  tinker skill load <skill>
-  tinker upgrade [root] [--from <version>]
-
-check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
-gate, the cast gate), then its rules (Tinker's rules and the app's other lint), then its
-graph (the code's graph must match tinker.graph, and keep each graph rule in tinker.json),
-then its budget (the start code of cmds/index.html, and of each entry "budgets" in
-tinker.json lists, must fit its limit), then its tests when tinker.json names their command:
-each exit an operation declares must be reached by a test, and the cells each exit wrote in
-the tests must match tinker.effects. Then it starts each command that "stages" in
-tinker.json names, from node_modules/.bin: a stage from outside prints its own findings.
-Only the first stage that fails prints. Each finding prints its fix.
-"tinker check: OK" and exit 0 is the only sign that the work is done.
---write runs the same stages, but writes tinker.graph and tinker.effects in place of
-comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
---no-tests stops after the budget: it skips the tests, their exits and each stage from
-outside. It exits 0 when the stages it ran are clean, but it never prints OK.
-
-graph prints the app's graph: one line per operation, with its exits and what its run reads,
-writes and calls. The lines are facts; the reader judges them. --write writes them to
-tinker.graph, for the app to commit.
-
-pins puts one fault at a time at each fact of the graph a test reaches: an op answers another
-exit, or an emptied answer, or loses a write, or a call it makes throws. It runs only the test
-files that reach the fact, and prints each mutant they let live. --since <ref> keeps only the
-ops whose lines changed since ref. A live mutant is a fact, never a failure: either dead API
-or a missing check, and the reader judges. Exit 1 only when it cannot run.
-
-upgrade moves the app to npm's latest Tinker: it writes that version into each @tinkered/*
-key of package.json, runs the install of the package manager its lockfile names, then starts
-the new CLI as upgrade --from this version. --from <version> runs each codemod past that
-version, up to this CLI's own, in version order: it rewrites the app's code for the API each
-version changed. Both refuse a git tree with changes under the root (package.json and the
-lockfiles aside), so the diff is only the upgrade. Neither commits. Then run
-\`tinker check --write\` and read the diff.
-
-check, graph and pins print two lines above their last block when npm has a newer CLI. They
-read a cache that a fetch, at most once a day, writes. CI, NO_UPDATE_NOTIFIER or --json turn
-it off.
-`;
 
 /** One line per gaps row: marked lines over the row's count, as `G3 5/5`. */
 function gapLine(gaps: readonly Check.Gap[]) {
@@ -490,35 +447,184 @@ function pinsText(report: Pins.Report) {
   }
 }
 
-/** `tinker pins`'s words: a root, `--since <ref>` and `--json`; any other is no call. */
-function pinsCall(args: readonly string[]) {
-  const options = { since: { type: "string" }, json: { type: "boolean" } } as const;
-  try {
-    const { values, positionals } = parseArgs({ args: [...args], options, allowPositionals: true });
-    const [root = ".", ...rest] = positionals;
-    return rest.length ? undefined : { root, since: values.since, json: values.json === true };
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      String(error.code).startsWith("ERR_PARSE_ARGS")
-    ) {
-      return undefined;
-    }
-    throw error;
+/** The flags of `pins` and of `upgrade`, as `parseArgs` reads them. */
+const pinsOptions = { since: { type: "string" }, json: { type: "boolean" } } as const;
+const upgradeOptions = { from: { type: "string" } } as const;
+
+/** The flags of `check`: `--json` prints data, `--write` writes the files. */
+const checkFlags = ["--json", "--write", "--no-tests"];
+
+/** The flags that ask for help, anywhere in `argv` (ADR 0194 decision 3). */
+const helpFlags = ["--help", "-h"];
+
+/**
+ * A call `main` can run: the command, and what it read from `argv`. A help call and a wrong call
+ * are answered before a call exists, so neither starts the notice (ADR 0194 decision 7).
+ */
+type Call =
+  | { command: "check"; root: string; json: boolean; write: boolean; quick: boolean }
+  | { command: "graph"; root: string; write: boolean }
+  | { command: "pins"; root: string; since?: string; json: boolean }
+  | { command: "skill"; action: "list" }
+  | { command: "skill"; action: "load"; skill: string }
+  | { command: "upgrade"; root: string; from?: string };
+
+/** A wrong call (ADR 0194): exit 2, and its text on stderr. */
+const wrong = (err: string): Main.Result => ({ code: 2, out: "", err });
+
+/**
+ * What is wrong with the flags of `args`, in the cases where strict `parseArgs` refuses them.
+ * None when strict `parseArgs` takes them, so its parse after this one cannot throw.
+ */
+function flagFault(args: readonly string[], options: ParseArgsOptionsConfig) {
+  const { tokens } = parseArgs({
+    args: [...args],
+    options,
+    allowPositionals: true,
+    strict: false,
+    tokens: true,
+  });
+
+  const faults = tokens.map((token) =>
+    token.kind === "option" ? optionFault(token, options) : undefined,
+  );
+  return faults.find((fault) => fault !== undefined);
+}
+
+/**
+ * One flag's fault: a flag `options` does not name, a value on a flag that takes none, or a flag
+ * with no value. A next word with a leading `-` is no value: strict `parseArgs` reads it as a flag.
+ */
+function optionFault(
+  {
+    name,
+    rawName,
+    value,
+    inlineValue,
+  }: { name: string; rawName: string; value?: string; inlineValue?: boolean },
+  options: ParseArgsOptionsConfig,
+) {
+  if (!Object.hasOwn(options, name)) return `no flag ${rawName}`;
+
+  const boolean = options[name].type === "boolean";
+  if (value === undefined) return boolean ? undefined : `${rawName} needs a value`;
+  if (boolean) return `${rawName} takes no value`;
+  return inlineValue || !/^-./.test(value) ? undefined : `${rawName} needs a value`;
+}
+
+/** `tinker pins`'s words: a root, `--since <ref>` and `--json`. */
+function pinsCall(args: readonly string[]): Call | Main.Result {
+  const fault = flagFault(args, pinsOptions);
+  if (fault) return wrong(wrongCallOf("pins", fault));
+
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: pinsOptions,
+    allowPositionals: true,
+  });
+  const [root = ".", ...rest] = positionals;
+  if (rest.length) return wrong(wrongCallOf("pins", `spare argument ${rest[0]}`));
+  return { command: "pins", root, since: values.since, json: values.json === true };
+}
+
+/** `tinker upgrade`'s words: a root, and `--from <version>` or none. */
+function upgradeCall(args: readonly string[]): Call | Main.Result {
+  const fault = flagFault(args, upgradeOptions);
+  if (fault) return wrong(wrongCallOf("upgrade", fault));
+
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: upgradeOptions,
+    allowPositionals: true,
+  });
+  const [root = ".", ...rest] = positionals;
+  if (rest.length) return wrong(wrongCallOf("upgrade", `spare argument ${rest[0]}`));
+  return { command: "upgrade", root, from: values.from };
+}
+
+/** `tinker skill`'s words: `list`, or `load` and one skill. It takes no flag. */
+function skillCall(args: readonly string[]): Call | Main.Result {
+  const flag = args.find((arg) => arg.startsWith("-"));
+  if (flag !== undefined) return wrong(wrongCallOf("skill", `no flag ${flag}`));
+
+  const fault = skillFault(args);
+  if (fault) return wrong(wrongCallOf("skill", fault));
+
+  const [action, skill] = args;
+  return action === "list"
+    ? { command: "skill", action }
+    : { command: "skill", action: "load", skill };
+}
+
+/** What is wrong with the words of `tinker skill`: none for `list` alone, or `load` and one skill. */
+function skillFault(args: readonly string[]) {
+  const [action, ...words] = args;
+  if (action === undefined) return "it needs list or load";
+  if (action !== "list" && action !== "load") return `no action ${action}`;
+  if (action === "load" && !words.length) return "load needs a skill";
+
+  const spare = words[action === "list" ? 0 : 1];
+  return spare === undefined ? undefined : `spare argument ${spare}`;
+}
+
+/** `tinker check`'s and `tinker graph`'s words: a root, and only their own flags, with no value. */
+function flagsCall(command: "check" | "graph", args: readonly string[]): Call | Main.Result {
+  const flags = command === "check" ? checkFlags : ["--write"];
+  const flag = args.find((arg) => arg.startsWith("-") && !flags.includes(arg));
+  if (flag !== undefined) return wrong(wrongCallOf(command, `no flag ${flag}`));
+
+  const [root = ".", ...rest] = args.filter((arg) => !arg.startsWith("-"));
+  if (rest.length) return wrong(wrongCallOf(command, `spare argument ${rest[0]}`));
+
+  const on = (flag: string) => args.includes(flag);
+  if (command === "graph") return { command, root, write: on("--write") };
+  return { command, root, json: on("--json"), write: on("--write"), quick: on("--no-tests") };
+}
+
+/** A help call: the first page, or one command's help, on stdout with exit 0 (ADR 0194). */
+function helpAnswer(word: string | undefined): Main.Result {
+  if (word === undefined) return { code: 0, out: firstPage, err: "" };
+  return isCommand(word) ? { code: 0, out: helpOf(word), err: "" } : wrong(unknownOf(word));
+}
+
+/**
+ * Read `argv` into a call. The command is its first word that is no flag, so a flag may come
+ * before it. A help call, a bare `tinker`, an unknown command and a wrong call get their
+ * answer here (ADR 0194).
+ */
+function callOf(argv: readonly string[]): Call | Main.Result {
+  const at = argv.findIndex((arg) => !arg.startsWith("-"));
+  const word = at === -1 ? undefined : argv[at];
+  const args = argv.filter((_, index) => index !== at);
+  if (word === "help") return helpAnswer(args.find((arg) => !arg.startsWith("-")));
+  if (argv.some((arg) => helpFlags.includes(arg))) return helpAnswer(word);
+
+  if (word === undefined) return wrong(firstPage);
+  return isCommand(word) ? commandCall(word, args) : wrong(unknownOf(word));
+}
+
+/** The words of one command, read by that command's own rules. */
+function commandCall(command: Help.Command, args: readonly string[]): Call | Main.Result {
+  switch (command) {
+    case "check":
+    case "graph":
+      return flagsCall(command, args);
+    case "pins":
+      return pinsCall(args);
+    case "skill":
+      return skillCall(args);
+    case "upgrade":
+      return upgradeCall(args);
   }
 }
 
 /** Put the graph's mutants in, and print the live ones. Exit 0 when it ran, whatever lived. */
-function pinsCommand(cwd: string, args: readonly string[]): Main.Result {
-  const call = pinsCall(args);
-  if (!call) return { code: 2, out: "", err: usage };
-  const root = resolve(cwd, call.root);
+function pinsCommand(root: string, since: string | undefined, json: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker pins: no folder at ${root}\n` };
 
   try {
-    const report = readPins(root, call.since);
-    const out = call.json ? `${JSON.stringify(report)}\n` : pinsText(report);
+    const report = readPins(root, since);
+    const out = json ? `${JSON.stringify(report)}\n` : pinsText(report);
     return { code: report.kind === "ran" ? 0 : 1, out, err: "" };
   } catch (error) {
     if (isError(error, "BadConfig")) {
@@ -531,52 +637,20 @@ function pinsCommand(cwd: string, args: readonly string[]): Main.Result {
   }
 }
 
-/** `tinker upgrade`'s words: a root, and `--from <version>` or none; any other is no call. */
-function upgradeCall(args: readonly string[]) {
-  const options = { from: { type: "string" } } as const;
-  try {
-    const { values, positionals } = parseArgs({ args: [...args], options, allowPositionals: true });
-    const [root = ".", ...rest] = positionals;
-    return rest.length ? undefined : { root, from: values.from };
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      String(error.code).startsWith("ERR_PARSE_ARGS")
-    ) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
 /** Move the app to npm's latest Tinker, or run the codemods past `--from` (ADR 0192). */
-function upgradeCommand(cwd: string, args: readonly string[], self: Main.Self): Main.Result {
-  const call = upgradeCall(args);
-  if (!call) return { code: 2, out: "", err: usage };
-  const root = resolve(cwd, call.root);
+function upgradeCommand(root: string, from: string | undefined, self: Main.Self): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker upgrade: no folder at ${root}\n` };
-  return call.from === undefined ? upgradeTo(root, self) : upgradeFrom(root, call.from, self);
+  return from === undefined ? upgradeTo(root, self) : upgradeFrom(root, from, self);
 }
 
-function skillCommand(root: string, args: readonly string[]): Main.Result {
-  const [action, use, ...rest] = args;
+function skillCommand(root: string, call: Call & { command: "skill" }): Main.Result {
   try {
-    if (action === "list" && use === undefined) return { code: 0, out: listSkills(root), err: "" };
-    if (action === "load" && use && !rest.length) {
-      return { code: 0, out: loadSkill(root, use), err: "" };
-    }
+    const out = call.action === "list" ? listSkills(root) : loadSkill(root, call.skill);
+    return { code: 0, out, err: "" };
   } catch (error) {
     if (!(error instanceof IntentCoreError)) throw error;
     return { code: 2, out: "", err: `${error.message}\n` };
   }
-  return { code: 2, out: "", err: usage };
-}
-
-/** The flags each command takes: `--json` prints data, `--write` writes the file. */
-function flagsOf(command: string): readonly string[] {
-  if (command === "check") return ["--json", "--write", "--no-tests"];
-  return command === "graph" ? ["--write"] : [];
 }
 
 /**
@@ -587,7 +661,8 @@ function flagsOf(command: string): readonly string[] {
  *
  * `check`, `graph` and `pins` carry the notice (ADR 0192 decision 2): the cached latest
  * version, when it is newer, goes above the output's last block, and a stale cache starts a
- * fetch the result hands back. `--json` turns it off.
+ * fetch the result hands back. `--json` turns it off. A help call or a wrong call has no notice
+ * and starts no fetch (ADR 0194 decision 7).
  */
 export function main(
   argv: readonly string[],
@@ -599,11 +674,11 @@ export function main(
     now: systemNow(),
   },
 ): Main.Result {
-  const [command = ""] = argv;
-  const noticed = noticeCommands.includes(command) && !argv.includes("--json");
-  const { latest, fetch } = noticed ? startNotice(self.env, self.registry, self.now) : {};
+  const call = callOf(argv);
+  if (!("command" in call)) return call;
 
-  const result = commandOf(argv, cwd, self);
+  const { latest, fetch } = isNoticed(call) ? startNotice(self.env, self.registry, self.now) : {};
+  const result = commandOf(call, cwd, self);
   const out = withNotice(result.out, latest, self.version);
   return fetch ? { ...result, out, fetch } : { ...result, out };
 }
@@ -619,16 +694,17 @@ function systemNow() {
 }
 
 /** The commands whose output ends in a summary line, so the notice can go above it. */
-const noticeCommands = ["check", "graph", "pins"];
+function isNoticed(call: Call) {
+  if (call.command === "graph") return true;
+  return (call.command === "check" || call.command === "pins") && !call.json;
+}
 
-/** Run the command `argv` names. */
-function commandOf(argv: readonly string[], cwd: string, self: Main.Self): Main.Result {
-  const [command, ...args] = argv;
+/** Run the call. */
+function commandOf(call: Call, cwd: string, self: Main.Self): Main.Result {
   try {
-    if (command === "upgrade") return upgradeCommand(cwd, args, self);
-    return command === "pins" ? pinsCommand(cwd, args) : withFlags(argv, cwd);
+    return run(call, cwd, self);
   } catch (error) {
-    const ran = `tinker ${argv.find((arg) => !arg.startsWith("-"))}`;
+    const ran = `tinker ${call.command}`;
 
     if (isError(error, "BadConfig")) {
       const { path, reason } = error.payload;
@@ -649,19 +725,19 @@ function commandOf(argv: readonly string[], cwd: string, self: Main.Self): Main.
   }
 }
 
-/** The commands that take only their own flags, and no value after one. */
-function withFlags(argv: readonly string[], cwd: string): Main.Result {
-  const [command = "", ...args] = argv.filter((arg) => !arg.startsWith("-"));
-  const flags = flagsOf(command);
-  const on = (flag: string) => argv.includes(flag);
-  if (argv.some((arg) => arg.startsWith("-") && !flags.includes(arg))) {
-    return { code: 2, out: "", err: usage };
-  }
+/** The command the call names; a relative root starts from `cwd`. */
+function run(call: Call, cwd: string, self: Main.Self): Main.Result {
+  if (call.command === "skill") return skillCommand(cwd, call);
 
-  if (command === "skill") return skillCommand(cwd, args);
-  const [root = ".", ...rest] = args;
-  if (!flags.length || rest.length) return { code: 2, out: "", err: usage };
-  const at = resolve(cwd, root);
-  if (command === "graph") return graphCommand(at, on("--write"));
-  return checkCommand(at, on("--json"), on("--write"), on("--no-tests"));
+  const root = resolve(cwd, call.root);
+  switch (call.command) {
+    case "check":
+      return checkCommand(root, call.json, call.write, call.quick);
+    case "graph":
+      return graphCommand(root, call.write);
+    case "pins":
+      return pinsCommand(root, call.since, call.json);
+    case "upgrade":
+      return upgradeCommand(root, call.from, self);
+  }
 }
