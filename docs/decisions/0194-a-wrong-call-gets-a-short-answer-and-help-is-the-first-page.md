@@ -196,3 +196,79 @@ of another tool, not a typo.
   call still prints text.
 - **`tinker init`.** The card `cli/init` is
   Parked.
+
+## As built
+
+Card `cli/first-page`, 2026-12-09.
+
+- Decisions 1, 4 and 5 print their texts word
+  for word. A test holds each one.
+- The texts live in `packages/cli/src/help.ts`.
+
+### Decision 3
+
+- A command's help is its usage lines, a blank
+  line, then its part of the old text.
+- The old lines keep their width: up to 98
+  characters.
+- The part of `skill` is new. It says what
+  `list` prints, what `load` takes, and that a
+  finding's `more:` line names the skill.
+
+### Decision 4: the words
+
+- A flag the command does not take:
+  `tinker graph: no flag --json.`
+- A word after the root:
+  `tinker check: spare argument more.`
+- `tinker skill` with no action:
+  `tinker skill: it needs list or load.`
+- An action `skill` does not know:
+  `tinker skill: no action find.`
+- `tinker skill load` with no skill:
+  `tinker skill: load needs a skill.`
+- A flag of `pins` or `upgrade` with no value:
+  `tinker pins: --since needs a value.`
+- A value on a flag that takes none:
+  `tinker pins: --json takes no value.`
+
+Each names `tinker <command>`, so a wrong
+`skill load` names `tinker skill`. The two
+usage lines of `skill` stand one under the
+other:
+
+```text
+tinker skill: load needs a skill.
+usage: tinker skill list
+       tinker skill load <skill>
+More: tinker skill --help
+```
+
+The largest wrong call is `tinker init`, at
+219 bytes. Every other is under 210.
+
+### Decision 6
+
+- Each answer wraps under 50 characters, as
+  decision 5 wraps `dev`.
+- A command prints in backticks, a file name
+  bare, as decision 5 prints them.
+- The answer of `skills` starts with a capital:
+  "The command is `tinker skill list`."
+
+### Not in the decision
+
+- A call with only flags, such as
+  `tinker --json`, is a bare `tinker`: the
+  first page on stderr, exit 2.
+- The command is the first word that is no
+  flag, for every command. Before, `pins` and
+  `upgrade` ran only as the first word, so
+  `tinker --json pins` was a wrong call. Now it
+  runs.
+- `--help` or `-h` anywhere asks for help:
+  `tinker check . --json -h` prints the help of
+  `check`.
+- `tinker help deploy` and
+  `tinker deploy --help` are the unknown
+  command `deploy`.

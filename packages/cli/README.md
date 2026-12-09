@@ -18,14 +18,65 @@ GitHub release; the
 
 ## Commands
 
+`tinker --help` prints the first page: when
+to run which command, then all of them
+(ADR 0194).
+
+````text
+tinker: the check for an app an agent writes.
+
+After each edit:
+  tinker check
+  Fix each finding, then run it again. Only
+  "tinker check: OK" means the work is done.
+After you change an operation or a test:
+  tinker check --write
+  Then read the diff of tinker.graph and
+  tinker.effects, and commit them. A changed
+  line you did not mean is a bug.
+To learn an app you did not write:
+  tinker graph
+A finding names its skill:
+  tinker skill load <skill>
+
+Commands:
+  tinker check [root] [--json] [--write] [--no-tests]
+  tinker graph [root] [--write]
+  tinker pins [root] [--since <ref>] [--json]
+  tinker skill list
+  tinker skill load <skill>
+  tinker upgrade [root] [--from <version>]
+More on one: tinker <command> --help```
+
+- `tinker <command> --help` prints the usage
+  of one command, and what it does. `-h` and
+  `tinker help <command>` print the same.
+- `--help` prints to stdout, with exit `0`.
+- A bare `tinker` prints the first page to
+  stderr, with exit `2`: it ran nothing.
+
+A wrong call prints three lines to stderr,
+with exit `2`: what is wrong, the usage of
+that command, and where to read more.
+
 ```text
-tinker check [root] [--json] [--write]
-             [--no-tests]
-tinker graph [root] [--write]
-tinker pins [root] [--since <ref>] [--json]
-tinker skill list
-tinker skill load <skill>
-tinker upgrade [root] [--from <version>]
+tinker graph: no flag --json.
+usage: tinker graph [root] [--write]
+More: tinker graph --help
+````
+
+An unknown command prints the command list.
+A word from another tool also gets what to
+run in its place: `dev`, `serve`, `start`,
+`test`, `lint`, `fix`, `init` and `skills`.
+
+```text
+tinker dev: no such command.
+tinker starts no server. To check a change,
+run `tinker check`: it runs the tests that
+tinker.json names.
+Commands: check, graph, pins, skill, upgrade.
+More: tinker --help
 ```
 
 Run it with Node, not `bun --bun`.
@@ -97,8 +148,8 @@ the work done.
 
 Exit codes:
 
-- `0`: done, or clean up to the graph with
-  `--no-tests`.
+- `0`: done, a help text, or clean up to the
+  graph with `--no-tests`.
 - `1`: one finding or more.
 - `2`: a wrong call, a config it cannot read, a
   tool it cannot run, or a tool with no config.
@@ -1135,6 +1186,8 @@ Run: tinker upgrade (notes: <release url>)
 - `CI` or `NO_UPDATE_NOTIFIER` turns it off.
 - `--json` output has no notice, so it stays
   JSON.
+- A help text or a wrong call has no notice,
+  and starts no fetch (ADR 0194).
 - A cache that names this version, or an older
   one, prints no notice.
 - A bad cache prints no notice, and starts a

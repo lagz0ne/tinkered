@@ -9,6 +9,31 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A wrong call gets a short answer, and help is
+the first page (ADR 0194).
+
+- `@tinkered/cli`: `tinker --help`, `-h` and
+  `tinker help` print the first page to
+  stdout, with exit 0: when to run which
+  command, then the command list.
+- `tinker <command> --help` prints the usage
+  of that command and what it does.
+- A wrong call prints what is wrong, the
+  usage of that command, and
+  `More: tinker <command> --help`, with exit 2.
+  It was the whole usage text, 45 lines.
+- An unknown command prints the command list.
+  `dev`, `serve`, `start`, `test`, `lint`,
+  `fix`, `init` and `skills` also get what to
+  run in their place.
+- A help text or a wrong call has no notice,
+  and starts no fetch.
+- A flag may come before any command:
+  `tinker --json pins` runs `pins`.
+- No API change. The exit codes stay.
+
 ## 0.38.1
 
 A reading board starts with given values (#106,
