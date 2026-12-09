@@ -113,6 +113,8 @@ of another tool, not a typo.
    split by command, with its words kept.
    `skill` had no part and gets one. The lines
    on the notice go under `upgrade`.
+   `tinker <command> -h` and
+   `tinker help <command>` print the same.
 
 4. **A wrong call of a command** prints to
    stderr, with exit 2: one line that names what
