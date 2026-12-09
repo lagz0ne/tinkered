@@ -27,6 +27,9 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   and four rows in core feedback.
 - ADR 0196 is on main (`e995761f`): a worker
   run from a start hook is its own trace.
+- #115 closed, 2026-12-09: three of its four
+  Core facts are in the Core skills. The loop
+  itself is the Parked card `harness/package`.
 
 ## In flight
 
@@ -43,18 +46,15 @@ In the ledger:
   the release.
 - The fix round makes the link strict: only
   while the hook's span is open (ADR 0196 1).
-- `skills/harness-rules` (#115) is in Doing.
-  An Opus writer works in
-  `../tinkered-harness-rules`. Its brief is
-  `brief-115.md`.
+- #113 waits on Duke: two picks from the
+  review are on the road (leg `gh113`).
 
 ## Next steps
 
-1. #115: read each probe and each skill line
-   of the writer's report, run the gate, land.
-2. Close #115 with the map when its skill
-   lines are on main.
-3. Remove `../tinkered-spike-113` and its
+1. #113: after Duke's picks, send the writer
+   its one fix round, run `gate-land.sh`, land
+   with a bump, close #113 with the release.
+2. Remove `../tinkered-spike-113` and its
    branch when `core/worker-root` lands.
 
 ## Waiting on the human

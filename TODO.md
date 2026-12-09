@@ -112,11 +112,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **skills/harness-rules** — GitHub #115 (Duke 2026-12-09 05:42 UTC: option B, an outside package on ADR 0177 to 0179; no `@tinkered/harness` in this repo now). The port of an agent loop to Core found four facts that the issue calls "a rule for the skill". Each goes in the Core skill that teaches its unit, once a probe on main shows it. (1) An operation's signal does not reach the runs it starts: pass `signal` to the inner run, or a watch holds the scope. (2) The raw handles of a slot (label, tags, input) come only in a start hook: `depends` gives controllers. (3) An operation that returns another operation's answer gets all of its kinds as exits: give the inner one its own kind. (4) A span has no call tags: a step writes its own attributes on its span.
-  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer in `../tinkered-harness-rules`, branch `skills/harness-rules`.
-  Next: the writer's report; the lead reads each probe and each skill line, runs the gate, lands.
-  Verify: one probe per fact, run on main, with its output on the card; a fact that its probe does not show is left out and named; `vp run skills` and `vp run prose` green; #115 closed with the map.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -199,6 +194,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **skills/harness-rules** — done 2026-12-09 (GitHub #115; Duke 05:42 UTC: option B, an outside package on ADR 0177 to 0179). Three Core facts from the port of an agent loop are in the Core skills: an op slot in `depends` has no `label`, `tags` or `input` (`core/slots`); an operation that returns another operation's answer whole takes all of its kinds as exits (`core/testing`, `[tinker/exit]`); the tags of a call are not on its span (`core/operation`). The fourth fact did not show on main: a run nested in an operation stops with the outer call's signal, as a dep, as a slot, with tags, or not awaited. Only a start-hook run with no signal holds a graceful close, and the `core/capsule` and `core/messaging` skills say that already.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer.
+  Proof: the writer's probes passed 10 of 10 on vibea (its report; the probe file and its run log are in the mission's hub folder). The lead's gate before the push: `vp check` 0 errors, `vp run skills` and `vp run prose` exit 0. No test in Core pins three things the probes showed: an op slot's run stops with the outer signal, an op slot in `depends` has no `label`, a call's tags stay off its span.
 
 - **core/remote-initial** — done 2026-12-09, released in 0.38.1 (GitHub #106, ADR 0184). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
   Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.

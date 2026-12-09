@@ -155,8 +155,8 @@ of a call are not on it. The run writes them:
 if (obs.span) obs.span.attributes["tenant.id"] = tenant;
 ```
 
-`obs.span` is unset when nothing observes the
-scope.
+`obs` is the run's `ctx.obs`. Its `span` is
+unset when nothing observes the scope.
 
 ### A durable flow: the Workflow SDK
 
