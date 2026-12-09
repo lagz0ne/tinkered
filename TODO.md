@@ -25,6 +25,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **template/gates-node** — tinker-app's `gates` workflow is red since ad9e26c (2026-12-01): 4 runs, the last on ab3ff22. Its "Block node" step makes every later `node` call fail, and since ADR 0190 `check:plain` runs `tinker check` on Node. The run stops there with "node called: this app runs on Bun only". Found while pushing `template/agent-run-line`.
+  Next: Duke picks. A (the lead's pick): run `check:plain` before the block step, with a comment that names ADR 0190; the block still guards the app's own scripts. B: the block step lets `tinker` through. C: drop the block.
+  Verify: a `gates` run on tinker-app's main is green.
+
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -115,8 +119,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **template/agent-run-line** — From the Hono v5 read (2026-12-09). Hono's log (`honojs/cli` `docs/agent-dx-log.md`): with no line that says how an agent runs the app, 15 of 15 runs started a dev server and 24 of 44 killed processes by name; with the line, 0 of 15 and 0 of 84. tinker-app's `AGENTS.md` names the checks but has no such line, and its `dev` script never exits. Add under "After you edit": "Do not start `bun run dev` to check a change. `bun run check:plain` runs the tests; there is no server to start or stop." The section's six stages are right for the CLI it locks (0.36.0; `budget` came in 0.36.10).
   Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as ab3ff22 (Duke's go, 2026-12-09).
-  Next: its `gates` run ends green; then Done.
-  Verify: tinker-app's `AGENTS.md` has the line; its `gates` run is green on that commit.
+  Seen: the `gates` run on ab3ff22 is red at `bun run check:plain` ("node called: this app runs on Bun only"); `bun run check` and `check:style` passed before it. The same step is red on the two commits before (since ad9e26c, 2026-12-01).
+  Next: `template/gates-node`; then a green run closes this card.
+  Verify: tinker-app's `AGENTS.md` has the line; a `gates` run on main is green with it.
 
 - **core/remote-initial** — GitHub #106, ADR 0184 (accepted 2026-12-01: "build #106 now; no facade"). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
   Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.
