@@ -254,6 +254,7 @@ export type RemoteFault = RpcFault;
 const meta = { role: "state", explain: "Remote data of this root" } as const;
 const sending = { role: "handler", explain: "Sends one write to its watchers" } as const;
 const reading = { role: "handler", explain: "Reads one key's stream" } as const;
+const streaming = { role: "worker", explain: "Keeps one key's stream open" } as const;
 /** For labels only: the wire address is the key. */
 const name = "remoteData";
 
@@ -607,7 +608,7 @@ const steps = resource({
           const values = (await run(
             def.wire[key] as never,
             { input: null } as never,
-            reading as never,
+            streaming as never,
           )) as AsyncIterable<unknown> & {
             readonly meta?: Record<string, string>;
             stop(reason?: unknown): void;
@@ -861,7 +862,7 @@ const steps = resource({
             const signals = (await run(
               def.wire[key] as never,
               { input: part.ask } as never,
-              reading as never,
+              streaming as never,
             )) as AsyncIterable<Ask> & {
               readonly meta?: Record<string, string>;
               stop(reason?: unknown): void;

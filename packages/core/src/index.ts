@@ -6614,26 +6614,33 @@ class HookCtx implements Capsule.Ctx {
     op: Operation.Handle<unknown, unknown>,
     call: Scope.Invocation<unknown> | undefined,
     caller: RunState | undefined,
+    from?: SpanImpl,
   ): unknown {
     const flight = this.flight;
-    if (flight === undefined) return this.dispatch(op, call, caller);
+    if (flight === undefined) return this.dispatch(op, call, caller, from);
     return withHookAccess(flight, () => this.dispatch(op, call, caller));
   }
-  /** The run path a controller's `run` takes, for this hook's owner and namespace. */
+  /** The run path a controller's `run` takes, for this hook's owner and namespace. `from` is the
+   * start or close span of a worker run: the run goes on after the hook, so it is the root of a
+   * new trace that links `from` (ADR 0196). */
   private dispatch(
     op: Operation.Handle<unknown, unknown>,
     call: Scope.Invocation<unknown> | undefined,
     caller: RunState | undefined,
+    from?: SpanImpl,
   ): unknown {
     const layer = this.layer;
-    const span = this.flight?.span ?? (this.own?.end === undefined ? this.own : undefined);
+    const own = from === undefined && this.own?.end === undefined ? this.own : undefined;
+    const span = this.flight?.span ?? own;
+
     Capsules.capsule = this.ext.label;
+    Capsules.linked = from;
     try {
       const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", op);
       if (runs === null) return runOnce(layer, op, span, this.ns, caller, false, call);
       return runHookCall(layer, op, span, this.ns, caller, op, runs, call);
     } finally {
-      Capsules.capsule = undefined;
+      Capsules.capsule = Capsules.linked = undefined;
     }
   }
   get run(): Capsule.Run {
@@ -6644,7 +6651,8 @@ class HookCtx implements Capsule.Ctx {
     ): Promise<unknown> => {
       Capsules.note(this.record, op, meta);
       try {
-        return Promise.resolve(this.invoke(op, call, this.ctx));
+        const from = meta.role === "worker" ? this.own : undefined;
+        return Promise.resolve(this.invoke(op, call, this.ctx, from));
       } catch (error) {
         return Promise.reject(error);
       }
@@ -6739,13 +6747,14 @@ class CloseEvent extends HookCtx {
     op: Operation.Handle<unknown, unknown>,
     call: Scope.Invocation<unknown> | undefined,
     caller: RunState | undefined,
+    from?: SpanImpl,
   ): unknown {
     if (this.released || !this.options.graceful) raise("Disposed", { reason: "scope is closed" });
 
     const previous = activeHookOwner;
     activeHookOwner = this.layer;
     try {
-      return super.invoke(op, call, caller);
+      return super.invoke(op, call, caller, from);
     } finally {
       activeHookOwner = previous;
     }
@@ -8290,7 +8299,23 @@ class Capsules {
   static lastDepends: Scope.Depends | undefined = undefined;
   /** The label of the capsule whose hook runs now: a span with no parent takes it (#79). */
   declare static capsule: string | undefined;
+  /** The start or close span a worker run's root links, until that root opens (ADR 0196). */
+  declare static linked: SpanImpl | undefined;
   static lastRoutes: ExtRoutes | undefined = undefined;
+
+  /** A worker run's root takes one `link` event, to the span in {@link Capsules.linked}, as a
+   * transport writes it (ADR 0076, 0196); `+sampled` is the flag's last digit. */
+  static link(span: SpanImpl): void {
+    const from = Capsules.linked;
+    if (from === undefined) return;
+
+    Capsules.linked = undefined;
+    span.events.push({
+      name: "link",
+      time: span.start,
+      attributes: { traceparent: `00-${from.traceId}-${from.spanId}-0${+from.sampled}` },
+    });
+  }
 
   static inlineFirst(routes: ExtRoutes, depends: Scope.Depends): ExtRoutes {
     if (Capsules.inlines.get(depends) !== routes) {
@@ -8311,6 +8336,8 @@ class Capsules {
   static mark(span: SpanImpl, unit: object | undefined, above: unknown): SpanImpl {
     const owner = (Object(unit) as Exported).capsule?.label ?? above;
     if (owner !== undefined) span.attributes.capsule = owner;
+
+    Capsules.link(span);
 
     const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
     if (facts === undefined) return span;
