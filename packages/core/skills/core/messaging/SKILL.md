@@ -188,7 +188,7 @@ export const outbox = capsule({
       void run(
         pump,
         {},
-        { role: "handler", explain: "One send per tick" },
+        { role: "worker", explain: "One send per tick" },
       );
     },
   },
@@ -197,6 +197,10 @@ export const outbox = capsule({
 
 - `settle` gives the failure as a value, so one
   bad item never stops the pump.
+- The pump runs on after `start`, so its role is
+  `worker`: its span is the root of its own
+  trace, with a link to the start span
+  (ADR 0196).
 - The pump sleeps on the scope's closing signal,
   not on `ctx.signal`. `ctx.signal` stays live
   in a graceful close, so a sleep on it holds

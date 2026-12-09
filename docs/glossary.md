@@ -186,7 +186,7 @@ The copied client has no frame, config tag, or retry.
 - **handle** (of a capsule) — What `capsule()` returns: a binding itself, and a function that fills the config. Each export sits on it: `mail.enqueue`.
 - **binding** — What a call of the handle returns, `mail({ smtpUrl })`; what `createScope({ capsules })` installs. Its exports are the same objects as the handle's.
 - **record** — `scope.capsules`: one line per installed binding, in install order, with its `config` (a secret shows `"[hidden]"`), its `exports`, and the units it `loaded`. Live at any moment.
-- **meta** — `{ role, explain }` on a hook's `load`, `run`, or `settle`: what devtools show. `role` is `setup`, `worker`, `handler`, or `state`.
+- **meta** — `{ role, explain }` on a hook's `load`, `run`, or `settle`: what devtools show. `role` is `setup`, `worker`, `handler`, or `state`. On a `run`, `worker` also means the run goes on after the hook that started it: from a start or close hook it is the root of its own trace, with a link to that hook's span (ADR 0196).
 - **CapsuleMissing** — The error a scope raises when it first touches an exported unit whose capsule it does not install, before any work.
 
 ## Extensions (core, ADR 0050; replaced by capsules, ADR 0121)

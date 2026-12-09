@@ -264,6 +264,16 @@ export const portLink = capsule({
   its deps come through the graph.
 - `closing` takes the listener off when the scope
   closes.
+- A `run` inside `start` is a child of the start
+  span. A short run, such as a warm-up, says
+  `role: "setup"`.
+- A run that goes on after `start`, such as a
+  loop or a stream, says `role: "worker"`. It is
+  the root of its own trace, with a `link` event
+  that names the start span (ADR 0196). A worker
+  run from a `close` hook links the close span.
+- A worker run from a `run` hook stays a child of
+  the run it is in.
 - A run with a `signal`, such as
   `run(pump, { signal: closing }, note)`, only
   stops on that signal. Its cell writes land

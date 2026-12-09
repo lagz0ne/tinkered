@@ -191,3 +191,38 @@ const pump = capsule({
    1 to 6, the site's O3, the glossary row
    "meta", the `core/capsule` skill, the
    changelog; both sizes on the card.
+
+## As built
+
+Card core/worker-root, 2026-12-09.
+
+- A hook's `run` with `role: "worker"` hands
+  Core the hook's own span. Core opens the run
+  with no parent, and the run's first span takes
+  one `link` event to that span.
+- A run hook has no span of its own. So its
+  worker run gets no link and stays a child of
+  the run it is in (decision 5).
+- The link holds after the hook's span ended
+  too. A keyed part opens its stream when a
+  reader joins it, after start. A plain key's
+  stream opens again after start. So every
+  round of a stream, plain or keyed, links the
+  start span. Decision 1 speaks of an open span
+  only; a run after the span ended was a root
+  already.
+- The link's last field is the hook span's
+  sampled flag, as `transport.protocol` writes
+  a `traceparent`. The test build wrote `01`
+  always.
+- remoteData installs its rpc wire first, so
+  its cells' capsule is `remoteData[2]`. The
+  stream runs link `remoteData[2].start`.
+- A root that joined a remote trace
+  (`createScope({ trace })`) gives that trace
+  to every span with no parent. A worker run
+  there has no local parent, but it stays in
+  the remote trace. It is not a new trace.
+- Size: 24195 B to 24305 B without rpc, 35097 B
+  to 35236 B with rpc. The test build cost less;
+  it had no close hook path and a fixed flag.

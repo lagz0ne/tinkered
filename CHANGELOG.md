@@ -9,6 +9,25 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A worker run from a start hook is its own trace
+(#113, ADR 0196).
+
+- `@tinkered/core`: a hook's `run` with
+  `role: "worker"` from a start or close hook is
+  the root of a new trace. Its span has one
+  `link` event that names the hook's span.
+- A `setup`, `handler` or `state` run stays a
+  child of the start span. A worker run from a
+  `run` hook stays a child of its run.
+- remoteData's stream runs are workers. Each
+  round of a key's stream, and of a keyed part's
+  stream, is its own trace.
+- Upgrade: a worker run in a start hook leaves
+  the start trace. A short run in start says
+  `role: "setup"` to stay a child.
+
 ## 0.39.3
 
 A lost link is data, and the skills say how a
