@@ -507,6 +507,7 @@ New sections are lists, one term per item (vertical layout,
 
 - **rpc** — `rpc(name, contract)`: a capsule with typed calls (`answer`, `stream`). Each call goes through a transport.
 - **remoteData** — `remoteData({ cell })`: a capsule that sends a server cell's value to each client that watches it.
+- **initial (of a board)** — `board({ read, initial })`: the values a reading root starts with, by key, as the page got them in its HTML. A given part is `ready` at its first reader (ADR 0184, as TanStack Query `hydrate`).
 - **contract** — The `input` and `output` of one rpc call. Each takes any Standard Schema value (zod, valibot, arktype).
 - **protocol** — The meaning that rpc and remoteData share, in values: the faults, the route table, `meta` and `renew`, and the lifecycle hooks. `transport.protocol` in code. It sees no text (ADR 0154).
 - **rpc transport** — A capsule pair that carries the protocol: the client exports `call` and `watch` (both required, ADR 0140); the server serves its routes. Also called a backend.

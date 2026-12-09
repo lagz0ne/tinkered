@@ -178,6 +178,9 @@ const list = useData(
 - `sea.board({ read, refetchInterval: { waves:
 30_000 } })` makes each part in use ask again
   every 30 s. With none, it never asks by time.
+- `sea.board({ read, initial })` starts the
+  cells with values the page got in its HTML
+  (data skill, "Start from the page's HTML").
 - A call ends at its reply, as a TanStack Query
   mutation. To see your own write at once, run
   `board.invalidate` on its part after the call.

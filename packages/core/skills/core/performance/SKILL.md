@@ -213,7 +213,11 @@ board does not change.
   page of a canvas in: about 260 B a frame,
   and a page switch needs no socket.
 
-Board support for first data is #106.
+A board can take the first data itself:
+`board({ read, initial })` (data skill,
+"Start from the page's HTML"). Keep the link
+when the app owns it, or when a page switch
+must read from the HTML too.
 
 ## Open the socket early
 

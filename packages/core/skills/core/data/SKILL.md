@@ -306,6 +306,49 @@ await server.close();
 - With the part held, the page's first read is
   `ready`. No route loader is needed.
 
+### Start from the page's HTML
+
+The server can put the first data of a page in
+its HTML. Then the page draws before the socket
+opens. The socket only brings the changes.
+
+```ts no-check
+// cmds/browser.tsx
+const tag = document.getElementById("data");
+const page = JSON.parse(tag?.textContent ?? "{}");
+
+capsules: [
+  ws.client({ url }),
+  sea.board({
+    read: ws.client,
+    initial: {
+      me: page.me,
+      waves: [
+        {
+          read: "where",
+          part: { room: page.room },
+          members: page.waves,
+        },
+      ],
+    },
+  }),
+],
+```
+
+- A plain key starts with its value. The start
+  does not wait for its stream.
+- A keyed part is `ready` at its first reader.
+  Its stream then opens and asks, as before.
+- A given part is ready once. A later reader
+  of the part waits for an answer.
+- A value or a part that fails the cell's
+  parse is left out, with a warn log line.
+  That key or part then waits for its stream.
+- On the server, read the data through the same
+  guards as a socket read.
+- Escape `<` in the JSON, and send the page
+  with `cache-control: no-store`.
+
 ### Say where a write lands
 
 A write from a session stays in that session. The
