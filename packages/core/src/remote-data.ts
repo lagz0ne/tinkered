@@ -1,4 +1,4 @@
-import { raise } from "./errors";
+import { isError, raise } from "./errors";
 import { capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
 import { channel, rpc } from "./rpc";
@@ -20,8 +20,18 @@ type Read = { readonly call: Call; readonly watch: Watch };
 
 /** The job, picked by the config: serve the cells here, or fill them from a backend. */
 type Job<D = Cells> =
-  | { readonly serve: true; readonly load?: Loads<D>; readonly read?: never }
-  | { readonly read: Read; readonly refetchInterval?: Intervals<D>; readonly serve?: never };
+  | {
+      readonly serve: true;
+      readonly load?: Loads<D>;
+      readonly read?: never;
+      readonly initial?: never;
+    }
+  | {
+      readonly read: Read;
+      readonly refetchInterval?: Intervals<D>;
+      readonly initial?: Initial<D>;
+      readonly serve?: never;
+    };
 
 /** The lifecycle hooks go to the wire: rpc runs them, on each side, per key. */
 type Config<D = Cells> = Job<D> & Hooks;
@@ -44,6 +54,30 @@ type Load = Readonly<Record<string, Operation.Handle<unknown, any> | undefined>>
 type Intervals<D> = {
   readonly [K in keyof D as D[K] extends Data.Keyed<any, any> ? K : never]?: number;
 };
+
+/** One part a reader gets at start, as the server would answer its ask: its read, its part, its
+ * window, and its members (ADR 0184). */
+type GivenPart<V> = {
+  readonly read: "of" | "where";
+  readonly part: Data.Key;
+  readonly window?: Exclude<Data.Key, string>;
+  readonly members: readonly V[];
+};
+
+/**
+ * By key: the value a reading root starts with, as TanStack Query's `hydrate` (ADR 0184). A
+ * plain key takes its value, and does not hold the start; a keyed key takes a list of parts, and
+ * each part is `ready` at its first reader. The stream of each key then opens as without it.
+ */
+type Initial<D> = {
+  readonly [K in keyof D]?: D[K] extends Data.Keyed<infer V, any>
+    ? readonly GivenPart<V>[]
+    : D[K] extends Data.Cell<infer V>
+      ? V
+      : never;
+};
+
+type Given = Readonly<Record<string, unknown>>;
 
 /** What a keyed key's stream takes and its signal names, and what its ask takes (ADR 0137):
  * one member (`of` a key) or one part (`where` a part). */
@@ -324,6 +358,7 @@ type Shape = {
   readonly load: Tag.Presence<Load>;
   readonly read: Tag.Presence<Read>;
   readonly refetchInterval: Tag.Presence<Readonly<Record<string, number | undefined>>>;
+  readonly initial: Tag.Presence<Given>;
 };
 
 type StartEvent = Omit<Capsule.Events["start"], "config"> & { readonly config: Shape };
@@ -548,6 +583,18 @@ const steps = resource({
         mark(key, null);
       };
 
+      /** A given value (ADR 0184): set when it fits the cell's parse. A misfit is left out, with
+       * a log line: the key then waits for its stream, as with no value given. */
+      const seed = (key: string, value: unknown) => {
+        const checked = fits(def, key, value);
+        if (!checked.ok) {
+          log.warn("remoteData initial value refused", { address: key, why: checked.why });
+          return false;
+        }
+        load(def.made[key]!, meta).set(checked.value);
+        return true;
+      };
+
       /** One round of a key's stream, until it ends: the fault it ended with, or null. */
       const round = async (key: string, first: () => void): Promise<RemoteFault | null> => {
         const done = new AbortController();
@@ -630,18 +677,21 @@ const steps = resource({
         callAll(asked);
       };
 
-      return { mark, set, round, loop };
+      return { mark, set, seed, round, loop };
     };
 
-    /** Starts every key's loop; resolves once each has its first value or fault. */
-    const keep = (def: Def, keys: ReturnType<typeof reader>) =>
+    /** Starts every key's loop; resolves once each has its first value or fault. A key with a
+     * given value that fits has it now, so it does not wait (ADR 0184). */
+    const keep = (def: Def, keys: ReturnType<typeof reader>, given: Given) =>
       Promise.all(
         def.keys
           .filter((key) => !def.keyed.has(key))
           .map(
             (key) =>
               new Promise<void>((done) => {
+                const seeded = Object.hasOwn(given, key) && keys.seed(key, given[key]);
                 void keys.loop(key, done);
+                if (seeded) done();
               }),
           ),
       );
@@ -657,11 +707,27 @@ const steps = resource({
       key: string,
       mark: (k: string, e: RemoteFault | null) => void,
       states: States,
+      given: readonly GivenPart<unknown>[],
     ) => {
       const { run, clock, signal, log, config } = event;
       const every = (config.refetchInterval as { value?: Record<string, number> }).value?.[key];
       const cell = event.load(def.made[key]!, meta) as unknown as Keyed;
       const joined = new Map<string, Joined>();
+      /** The given parts not yet in use: each is `ready` at its first reader, once (ADR 0184). */
+      const seeded = new Set<string>();
+      for (const part of given) {
+        const asked: Ask = part.window
+          ? { read: part.read, part: part.part, window: part.window }
+          : { read: part.read, part: part.part };
+        try {
+          cell.answer(asked.read, asked.part, part.members, () => false, asked.window);
+          seeded.add(partSlot(key, asked));
+        } catch (error) {
+          if (!isError(error, "DataValidationFailed")) throw error;
+          log.warn("remoteData initial value refused", { address: key, part: part.part });
+        }
+      }
+
       /** Sets the state of a part, and of each part in use that it holds whole. With `member`, it
        * also reaches each part in use that holds a member of it: an ask's fault is a fault of
        * every part it asked for, but one member does not make a part ready, and a part's stream
@@ -844,18 +910,24 @@ const steps = resource({
         if (every) tick(part, every).catch(() => undefined);
       };
 
+      /** A part's first holder: the part rides a part in use that holds it whole, or opens its own
+       * stream. A given part starts `ready`, once (ADR 0184). */
+      const join = (made: Joined, at: string) => {
+        made.rides = coverOf(made.ask);
+        joined.set(at, made);
+
+        const cover = made.rides && states.of({ at: partSlot(key, made.rides.ask) }).get();
+        const start: PartState = seeded.delete(at) ? { status: "ready" } : { status: "pending" };
+        if (!signal.aborted) states.set({ ...(cover ?? start), at });
+        if (!made.rides) own(made);
+      };
+
       /** One holder of a part: a reader of the part, or a watch of its status (ADR 0164). */
       const use = (read: "of" | "where", part: Data.Key, window?: Ask["window"]) => {
         const asked: Ask = window ? { read, part, window } : { read, part };
         const at = partSlot(key, asked);
         const made = joined.get(at) ?? { refs: 0, ask: asked, stop: new AbortController() };
-        if (made.refs++ === 0) {
-          made.rides = coverOf(asked);
-          joined.set(at, made);
-          const cover = made.rides && states.of({ at: partSlot(key, made.rides.ask) }).get();
-          if (!signal.aborted) states.set({ ...(cover ?? { status: "pending" }), at });
-          if (!made.rides) own(made);
-        }
+        if (made.refs++ === 0) join(made, at);
         return () => {
           if (--made.refs > 0) return;
           made.stop.abort();
@@ -878,20 +950,25 @@ const steps = resource({
 
     /** Read: fill every cell from the backend, then keep it fresh. */
     const readStart = async (def: Def, event: StartEvent) => {
-      const { next, load } = event;
+      const { next, load, config } = event;
 
       // A fault on the first value does not fail start: the cell keeps its initial value, and
       // `board.faults` shows the fault.
       const keys = reader(def, event);
       const states = load(def.states, meta) as unknown as States;
+      const given: Given = config.initial.present ? config.initial.value : {};
+      const partsOf = (key: string) => (given[key] ?? []) as readonly GivenPart<unknown>[];
       const uses = new Map(
-        [...def.keyed].map((key) => [key, readKeyed(def, event, key, keys.mark, states)]),
+        [...def.keyed].map((key) => [
+          key,
+          readKeyed(def, event, key, keys.mark, states, partsOf(key)),
+        ]),
       );
       states.listen((_, part) => {
         const { key, read } = part[holding];
         return uses.get(key)!(read.read, read.part, read.window);
       });
-      await keep(def, keys);
+      await keep(def, keys, given);
       return next();
     };
 
@@ -962,6 +1039,7 @@ export function remoteData<const D extends Cells>(cells: D) {
   const refetchKey = tag<Readonly<Record<string, number | undefined>>>({
     label: `${name}.refetchInterval`,
   });
+  const initialKey = tag<Given>({ label: `${name}.initial` });
 
   const state = data<Served | null>({ label: `${name}.state`, initial: null });
   /**
@@ -1195,6 +1273,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       load: loadKey.optional,
       read: readKey.optional,
       refetchInterval: refetchKey.optional,
+      initial: initialKey.optional,
     },
     exports: { ...made, faults, states, drop, invalidate } as unknown as {
       drop: typeof drop;
