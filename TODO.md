@@ -25,10 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **skills/harness-rules** — GitHub #115 (Duke 2026-12-09 05:42 UTC: option B, an outside package on ADR 0177 to 0179; no `@tinkered/harness` in this repo now). The port of an agent loop to Core found four facts that the issue calls "a rule for the skill". Each goes in the Core skill that teaches its unit, once a probe on main shows it. (1) An operation's signal does not reach the runs it starts: pass `signal` to the inner run, or a watch holds the scope. (2) The raw handles of a slot (label, tags, input) come only in a start hook: `depends` gives controllers. (3) An operation that returns another operation's answer gets all of its kinds as exits: give the inner one its own kind. (4) A span has no call tags: a step writes its own attributes on its span.
-  Next: an Opus writer, once `core/worker-root` is in Review.
-  Verify: one probe per fact, run on main, with its output on the card; a fact that its probe does not show is left out and named; `vp run skills` and `vp run prose` green; #115 closed with the map.
-
 - **template/gates-node** — tinker-app's `gates` workflow is red since ad9e26c (2026-12-01): 4 runs, the last on ab3ff22. Its "Block node" step makes every later `node` call fail, and since ADR 0190 `check:plain` runs `tinker check` on Node. The run stops there with "node called: this app runs on Bun only". Found while pushing `template/agent-run-line`.
   Next: Duke picks. A (the lead's pick): run `check:plain` before the block step, with a comment that names ADR 0190; the block still guards the app's own scripts. B: the block step lets `tinker` through. C: drop the block.
   Verify: a `gates` run on tinker-app's main is green.
@@ -116,10 +112,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/worker-root** — #113, ADR 0196 (Duke 2026-12-09 05:42 UTC: option B). A hook's `run` with `role: "worker"`, called while the capsule's start or close span is open, is the root of its own trace, with a `link` event that names the hook's span. Every other role stays a child (ADR 0187 6). remoteData's two stream runs become workers, so each `ws.watch` is one trace per client life again.
-  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer in `../tinkered-worker-root`, branch `core/worker-root`.
-  Next: the writer builds it from the test build (branch `spike/113-worker-root`, `de268c39` and `68acb563`); then the Opus reviewer; then the lead's gate and the bump.
-  Verify: one test per ADR 0196 decision 1 to 6 at the public seam, red without its code; the site's O3 test says one trace per watch; `vp check`, `vp run -r test` and the size check green; both sizes on the card (the test build: 95 B and 118 B more); the `mutation` run on the bump is green; #113 closed with the release.
+- **skills/harness-rules** — GitHub #115 (Duke 2026-12-09 05:42 UTC: option B, an outside package on ADR 0177 to 0179; no `@tinkered/harness` in this repo now). The port of an agent loop to Core found four facts that the issue calls "a rule for the skill". Each goes in the Core skill that teaches its unit, once a probe on main shows it. (1) An operation's signal does not reach the runs it starts: pass `signal` to the inner run, or a watch holds the scope. (2) The raw handles of a slot (label, tags, input) come only in a start hook: `depends` gives controllers. (3) An operation that returns another operation's answer gets all of its kinds as exits: give the inner one its own kind. (4) A span has no call tags: a step writes its own attributes on its span.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer in `../tinkered-harness-rules`, branch `skills/harness-rules`.
+  Next: the writer's report; the lead reads each probe and each skill line, runs the gate, lands.
+  Verify: one probe per fact, run on main, with its output on the card; a fact that its probe does not show is left out and named; `vp run skills` and `vp run prose` green; #115 closed with the map.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -127,6 +123,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **core/worker-root** — #113, ADR 0196 (Duke 2026-12-09 05:42 UTC: option B). A hook's `run` with `role: "worker"`, called while the capsule's start or close span is open, is the root of its own trace, with a `link` event that names the hook's span. Every other role stays a child (ADR 0187 6). remoteData's two stream runs become workers, so each `ws.watch` is one trace per client life again.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer. Branch `core/worker-root` in `../tinkered-worker-root`, head `bbe91031`, 4 commits on main `e995761f`, not pushed.
+  Seen: the writer's report of the whole gate after its rebase (`GATE DONE fail=0`, Core 1574 tests); sizes 24305 B without rpc and 35236 B with rpc (main 24195 and 35097). Its tests for decisions 1, 2, 4 and 6 and the site's O3 were red on main's code; 3 and 5 pin today's rule and are red with a mutant.
+  Open for the fix round: the build also writes the link after the hook's span has ended, and ADR 0196 decision 1 says "while the span is open".
+  Next: the Opus convention-review, one fix round, the lead's gate, the bump.
+  Verify: one test per ADR 0196 decision 1 to 6 at the public seam, red without its code; the site's O3 test says one trace per watch; `vp check`, `vp run -r test` and the size check green; both sizes on the card; the `mutation` run on the bump is green; #113 closed with the release.
 
 - **cli/first-page** — ADR 0194 (Duke 2026-12-09 02:50 UTC: option A; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
   Owner: Claude lead (thread "Check the hono latest release"); Opus writer. Branch `cli/first-page` in `../tinkered-cli-first-page`, head fb993eda, 5 commits on main 1b951960, not pushed.

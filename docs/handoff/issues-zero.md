@@ -32,21 +32,26 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
+
 - `core/worker-root` (#113, ADR 0196) is in
-  Doing. An Opus writer works in
-  `../tinkered-worker-root`. Its brief is
-  `brief-113.md` in the hub folder below.
-- Then: the Opus reviewer, one fix round, the
-  lead's gate, a bump. #113 closes with the
-  release.
+  Review. The branch is in
+  `../tinkered-worker-root`, not pushed.
+  The briefs are `brief-113.md` and
+  `review-113.md` in the hub folder below.
+- Then: the reviewer's verdict, one fix round,
+  the lead's gate, a bump. #113 closes with
+  the release.
+- The fix round makes the link strict: only
+  while the hook's span is open (ADR 0196 1).
+- `skills/harness-rules` (#115) is in Doing.
+  An Opus writer works in
+  `../tinkered-harness-rules`. Its brief is
+  `brief-115.md`.
 
 ## Next steps
 
-1. #115: the card `skills/harness-rules` is in
-   Ready. Its brief is `brief-115.md`. Start
-   its Opus writer in
-   `../tinkered-harness-rules` once
-   `core/worker-root` is in Review.
+1. #115: read each probe and each skill line
+   of the writer's report, run the gate, land.
 2. Close #115 with the map when its skill
    lines are on main.
 3. Remove `../tinkered-spike-113` and its
