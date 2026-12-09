@@ -22,7 +22,7 @@ GitHub release; the
 to run which command, then all of them
 (ADR 0194).
 
-````text
+```text
 tinker: the check for an app an agent writes.
 
 After each edit:
@@ -46,7 +46,8 @@ Commands:
   tinker skill list
   tinker skill load <skill>
   tinker upgrade [root] [--from <version>]
-More on one: tinker <command> --help```
+More on one: tinker <command> --help
+```
 
 - `tinker <command> --help` prints the usage
   of one command, and what it does. `-h` and
@@ -55,15 +56,15 @@ More on one: tinker <command> --help```
 - A bare `tinker` prints the first page to
   stderr, with exit `2`: it ran nothing.
 
-A wrong call prints three lines to stderr,
-with exit `2`: what is wrong, the usage of
-that command, and where to read more.
+A wrong call prints to stderr, with exit `2`:
+what is wrong, the usage of that command, and
+where to read more.
 
 ```text
 tinker graph: no flag --json.
 usage: tinker graph [root] [--write]
 More: tinker graph --help
-````
+```
 
 An unknown command prints the command list.
 A word from another tool also gets what to

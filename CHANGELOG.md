@@ -30,8 +30,6 @@ the first page (ADR 0194).
   run in their place.
 - A help text or a wrong call has no notice,
   and starts no fetch.
-- A flag may come before any command:
-  `tinker --json pins` runs `pins`.
 - No API change. The exit codes stay.
 
 ## 0.38.1

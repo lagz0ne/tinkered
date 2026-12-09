@@ -209,7 +209,7 @@ Card `cli/first-page`, 2026-12-09.
 
 - A command's help is its usage lines, a blank
   line, then its part of the old text.
-- The old lines keep their width: up to 98
+- The old lines keep their width: up to 94
   characters.
 - The part of `skill` is new. It says what
   `list` prints, what `load` takes, and that a
@@ -231,6 +231,8 @@ Card `cli/first-page`, 2026-12-09.
   `tinker pins: --since needs a value.`
 - A value on a flag that takes none:
   `tinker pins: --json takes no value.`
+- `pins` or `upgrade` after a flag:
+  `tinker pins: pins comes before its flags.`
 
 Each names `tinker <command>`, so a wrong
 `skill load` names `tinker skill`. The two
@@ -249,26 +251,26 @@ The largest wrong call is `tinker init`, at
 
 ### Decision 6
 
-- Each answer wraps under 50 characters, as
-  decision 5 wraps `dev`.
-- A command prints in backticks, a file name
-  bare, as decision 5 prints them.
-- The answer of `skills` starts with a capital:
-  "The command is `tinker skill list`."
+The table prints as decision 5 prints `dev`:
+each line under 50 characters.
 
 ### Not in the decision
 
 - A call with only flags, such as
-  `tinker --json`, is a bare `tinker`: the
-  first page on stderr, exit 2.
-- The command is the first word that is no
-  flag, for every command. Before, `pins` and
-  `upgrade` ran only as the first word, so
-  `tinker --json pins` was a wrong call. Now it
-  runs.
-- `--help` or `-h` anywhere asks for help:
-  `tinker check . --json -h` prints the help of
-  `check`.
+  `tinker --json`, is a bare `tinker`
+  (decision 2): the first page on stderr,
+  exit 2.
+- `pins` and `upgrade` run only as the first
+  word, as before. After a flag, one is a wrong
+  call: `tinker --json pins` and
+  `tinker --from 1.0.0 upgrade` print
+  `tinker pins: pins comes before its flags.`
+  and its `upgrade` twin.
+- `check`, `graph` and `skill` read a flag
+  before them, as before.
+- `--help` or `-h` after a command asks for its
+  help (decision 3): `tinker check . --json -h`
+  prints the help of `check`.
 - `tinker help deploy` and
   `tinker deploy --help` are the unknown
   command `deploy`.
