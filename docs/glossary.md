@@ -526,6 +526,7 @@ New sections are lists, one term per item (vertical layout,
 - **kind gate** — The rule `tinker/kind`: a page reads a call's answer through a `switch` with a case for each `kind` and no `default`, so a new kind fails `tsc` and lint (ADR 0156).
 - **cast gate** — The rule `tinker/cast`: no `as` but `as const`, no `!`, no `any`; the writer narrows or parses (ADR 0156).
 - **correction loop** — An agent edits, the harness runs `tinker check`, the finding prints its fix from the skill, and the agent edits again until the check prints `OK` (ADR 0156).
+- **first page** — The text `tinker --help` prints: when to run which command, then the command list (ADR 0194).
 - **exit** — One way out of an operation, as the return type of its `run` declares it: each `kind` of an answer, `refused` for a hook's refusal, or `value` for every other return (ADR 0159).
 - **`session.id`** — The span attribute that names a span's session: a number per root, given when the session opens with a tap on; `Scope.Handle.id` reads it (ADR 0162, after OpenTelemetry's `session.id`).
 - **`tinker.exit`** — The span attribute that names how an operation ended `ok`: the answer's `kind`, or `refused`; absent for a plain value (ADR 0162).
