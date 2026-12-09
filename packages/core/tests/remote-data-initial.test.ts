@@ -6,7 +6,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { capsule, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 type Task = { project: string; id: string; title: string };
@@ -42,29 +42,49 @@ afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
 });
 
-const until = async (ok: () => boolean) => {
-  for (let tries = 0; !ok(); tries++) {
-    if (tries > 300) throw new Error("timed out");
-    await new Promise((done) => setTimeout(done, 10));
-  }
-};
+/** Resolves once `ok` holds for the reader's value: a watch of it, not a timer. */
+const until = <T>(
+  reader: { get(): T; watch(on: () => void): () => void },
+  ok: (value: T) => boolean,
+) =>
+  new Promise<void>((done) => {
+    const check = () => {
+      if (!ok(reader.get())) return;
+      stop();
+      done();
+    };
+    const stop = reader.watch(check);
+    check();
+  });
 
 /** A server whose store has tasks in p1, p2 and p3, `me` "ann" and `team` "core". The stream of
- * each key in `held` waits for `release`. Each load's input goes to `asked`, each stream's key to
- * `seen`, and each client log line to `logs`. */
+ * each key in `held` waits for `release`; `reached` settles when the first of them opens. Each
+ * load's input goes to `asked`, and each client log line to `logs`. `passed` says whether a
+ * client's start has gone past the board: capsules start in list order. */
 async function boot(...held: string[]) {
   const rows = [task("p1", "a"), task("p2", "b"), task("p3", "c"), task("p3", "d")];
   const asked: unknown[] = [];
-  const seen: string[] = [];
   const logs: Observe.Log[] = [];
   let release = () => undefined as void;
   const gate = new Promise<void>((done) => (release = done));
+  let heard = () => undefined as void;
+  const reached = new Promise<void>((done) => (heard = done));
+  let past = false;
+  const after = capsule({
+    label: "given.after",
+    hooks: {
+      start: () => {
+        past = true;
+      },
+    },
+  });
   const guard = operation({
     label: "given.guard",
     input: transport.hook.start,
     run: async (_, { input }) => {
-      seen.push(input.key);
-      if (held.includes(input.key)) await gate;
+      if (!held.includes(input.key)) return;
+      heard();
+      await gate;
     },
   });
   const load = operation({
@@ -102,12 +122,12 @@ async function boot(...held: string[]) {
   const client = async (initial: Initial) => {
     const scope = await createScope({
       observe: { log: (entry) => void logs.push(entry) },
-      capsules: [memory.client({ peer: server }), board({ read: memory.client, initial })],
+      capsules: [memory.client({ peer: server }), board({ read: memory.client, initial }), after],
     }).ready;
     closers.push(() => scope.close());
     return scope;
   };
-  return { asked, seen, logs, release, client };
+  return { asked, reached, logs, release, client, passed: () => past };
 }
 
 /** A reader kept in use until `stop`, with the state of its part. */
@@ -138,18 +158,18 @@ test("a given plain key has its value at ready, and its stream's first push sets
   app.release();
 
   expect(atReady).toBe("from the page");
-  await until(() => tab.resolve(board.me).get() === "ann");
+  await until(tab.resolve(board.me), (name) => name === "ann");
 });
 
 test("a plain key that is not given still holds the start, beside one that is given", async () => {
   const app = await boot("me", "team");
 
   const started = app.client({ me: "from the page" });
-  await until(() => app.seen.includes("team"));
-  const early = await Promise.race([started.then(() => "ready"), Promise.resolve("waiting")]);
+  await app.reached;
+  const early = app.passed();
   app.release();
 
-  expect(early).toBe("waiting");
+  expect(early).toBe(false);
   expect((await started).resolve(board.team).get()).toBe("core");
 });
 
@@ -189,7 +209,7 @@ test("a given part is ready at its first reader with no ask before it; then its 
 
   expect(before).toBe(0);
   expect(reader.status()).toBe("ready");
-  await until(() => reader.get()[0]?.title === "a");
+  await until(tab.resolve(p1), (list) => list[0]?.title === "a");
   expect(reader.status()).toBe("ready");
   reader.stop();
 });
@@ -204,7 +224,7 @@ test("a given part is ready once: after its last reader leaves, a new reader is 
   const reader = watch(tab, p1);
 
   expect(reader.status()).toBe("pending");
-  await until(() => reader.status() === "ready");
+  await until(tab.resolve(board.status(p1)), (state) => state?.status === "ready");
   expect(reader.get()).toEqual([task("p1", "a")]);
   reader.stop();
 });
@@ -230,7 +250,7 @@ test("a given part that fails the parse is left out with one warn line; the part
     [task("p2", "b", "page b")],
     task("p3", "c", "page c"),
   ]);
-  await until(() => bad.status() === "ready");
+  await until(tab.resolve(board.status(p1)), (state) => state?.status === "ready");
   expect(bad.get()).toEqual([task("p1", "a")]);
   for (const read of [bad, before, after]) read.stop();
 });
@@ -238,12 +258,12 @@ test("a given part that fails the parse is left out with one warn line; the part
 test("a given plain value that fails the parse is left out with one warn line, and holds the start", async () => {
   const app = await boot("me");
 
-  const started = app.client(JSON.parse(`{"me": 5}`));
-  await until(() => app.seen.includes("me"));
-  const early = await Promise.race([started.then(() => "ready"), Promise.resolve("waiting")]);
+  const started = app.client(JSON.parse(`{"me": 5, "team": "from the page"}`));
+  await app.reached;
+  const early = app.passed();
   app.release();
 
-  expect(early).toBe("waiting");
+  expect(early).toBe(false);
   expect((await started).resolve(board.me).get()).toBe("ann");
   expect(app.logs.filter((l) => l.level === 40)).toEqual([
     expect.objectContaining({ attributes: expect.objectContaining({ address: "me" }) }),
