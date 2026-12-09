@@ -127,7 +127,7 @@ test(
         `todo.add=mail.api/todo.add} ${rpcTail}`,
       "capsule mail.board exports{count=todo.count,drop=remoteData.drop,faults=remoteData.faults," +
         "invalidate=remoteData.invalidate,states=remoteData.states,todos=todo.list} " +
-        "governs{count,todos} config{load,read,refetchInterval,serve} hooks{session,start,write}",
+        "governs{count,todos} config{initial,load,read,refetchInterval,serve} hooks{session,start,write}",
       "capsule mail.board.wire exports{answer=remoteData.answer," +
         "count=mail.board.wire/count,stream=remoteData.stream," +
         `todos.ask=mail.board.wire/todos.ask,todos=mail.board.wire/todos} ${rpcTail}`,
