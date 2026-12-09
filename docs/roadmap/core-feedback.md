@@ -1178,3 +1178,84 @@ const broken = resource({
 - Ask: pass the error to `closeSpan` there.
 
 State: open, first asker.
+
+## Pointer intent took a capsule and three operations — 2026-11-28
+
+Asked by omarchy-mail (GitHub #85, on 0.31.14).
+
+- Want: rest on a row for 420 ms, then a card
+  shows. A scroll, a click or a key closes it.
+- React would use one `useState`, a timer and
+  an effect.
+- Built: a cell, three operations and a capsule
+  with five document listeners
+  (`src/mail/peek.ts`, 143 lines).
+- Good: each operation has its exits and a test
+  with no DOM. The flow is on spans.
+- Cost: about 4 times the code. Rows reach the
+  capsule by a `data-id` attribute and a
+  selector string. The timers live in the
+  hook's closure.
+- Ask: a recipe for pointer intent in a skill,
+  or a way for a component to hand its element
+  to a capsule.
+- Open question to Duke, from the issue: is
+  this the intended shape for short-lived UI
+  state?
+
+State: open, first asker.
+
+## No way to keep the last part's rows — 2026-11-28
+
+Asked by omarchy-mail (GitHub #85).
+
+- Want: a change of mailbox shows the old list
+  until the new one has rows. No blank.
+- React has `useDeferredValue`. TanStack Query
+  has `keepPreviousData`.
+- Built: the route loader waits for the new
+  part's first data, and the route has
+  `gcTime: 0`.
+- Since then: #83 (await a part's first data)
+  is closed. ADR 0184 gives a part its first
+  rows from the page. ADR 0195 names "keeping
+  the rows when the window changes" as not in
+  it.
+- Ask: a keep-previous option on `useData`.
+
+State: open, first asker.
+
+## A scope's whole state cannot be read or seeded — 2026-11-29
+
+Asked by easel (GitHub #97, on 0.34.22).
+
+- easel's explorer walks the real operations
+  from a start world. It compares each step
+  with a move table.
+- `preset` seeds cells. The walk read a
+  database with raw SQL.
+- There is no copy of a scope. Each path needs
+  a new server and a replay: 415 servers for
+  91 worlds, 14,706 for 2,127.
+- Ask: read all the state of a scope by unit
+  label, and open a new scope from it. A
+  resource says how its state is read and
+  seeded, or the read fails with its label.
+
+State: open, first asker.
+
+## A unit kind from outside has no record line — 2026-11-29
+
+Asked by easel (GitHub #97).
+
+- A new kind of unit from a package is a
+  foreign export. Core does not mark, check or
+  resolve it. It has no record line and no
+  span.
+- Since then: a marker (ADR 0177) puts a
+  package's fact on a unit, and the graph
+  prints it as a mark line (ADR 0178). The
+  note on #97 shows easel's moves as marks.
+- Ask: a named entry to make a unit kind.
+
+State: open, first asker.

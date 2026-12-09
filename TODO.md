@@ -25,6 +25,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **skills/harness-rules** — GitHub #115 (Duke 2026-12-09 05:42 UTC: option B, an outside package on ADR 0177 to 0179; no `@tinkered/harness` in this repo now). The port of an agent loop to Core found four facts that the issue calls "a rule for the skill". Each goes in the Core skill that teaches its unit, once a probe on main shows it. (1) An operation's signal does not reach the runs it starts: pass `signal` to the inner run, or a watch holds the scope. (2) The raw handles of a slot (label, tags, input) come only in a start hook: `depends` gives controllers. (3) An operation that returns another operation's answer gets all of its kinds as exits: give the inner one its own kind. (4) A span has no call tags: a step writes its own attributes on its span.
+  Next: an Opus writer, once `core/worker-root` is in Review.
+  Verify: one probe per fact, run on main, with its output on the card; a fact that its probe does not show is left out and named; `vp run skills` and `vp run prose` green; #115 closed with the map.
+
 - **template/gates-node** — tinker-app's `gates` workflow is red since ad9e26c (2026-12-01): 4 runs, the last on ab3ff22. Its "Block node" step makes every later `node` call fail, and since ADR 0190 `check:plain` runs `tinker check` on Node. The run stops there with "node called: this app runs on Bun only". Found while pushing `template/agent-run-line`.
   Next: Duke picks. A (the lead's pick): run `check:plain` before the block step, with a comment that names ADR 0190; the block still guards the app's own scripts. B: the block step lets `tinker` through. C: drop the block.
   Verify: a `gates` run on tinker-app's main is green.
@@ -171,6 +175,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/traceparent** — one W3C `traceparent` helper for every package.
   Parked 2026-10-05: no package parses `traceparent` today (hono, http, and nats are gone).
   Restart when a package needs to read or write the header.
+
+- **core/span-clock-reads** — GitHub #24, a parked decision (Duke 2026-10-19: "no trade-off until we know the intention"). With `observe` on, Core reads the clock on span open, on span close and on each log line. Measured on main `d109390`: `currentTimeMillis` self time is 26% of `opobs`, 19.2% of `oplog` and 9.4% of `requestobs`; in a real Start request it was 0.23 to 0.41%. Options: keep it (exact time per event); one read per run, shared by span open, logs and close; a cached time per event-loop turn, as nginx `ngx_time_update`, Linux `CLOCK_MONOTONIC_COARSE` and Envoy's cached `TimeSource` do. Risk: it changes the time resolution in spans and logs (ADR 0034).
+  Restart when: Duke names what the time in a span is for, or a profile of a real app request (not a bench) shows the clock reads above the 0.41% seen in Start.
+
+- **core/resource-observe-off** — GitHub #25, a parked decision. A resource option such as `observe: false`, checked in `openSpan`, as `namespace({ observe: false })` does (ADR 0119). It is a new public option, so an ADR comes first. Measured on tinker-app `e3d44fa` (start-min SSR): 3 of 4 spans per request were Start's own wiring resources (`request.renderLifetime`, `request.close`, `router.tabLifetime`); a test build that skipped them took telemetry under the middleware from 1.64% to 0.07%. Cost: under 40 B gzip, and fewer spans for the inner parts of a framework. Start went out on 2026-11-01 (ADR 0122), so the measured case is gone.
+  Restart when: a package or an app shows the resource spans of its own wiring as a measured cost per request.
+
+- **cli/graph-review-facts** — GitHub #91 (easel). The graph as the source of a design review: the states and moves of a screen, the impact set of a change, an approval that turns to "changed" when its reach changes. Built: view lines (#58), the `tinker/unit-spread` finding for an operation made from a spread (0.35.6), and names in place of most `?`. Open, as the issue lists them on 2026-11-29: A2, the source file on each operation line, as a view line has; A3, the operations each case of a view runs (`runs{denied:home.askAgain}`); A4, the input kinds of an operation (`takes{approve,reject}`); A5, an edge from a view to its child views; A6, a line for each view, also one with no reads and no runs; A7, a contract member to its operation; B, `tinker graph --json`; C, `tinker graph impact <paths>` and `tinker graph reach <view>`; and the cause of the `calls{?}` and `faults{?}` lines in `cli.*` (81 each at 0.34.22).
+  easel's order of value: real names in `uses{}` and `calls{}`, then A5 and A6. Check each item against the CLI README before a start.
+  Restart when: Duke picks one item (one at a time, each its own card), or easel runs its three spikes again and names the item that fails one.
+
+- **cli/stage-facts** — GitHub #97 (easel). A package outside Tinker adds a primitive of its own. Built in 0.36.3: a marker (ADR 0177), a mark line (ADR 0178), a stage from outside (ADR 0179). Open: a facts file of a stage that runs the app, and what `tinker check --write` means for it; who refuses a `?` in a mark; one doc and one skill on how to extend (`core/extend` in the issue).
+  The two Core asks of the issue are rows in [core feedback](docs/roadmap/core-feedback.md): the whole state of a scope, and a unit kind from outside.
+  Restart when: a package's stage needs a committed facts file (easel's explorer is the first one), or a second package asks.
+
+- **harness/package** — GitHub #115. `@tinkered/harness`: an agent loop on Core as a package in this repo (a turn, a door for each tool call, a budget, four guard slots, sessions in a store). Duke 2026-12-09 05:42 UTC: not in this repo now; it is an outside package on ADR 0177 to 0179 (a marker, a mark line, a stage). It is the third try: `@tinker/harness` (ADR 0043) and Tinkerer (ADR 0053) went out on 2026-10-02. The reporter's proof: 159 tests on a fake wire, and a gym of 312 plays inside the noise of pi; their live turns still run on pi. Open in the issue: a pump in a start hook holds the close of the scope until each turn ends.
+  Restart when: a second app asks for the loop, or the reporter's live turns run on it.
 
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
