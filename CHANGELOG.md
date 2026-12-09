@@ -9,13 +9,15 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.38.1
 
-### Core: a reading board starts with given values (#106, ADR 0184)
+A reading board starts with given values (#106,
+ADR 0184).
 
-- `board({ read, initial })` takes the first
-  data of a page, by key, as TanStack Query's
-  `hydrate`. The page puts it in its HTML.
+- `@tinkered/core`: `board({ read, initial })`
+  takes the first data of a page, by key, as
+  TanStack Query's `hydrate`. The page puts it
+  in its HTML.
 - A plain key has its value at `ready`. The
   start does not wait for its first push. The
   push then sets the server's value.
@@ -23,6 +25,8 @@ They move to one version together.
   `{ read, part, window?, members }`. A given
   part is `ready` at its first reader, with
   no network. Its stream then opens and asks.
+- A part is typed by the cell's key: `of`
+  takes a whole key, `where` a part of it.
 - A given part is ready once. After its last
   reader leaves, a new reader waits for an
   answer.
@@ -31,6 +35,12 @@ They move to one version together.
   or part then works as with no value given.
 - A serving board does not take `initial`.
 - No API change for a board without it.
+- `@tinkered/cli`: a board's capsule line in
+  `tinker.graph` lists `initial` in its
+  `config`.
+- Upgrade: an app with a board runs
+  `tinker check --write` once, reads the
+  diff, and commits it.
 
 ## 0.38.0
 
