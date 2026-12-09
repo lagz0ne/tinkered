@@ -20,19 +20,37 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   loads in pages), 2026-12-09. Its build is two
   Ready cards: `core/paged-read`, then
   `skills/paged-read`.
+- Duke picked on 2026-12-09 05:42 UTC: #113 B,
+  the discussions A, #115 B.
+- #24, #25, #85, #91 and #97 closed with a map
+  to the board (`e995761f`): five Parked cards
+  and four rows in core feedback.
+- ADR 0196 is on main (`e995761f`): a worker
+  run from a start hook is its own trace.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
-No build is in flight. The open issues wait
-for Duke's picks.
+- `core/worker-root` (#113, ADR 0196) is in
+  Doing. An Opus writer works in
+  `../tinkered-worker-root`. Its brief is
+  `brief-113.md` in the hub folder below.
+- Then: the Opus reviewer, one fix round, the
+  lead's gate, a bump. #113 closes with the
+  release.
 
 ## Next steps
 
-1. #113: the test build is in
-   `../tinkered-spike-113`. Build only after
-   Duke picks.
+1. #115: the card `skills/harness-rules` is in
+   Ready. Its brief is `brief-115.md`. Start
+   its Opus writer in
+   `../tinkered-harness-rules` once
+   `core/worker-root` is in Review.
+2. Close #115 with the map when its skill
+   lines are on main.
+3. Remove `../tinkered-spike-113` and its
+   branch when `core/worker-root` lands.
 
 ## Waiting on the human
 
@@ -54,6 +72,13 @@ See the ask legs: `mission road tinkered/issues-zero`.
   push with `git push origin HEAD:main`.
 - `npm view` fails inside the repo. Read
   `registry.npmjs.org` with `curl`.
+- `vp check` checks the format of `.md` too.
+  In `TODO.md`, a list inside a card with text
+  after it fails. Write the card flat.
+  `fmt.sh` in the hub folder runs the formatter.
+- A push to main while a bump's `ci` run is
+  not done cancels that run. Check
+  `gh run list --commit <full sha>` first.
 
 ## How
 
