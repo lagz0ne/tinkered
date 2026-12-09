@@ -130,12 +130,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: `template/gates-node`; then a green run closes this card.
   Verify: tinker-app's `AGENTS.md` has the line; a `gates` run on main is green with it.
 
-- **core/remote-initial** — GitHub #106, ADR 0184 (accepted 2026-12-01: "build #106 now; no facade"). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
-  Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.
-  Review: NOT READY on `f4001fa5` (a given part could be `ready` with no members after another part's reader left; the reviewer's test failed). One fix round: `3cc36a47`, with that test.
-  Next: 0.38.1 lands with it; `ci` and `mutation` on the bump commit; then Done with the run numbers, and #106 closes when npm shows 0.38.1.
-  Verify: one test per ADR 0184 decision, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, the no-rpc entry not larger.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -175,6 +169,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/remote-initial** — done 2026-12-09, released in 0.38.1 (GitHub #106, ADR 0184). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
+  Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.
+  Verify: one test per ADR 0184 decision, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, the no-rpc entry not larger.
+  Proof: the whole gate on the bump `9f3ac137` exited 0 on vibea: `vp check` 0 errors, Core 1567 tests, and the React, bun, site and CLI tests green. `check-core-entries`: 24195 B without rpc (cap 24684 B, as before), 35097 B with rpc (cap 35513 B, 183 B more). Red without its code: the writer took each decision's code out in an offload copy and saw its test fail, and the reviewer read the same; the reviewer's test for the one finding failed on `f4001fa5` and passes on the fix `3cc36a47`. `ci` run 48214241427 and `mutation` run 48214241308 are green on `9f3ac137`. npm shows 0.38.1 for all six packages; #106 is closed. Not run: the Jev judges (no key on the offload hosts).
 
 - **core/autoresearch-2026-12-07** — done 2026-12-07 (daily autoresearch, five discovery slots: 3 exploit, 1 empty cell, 1 clean room; 5 measured, 5 kept, 5 landed). (1) Exploit, base 5, start-close: `isStarting` tests the class of the face; the `startingFaces` set is gone. (2) Exploit, base 6, rpc: the run hook's branch for a target that rpc does not govern is gone. (3) Exploit, base 6, remote-data: `remake` gives the copy the cell's `eq` as it is. (4) The empty cell (base 3, data-keyed) gave no claim; its slot went to rpc: the spare `AbortController` signal in `streamHere` is gone. (5) Clean room J3: a keyed answer admits its members through `admitAll`; `slotsOf` is gone, and its name left `private-fields.json`. No API change.
   Owner: Claude lead (thread "Daily autoresearch").
