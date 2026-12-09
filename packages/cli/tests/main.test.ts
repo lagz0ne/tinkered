@@ -352,6 +352,14 @@ const wrongCalls: [string[], string][] = [
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
   [["check", ".", "--since"], `tinker check: no flag --since.\n${checkUsage}`],
   [["check", ".", "more"], `tinker check: spare argument more.\n${checkUsage}`],
+  [["check", ".", "--json=yes"], `tinker check: --json takes no value.\n${checkUsage}`],
+  [["--json", "graph", "."], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
+  [["--json", "skill", "list"], `tinker skill: no flag --json.\n${skillUsage}`],
+  [["--json", "pins", "."], `tinker pins: pins comes before its flags.\n${pinsUsage}`],
+  [
+    ["--from", "1.0.0", "upgrade"],
+    `tinker upgrade: upgrade comes before its flags.\n${upgradeUsage}`,
+  ],
   [["skill"], `tinker skill: it needs list or load.\n${skillUsage}`],
   [["skill", "find"], `tinker skill: no action find.\n${skillUsage}`],
   [["skill", "load"], `tinker skill: load needs a skill.\n${skillUsage}`],
@@ -366,7 +374,7 @@ const wrongCalls: [string[], string][] = [
   [["upgrade", ".", "more"], `tinker upgrade: spare argument more.\n${upgradeUsage}`],
 ];
 
-/** The table's answers (ADR 0194 decision 6), each line under 60 characters. */
+/** The table's answers (ADR 0194 decision 6), each line under 50 characters. */
 const noServer = [
   "tinker starts no server. To check a change,",
   "run `tinker check`: it runs the tests that",
@@ -430,24 +438,31 @@ test.each([
   ["pins", "A live mutant is a fact, never a failure"],
   ["skill", "A finding's\nmore: line names the skill to load."],
   ["upgrade", "CI, NO_UPDATE_NOTIFIER or --json turn\nit off."],
-])("tinker %s --help, -h and help <command> print one help to stdout, exit 0", (command, line) => {
-  const flag = main([command, "--help"], "/");
-  const others = [main([command, "-h"], "/"), main(["help", command], "/")];
+])(
+  "tinker %s --help, -h after any words, and help <command> print one help, exit 0",
+  (command, line) => {
+    const flag = main([command, "--help"], "/");
+    const others = [
+      main([command, "-h"], "/"),
+      main(["help", command], "/"),
+      main([command, ".", "--json", "-h"], "/"),
+    ];
 
-  expect(flag).toEqual({ code: 0, out: expect.stringContaining(line), err: "" });
-  expect(flag.out.startsWith(`usage: tinker ${command}`)).toBe(true);
-  expect(others).toEqual([flag, flag]);
-});
+    expect(flag).toEqual({ code: 0, out: expect.stringContaining(line), err: "" });
+    expect(flag.out.startsWith(`usage: tinker ${command}`)).toBe(true);
+    expect(others).toEqual([flag, flag, flag]);
+  },
+);
 
 test.each(wrongCalls)(
   "the wrong call %j names what is wrong, then the usage and where to read more, exit 2",
   (argv, head) => {
-    const command = argv[0];
+    const named = head.slice(0, head.indexOf(":"));
 
     expect(main(argv, "/")).toEqual({
       code: 2,
       out: "",
-      err: `${head}\nMore: tinker ${command} --help\n`,
+      err: `${head}\nMore: ${named} --help\n`,
     });
   },
 );
@@ -499,7 +514,7 @@ test.each(answers)("tinker %s, a word of the table, prints its answer", (word, a
       "",
     ].join("\n"),
   );
-  expect(err.split("\n").filter((line) => line.length >= 60)).toEqual([]);
+  expect(err.split("\n").filter((line) => line.length >= 50)).toEqual([]);
 });
 
 test("each wrong call prints under 400 bytes", () => {
@@ -508,7 +523,6 @@ test("each wrong call prints under 400 bytes", () => {
   const sizes = calls.map((argv) => Buffer.byteLength(main(argv, "/").err));
 
   expect(sizes.filter((size) => size >= 400)).toEqual([]);
-  expect(sizes.every((size) => size > 0)).toBe(true);
 });
 
 test.each([

@@ -447,12 +447,16 @@ function pinsText(report: Pins.Report) {
   }
 }
 
-/** The flags of `pins` and of `upgrade`, as `parseArgs` reads them. */
+/** The flags of each command that takes a root, as `parseArgs` reads them. */
+const checkOptions = {
+  json: { type: "boolean" },
+  write: { type: "boolean" },
+  "no-tests": { type: "boolean" },
+} as const;
+
+const graphOptions = { write: { type: "boolean" } } as const;
 const pinsOptions = { since: { type: "string" }, json: { type: "boolean" } } as const;
 const upgradeOptions = { from: { type: "string" } } as const;
-
-/** The flags of `check`: `--json` prints data, `--write` writes the files. */
-const checkFlags = ["--json", "--write", "--no-tests"];
 
 /** The flags that ask for help, anywhere in `argv` (ADR 0194 decision 3). */
 const helpFlags = ["--help", "-h"];
@@ -473,10 +477,11 @@ type Call =
 const wrong = (err: string): Main.Result => ({ code: 2, out: "", err });
 
 /**
- * What is wrong with the flags of `args`, in the cases where strict `parseArgs` refuses them.
- * None when strict `parseArgs` takes them, so its parse after this one cannot throw.
+ * What is wrong with the words of a command that takes a root and flags: a flag strict
+ * `parseArgs` refuses, or a word after the root. None when the strict parse after this one takes
+ * them, so that parse cannot throw.
  */
-function flagFault(args: readonly string[], options: ParseArgsOptionsConfig) {
+function rootFault(args: readonly string[], options: ParseArgsOptionsConfig) {
   const { tokens } = parseArgs({
     args: [...args],
     options,
@@ -488,7 +493,9 @@ function flagFault(args: readonly string[], options: ParseArgsOptionsConfig) {
   const faults = tokens.map((token) =>
     token.kind === "option" ? optionFault(token, options) : undefined,
   );
-  return faults.find((fault) => fault !== undefined);
+  const [, spare] = tokens.flatMap((token) => (token.kind === "positional" ? [token.value] : []));
+  const fault = faults.find((found) => found !== undefined);
+  return fault ?? (spare === undefined ? undefined : `spare argument ${spare}`);
 }
 
 /**
@@ -512,9 +519,38 @@ function optionFault(
   return inlineValue || !/^-./.test(value) ? undefined : `${rawName} needs a value`;
 }
 
+/** `tinker check`'s words: a root, `--json`, `--write` and `--no-tests`. */
+function checkCall(args: readonly string[]): Call | Main.Result {
+  const fault = rootFault(args, checkOptions);
+  if (fault) return wrong(wrongCallOf("check", fault));
+
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: checkOptions,
+    allowPositionals: true,
+  });
+  const [root = "."] = positionals;
+  const { json = false, write = false, "no-tests": quick = false } = values;
+  return { command: "check", root, json, write, quick };
+}
+
+/** `tinker graph`'s words: a root and `--write`. */
+function graphCall(args: readonly string[]): Call | Main.Result {
+  const fault = rootFault(args, graphOptions);
+  if (fault) return wrong(wrongCallOf("graph", fault));
+
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: graphOptions,
+    allowPositionals: true,
+  });
+  const [root = "."] = positionals;
+  return { command: "graph", root, write: values.write === true };
+}
+
 /** `tinker pins`'s words: a root, `--since <ref>` and `--json`. */
 function pinsCall(args: readonly string[]): Call | Main.Result {
-  const fault = flagFault(args, pinsOptions);
+  const fault = rootFault(args, pinsOptions);
   if (fault) return wrong(wrongCallOf("pins", fault));
 
   const { values, positionals } = parseArgs({
@@ -522,14 +558,13 @@ function pinsCall(args: readonly string[]): Call | Main.Result {
     options: pinsOptions,
     allowPositionals: true,
   });
-  const [root = ".", spare] = positionals;
-  if (spare !== undefined) return wrong(wrongCallOf("pins", `spare argument ${spare}`));
+  const [root = "."] = positionals;
   return { command: "pins", root, since: values.since, json: values.json === true };
 }
 
 /** `tinker upgrade`'s words: a root, and `--from <version>` or none. */
 function upgradeCall(args: readonly string[]): Call | Main.Result {
-  const fault = flagFault(args, upgradeOptions);
+  const fault = rootFault(args, upgradeOptions);
   if (fault) return wrong(wrongCallOf("upgrade", fault));
 
   const { values, positionals } = parseArgs({
@@ -537,8 +572,7 @@ function upgradeCall(args: readonly string[]): Call | Main.Result {
     options: upgradeOptions,
     allowPositionals: true,
   });
-  const [root = ".", spare] = positionals;
-  if (spare !== undefined) return wrong(wrongCallOf("upgrade", `spare argument ${spare}`));
+  const [root = "."] = positionals;
   return { command: "upgrade", root, from: values.from };
 }
 
@@ -556,29 +590,32 @@ function skillCall(args: readonly string[]): Call | Main.Result {
     : { command: "skill", action: "load", skill };
 }
 
+/** A word left after a command's last one. */
+const spareFault = ([spare]: readonly string[]) =>
+  spare === undefined ? undefined : `spare argument ${spare}`;
+
 /** What is wrong with the words of `tinker skill`: none for `list` alone, or `load` and one skill. */
 function skillFault(args: readonly string[]) {
   const [action, ...words] = args;
   if (action === undefined) return "it needs list or load";
-  if (action !== "list" && action !== "load") return `no action ${action}`;
-  if (action === "load" && !words.length) return "load needs a skill";
+  if (action === "list") return spareFault(words);
+  if (action !== "load") return `no action ${action}`;
 
-  const spare = words[action === "list" ? 0 : 1];
-  return spare === undefined ? undefined : `spare argument ${spare}`;
+  const [skill, ...rest] = words;
+  return skill === undefined ? "load needs a skill" : spareFault(rest);
 }
 
-/** `tinker check`'s and `tinker graph`'s words: a root, and only their own flags, with no value. */
-function flagsCall(command: "check" | "graph", args: readonly string[]): Call | Main.Result {
-  const flags = command === "check" ? checkFlags : ["--write"];
-  const flag = args.find((arg) => arg.startsWith("-") && !flags.includes(arg));
-  if (flag !== undefined) return wrong(wrongCallOf(command, `no flag ${flag}`));
+/**
+ * `pins` or `upgrade` after a flag: they run only as the first word, as before ADR 0194. A flag's
+ * value may stand before one, as in `tinker --from 1.0.0 upgrade`, so the first word that names a
+ * command is the one. `check`, `graph` and `skill` read a flag before them, as before.
+ */
+function lateCommand(argv: readonly string[]) {
+  const [first = ""] = argv;
+  if (!first.startsWith("-")) return undefined;
 
-  const [root = ".", spare] = args.filter((arg) => !arg.startsWith("-"));
-  if (spare !== undefined) return wrong(wrongCallOf(command, `spare argument ${spare}`));
-
-  const on = (flag: string) => args.includes(flag);
-  if (command === "graph") return { command, root, write: on("--write") };
-  return { command, root, json: on("--json"), write: on("--write"), quick: on("--no-tests") };
+  const named = argv.find(isCommand);
+  return named === "pins" || named === "upgrade" ? named : undefined;
 }
 
 /** A help call: the first page, or one command's help, on stdout with exit 0 (ADR 0194). */
@@ -599,6 +636,9 @@ function callOf(argv: readonly string[]): Call | Main.Result {
   if (word === "help") return helpAnswer(args.find((arg) => !arg.startsWith("-")));
   if (argv.some((arg) => helpFlags.includes(arg))) return helpAnswer(word);
 
+  const late = lateCommand(argv);
+  if (late) return wrong(wrongCallOf(late, `${late} comes before its flags`));
+
   if (word === undefined) return wrong(firstPage);
   return isCommand(word) ? commandCall(word, args) : wrong(unknownOf(word));
 }
@@ -607,8 +647,9 @@ function callOf(argv: readonly string[]): Call | Main.Result {
 function commandCall(command: Help.Command, args: readonly string[]): Call | Main.Result {
   switch (command) {
     case "check":
+      return checkCall(args);
     case "graph":
-      return flagsCall(command, args);
+      return graphCall(args);
     case "pins":
       return pinsCall(args);
     case "skill":
