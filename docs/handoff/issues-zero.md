@@ -19,14 +19,16 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
-Take `gh106` first: the writer's branch waits
-for its review.
+Take `gh106` first: 0.38.1 holds #106. The
+issue closes when npm shows 0.38.1.
 
 ## Next steps
 
-1. #106: the writer works in
-   `../tinkered-remote-initial`. Then the
-   reviewer, one fix round, land, bump.
+1. #106: built, reviewed and fixed once
+   (`3cc36a47`). After npm shows 0.38.1:
+   comment, close, move the card to Done with
+   the `ci` and `mutation` run numbers, and
+   remove `../tinkered-remote-initial`.
 2. #113: the test build is in
    `../tinkered-spike-113`. Build only after
    Duke picks.

@@ -95,12 +95,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **core/remote-initial** — GitHub #106, ADR 0184 (accepted 2026-12-01: "build #106 now; no facade"). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A draft from 2026-12-01 (never built) is the starting point.
-  Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer in `../tinkered-remote-initial`.
-  Next: the writer finishes the draft and runs the gate; then the reviewer reads the branch.
-  Verify: one test per ADR 0184 decision, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, the no-rpc entry not larger.
-
 ## Review
+
+- **core/remote-initial** — GitHub #106, ADR 0184 (accepted 2026-12-01: "build #106 now; no facade"). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
+  Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.
+  Review: NOT READY on `f4001fa5` (a given part could be `ready` with no members after another part's reader left; the reviewer's test failed). One fix round: `3cc36a47`, with that test.
+  Next: 0.38.1 lands with it; `ci` and `mutation` on the bump commit; then Done with the run numbers, and #106 closes when npm shows 0.38.1.
+  Verify: one test per ADR 0184 decision, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, the no-rpc entry not larger.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
