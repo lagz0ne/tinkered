@@ -9,11 +9,20 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.39.1
 
-- `@tinkered/core` skills: an op slot in
-  `depends` has no `label`, an exit of an
-  inner answer, a call's facts on its span (#115).
+Three facts from #115 are in the Core skills.
+No code change.
+
+- `core/slots`: an op slot in `depends` is a
+  subflow with `run` and `settle`. It has no
+  `label`, `tags` or `input`.
+- `core/testing`: an operation that returns
+  another operation's answer takes each of
+  its kinds as exits. Give it a kind of its
+  own.
+- `core/operation`: a new pattern, "Put a
+  call's facts on its span".
 
 ## 0.39.0
 
