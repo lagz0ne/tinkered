@@ -12,24 +12,22 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 ## Done
 
 - #103 closed as exists (`z.lazy`), 2026-12-08.
-- 0.38.0 bump on main, `e620f130`. It carries
-  the fixes of #112 and #114.
+- 0.38.0 is on npm (bump `e620f130`, 2026-12-09).
+- #112 and #114 closed with that release.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
-Take `rel038` first: the two issues close when
-npm shows 0.38.0.
+Take `gh106` first: the writer's branch waits
+for its review.
 
 ## Next steps
 
-1. Watch `ci` and `mutation` on `e620f130`.
-   Then check npm, comment, close #112 and #114.
-2. #106: the writer works in
+1. #106: the writer works in
    `../tinkered-remote-initial`. Then the
    reviewer, one fix round, land, bump.
-3. #113: the test build is in
+2. #113: the test build is in
    `../tinkered-spike-113`. Build only after
    Duke picks.
 
