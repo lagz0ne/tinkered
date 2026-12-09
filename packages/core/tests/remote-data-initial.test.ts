@@ -117,7 +117,7 @@ async function boot(...held: string[]) {
     ],
   }).ready;
   closers.push(() => server.close());
-  await server.run(name);
+  server.run(name);
 
   const client = async (initial: Initial) => {
     const scope = await createScope({
