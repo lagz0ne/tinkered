@@ -522,8 +522,8 @@ function pinsCall(args: readonly string[]): Call | Main.Result {
     options: pinsOptions,
     allowPositionals: true,
   });
-  const [root = ".", ...rest] = positionals;
-  if (rest.length) return wrong(wrongCallOf("pins", `spare argument ${rest[0]}`));
+  const [root = ".", spare] = positionals;
+  if (spare !== undefined) return wrong(wrongCallOf("pins", `spare argument ${spare}`));
   return { command: "pins", root, since: values.since, json: values.json === true };
 }
 
@@ -537,8 +537,8 @@ function upgradeCall(args: readonly string[]): Call | Main.Result {
     options: upgradeOptions,
     allowPositionals: true,
   });
-  const [root = ".", ...rest] = positionals;
-  if (rest.length) return wrong(wrongCallOf("upgrade", `spare argument ${rest[0]}`));
+  const [root = ".", spare] = positionals;
+  if (spare !== undefined) return wrong(wrongCallOf("upgrade", `spare argument ${spare}`));
   return { command: "upgrade", root, from: values.from };
 }
 
@@ -573,8 +573,8 @@ function flagsCall(command: "check" | "graph", args: readonly string[]): Call | 
   const flag = args.find((arg) => arg.startsWith("-") && !flags.includes(arg));
   if (flag !== undefined) return wrong(wrongCallOf(command, `no flag ${flag}`));
 
-  const [root = ".", ...rest] = args.filter((arg) => !arg.startsWith("-"));
-  if (rest.length) return wrong(wrongCallOf(command, `spare argument ${rest[0]}`));
+  const [root = ".", spare] = args.filter((arg) => !arg.startsWith("-"));
+  if (spare !== undefined) return wrong(wrongCallOf(command, `spare argument ${spare}`));
 
   const on = (flag: string) => args.includes(flag);
   if (command === "graph") return { command, root, write: on("--write") };
