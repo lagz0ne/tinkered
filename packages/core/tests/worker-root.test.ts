@@ -127,7 +127,7 @@ test("a worker run from a close hook is a root that links the close span", async
 
 test("a worker run that a run hook starts stays a child of the run it is in, with no link", async () => {
   const seen = recorder();
-  const kick = operation({ label: "pump.kick", run: () => 3 });
+  const kick = operation({ label: "pump.kick", run: async () => 3 });
   const relay = capsule({
     label: "relay",
     governance: true,
@@ -176,7 +176,7 @@ test("remoteData's stream runs, plain and keyed, first round and again, are root
   const stop = state.watch(() => undefined);
   await expect.poll(() => state.get()?.status).toBe("ready");
 
-  await server.run(board.drop);
+  server.run(board.drop);
   await expect
     .poll(() => opened.filter((key) => key !== "tasks.ask").sort())
     .toEqual(["count", "count", "tasks", "tasks"]);
@@ -185,8 +185,10 @@ test("remoteData's stream runs, plain and keyed, first round and again, are root
   await server.close();
 
   const start = parentText(seen.named("remoteData[2].start"));
-  const rounds = seen.spans.filter((s) => s.name === "count" || s.name === "tasks");
-  expect(rounds.map((s) => [s.name, s.parentId, linksOf(s)]).sort()).toEqual([
+  const rounds = seen.spans
+    .filter((s) => s.name === "count" || s.name === "tasks")
+    .sort((a, b) => a.name.localeCompare(b.name));
+  expect(rounds.map((s) => [s.name, s.parentId, linksOf(s)])).toEqual([
     ["count", undefined, [start]],
     ["count", undefined, [start]],
     ["tasks", undefined, [start]],
