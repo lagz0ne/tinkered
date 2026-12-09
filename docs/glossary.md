@@ -36,6 +36,8 @@
 - **invalidate** — Mark a part of a keyed cell dirty, so that each reader of the part asks the server again (ADR 0137). On the server it sends a signal with no data; the signal names a key or a part (ADR 0138).
 - **ask (for a part)** — One request from a client for the members of a part. A later ask that shares members wins for them (ADR 0137).
 - **load (of a keyed cell)** — An op on the server that gives the members of a part from a store. Its input says which fields a part must have. With a load, the server keeps no member (ADR 0138).
+- **page (of a window)** — One answer of a window read that says what comes after it: its rows, a cursor, and whether there is more. A window whose answer is a page is a paged read (ADR 0195).
+- **cursor** — The value a store gives with a page, so that the next ask starts after it. Core does not read it (ADR 0195).
 - **projector** — A reader of a store's notices that calls `invalidate` for each one (`docs/keyed-projector.md`).
 - **dependency mode** — How a dep is taken: **read** (bare `data` → the value) or **write** (`data.controller` → get/set/watch handle). A bare resource slot delivers its **built value** — never a promise (ADR 0044); a bare operation delivers a subflow.
 - **derivation** — An operation/resource writes a `data` cell (write-mode dep) that others watch; or a keyed resource builds a value from its sources (ADR 0150, 0157).

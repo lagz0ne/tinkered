@@ -11,6 +11,8 @@ round ("refined the issue ... where the final
 decision can make"); he reads it on the page and can
 change it.
 Changes: 0136 ("no order+limit").
+Added to by: 0195 ("Load more": a window read
+loads in pages).
 The goal and the protocol: ADR 0140.
 
 ## What the user said

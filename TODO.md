@@ -40,6 +40,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/g110-wall-clock** — found on `core/rpc-contracts-value`. `build/private-fields.test.ts` G110 asserts a guard flags within 2,000 ms of wall clock. On this shared box (load 20-30) it took 2,027-6,567 ms and failed `ticket.sh` and `pnpm validate` with no code change (seen in two trees, one without the card's change). A test must not depend on the box's speed.
   Verify: G110 checks what the guard does, not how fast; it passes under load (for example 20 runs while a mutation lane runs).
 
+- **core/paged-read** — GitHub #116, ADR 0195 (accepted 2026-12-09). A window whose `load` answers a page (`{ rows, next, more, total? }`) is a paged read: one list over its loaded pages, `board.more` for the next page, `page` on `board.status(read)`, and a reload of the loaded pages in order on a trigger. Core adds only `after` to `load`'s input.
+  Next: measure both entries first. The rpc entry has 416 B of room (35097 of 35513 B) and the no-rpc entry 489 B (24195 of 24684 B). A need for more stops the card as Blocked, with the exact size.
+  Verify: one test per ADR 0195 decision 1 to 8, at the public seam, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, both sizes on the card.
+
+- **skills/paged-read** — ADR 0195. After core/paged-read lands. `core/data` and `core/performance` name `order`, `size`, `after` and the page answer; the Core README's keyed remote data rules gain the paged read; the changelog says it. The glossary rows (page, cursor) are in.
+  Verify: `vp run skills` and `vp run prose` pass; the skill's plain fence is a whole example.
+
 - **cli/apps** — The template first: the cast-free board and todo pages with a `switch` per answer (project files `sure-right/union-cast-gate.diff`), the base config on `src/**`, scripts on `tinker`. Then Hedl (cast gate, 62 findings as gap rows) and acountee. Last, the site's `src/play/starter/**` (31 casts) leaves its gate exception. Needs 0.26.0 on npm.
   Verify: `tinker check: OK` in the template; its browser and server tests pass; Hedl's gap counts only go down.
 

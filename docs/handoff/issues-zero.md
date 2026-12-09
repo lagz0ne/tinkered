@@ -14,6 +14,10 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - #103 closed as exists (`z.lazy`), 2026-12-08.
 - 0.38.0 is on npm (bump `e620f130`, 2026-12-09).
 - #112 and #114 closed with that release.
+- #116 closed with ADR 0195 (a window read
+  loads in pages), 2026-12-09. Its build is two
+  Ready cards: `core/paged-read`, then
+  `skills/paged-read`.
 
 ## In flight
 
