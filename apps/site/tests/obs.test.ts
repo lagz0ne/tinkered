@@ -138,7 +138,7 @@ test("O2 fixed: a push is a send span in the writer's trace, linked from each re
   expect(since(duke.seen.logs, 0).some((l) => l.message === "remoteData.receive")).toBe(true); // Core's debug line
 });
 
-test("O3 gone: a basket watch is one trace per client life; a normal close ends it ok", async () => {
+test("O3 gone: each basket watch is its own trace, linked to the start that opened it (#113)", async () => {
   const { join } = await boot();
   const { client, seen } = await join("duke");
 
@@ -146,12 +146,15 @@ test("O3 gone: a basket watch is one trace per client life; a normal close ends 
   await client.close();
   const watches = seen.spans.filter((s) => s.name === "ws.watch");
   expect(watches.length).toBe(3); // one per basket, for the client's life
-  // Each starts under a capsule's start hook, so all sit in that start span's trace (ADR 0187).
-  const root = seen.spans.find(
-    (s) => s.traceId === watches[0]?.traceId && s.parentId === undefined,
+  // A stream run is a worker: the root of its own trace, with a link to the start (ADR 0196).
+  // The rpc wire installs first, so the cells' capsule is remoteData[2] (ADR 0187).
+  const start = seen.spans.find((s) => s.name === "remoteData[2].start")!;
+  const roots = watches.map((w) =>
+    seen.spans.find((s) => s.traceId === w.traceId && s.parentId === undefined),
   );
-  expect(root?.name.endsWith(".start")).toBe(true);
-  expect(watches.every((s) => s.traceId === root?.traceId)).toBe(true);
+  const links = roots.map((r) => r?.events.find((e) => e.name === "link")?.attributes.traceparent);
+  expect(new Set(watches.map((s) => s.traceId)).size).toBe(3);
+  expect(links).toEqual(Array(3).fill(`00-${start.traceId}-${start.spanId}-01`));
   expect(watches.every((s) => s.status === "ok" && s.error === undefined)).toBe(true);
 });
 
