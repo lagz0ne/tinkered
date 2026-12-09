@@ -9,6 +9,29 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+### Core: a reading board starts with given values (#106, ADR 0184)
+
+- `board({ read, initial })` takes the first
+  data of a page, by key, as TanStack Query's
+  `hydrate`. The page puts it in its HTML.
+- A plain key has its value at `ready`. The
+  start does not wait for its first push. The
+  push then sets the server's value.
+- A keyed key takes a list of parts:
+  `{ read, part, window?, members }`. A given
+  part is `ready` at its first reader, with
+  no network. Its stream then opens and asks.
+- A given part is ready once. After its last
+  reader leaves, a new reader waits for an
+  answer.
+- A value or part that fails the cell's parse
+  is left out, with a warn log line. That key
+  or part then works as with no value given.
+- A serving board does not take `initial`.
+- No API change for a board without it.
+
 ## 0.38.0
 
 Tinker 0.38.0. A list slot gives its items in
