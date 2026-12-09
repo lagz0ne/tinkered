@@ -88,7 +88,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: after cli/answer-read lands.
   Verify: each of the 4 mutants is red; `vp check` and the cli tests green.
 
+- **eval/paired-conditions** — From the Hono v5 read (2026-12-09). Hono runs each agent aid with and without it, 5 to 15 runs a cell, and logs each CLI change against a run (`honojs/agent-dx`, the "Practical" suite; `honojs/cli` `docs/agent-dx-log.md`). Ours is not paired: ADR 0156 says the goal "is not measured", and `docs/roadmap/writer-trial/REPORT.md` says no group ran without Jev. So we do not know what `tinker check` and the skills each add.
+  The suite: 3 change requests on the template (`lagz0ne/tinker-app`), graded by hidden checks, in 3 conditions that differ only in the named files.
+  (1) **none**: `AGENTS.md` names no `tinker check` and has no skills block, and the `tinker` scripts are out of `package.json`; types, lint and tests stay.
+  (2) **check**: `tinker check`, its script and its `AGENTS.md` lines; no skills block.
+  (3) **check+skills**: the template as shipped.
+  5 runs a cell with one cheap writer (`deepseek/deepseek-v4.1-flash`, the one in `tools/writer-trial/config.json`), trial limits on: 45 runs, at most $135 at the $3 cap.
+  Each run records: hidden checks pass or fail, the writer's own "done" claim, model turns, tool calls, tokens, time, `tinker check` runs, dev server starts, and pattern kills (`pkill`, `killall`).
+  Known models: Hono Agent DX; SWE-bench (hidden tests on a real repo); an ablation (one part taken out per condition); `benchctl ab` for the verdict words.
+  Next: find the CUJ eval's files. ADR 0156 names that eval as the measure, and its results sit under `/home/paseo/cuj10/`: not in the repo, not on vibea. With them, add the condition setting there and use rung A's journeys as the hidden checks. Without them, add a template suite to `tools/writer-trial`.
+  Verify: one results file with 45 rows, one per run, each with every field above; the three start trees differ only in the named files (the diff is on the card) and share one task text and one checker hash; in each condition's setup the golden app passes the hidden checks and a planted-bug app fails them; a report gives, for the check and for the skills, one of "helps", "costs" or "no difference we can see", with the pass counts and the median tokens beside it; the first entry of a dated log (Experiment, Findings, Change) is in the track's `PROGRESS.md`. A capped or crashed run counts as failed, never dropped.
+
 ## Doing
+
+- **cli/first-page** — ADR 0194 (Duke 2026-12-09 02:50 UTC: option A; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
+  Owner: Claude lead (thread "Check the hono latest release"); Opus writer in `../tinkered-cli-first-page`.
+  Next: the writer builds it and runs the gate; then the reviewer reads the branch.
+  Verify: one test per ADR 0194 decision at `main(argv, cwd)`, red without its code; a wrong call prints under 400 bytes; `vp check`, the cli tests, `vp run prose` and `vp run skills` green; the Commands part of the cli README matches the first page.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -96,6 +112,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **template/agent-run-line** — From the Hono v5 read (2026-12-09). Hono's log (`honojs/cli` `docs/agent-dx-log.md`): with no line that says how an agent runs the app, 15 of 15 runs started a dev server and 24 of 44 killed processes by name; with the line, 0 of 15 and 0 of 84. tinker-app's `AGENTS.md` names the checks but has no such line, and its `dev` script never exits. Add under "After you edit": "Do not start `bun run dev` to check a change. `bun run check:plain` runs the tests; there is no server to start or stop." The section's six stages are right for the CLI it locks (0.36.0; `budget` came in 0.36.10).
+  Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as ab3ff22 (Duke's go, 2026-12-09).
+  Next: its `gates` run ends green; then Done.
+  Verify: tinker-app's `AGENTS.md` has the line; its `gates` run is green on that commit.
 
 - **core/remote-initial** — GitHub #106, ADR 0184 (accepted 2026-12-01: "build #106 now; no facade"). `board({ read, initial })`: a reading root of `remoteData` starts with given values. A given plain key does not hold the start; a given keyed part is `ready` at its first reader, once. A given part is typed by the cell's key.
   Owner: Claude lead (thread "Keep GitHub issues at 0"); Opus writer, Opus reviewer.
@@ -118,6 +139,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 ## Parked
+
+- **cli/init** — From the Hono v5 read (2026-12-09). `hono agent-init` sets up an app in one command and writes its `AGENTS.md` block between markers, so a second run replaces it. Ours is five steps by hand in `docs/start.md`. `tinker init [root]` would write `intent.skills`, the `AGENTS.md` block, the `tsconfig` `extends`, the lint `gates` and the check script. It is a new command: ADR 0156 keeps a fixed list and names `tinker new` as an idea only, so an ADR comes first.
+  Restart when: Duke asks for it, or an app set up by hand is found with a step missing.
 
 - **analyze/statechart** — ADR 0129 parked part: state moves from code (checker-narrowed writes, lint M1). Restart once the `analyze/*` cards are Done.
 
