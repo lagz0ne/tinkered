@@ -112,6 +112,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **core/worker-root** — #113, ADR 0196 (Duke 2026-12-09 05:42 UTC: option B). A hook's `run` with `role: "worker"`, called while the capsule's start or close span is open, is the root of its own trace, with a `link` event that names the hook's span. Every other role stays a child (ADR 0187 6). remoteData's two stream runs become workers, so each `ws.watch` is one trace per client life again.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer in `../tinkered-worker-root`, branch `core/worker-root`.
+  Next: the writer builds it from the test build (branch `spike/113-worker-root`, `de268c39` and `68acb563`); then the Opus reviewer; then the lead's gate and the bump.
+  Verify: one test per ADR 0196 decision 1 to 6 at the public seam, red without its code; the site's O3 test says one trace per watch; `vp check`, `vp run -r test` and the size check green; both sizes on the card (the test build: 95 B and 118 B more); the `mutation` run on the bump is green; #113 closed with the release.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

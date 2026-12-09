@@ -4,6 +4,8 @@ Date: 2026-12-01. Status: accepted (Duke,
 2026-12-01, every point below).
 Adds to: ADR 0131 (capsule), ADR 0177 (`tag`
 with `on`), ADR 0175 (`tinker.effects`).
+Changed by: 0196 (decision 6: a worker run
+from a start hook is the root of its own trace).
 Page: Tinker Perf Defaults, `#capsule-govern`.
 
 ## What the user said
