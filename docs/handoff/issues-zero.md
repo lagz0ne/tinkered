@@ -32,6 +32,8 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   itself is the Parked card `harness/package`.
 - 0.39.0 is on npm (another lead's bump,
   `0a9d7e29`).
+- 0.39.1 is on npm (bump `f4c2b72c`,
+  2026-12-09). It holds the #115 skill lines.
 
 ## In flight
 
@@ -50,8 +52,6 @@ In the ledger:
   also after the hook's span has ended. The
   reviewer and the writer say the same.
   Duke decides.
-- Bump 0.39.1 carries the #115 skill lines
-  (stream `sweep.rel0391`).
 - #113 waits on Duke: two picks from the
   review are on the road (leg `gh113`).
 
