@@ -134,6 +134,11 @@ await live.close();
 - `sighted({ next: thread })` and
   `sighted({ next: browser })` are two values of
   one keyed resource: one decorator, two keys.
+- An op slot in `depends` is a subflow: `run`
+  and `settle`, no `label`, `tags` or
+  `input`. A `start` hook's `config` holds the
+  op itself. A list slot has one order in both,
+  so an index pairs them.
 - A list slot (`tag.all`) gives its items in
   the cmd's order. A tag bound in several
   layers reads the nearest layer first, each

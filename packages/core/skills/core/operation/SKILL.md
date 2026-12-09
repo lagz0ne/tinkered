@@ -146,6 +146,18 @@ if (result.status === "cancelled") result.reason;
 - `settle` answers one of three: `success`,
   `failed` or `cancelled`.
 
+### Put a call's facts on its span
+
+A span holds the op's own `tags`. The `tags`
+of a call are not on it. The run writes them:
+
+```ts no-check
+if (obs.span) obs.span.attributes["tenant.id"] = tenant;
+```
+
+`obs.span` is unset when nothing observes the
+scope.
+
 ### A durable flow: the Workflow SDK
 
 The [Workflow SDK](https://workflow-sdk.dev) finds

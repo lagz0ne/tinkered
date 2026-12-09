@@ -241,6 +241,12 @@ passes the page's store:
 If no state can give the answer, remove it from
 the operation.
 
+An op that returns another op's answer whole
+gets each of that answer's kinds as its exits,
+also kinds it never reaches. Give it a kind of
+its own, with the answer in a field:
+`{ kind: "stepped", step }`.
+
 ### HIGH: no test reads the answer [tinker/exit]
 
 A test reads the answer of each call. A test
