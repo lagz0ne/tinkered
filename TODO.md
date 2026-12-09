@@ -25,10 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **template/gates-node** — tinker-app's `gates` workflow is red since ad9e26c (2026-12-01): 4 runs, the last on ab3ff22. Its "Block node" step makes every later `node` call fail, and since ADR 0190 `check:plain` runs `tinker check` on Node. The run stops there with "node called: this app runs on Bun only". Found while pushing `template/agent-run-line`.
-  Next: Duke picks. A (the lead's pick): run `check:plain` before the block step, with a comment that names ADR 0190; the block still guards the app's own scripts. B: the block step lets `tinker` through. C: drop the block.
-  Verify: a `gates` run on tinker-app's main is green.
-
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -126,18 +122,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: the Opus convention-review, one fix round, the lead's gate, the bump.
   Verify: one test per ADR 0196 decision 1 to 6 at the public seam, red without its code; the site's O3 test says one trace per watch; `vp check`, `vp run -r test` and the size check green; both sizes on the card; the `mutation` run on the bump is green; #113 closed with the release.
 
-- **cli/first-page** — ADR 0194 (Duke 2026-12-09 02:50 UTC: option A; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
-  Owner: Claude lead (thread "Check the hono latest release"); Opus writer. Branch `cli/first-page` in `../tinkered-cli-first-page`, head fb993eda, 5 commits on main 1b951960, not pushed.
-  Review: Opus convention-review NOT READY (L4: a broken fence in the cli README; C11: the build let `pins` and `upgrade` run after a flag, which no decision names), one fix round by the writer: the fence is fixed, and `pins` and `upgrade` run only as the first word, as before.
-  Proof: the writer's run of the new tests on the old `main.ts`: 41 of 41 red. The lead's gate on fb993eda, on vibea: `vp check` 0 errors, `vp run -r test` exit 0 (cli 379 tests), `vp run prose`, `vp run skills`, the release check and the size check exit 0. The built CLI prints the first page for `tinker --help` (728 bytes, stdout, exit 0), and 201 bytes for `tinker dev` (stderr, exit 2); the largest wrong call is `tinker init`, 219 bytes; before, each was 2,859 bytes.
-  Next: Duke's go to land: rebase on main, push, then the next bump.
-
-- **template/agent-run-line** — From the Hono v5 read (2026-12-09). Hono's log (`honojs/cli` `docs/agent-dx-log.md`): with no line that says how an agent runs the app, 15 of 15 runs started a dev server and 24 of 44 killed processes by name; with the line, 0 of 15 and 0 of 84. tinker-app's `AGENTS.md` names the checks but has no such line, and its `dev` script never exits. Add under "After you edit": "Do not start `bun run dev` to check a change. `bun run check:plain` runs the tests; there is no server to start or stop." The section's six stages are right for the CLI it locks (0.36.0; `budget` came in 0.36.10).
-  Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as ab3ff22 (Duke's go, 2026-12-09).
-  Seen: the `gates` run on ab3ff22 is red at `bun run check:plain` ("node called: this app runs on Bun only"); `bun run check` and `check:style` passed before it. The same step is red on the two commits before (since ad9e26c, 2026-12-01).
-  Next: `template/gates-node`; then a green run closes this card.
-  Verify: tinker-app's `AGENTS.md` has the line; a `gates` run on main is green with it.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -194,6 +178,19 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/first-page** — done 2026-12-09, released in 0.39.0 (ADR 0194; Duke 02:50 UTC: option A, then the go to land and bump; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
+  Owner: Claude lead (thread "Check the hono latest release"); Opus writer, Opus reviewer.
+  Review: Opus convention-review NOT READY (L4: a broken fence in the cli README; C11: the build let `pins` and `upgrade` run after a flag, which no decision names), one fix round by the writer: the fence is fixed, and `pins` and `upgrade` run only as the first word, as before. The reviewer did not read the fix round; the lead read it.
+  Proof: the writer's run of the new tests on the old `main.ts`: 41 of 41 red (its report). The lead's gate on the bump `0a9d7e29`, on vibea, exited 0: `vp check` 0 errors, `vp run -r test` (cli 379 tests), `vp run prose`, `vp run skills`, the release check and the size check. In that build `tinker --help` is 728 bytes on stdout with exit 0, `tinker dev` is 201 bytes on stderr with exit 2, and the largest wrong call, `tinker init`, is 219 bytes; before, each was 2,859 bytes. `ci` run 48236067290 and `mutation` run 48236067251 are green on `0a9d7e29` (20 lanes; the cli score is 88.33, floor 85). npm shows 0.39.0 for all six packages, and `npx @tinkered/cli@0.39.0` prints the first page with exit 0 and the `dev` answer with exit 2. Not run: the Jev judges (no key on this box). Not measured: what the short answers change for an agent; that is `eval/paired-conditions`.
+
+- **template/gates-node** — done 2026-12-09 (Duke: option A). tinker-app's `gates` workflow was red since ad9e26c (2026-12-01): its "Block node" step made every later `node` call fail, and since ADR 0190 `check:plain` runs `tinker check` on Node. Now `check:plain` runs before the block step, with a comment that names ADR 0190. The block still guards `check` and `check:style`.
+  Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as b5854e4.
+  Proof: `gates` run 48234500416 on b5854e4 is green. Its `check:plain` step prints `tinker check: OK`, and the "node is blocked" step after it still stops a `node` call. The step now runs before the build, so it embeds 0 client files, not 3.
+
+- **template/agent-run-line** — done 2026-12-09 (Duke's go; from the Hono v5 read). Hono's log (`honojs/cli` `docs/agent-dx-log.md`): with no line that says how an agent runs the app, 15 of 15 runs started a dev server and 24 of 44 killed processes by name; with the line, 0 of 15 and 0 of 84. tinker-app's `AGENTS.md` now says, under "After you edit": "Do not start `bun run dev` to check a change. `bun run check:plain` runs the tests; there is no server to start or stop." The section's six stages are right for the CLI it locks (0.36.0; `budget` came in 0.36.10).
+  Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as ab3ff22.
+  Proof: the line is in `AGENTS.md` on tinker-app's main (b5854e4), and `gates` run 48234500416 on that commit is green (see `template/gates-node`). Not measured: whether an agent on the template now leaves the dev server alone; that is `eval/paired-conditions`.
 
 - **skills/harness-rules** — done 2026-12-09 (GitHub #115; Duke 05:42 UTC: option B, an outside package on ADR 0177 to 0179). Three Core facts from the port of an agent loop are in the Core skills: an op slot in `depends` has no `label`, `tags` or `input` (`core/slots`); an operation that returns another operation's answer whole takes all of its kinds as exits (`core/testing`, `[tinker/exit]`); the tags of a call are not on its span (`core/operation`). The fourth fact did not show on main: a run nested in an operation stops with the outer call's signal, as a dep, as a slot, with tags, or not awaited. Only a start-hook run with no signal holds a graceful close, and the `core/capsule` and `core/messaging` skills say that already.
   Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer.
