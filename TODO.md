@@ -112,17 +112,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/first-page** — ADR 0194 (Duke 2026-12-09 02:50 UTC: option A; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
-  Owner: Claude lead (thread "Check the hono latest release"); Opus writer in `../tinkered-cli-first-page`.
-  Next: the writer builds it and runs the gate; then the reviewer reads the branch.
-  Verify: one test per ADR 0194 decision at `main(argv, cwd)`, red without its code; a wrong call prints under 400 bytes; `vp check`, the cli tests, `vp run prose` and `vp run skills` green; the Commands part of the cli README matches the first page.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **cli/first-page** — ADR 0194 (Duke 2026-12-09 02:50 UTC: option A; from the Hono v5 read). `tinker --help`, `-h` and `help` print the first page to stdout with exit 0. `tinker <command> --help` prints that command's part of the old text. A wrong call prints one line that names what is wrong, then the command's usage, in place of all 45 lines (2,859 bytes). An unknown command prints an answer for eight guessed words, such as `dev` and `test`. No notice on either.
+  Owner: Claude lead (thread "Check the hono latest release"); Opus writer. Branch `cli/first-page` in `../tinkered-cli-first-page`, head fb993eda, 5 commits on main 1b951960, not pushed.
+  Review: Opus convention-review NOT READY (L4: a broken fence in the cli README; C11: the build let `pins` and `upgrade` run after a flag, which no decision names), one fix round by the writer: the fence is fixed, and `pins` and `upgrade` run only as the first word, as before.
+  Proof: the writer's run of the new tests on the old `main.ts`: 41 of 41 red. The lead's gate on fb993eda, on vibea: `vp check` 0 errors, `vp run -r test` exit 0 (cli 379 tests), `vp run prose`, `vp run skills`, the release check and the size check exit 0. The built CLI prints the first page for `tinker --help` (728 bytes, stdout, exit 0), and 201 bytes for `tinker dev` (stderr, exit 2); the largest wrong call is `tinker init`, 219 bytes; before, each was 2,859 bytes.
+  Next: Duke's go to land: rebase on main, push, then the next bump.
 
 - **template/agent-run-line** — From the Hono v5 read (2026-12-09). Hono's log (`honojs/cli` `docs/agent-dx-log.md`): with no line that says how an agent runs the app, 15 of 15 runs started a dev server and 24 of 44 killed processes by name; with the line, 0 of 15 and 0 of 84. tinker-app's `AGENTS.md` names the checks but has no such line, and its `dev` script never exits. Add under "After you edit": "Do not start `bun run dev` to check a change. `bun run check:plain` runs the tests; there is no server to start or stop." The section's six stages are right for the CLI it locks (0.36.0; `budget` came in 0.36.10).
   Owner: Claude lead (thread "Check the hono latest release"). Pushed to `lagz0ne/tinker-app` as ab3ff22 (Duke's go, 2026-12-09).
