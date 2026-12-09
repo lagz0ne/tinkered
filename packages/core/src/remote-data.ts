@@ -55,14 +55,19 @@ type Intervals<D> = {
   readonly [K in keyof D as D[K] extends Data.Keyed<any, any> ? K : never]?: number;
 };
 
-/** One part a reader gets at start, as the server would answer its ask: its read, its part, its
- * window, and its members (ADR 0184). */
-type GivenPart<V> = {
-  readonly read: "of" | "where";
-  readonly part: Data.Key;
-  readonly window?: Exclude<Data.Key, string>;
-  readonly members: readonly V[];
-};
+/** One part a reader gets at start, as the server would answer its ask (ADR 0184). Its part is
+ * typed by the cell's key, as a read of the cell is: `of` a key, or `where` a part. */
+type GivenPart<V, K extends Data.Key> = { readonly members: readonly V[] } & (
+  | { readonly read: "of"; readonly part: K }
+  | {
+      readonly read: "where";
+      readonly part: Data.Part<K>;
+      readonly window?: Exclude<Data.Key, string>;
+    }
+);
+
+/** A given part as remoteData keeps it: an ask, with the members it starts with. */
+type Seed = Ask & { readonly members: readonly unknown[] };
 
 /**
  * By key: the value a reading root starts with, as TanStack Query's `hydrate` (ADR 0184). A
@@ -70,8 +75,8 @@ type GivenPart<V> = {
  * each part is `ready` at its first reader. The stream of each key then opens as without it.
  */
 type Initial<D> = {
-  readonly [K in keyof D]?: D[K] extends Data.Keyed<infer V, any>
-    ? readonly GivenPart<V>[]
+  readonly [K in keyof D]?: D[K] extends Data.Keyed<infer V, infer Key>
+    ? readonly GivenPart<V, Key>[]
     : D[K] extends Data.Cell<infer V>
       ? V
       : never;
@@ -707,21 +712,19 @@ const steps = resource({
       key: string,
       mark: (k: string, e: RemoteFault | null) => void,
       states: States,
-      given: readonly GivenPart<unknown>[],
+      given: readonly Seed[],
     ) => {
       const { run, clock, signal, log, config } = event;
       const every = (config.refetchInterval as { value?: Record<string, number> }).value?.[key];
       const cell = event.load(def.made[key]!, meta) as unknown as Keyed;
       const joined = new Map<string, Joined>();
-      /** The given parts not yet in use: each is `ready` at its first reader, once (ADR 0184). */
-      const seeded = new Set<string>();
+      /** The given parts not yet in use, by slot: each is `ready` at its first reader, once, and
+       * keeps its members until then (ADR 0184). */
+      const seeded = new Map<string, Seed>();
       for (const part of given) {
-        const asked: Ask = part.window
-          ? { read: part.read, part: part.part, window: part.window }
-          : { read: part.read, part: part.part };
         try {
-          cell.answer(asked.read, asked.part, part.members, () => false, asked.window);
-          seeded.add(partSlot(key, asked));
+          cell.answer(part.read, part.part, part.members, () => false, part.window);
+          seeded.set(partSlot(key, part), part);
         } catch (error) {
           if (!isError(error, "DataValidationFailed")) throw error;
           log.warn("remoteData initial value refused", { address: key, part: part.part });
@@ -743,7 +746,10 @@ const steps = resource({
       /** Whether `stand` reaches a part in use. A window reaches only itself (ADR 0139 2). */
       const reaches = (asked: Ask, part: Ask, member?: boolean) =>
         shares(asked, part) && (member || asked.window || holds(asked, part.part));
-      const stays = (member: Data.Key) => [...joined.values()].some((j) => holds(j.ask, member));
+      /** Whether a part in use, or a given part not yet read, holds a member: a leave keeps it. */
+      const stays = (member: Data.Key) =>
+        [...joined.values()].some((j) => holds(j.ask, member)) ||
+        [...seeded.values()].some((s) => holds(s, member));
 
       const pending = new Set<Asking>();
       const inUse = (asked: Ask) =>
@@ -957,11 +963,10 @@ const steps = resource({
       const keys = reader(def, event);
       const states = load(def.states, meta) as unknown as States;
       const given: Given = config.initial.present ? config.initial.value : {};
-      const partsOf = (key: string) => (given[key] ?? []) as readonly GivenPart<unknown>[];
       const uses = new Map(
         [...def.keyed].map((key) => [
           key,
-          readKeyed(def, event, key, keys.mark, states, partsOf(key)),
+          readKeyed(def, event, key, keys.mark, states, (given[key] ?? []) as readonly Seed[]),
         ]),
       );
       states.listen((_, part) => {

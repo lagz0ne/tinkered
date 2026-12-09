@@ -150,6 +150,14 @@ test("initial takes the value type of each plain key and the member type of each
   expectTypeOf<NonNullable<Initial["tasks"]>[number]["members"]>().toEqualTypeOf<readonly Task[]>();
 });
 
+test("a given part is typed by the cell's key: a misspelled field does not type-check", () => {
+  type Given = NonNullable<Initial["tasks"]>[number];
+  type Misspelled = { read: "where"; part: { projct: string }; members: Task[] };
+
+  expectTypeOf<{ read: "where"; part: { project: string }; members: Task[] }>().toExtend<Given>();
+  expectTypeOf<Misspelled>().not.toExtend<Given>();
+});
+
 test("a given plain key has its value at ready, and its stream's first push sets the server's", async () => {
   const app = await boot("me");
 
@@ -203,12 +211,11 @@ test("a given part is ready at its first reader with no ask before it; then its 
   const tab = await app.client({
     tasks: [{ read: "where", part: { project: "p1" }, members: [task("p1", "a", "page a")] }],
   });
-  const before = app.asked.length;
 
   const reader = watch(tab, p1);
+  const asked = app.asked.length;
 
-  expect(before).toBe(0);
-  expect(reader.status()).toBe("ready");
+  expect([reader.status(), asked]).toEqual(["ready", 0]);
   await until(tab.resolve(p1), (list) => list[0]?.title === "a");
   expect(reader.status()).toBe("ready");
   reader.stop();
@@ -227,6 +234,39 @@ test("a given part is ready once: after its last reader leaves, a new reader is 
   await until(tab.resolve(board.status(p1)), (state) => state?.status === "ready");
   expect(reader.get()).toEqual([task("p1", "a")]);
   reader.stop();
+});
+
+test("a given part not yet read keeps its members when another part's last reader leaves", async () => {
+  const app = await boot();
+  const tab = await app.client({
+    tasks: [
+      { read: "where", part: { project: "p1" }, members: [task("p1", "a", "page a")] },
+      { read: "of", part: { project: "p1", id: "a" }, members: [task("p1", "a", "page a")] },
+    ],
+  });
+  watch(tab, p1).stop();
+
+  const one = watch(tab, board.tasks.of({ project: "p1", id: "a" }));
+
+  expect([one.status(), one.get()]).toEqual(["ready", task("p1", "a", "page a")]);
+  one.stop();
+});
+
+test("a server answer that leaves a member out drops it, from a given part not yet read too", async () => {
+  const app = await boot();
+  const tab = await app.client({
+    tasks: [
+      { read: "where", part: { project: "p2" }, members: [task("p2", "x", "page x")] },
+      { read: "of", part: { project: "p2", id: "x" }, members: [task("p2", "x", "page x")] },
+    ],
+  });
+  const p2 = watch(tab, board.tasks.where({ project: "p2" }));
+  await until(tab.resolve(board.tasks.where({ project: "p2" })), (list) => list[0]?.id === "b");
+
+  const one = watch(tab, board.tasks.of({ project: "p2", id: "x" }));
+
+  expect([one.status(), one.get()]).toEqual(["ready", undefined]);
+  for (const read of [p2, one]) read.stop();
 });
 
 test("a given part that fails the parse is left out with one warn line; the parts beside it stay", async () => {

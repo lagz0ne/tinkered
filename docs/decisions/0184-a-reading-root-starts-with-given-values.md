@@ -104,9 +104,11 @@ decision text, or what it left open:
   plain value adds the parse's `why`.
 - Only a parse failure is left out. Any other
   error still fails the start.
-- `part` is typed as any key, not by the
-  cell's key fields. The members are typed by
-  the cell's member type.
+- `part` is typed by the cell's key, as a
+  read is: `of` takes a whole key, `where` a
+  part of it. A misspelled field does not
+  type-check. The members take the cell's
+  member type.
 - A given part that another part in use holds
   whole takes that part's state, as any rider
   does (ADR 0139). It still uses up its one
@@ -115,5 +117,12 @@ decision text, or what it left open:
   answer. A later part that holds an earlier
   part's member, but does not list it, drops it.
 - A given part that no one reads is not
-  dropped by time. Its members stay until an
-  answer or a reader's leave drops them.
+  dropped by time.
+- When another part's last reader leaves, the
+  members an unread given part holds stay.
+  For a given window, that is every member of
+  its part.
+- A server answer that leaves a member out
+  drops it, from an unread given part too. Its
+  first reader is then `ready` without it: the
+  server's answer is newer than the page.
