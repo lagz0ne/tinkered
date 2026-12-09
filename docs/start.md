@@ -203,7 +203,27 @@ reason as text. A finding that waits on a
 Tinker change gets a gap marker. Both are in the
 [cli README](../packages/cli/README.md).
 
-### 4. Add the lint rules (optional)
+### 4. Tell your agent to run the check
+
+The Intent block lists the skills. It does not
+name the check. Add these lines to `AGENTS.md`,
+outside the Intent block:
+
+```md
+## After you edit: run the check
+
+Run `bunx tinker check`. Fix each finding, then
+run it again. Only `tinker check: OK` says the
+code is done.
+Do not start a dev server to check a change:
+run the tests.
+```
+
+The template's
+[AGENTS.md](https://github.com/lagz0ne/tinker-app/blob/main/AGENTS.md)
+has the longer form.
+
+### 5. Add the lint rules (optional)
 
 The same package has an Oxlint plugin. It checks
 where a cell write may go, and how a body reads
