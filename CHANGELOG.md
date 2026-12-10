@@ -9,6 +9,19 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.39.2
+
+A write set that comes and goes gets its own
+advice (#117). No code change.
+
+- `core/testing`, under `[tinker/effect]`: a
+  set that changes with no change to the code
+  is a write that depends on time or order.
+  `tinker check` prints the line with each
+  such finding.
+- `@tinkered/cli` README: the same line, under
+  "The write sets".
+
 ## 0.39.1
 
 Three facts from #115 are in the Core skills.
