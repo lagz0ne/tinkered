@@ -34,6 +34,11 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   `0a9d7e29`).
 - 0.39.1 is on npm (bump `f4c2b72c`,
   2026-12-09). It holds the #115 skill lines.
+- 0.39.2 is released (bump `3d11124c`,
+  2026-12-10). It holds the first half of
+  #117: the advice for a write set that comes
+  and goes, in `core/testing` and the cli
+  README.
 
 ## In flight
 
@@ -54,6 +59,10 @@ In the ledger:
   Duke decides.
 - #113 waits on Duke: two picks from the
   review are on the road (leg `gh113`).
+- #117 waits on Duke: one pick is on the road
+  (leg `gh117`). Should a `tinker/effect`
+  finding name the tests of each write set?
+  Nothing for it is built.
 
 ## Next steps
 
@@ -62,6 +71,9 @@ In the ledger:
    with a bump, close #113 with the release.
 2. Remove `../tinkered-spike-113` and its
    branch when `core/worker-root` lands.
+3. #117: after Duke's pick, either an ADR that
+   adds to ADR 0175 point 8 and a cli card, or
+   close the issue with 0.39.2.
 
 ## Waiting on the human
 
