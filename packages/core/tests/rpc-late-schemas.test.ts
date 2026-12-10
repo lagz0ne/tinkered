@@ -7,8 +7,10 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 
 import { createScope, data, isError, operation } from "@/main";
+import type { Data } from "@/main";
 
 import { notesApi, notesBoard, notesSchemas, rows } from "./kit/late-contract";
+import type { Row } from "./kit/late-contract";
 
 const closers: Array<() => unknown> = [];
 
@@ -65,11 +67,19 @@ async function pair() {
   return { server, page };
 }
 
-const until = async (ok: () => boolean) => {
-  for (let tries = 0; !ok(); tries++) {
-    if (tries > 300) throw new Error("timed out");
-    await new Promise((done) => setTimeout(done, 10));
-  }
+/** The reader's rows once they pass `ok`: now, or at the first change it tells that does. */
+const rowsWhen = async (
+  part: Data.Reader<readonly Row[]>,
+  ok: (rows: readonly Row[]) => boolean,
+) => {
+  let stop = () => {};
+  const rows = await new Promise<readonly Row[]>((done) => {
+    stop = part.watch((next) => ok(next) && done(next));
+    if (ok(part.get())) done(part.get());
+  });
+  stop();
+
+  return rows;
 };
 
 test("a call before the schemas load fails as data, names the stand-in, and sends nothing", async () => {
@@ -126,14 +136,13 @@ test("after the load, a keyed remote read parses its first rows and a live chang
   items.set({ book: "b1", id: "r1", amount: 1 });
 
   const part = page.resolve(notesBoard.rows.where({ book: "b1" }));
-  const stop = part.watch(() => undefined);
-  await until(() => part.get().length === 1);
+  closers.push(part.watch(() => undefined));
+  const first = await rowsWhen(part, (now) => now.length === 1);
   items.set({ book: "b1", id: "r1", amount: 100 });
-  await until(() => part.get()[0]?.amount === 100);
-  const seen = part.get();
-  stop();
+  const changed = await rowsWhen(part, (now) => now[0]?.amount === 100);
 
-  expect(seen).toEqual([{ book: "b1", id: "r1", amount: 100 }]);
+  expect(first).toEqual([{ book: "b1", id: "r1", amount: 1 }]);
+  expect(changed).toEqual([{ book: "b1", id: "r1", amount: 100 }]);
 });
 
 test("an upload's limits are known at define, and its Blob goes through after the load", async () => {
