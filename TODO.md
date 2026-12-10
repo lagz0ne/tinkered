@@ -112,10 +112,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
-- **skills/link-lost** — GitHub #118. `ws.client` has no cell for the state of its link. The reporter wants to show "Reconnecting", turn off the write buttons while the link is down, and have fresh state before they come back. A page that reads a remoteData key has this as data today: the key's fault in `board.faults` is `link` until its stream is open again and the fresh value is in. The `core/rpc` skill now shows the code, and the bun README points to it.
-  Owner: Claude lead (mission `tinkered/issues-zero`).
-  Next: the lead's gate, the bump 0.39.3, the comment on #118 with the probe's output.
-  Verify: `vp check`, `vp run prose` and `vp run skills` green on the bump; npm shows 0.39.3; the probe's output is on the issue.
 
 ## Review
 
@@ -182,6 +178,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **skills/link-lost** — done 2026-12-10, released in 0.39.3 (GitHub #118, closed as exists). `ws.client` has no cell for the state of its link. The reporter wants to show "Reconnecting", turn off the write buttons while the link is down, and have fresh state before they come back. A page that reads a remoteData key has this as data: the key's fault in `board.faults` is `link` until its stream is open again and the fresh value is in. The `core/rpc` skill shows the code, and the bun README points to it. No code change.
+  Owner: Claude lead (mission `tinkered/issues-zero`).
+  Proof: a probe on main `37c3441a`, over a real Bun socket, passed: the fault is `link` 2 ms after the server stops, stays for 400 ms, and clears 303 ms after the server is back, with the write the reader missed in the cell. The lead's gate on the bump `d247513f`, on vibea, exited 0: `vp check`, `vp run -r test`, `vp run prose`, `vp run skills`, the release check and the size check. `ci` run 48489337546 and `mutation` run 48489337772 are green on `d247513f`. npm shows 0.39.3 for all six packages. The probe's output is on the issue. Not built: a link cell on `ws.client` itself (a new public name, Duke's pick); it waits for a page that `board.faults` does not cover. The `core/rpc` skill is at 496 of its 500 lines.
 
 - **skills/effect-flake** — done 2026-12-10, released in 0.39.2 (GitHub #117, first half). A write that depends on time makes the effects stage of `tinker check` red by chance (ADR 0175 point 8 compares both ways, as built). The finding printed "if the change is meant, run `tinker check --write`", and a second write does not help. The `Right:` part of `[tinker/effect]` in `core/testing`, which the check prints, now says: a set that comes and goes with no change to the code is a write that depends on time or order. The cli README says the same.
   Owner: Claude lead (mission `tinkered/issues-zero`).

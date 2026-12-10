@@ -39,6 +39,10 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   #117: the advice for a write set that comes
   and goes, in `core/testing` and the cli
   README.
+- 0.39.3 is on npm (bump `d247513f`,
+  2026-12-10). #118 closed with it, as exists:
+  a lost link is data in `board.faults`. The
+  `core/rpc` skill shows the code.
 
 ## In flight
 
@@ -102,6 +106,11 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - A push to main while a bump's `ci` run is
   not done cancels that run. Check
   `gh run list --commit <full sha>` first.
+- A skill file may have 500 lines at most.
+  `core/rpc` has 496.
+- The Core build reads test files too. A new
+  test with a string such as `"up"` can fail
+  it (`private-fields.json`).
 
 ## How
 
