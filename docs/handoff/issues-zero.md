@@ -43,26 +43,17 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   2026-12-10). #118 closed with it, as exists:
   a lost link is data in `board.faults`. The
   `core/rpc` skill shows the code.
+- 0.40.0 is on npm (bump `95e3210f`, released
+  from `518378f6`, 2026-12-10). #113 closed with
+  it: a worker run from a start hook is its own
+  trace, with a link (ADR 0196). Duke picked
+  the wide link: also after the span has ended.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- `core/worker-root` (#113, ADR 0196) is in
-  Review. The branch is in
-  `../tinkered-worker-root`, not pushed.
-  The briefs are `brief-113.md` and
-  `review-113.md` in the hub folder below.
-- Then: the reviewer's verdict, one fix round,
-  the lead's gate, a bump. #113 closes with
-  the release.
-- The lead's pick for the fix round: the link
-  also after the hook's span has ended. The
-  reviewer and the writer say the same.
-  Duke decides.
-- #113 waits on Duke: two picks from the
-  review are on the road (leg `gh113`).
 - #117 waits on Duke: one pick is on the road
   (leg `gh117`). Should a `tinker/effect`
   finding name the tests of each write set?
@@ -70,12 +61,7 @@ In the ledger:
 
 ## Next steps
 
-1. #113: after Duke's picks, send the writer
-   its one fix round, run `gate-land.sh`, land
-   with a bump, close #113 with the release.
-2. Remove `../tinkered-spike-113` and its
-   branch when `core/worker-root` lands.
-3. #117: after Duke's pick, either an ADR that
+1. #117: after Duke's pick, either an ADR that
    adds to ADR 0175 point 8 and a cli card, or
    close the issue with 0.39.2.
 
@@ -92,8 +78,19 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - No git hook runs here (`core.hooksPath` is not
   set). Run `vp check` through the gate before
   each push.
-- vibea2 has no Playwright browser: run the
-  gate with `offload --host vibea`.
+- The gate needs no `--host`: vibea2 has the
+  Playwright browser since 2026-12-10.
+- Before a Playwright bump, tell the perf lead:
+  `mission send work/perf "<text>"`.
+- The gate runs the site app's checks too.
+  `ci` runs them, and a gate without them let
+  a red bump through (0.40.0).
+- A change to a site test changes the line
+  count in `apps/site/tinker.graph`. Run
+  `tinker graph --write` in `apps/site`.
+- `stryker-sandbox.test.ts` in Core can pass
+  its 30 s limit on vibea under load. It takes
+  under 1 s on vibea2.
 - The main checkout can hold another lead's
   uncommitted lines. Work in a worktree, and
   push with `git push origin HEAD:main`.
@@ -119,8 +116,11 @@ The gate, from inside a worktree:
 ```bash
 D=~/work/tmp/2026-12-08-tinkered-issues
 offload --timeout 55min -- \
-  bash -c "$(cat $D/gate.sh)"
+  bash -c "$(cat $D/gate-land.sh)"
 ```
+
+`env PART=rest` or `env PART=browser` before
+`bash` runs one half of the tests.
 
 One command with the tools on PATH:
 

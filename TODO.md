@@ -115,13 +115,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/worker-root** — #113, ADR 0196 (Duke 2026-12-09 05:42 UTC: option B). A hook's `run` with `role: "worker"`, called while the capsule's start or close span is open, is the root of its own trace, with a `link` event that names the hook's span. Every other role stays a child (ADR 0187 6). remoteData's two stream runs become workers, so each `ws.watch` is one trace per client life again.
-  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer. Branch `core/worker-root` in `../tinkered-worker-root`, head `bbe91031`, 4 commits on main `e995761f`, not pushed.
-  Seen: the writer's report of the whole gate after its rebase (`GATE DONE fail=0`, Core 1574 tests); sizes 24305 B without rpc and 35236 B with rpc (main 24195 and 35097). Its tests for decisions 1, 2, 4 and 6 and the site's O3 were red on main's code; 3 and 5 pin today's rule and are red with a mutant.
-  Open for the fix round: the build also writes the link after the hook's span has ended, and ADR 0196 decision 1 says "while the span is open".
-  Next: the Opus convention-review, one fix round, the lead's gate, the bump.
-  Verify: one test per ADR 0196 decision 1 to 6 at the public seam, red without its code; the site's O3 test says one trace per watch; `vp check`, `vp run -r test` and the size check green; both sizes on the card; the `mutation` run on the bump is green; #113 closed with the release.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -178,6 +171,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/worker-root** — done 2026-12-10, released in 0.40.0 (GitHub #113, ADR 0196; Duke picked B on 2026-12-09, then A and A on 2026-12-10: the wide link). A hook's `run` with `role: "worker"`, from a start or close hook, is the root of its own trace, with a `link` event that names the hook's span, also after that span has ended. Every other role stays a child (ADR 0187 6). remoteData's two stream runs are workers, so each `ws.watch` is one trace per client life again. A known limit: in a root made with `createScope({ trace })`, a worker run stays in the given trace.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
+  Proof: sizes 24305 B without rpc and 35236 B with rpc. The reviewer said READY after the one fix round. The tests for decisions 1, 2, 4 and 6 and the site's O3 were red on main's code. The lead's gate on the bump `95e3210f` exited 0: `vp check`, `vp run -r test`, `vp run prose`, `vp run skills`, the release check and the size check. That gate did not run the site app's checks, so `ci` was red on the bump for 12 minutes (the line count in `apps/site/tinker.graph`). `518378f6` fixed it, and the gate runs the site checks now. `ci` run 48497499325 and `mutation` run 48497499196 are green on `518378f6`; `mutation` run 48496601063 is green on the bump. npm shows 0.40.0 for all six packages. #113 is closed with the release. Not rerun: the statechart check of `remote-part`. The tool is not on this box, and the diff changes only the role passed to `run`.
 
 - **skills/link-lost** — done 2026-12-10, released in 0.39.3 (GitHub #118, closed as exists). `ws.client` has no cell for the state of its link. The reporter wants to show "Reconnecting", turn off the write buttons while the link is down, and have fresh state before they come back. A page that reads a remoteData key has this as data: the key's fault in `board.faults` is `link` until its stream is open again and the fresh value is in. The `core/rpc` skill shows the code, and the bun README points to it. No code change.
   Owner: Claude lead (mission `tinkered/issues-zero`).
