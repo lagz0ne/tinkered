@@ -77,6 +77,16 @@ const ops = [
     "});",
   ]),
   "",
+  "export const knock = operation({",
+  '  label: "door.knock.do",',
+  "  input: z.string(),",
+  "  depends: { doors: doors.controller },",
+  "  run: ({ doors }, { input }) => {",
+  '    if (input.startsWith("write")) doors.set([input]);',
+  "    return true;",
+  "  },",
+  "});",
+  "",
   "export const seen = operation({",
   '  label: "door.seen",',
   "  input: transport.hook.start,",
@@ -87,7 +97,7 @@ const ops = [
   "});",
 ].join("\n");
 
-const reached = [...plain, "shut", "echo.do", "ping.do", "seen"].map(
+const reached = [...plain, "shut", "echo.do", "ping.do", "knock.do", "seen"].map(
   (name) => `door.${name}\tvalue`,
 );
 
@@ -214,6 +224,7 @@ const shut = operation({
 const api = rpc({
   "door.echo": { input: z.string(), output: z.object({ title: z.string() }) },
   "door.ping": { input: z.string(), output: z.object({ title: z.string() }) },
+  "door.knock": { input: z.string(), output: z.boolean() },
 });
 
 /** A server op of one route of `api`, as the app's `src/ops.ts` has it. */
@@ -230,6 +241,17 @@ const serverOp = (route: "door.echo" | "door.ping") =>
 
 const echo = serverOp("door.echo");
 const ping = serverOp("door.ping");
+
+/** A server op whose answer is a plain value: the reads check judges no call of it. */
+const knock = operation({
+  label: "door.knock.do",
+  input: api["door.knock"].input,
+  depends: { doors: doors.controller },
+  run: ({ doors }, { input }) => {
+    if (input.startsWith("write")) doors.set([input]);
+    return true;
+  },
+});
 
 /** A lifecycle hook that writes: Core runs it inside each call to `api`. */
 const seen = operation({
@@ -325,7 +347,7 @@ test(
       capsules: [
         socket,
         exits(),
-        api({ implement: { "door.echo": echo, "door.ping": ping } }),
+        api({ implement: { "door.echo": echo, "door.ping": ping, "door.knock": knock } }),
         memory.server({ services: [api] }),
       ],
     }).ready;
@@ -348,6 +370,37 @@ test(
 );
 
 test(
+  "over a socket, a call whose answer is a plain value names its test too",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        api({ implement: { "door.echo": echo, "door.ping": ping, "door.knock": knock } }),
+        memory.server({ services: [api] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
+    const knocked = await tab.run(api["door.knock"], { input: "write knock" });
+    await tab.close();
+    await server.close();
+
+    expect(knocked).toBe(true);
+    expect(check(["door.knock.do value writes{}"]).found).toEqual([
+      [
+        `${opAt("door.knock.do")} tinker/effect door.knock.do value: writes{doors.list}, file says writes{}`,
+        `  writes{doors.list}: ${lineOf('"write knock"')}`,
+      ].join("\n"),
+    ]);
+  },
+);
+
+test(
   "a server run that starts while two calls hold its execution id names no test",
   { timeout: 60_000 },
   async () => {
@@ -356,7 +409,7 @@ test(
       capsules: [
         socket,
         exits(),
-        api({ implement: { "door.echo": echo, "door.ping": ping } }),
+        api({ implement: { "door.echo": echo, "door.ping": ping, "door.knock": knock } }),
         memory.server({ services: [api] }),
       ],
     }).ready;
@@ -432,7 +485,10 @@ test(
     const server = await createScope({
       capsules: [
         exits(),
-        api({ implement: { "door.echo": echo, "door.ping": ping }, onStart: [seen] }),
+        api({
+          implement: { "door.echo": echo, "door.ping": ping, "door.knock": knock },
+          onStart: [seen],
+        }),
         memory.server({ services: [api] }),
       ],
     }).ready;
