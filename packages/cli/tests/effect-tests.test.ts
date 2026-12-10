@@ -38,7 +38,7 @@ delete process.env.TINKER_READS;
  * The plain ops, one for each test that runs one: the capsule writes each line once a file, so
  * no two tests may give one line. Each writes `doors.list` when its input starts with `write`.
  */
-const plain = ["open", "latch", "wake", "ring", "stay", "keep"];
+const plain = ["open", "latch", "wake", "ring", "stay", "keep", "bell", "post"];
 
 const ops = [
   'import { data, operation, transport } from "@tinkered/core";',
@@ -77,15 +77,37 @@ const ops = [
     "});",
   ]),
   "",
-  "export const knock = operation({",
-  '  label: "door.knock.do",',
-  "  input: z.string(),",
+  ...["knock", "after"].flatMap((name) => [
+    `export const ${name} = operation({`,
+    `  label: "door.${name}.do",`,
+    "  input: z.string(),",
+    "  depends: { doors: doors.controller },",
+    "  run: ({ doors }, { input }) => {",
+    '    if (input.startsWith("write")) doors.set([input]);',
+    "    return true;",
+    "  },",
+    "});",
+    "",
+  ]),
+  "export const stamp = operation({",
+  '  label: "door.stamp",',
+  "  input: z.object({ execution: z.string() }),",
   "  depends: { doors: doors.controller },",
-  "  run: ({ doors }, { input }) => {",
-  '    if (input.startsWith("write")) doors.set([input]);',
+  "  run: ({ doors }) => {",
+  '    doors.set(["stamped"]);',
+  "  },",
+  "});",
+  "",
+  "export const relay = operation({",
+  '  label: "door.relay.do",',
+  "  input: z.string(),",
+  "  depends: { stamp },",
+  "  run: ({ stamp }) => {",
+  '    stamp.run({ input: { execution: "inner" } });',
   "    return true;",
   "  },",
   "});",
+  "",
   "",
   "export const seen = operation({",
   '  label: "door.seen",',
@@ -97,9 +119,17 @@ const ops = [
   "});",
 ].join("\n");
 
-const reached = [...plain, "shut", "echo.do", "ping.do", "knock.do", "seen"].map(
-  (name) => `door.${name}\tvalue`,
-);
+const reached = [
+  ...plain,
+  "shut",
+  "echo.do",
+  "ping.do",
+  "knock.do",
+  "after.do",
+  "relay.do",
+  "stamp",
+  "seen",
+].map((name) => `door.${name}\tvalue`);
 
 /**
  * An app with those ops. Its tests are `node tests.mjs`: the script reaches every exit, and
@@ -212,6 +242,8 @@ const wake = plainOp("wake");
 const ring = plainOp("ring");
 const stay = plainOp("stay");
 const keep = plainOp("keep");
+const bell = plainOp("bell");
+const post = plainOp("post");
 
 const shut = operation({
   label: "door.shut",
@@ -225,6 +257,13 @@ const api = rpc({
   "door.echo": { input: z.string(), output: z.object({ title: z.string() }) },
   "door.ping": { input: z.string(), output: z.object({ title: z.string() }) },
   "door.knock": { input: z.string(), output: z.boolean() },
+});
+
+/** The routes of the tests with a call that throws and with a nested execution id. */
+const side = rpc({
+  "door.fail": { input: z.string(), output: z.boolean() },
+  "door.after": { input: z.string(), output: z.boolean() },
+  "door.relay": { input: z.string(), output: z.boolean() },
 });
 
 /** A server op of one route of `api`, as the app's `src/ops.ts` has it. */
@@ -243,15 +282,49 @@ const echo = serverOp("door.echo");
 const ping = serverOp("door.ping");
 
 /** A server op whose answer is a plain value: the reads check judges no call of it. */
-const knock = operation({
-  label: "door.knock.do",
-  input: api["door.knock"].input,
+const flagOp = (label: string) =>
+  operation({
+    label,
+    input: z.string(),
+    depends: { doors: doors.controller },
+    run: ({ doors }, { input }) => {
+      if (input.startsWith("write")) doors.set([input]);
+      return true;
+    },
+  });
+
+const knock = flagOp("door.knock.do");
+
+/** A run whose input holds an execution id of its own, below the server run of a call. */
+const stamp = operation({
+  label: "door.stamp",
+  input: z.object({ execution: z.string() }),
   depends: { doors: doors.controller },
-  run: ({ doors }, { input }) => {
-    if (input.startsWith("write")) doors.set([input]);
+  run: ({ doors }) => {
+    doors.set(["stamped"]);
+  },
+});
+
+const relay = operation({
+  label: "door.relay.do",
+  input: side["door.relay"].input,
+  depends: { stamp },
+  run: ({ stamp }) => {
+    stamp.run({ input: { execution: "inner" } });
     return true;
   },
 });
+
+/** A server op that throws: its call reaches no exit. */
+const boom = operation({
+  label: "door.fail.do",
+  input: side["door.fail"].input,
+  run: () => {
+    throw new Error("the door is stuck");
+  },
+});
+
+const sideOps = { "door.fail": boom, "door.after": flagOp("door.after.do"), "door.relay": relay };
 
 /** A lifecycle hook that writes: Core runs it inside each call to `api`. */
 const seen = operation({
@@ -422,17 +495,29 @@ test(
       capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
     }).ready;
 
+    const three = await createScope({
+      random: makeTestRandom({ seed: 2 }),
+      capsules: [exits(), memory.client({ peer: server }), api({ remote: memory.client })],
+    }).ready;
+
     await Promise.all([
       one.run(api["door.ping"], { input: "write side one" }),
       two.run(api["door.ping"], { input: "write side two" }),
     ]);
-    await Promise.all([one.close(), two.close()]);
+    const knocked = await three.run(api["door.knock"], { input: "keep own seed" });
+    await Promise.all([one.close(), two.close(), three.close()]);
     await server.close();
 
-    expect(check(["door.ping.do value writes{}"]).found).toEqual([
+    expect(knocked).toBe(true);
+    const filed = ["door.ping.do value writes{}", "door.knock.do value writes{doors.list}"];
+    expect(check(filed).found).toEqual([
       [
         `${opAt("door.ping.do")} tinker/effect door.ping.do value: writes{doors.list}, file says writes{}`,
         "  writes{doors.list}: no test's call",
+      ].join("\n"),
+      [
+        `${opAt("door.knock.do")} tinker/effect door.knock.do value: writes{}, file says writes{doors.list}`,
+        `  writes{}: ${lineOf('"keep own seed"')}`,
       ].join("\n"),
     ]);
   },
@@ -581,5 +666,132 @@ test(
     expect(filed).toBe(
       "# tinker.effects 1\ndoor.keep value writes{doors.list}\ndoor.keep value writes{}\n",
     );
+  },
+);
+
+test(
+  "a held call that throws ends: a later call with its seeded execution id names its own test",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        side({ implement: sideOps }),
+        memory.server({ services: [side] }),
+      ],
+    }).ready;
+    const tab = (seed: number) =>
+      createScope({
+        random: makeTestRandom({ seed }),
+        capsules: [exits(), memory.client({ peer: server }), side({ remote: memory.client })],
+      }).ready;
+    const one = await tab(1);
+    const two = await tab(1);
+
+    const failed = await one.run(side["door.fail"], { input: "fail" }).then(
+      () => "answered",
+      () => "threw",
+    );
+    const after = await two.run(side["door.after"], { input: "write after throw" });
+    await Promise.all([one.close(), two.close()]);
+    await server.close();
+
+    expect([failed, after]).toEqual(["threw", true]);
+    expect(check(["door.after.do value writes{}"]).found).toEqual([
+      [
+        `${opAt("door.after.do")} tinker/effect door.after.do value: writes{doors.list}, file says writes{}`,
+        `  writes{doors.list}: ${lineOf('"write after throw"')}`,
+      ].join("\n"),
+    ]);
+  },
+);
+
+test(
+  "a run below a server run names the call's test, though it holds an execution id of its own",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const server = await createScope({
+      capsules: [
+        socket,
+        exits(),
+        side({ implement: sideOps }),
+        memory.server({ services: [side] }),
+      ],
+    }).ready;
+    const tab = await createScope({
+      capsules: [exits(), memory.client({ peer: server }), side({ remote: memory.client })],
+    }).ready;
+
+    const relayed = await tab.run(side["door.relay"], { input: "nested relay" });
+    await tab.close();
+    await server.close();
+
+    expect(relayed).toBe(true);
+    const filed = ["door.stamp value writes{}", "door.relay.do value writes{doors.list}"];
+    expect(check(filed).found).toEqual([
+      [
+        `${opAt("door.stamp")} tinker/effect door.stamp value: writes{doors.list}, file says writes{}`,
+        `  writes{doors.list}: ${lineOf('"nested relay"')}`,
+      ].join("\n"),
+    ]);
+  },
+);
+
+test(
+  "a timer that a test's call set names that call's test line",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const scope = createScope({ capsules: [exits()] });
+    const timer: { fired: Promise<unknown> } = { fired: Promise.resolve() };
+    const arm = operation({
+      label: "probe.arm",
+      run: () => {
+        timer.fired = new Promise((done) => {
+          setTimeout(() => done(scope.run(bell, { input: "write timer" })), 0);
+        });
+      },
+    });
+
+    await scope.run(arm);
+    await timer.fired;
+    await scope.close();
+
+    expect(check(["door.bell value writes{}"]).found).toEqual([
+      [
+        `${opAt("door.bell")} tinker/effect door.bell value: writes{doors.list}, file says writes{}`,
+        `  writes{doors.list}: ${lineOf("scope.run(arm)")}`,
+      ].join("\n"),
+    ]);
+  },
+);
+
+test(
+  "a request to a server that a test's call started names the line that started it",
+  { timeout: 60_000 },
+  async () => {
+    const check = since();
+    const scope = createScope({ capsules: [exits()] });
+    const server = { handle: new AsyncResource("idle") };
+    const listen = operation({
+      label: "probe.listen",
+      run: () => {
+        server.handle = new AsyncResource("server");
+      },
+    });
+
+    await scope.run(listen);
+    await server.handle.runInAsyncScope(() => scope.run(post, { input: "write request" }));
+    await scope.close();
+
+    expect(check(["door.post value writes{}"]).found).toEqual([
+      [
+        `${opAt("door.post")} tinker/effect door.post value: writes{doors.list}, file says writes{}`,
+        `  writes{doors.list}: ${lineOf("scope.run(listen)")}`,
+      ].join("\n"),
+    ]);
   },
 );

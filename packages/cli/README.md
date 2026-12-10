@@ -949,6 +949,7 @@ or writes{}, file says writes{}
   writes{issues.list}:
     tests/rename.test.ts:41
   writes{}: tests/rename.test.ts:12,
+    tests/rename.test.ts:57,
     tests/stale.test.ts:8, 2 more
 ```
 
@@ -966,8 +967,10 @@ each set on one line. They wrap here.
   line number, each once. The line shows the
   first 3, then `N more`.
 - `no test's call`: no test's call gave the
-  set. A start hook, a timer or the like made
-  each of its runs.
+  set. A start hook, or a timer that no test's
+  call set, made each of its runs.
+- A timer that a test's call set keeps that
+  call's chain, so its set names that test.
 - A set that only the file has gets no line: no
   run gave it, so no test did.
 - `--write` compares nothing, so it prints no

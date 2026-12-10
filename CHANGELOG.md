@@ -19,8 +19,8 @@ set (#117, ADR 0197).
   line. It names the test lines that gave it:
   sorted, the first 3, then `N more`.
 - A set that no test's call gave says
-  `no test's call`: a start hook, a timer or
-  the like.
+  `no test's call`: a start hook, or a timer
+  that no test's call set.
 - A set that only `tinker.effects` has gets no
   line. `tinker.effects` keeps its bytes, and
   `--write` prints no such line.

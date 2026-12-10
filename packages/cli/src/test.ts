@@ -315,12 +315,35 @@ function atTop(run: Run | undefined) {
   return top?.facts?.at;
 }
 
-/** The facts of the nearest run of a run's chain that holds an execution id. */
+/**
+ * The facts of the farthest run up a run's chain that holds an execution id: the server run a
+ * socket's message started, above each call it makes on. A run inside it takes its test
+ * (ADR 0197 decision 3), though a nearer run holds an id of its own.
+ */
 function holderOf(run: Run) {
+  let holder: Facts | undefined;
   for (let at: Run | undefined = run; at; at = at.up) {
-    if (at.facts?.execution) return at.facts;
+    if (at.facts?.execution) holder = at.facts;
   }
-  return undefined;
+  return holder;
+}
+
+/** `next` inside the run's store: a sync throw ends the run as a rejection does. */
+function within(run: Run, next: () => unknown) {
+  try {
+    return placeOf().run(run, next);
+  } catch (error) {
+    return thrown(run, error);
+  }
+}
+
+/**
+ * A run that throws reaches no exit. A held test's call still writes where it ends: else it
+ * stays open, and a later server run with its execution id links to no call (ADR 0197).
+ */
+function thrown(run: Run | undefined, error: unknown): never {
+  if (reads && run?.facts) ended(reads, run.facts);
+  throw error;
 }
 
 /** Keys that `await` and the matchers look for: a get of one is no read (ADR 0176 point 4). */
@@ -393,8 +416,8 @@ function effect(to: string, run: Run, exit: string) {
 
 /**
  * The test a run's write set goes with (ADR 0197): the test line of the test's call at the top
- * of its chain. Else the execution id that the nearest run of its chain holds, and that run's
- * id: the check links it to a call as the reads check does (ADR 0176 point 3). A lifecycle
+ * of its chain. Else the execution id that the farthest run of its chain holds, and that run's
+ * id: the check links it to a call by the reads check's open-call rule (ADR 0176 point 3). A lifecycle
  * hook is inside its call's chain, so it names the call's test. With neither there is no line:
  * the set has no test's call. It walks the chain the run store keeps, and reads no stack.
  */
@@ -509,8 +532,10 @@ export const exits = capsule({
 
       const run = runOf(label, event.target, event.call);
       const say = (value: unknown) => reached({ to, page }, label, run, value);
-      const out = run ? placeOf().run(run, () => event.next()) : event.next();
-      return out instanceof Promise ? out.then(say) : say(out);
+      const out = run ? within(run, () => event.next()) : event.next();
+      return out instanceof Promise
+        ? out.then(say, (error: unknown) => thrown(run, error))
+        : say(out);
     },
     write: writes
       ? (event) => {

@@ -303,8 +303,8 @@ is right.
 Each set the runs gave has a line under the
 finding. It names the test lines that gave it:
 sorted, the first 3, then `N more`.
-`no test's call` means a start hook, a timer or
-the like gave it.
+`no test's call` means a start hook, or a timer
+that no test's call set, gave it.
 
 A set can also change with no change to the code.
 Then a write depends on time or order: a timer,
@@ -326,7 +326,8 @@ again to make a finding go away. A set that comes
 and goes with no change to the code is a write
 that depends on time or order: writing the file
 again does not help, so fix that code or its test.
-Start at the test line under the finding.
+Start at the test line under the finding, when it
+names one.
 
 ```text
 tinker check --write

@@ -99,6 +99,7 @@ its own exit.
      file says writes{}
      writes{doors.list}: tests/door.test.ts:41
      writes{}: tests/door.test.ts:12,
+       tests/door.test.ts:57,
        tests/lock.test.ts:8, 2 more
    ```
 
@@ -146,9 +147,17 @@ Card cli/effect-names-tests, 2026-12-10.
 - A run with no test's call at the top, whose
   chain holds an execution id, writes a
   `served` line: its set, the id, and the id of
-  the run that holds it. The check links it to
-  a call by the reads check's own rule (ADR 0176
-  point 3).
+  the run that holds it. The farthest such run
+  up the chain holds it: the server run a
+  socket's message started, above each call it
+  makes on (decision 3).
+- The check links a `served` line by the reads
+  check's open-call rule (ADR 0176 point 3),
+  over every held call.
+- A held test's call that throws writes where
+  it ends too. Else it stays open, and a later
+  server run with its execution id names no
+  test.
 - The `id` line of a call that holds an
   execution id now ends with the call's test
   line. So a server run names its test also when
@@ -169,7 +178,8 @@ Card cli/effect-names-tests, 2026-12-10.
 - The lines of the sets are part of the
   finding's text. So `tinker check --json`
   keeps its shape: `what` holds them.
-- The fence of decision 6 shows two test lines,
-  then `2 more`. The code follows decision 5:
-  3 test lines before the count. A set with 4
-  tests prints 3, then `1 more`.
+- A timer that a test's call set keeps that
+  call's chain. Its set names that call's test.
+- So does a server or a loop that a test's call
+  starts, `beforeAll` included: each request it
+  serves later names that call's test line.
