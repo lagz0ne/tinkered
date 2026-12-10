@@ -108,6 +108,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/effect-names-tests** — #117, ADR 0197 (Duke 2026-12-10: option A). Under a `tinker/effect` finding, each write set the runs gave has one line that names the tests that gave it, by the test line of the test's call: the first 3, then `N more`. A set that only runs with no test's call gave says `no test's call`. The compare, `tinker.effects` and `--write` do not change.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer. Branch `cli/effect-names-tests` in `../tinkered-effect-tests`.
+  Next: the writer's build, the Opus convention-review, one fix round, the lead's gate, the bump.
+  Verify: one test per ADR 0197 decision 1 to 7 and 9 at the public seam (`main` of the cli, the `exits` capsule), red without its code; one of them runs over a real socket; the 21 tests of `tests/effects.test.ts` stay green with no edit to what they expect of `tinker.effects`; `vp check`, `vp run -r test`, `vp run prose` and `vp run skills` green; the `mutation` run on the bump is green; #117 closed with the release.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
