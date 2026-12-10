@@ -1259,3 +1259,33 @@ Asked by easel (GitHub #97).
 - Ask: a named entry to make a unit kind.
 
 State: open, first asker.
+
+## A contract's schemas load at start — 2026-12-10
+
+Asked by create (GitHub #120, on 0.41.0).
+
+- A feature page loads later. Its rpc contract
+  is in the root at `createScope`, so the
+  contract's schemas sit in the start code.
+- Measured alone: 1,964 B gzip for one
+  contract of 13 keys, and about 600 B with
+  keys only.
+- `rpc()` takes a contract's schemas as values
+  when the file loads. An edge refuses a schema that
+  answers later (`SchemaAsync`).
+- The way today: the `core/performance` skill,
+  "A contract's schemas load with its
+  feature". A stand-in per schema, filled by
+  the feature's chunk.
+- Its cost: the schemas live outside the
+  graph, and a call before the fill fails.
+- Ask: a contract key that loads its schemas
+  itself, as a lazy module does. The first
+  call waits for the import.
+- It would change the rule that an edge parses
+  with no wait, in rpc and in
+  `data({ parse })`.
+- ADR 0166 is the warning: measure in a real
+  page before the build.
+
+State: open, first asker.

@@ -113,6 +113,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **skills/late-shapes** — GitHub #120 (Duke picked A on 2026-12-10: the app cuts, Core does not change). A capsule stays in the root at `createScope`. What a feature's rpc contract adds to the start code is its schemas: 1,964 B gzip for create's bugs contract, and about 600 B with keys only. The `core/performance` skill gains a section: the contract holds its keys and one stand-in per schema, and the feature's chunk fills each stand-in with the real schema. One Core test pins what the pattern leans on. A row in core feedback holds the Core form (a contract that loads its schemas itself). No change to any `src`.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
+  Next: the writer's brief, then the writer in `../tinkered-late-shapes`.
+  Verify: a test in `packages/core/tests` passes with no `src` change: a call before the fill fails with `DataValidationFailed` and sends nothing; after the fill a call, a refused bad input, a keyed read with a live change, and an upload all work; `vp check`, `vp run skills` and `vp run prose` pass; the section's plain fence is a whole example.
+
 ## Review
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
