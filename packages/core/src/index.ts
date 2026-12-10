@@ -8299,7 +8299,9 @@ class Capsules {
   static lastDepends: Scope.Depends | undefined = undefined;
   /** The label of the capsule whose hook runs now: a span with no parent takes it (#79). */
   declare static capsule: string | undefined;
-  /** The start or close span a worker run's root links, until that root opens (ADR 0196). */
+  /** The start or close span a worker run's root links, until that root opens (ADR 0196).
+   * It reaches only a span that opens in the same synchronous call that set it: `dispatch`
+   * clears it in its `finally`. */
   declare static linked: SpanImpl | undefined;
   static lastRoutes: ExtRoutes | undefined = undefined;
 

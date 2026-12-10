@@ -149,7 +149,7 @@ test("a worker run that a run hook starts stays a child of the run it is in, wit
   expect(run.events).toEqual([]);
 });
 
-test("remoteData's stream runs, plain and keyed, first round and again, are roots that link its start", async () => {
+test("remoteData's stream runs link its start even after the start span ended, every round alike", async () => {
   type Task = { project: string; id: string };
   const count = data({ initial: 0 });
   const tasks = data({
