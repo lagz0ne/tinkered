@@ -15,7 +15,7 @@ metadata:
     binding only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.39.2'
+  library_version: '0.39.3'
 requires:
   - core
 sources:

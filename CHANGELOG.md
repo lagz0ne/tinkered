@@ -9,6 +9,18 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.39.3
+
+A lost link is data, and the skills say how a
+page reads it (#118). No code change.
+
+- `core/rpc`: a key's fault in `board.faults` is
+  `link` until its stream is open again and the
+  fresh value is in. The skill shows the code
+  for "Reconnecting".
+- `@tinkered/bun` README: the client has no cell
+  for its link state, and where to read it.
+
 ## 0.39.2
 
 A write set that comes and goes gets its own
