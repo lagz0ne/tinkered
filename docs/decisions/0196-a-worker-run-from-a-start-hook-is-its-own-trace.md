@@ -1,7 +1,9 @@
 # 0196 A worker run from a start hook is its own trace
 
 Date: 2026-12-09. Status: accepted (Duke,
-2026-12-09 05:42 UTC, option B).
+2026-12-09 05:42 UTC, option B). Duke changed
+decisions 1 and 2 on 2026-12-10 (pick A, the
+wide link).
 Issue: #113.
 Changes one line of ADR 0187 decision 6: "A run
 inside start is a child of its span, while the
@@ -13,6 +15,14 @@ role but `worker`.
 Duke, 2026-12-09 05:42 UTC, on the two options
 for #113: "#113 watch spans share the start
 trace: B".
+
+Duke, 2026-12-10, on the two picks of the
+review:
+
+- "#113 pick 1: which stream rounds get the
+  link: A"
+- "#113 pick 2: a scope that was given an
+  outside trace: A"
 
 The reporter, on #113: "A watch (or any loop
 that a capsule's start opens and that outlives
@@ -59,16 +69,21 @@ a hook already gives says which run goes on.
 ## Decision
 
 1. **A worker run from a start hook is a root.**
-   A hook's `run` with `role: "worker"`, called
-   while the capsule's start span is open, opens
-   its span with no parent. It is the first
-   span of a new trace.
+   A hook's `run` with `role: "worker"`, from
+   a capsule's start hook, opens its span with
+   no parent. It is the first span of a new
+   trace. This holds after the start span has
+   ended too: a stream that opens again, or a
+   keyed part's stream that opens when a reader
+   joins.
 
 2. **Its span links the start span.** The span
    has one `link` event. Its `traceparent` names
    the start span, in the text a transport
    sends (ADR 0076). The `capsule` attribute
-   stays.
+   stays. The link is written after the start
+   span has ended too, so every round of a
+   stream looks the same.
 
 3. **Every other role stays a child.** A run
    with `setup`, `handler` or `state` is a child
@@ -77,7 +92,8 @@ a hook already gives says which run goes on.
 
 4. **A close hook follows the same rule.** A
    worker run from a close hook is a root that
-   links the close span.
+   links the close span, also after that span
+   has ended.
 
 5. **A run hook does not.** A worker run that a
    run hook starts stays a child of the run it
@@ -146,6 +162,11 @@ const pump = capsule({
 - **Only remoteData, by a private path.** Not
   chosen: a capsule of an app or of another
   package that starts a loop has the same need.
+- **The strict link: only while the hook's span
+  is open.** 1 B more. A round that opens again
+  and each keyed round would be roots with no
+  link. Not chosen, by Duke's pick on
+  2026-12-10.
 
 ## Cost
 
@@ -176,6 +197,12 @@ const pump = capsule({
   The link goes one way, from the worker.
 - A real OTel link in an exporter. The `link`
   event is what Core has today, for a push too.
+- A root made with `createScope({ trace })`.
+  It gives that trace to every span with no
+  parent. A worker run there has no parent and
+  has its link, but it stays in the given
+  trace. A known limit (Duke, 2026-12-10,
+  pick 2).
 
 ## Terms
 
@@ -208,9 +235,7 @@ Card core/worker-root, 2026-12-09.
   reader joins it, after start. A plain key's
   stream opens again after start. So every
   round of a stream, plain or keyed, links the
-  start span. Decision 1 speaks of an open span
-  only; a run after the span ended was a root
-  already.
+  start span.
 - The link's last field is the hook span's
   sampled flag, as `transport.protocol` writes
   a `traceparent`. The test build wrote `01`
@@ -218,11 +243,9 @@ Card core/worker-root, 2026-12-09.
 - remoteData installs its rpc wire first, so
   its cells' capsule is `remoteData[2]`. The
   stream runs link `remoteData[2].start`.
-- A root that joined a remote trace
-  (`createScope({ trace })`) gives that trace
-  to every span with no parent. A worker run
-  there has no local parent, but it stays in
-  the remote trace. It is not a new trace.
+- A worker run in a root made with
+  `createScope({ trace })` stays in that trace
+  (see "Not in this decision").
 - Size: 24195 B to 24305 B without rpc, 35097 B
   to 35236 B with rpc. The test build cost less;
   it had no close hook path and a fixed flag.
