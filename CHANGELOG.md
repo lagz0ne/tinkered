@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+An effect finding names the tests of each write
+set (#117, ADR 0197).
+
+- `@tinkered/cli`: under a `tinker/effect`
+  finding, each write set the runs gave has one
+  line. It names the test lines that gave it:
+  sorted, the first 3, then `N more`.
+- A set that no test's call gave says
+  `no test's call`: a start hook, a timer or
+  the like.
+- A set that only `tinker.effects` has gets no
+  line. `tinker.effects` keeps its bytes, and
+  `--write` prints no such line.
+
 ## 0.40.0
 
 A worker run from a start hook is its own trace

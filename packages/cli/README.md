@@ -944,9 +944,34 @@ one finding, at the operation:
 
 ```text
 src/issues/ops.server.ts:80 tinker/effect
-issue.rename.do stale: writes{issues.list},
-file says writes{}
+issue.rename.do stale: writes{issues.list}
+or writes{}, file says writes{}
+  writes{issues.list}:
+    tests/rename.test.ts:41
+  writes{}: tests/rename.test.ts:12,
+    tests/stale.test.ts:8, 2 more
 ```
+
+The check prints the finding on one line, and
+each set on one line. They wrap here.
+
+- Each set the runs gave has one line. It names
+  the test lines that gave it (ADR 0197).
+- A test line is the line of a test's call, as a
+  path from the app's root.
+- A run inside a run names the test of the run
+  above it. Over a socket, the call's execution
+  id names it, as for the reads below.
+- The test lines are sorted by path, then by
+  line number, each once. The line shows the
+  first 3, then `N more`.
+- `no test's call`: no test's call gave the
+  set. A start hook, a timer or the like made
+  each of its runs.
+- A set that only the file has gets no line: no
+  run gave it, so no test did.
+- `--write` compares nothing, so it prints no
+  such line.
 
 - Meant the change? Run `tinker check --write`.
   The reviewer reads the diff of the file.
@@ -954,7 +979,8 @@ file says writes{}
 - A set that comes and goes with no change to
   the code is a write that depends on time or
   order. Writing the file again does not help.
-  Fix that code or its test.
+  Start at the test line its set names. Fix
+  that code or its test.
 - Never delete an assert and write the file
   again to make a finding go away.
 - A set or an exit that the file has and no

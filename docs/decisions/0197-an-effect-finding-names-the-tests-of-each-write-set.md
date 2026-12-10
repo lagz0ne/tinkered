@@ -132,3 +132,44 @@ its own exit.
 - Telling a changed set from a set that comes
   and goes. One test run cannot.
 - The test's name, or the test file alone.
+
+## As built
+
+Card cli/effect-names-tests, 2026-12-10.
+
+- The tie goes to `reads.tsv`, the check's own
+  file. `effects.tsv` and `tinker.effects`
+  keep their lines.
+- At its exit, a run under a test's call writes
+  a `tested` line: its set, and the test line of
+  the call at the top of its chain.
+- A run with no test's call at the top, whose
+  chain holds an execution id, writes a
+  `served` line: its set, the id, and the id of
+  the run that holds it. The check links it to
+  a call by the reads check's own rule (ADR 0176
+  point 3).
+- The `id` line of a call that holds an
+  execution id now ends with the call's test
+  line. So a server run names its test also when
+  the call's answer is a plain value.
+- The reads check links a server run only to a
+  call with a judged answer. This check counts
+  every test's call that holds the id. When two
+  of them are open, the run names no test.
+- A lifecycle hook (`onStart`, …) runs inside
+  its call's chain. Its own set names the test
+  of that call, as any run inside a run
+  (decision 3).
+- What a run costs more, under the check only:
+  a walk up its chain, one string, and one look
+  in the set of lines written. It reads no
+  stack: the test line is the one the reads
+  check reads already, once per test's call.
+- The lines of the sets are part of the
+  finding's text. So `tinker check --json`
+  keeps its shape: `what` holds them.
+- The fence of decision 6 shows two test lines,
+  then `2 more`. The code follows decision 5:
+  3 test lines before the count. A set with 4
+  tests prints 3, then `1 more`.

@@ -293,16 +293,26 @@ src/issues/ops.server.ts:204 tinker/effect
   issue.rename.do stale:
   writes{issues.events,issues.list},
   file says writes{}
+  writes{issues.events,issues.list}:
+    tests/issues-feature.test.ts:240
 ```
 
 The finding is a fact. It does not say which side
 is right.
 
+Each set the runs gave has a line under the
+finding. It names the test lines that gave it:
+sorted, the first 3, then `N more`.
+`no test's call` means a start hook, a timer or
+the like gave it.
+
 A set can also change with no change to the code.
 Then a write depends on time or order: a timer,
 a queue, a loop that the first caller starts.
 One test run has the write inside the run, and
-the next has it outside.
+the next has it outside. Start at the test line
+that the set names: run that test alone, and see
+where the write lands.
 
 Wrong: delete the assert that reads the cell,
 then write the file again, so the finding goes
@@ -316,6 +326,7 @@ again to make a finding go away. A set that comes
 and goes with no change to the code is a write
 that depends on time or order: writing the file
 again does not help, so fix that code or its test.
+Start at the test line under the finding.
 
 ```text
 tinker check --write
