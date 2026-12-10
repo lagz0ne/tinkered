@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.40.0
 
 A worker run from a start hook is its own trace
 (#113, ADR 0196).
@@ -23,7 +23,11 @@ A worker run from a start hook is its own trace
   `run` hook stays a child of its run.
 - remoteData's stream runs are workers. Each
   round of a key's stream, and of a keyed part's
-  stream, is its own trace.
+  stream, is its own trace. Each links the
+  start span, also after that span has ended.
+- A known limit: in a root made with
+  `createScope({ trace })`, a worker run stays
+  in the given trace.
 - Upgrade: a worker run in a start hook leaves
   the start trace. A short run in start says
   `role: "setup"` to stay a child.
