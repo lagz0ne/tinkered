@@ -75,7 +75,8 @@ a hook already gives says which run goes on.
    trace. This holds after the start span has
    ended too: a stream that opens again, or a
    keyed part's stream that opens when a reader
-   joins.
+   joins. One exception: a root that was given
+   a trace (see "Not in this decision").
 
 2. **Its span links the start span.** The span
    has one `link` event. Its `traceparent` names
