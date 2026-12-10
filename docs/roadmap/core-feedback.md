@@ -1279,6 +1279,18 @@ Asked by create (GitHub #120, on 0.41.0).
   the feature's chunk.
 - Its cost: the schemas live outside the
   graph, and a call before the fill fails.
+- The load is in the graph: a resource whose
+  factory imports the schemas file. An
+  operation that calls a key through the
+  capsule's export shows
+  `calls{bugs.api/bugs.report}` and
+  `uses{bugs.schemas}`.
+- The call op that `rpc()` makes has no edge
+  to the schemas. A direct run of it does not
+  wait for the load.
+- `tinker/plain` flags the stand-in's helper
+  in an app. The skill names it under
+  `plain.entries` in `tinker.json`.
 - Ask: a contract key that loads its schemas
   itself, as a lazy module does. The first
   call waits for the import.
@@ -1287,5 +1299,26 @@ Asked by create (GitHub #120, on 0.41.0).
   `data({ parse })`.
 - ADR 0166 is the warning: measure in a real
   page before the build.
+
+State: open, first asker.
+
+## An exported contract with a `bytes` mark cannot emit its types — 2026-12-10
+
+Found on `skills/late-shapes` (GitHub #120).
+
+- `bytes()` returns its schema with a mark. The
+  mark's key, `limitKey`, is not exported.
+- The writer saw Core's build fail on a test
+  kit file that exports an `rpc()` contract
+  with a marked input: TS4023, the name
+  `limitKey` "cannot be named".
+- The way round: give the marked input the
+  type of the unmarked one, as
+  `tests/kit/late-contract.ts` does.
+- Not run: an app package that emits
+  declarations and exports a contract with
+  `bytes(z.custom())`.
+- Ask: export the mark's type, or have
+  `bytes()` return the schema's own type.
 
 State: open, first asker.

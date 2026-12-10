@@ -252,7 +252,8 @@ limits from `input.shape` at define. Its
 stand-in carries that shape:
 
 ```ts no-check
-const file = bytes(late<RpcBody>("pic.file"), { max });
+const body = late<RpcBody>("pic.file");
+const file = bytes(body, { max: 1 << 20 });
 const picIn = Object.assign(late<Pic>("pic.in"), {
   shape: { file },
 });
