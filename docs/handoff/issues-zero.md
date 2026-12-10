@@ -54,16 +54,22 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #117 waits on Duke: one pick is on the road
-  (leg `gh117`). Should a `tinker/effect`
-  finding name the tests of each write set?
-  Nothing for it is built.
+- Duke picked A for #117 on 2026-12-10: a
+  `tinker/effect` finding names the tests of
+  each write set. ADR 0197 and the Doing card
+  `cli/effect-names-tests` are on main
+  (`9bfa48f7`).
+- An Opus writer builds it in
+  `../tinkered-effect-tests`, not pushed. Its
+  brief is `brief-117.md` in the hub folder
+  below. The ledger names the agent.
 
 ## Next steps
 
-1. #117: after Duke's pick, either an ADR that
-   adds to ADR 0175 point 8 and a cli card, or
-   close the issue with 0.39.2.
+1. #117: when the writer reports, start an
+   Opus reviewer with `convention-review`.
+   Then one fix round, `gate-land.sh`, a bump.
+   #117 closes with the release.
 
 ## Waiting on the human
 
