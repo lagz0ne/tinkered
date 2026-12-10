@@ -60,8 +60,8 @@ const ops = [
   "export const shut = operation({",
   '  label: "door.shut",',
   "  depends: { latch },",
-  "  run: async ({ latch }) => {",
-  '    await latch.run({ input: "write inner" });',
+  "  run: ({ latch }) => {",
+  '    latch.run({ input: "write inner" });',
   "  },",
   "});",
   ...["echo", "ping"].flatMap((name) => [
@@ -206,8 +206,8 @@ const keep = plainOp("keep");
 const shut = operation({
   label: "door.shut",
   depends: { latch },
-  run: async ({ latch }) => {
-    await latch.run({ input: "write inner" });
+  run: ({ latch }) => {
+    latch.run({ input: "write inner" });
   },
 });
 
@@ -412,7 +412,7 @@ test(
     const app = capsule({ label: "app", hooks: { start: starting(ring) } });
 
     const scope = await createScope({ capsules: [exits(), app()] }).ready;
-    await scope.run(ring, { input: "write mixed" });
+    scope.run(ring, { input: "write mixed" });
     await scope.close();
 
     expect(check(["door.ring value writes{}"]).found).toEqual([
