@@ -58,18 +58,28 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #120 is new (2026-12-10 12:57 UTC): a started
-  scope cannot install a capsule, so a feature
-  that loads later keeps its capsule in the
-  start code. Not triaged yet.
+- #120 (2026-12-10): a started scope cannot
+  install a capsule, so a feature that loads
+  later keeps its capsule in the start code.
+- Its class is exists: a feature root made
+  later reaches the page's wire through a
+  bridge capsule. The probe passed, and the
+  first answer is on the issue.
+- The probe files are in
+  `../tinkered-triage-120`, not committed.
+- The ask to Duke is on the road: close as
+  exists with a skill section (the lead's
+  pick), or build a late install.
 
 ## Next steps
 
-1. #120: triage by `docs/issue-triage.md`.
-   Run the repro on main, classify, try no
-   change first. A new public name on a scope
-   is Duke's pick: one ask, with code for each
-   option.
+1. #120, when Duke picks A: a card, a section
+   in the `core/performance` skill, one Core
+   test from the probe, a bump, then close.
+2. #120, when Duke picks B: an ADR first. It
+   changes ADR 0088, 0121 and 0128. Then a
+   spike for the bytes: Core has 379 B under
+   its cap.
 
 ## Waiting on the human
 
