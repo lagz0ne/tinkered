@@ -298,6 +298,12 @@ src/issues/ops.server.ts:204 tinker/effect
 The finding is a fact. It does not say which side
 is right.
 
+A set can also change with no change to the code.
+Then a write depends on time or order: a timer,
+a queue, a loop that the first caller starts.
+One test run has the write inside the run, and
+the next has it outside.
+
 Wrong: delete the assert that reads the cell,
 then write the file again, so the finding goes
 away. The bug stays, and no test can see it.
@@ -306,7 +312,10 @@ Right: if the change is meant, run
 `tinker check --write` and let the diff of
 `tinker.effects` be reviewed. If not, fix the
 code. Do not delete an assert and write the file
-again to make a finding go away.
+again to make a finding go away. A set that comes
+and goes with no change to the code is a write
+that depends on time or order: writing the file
+again does not help, so fix that code or its test.
 
 ```text
 tinker check --write

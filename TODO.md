@@ -113,6 +113,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **skills/effect-flake** — GitHub #117. A write that depends on time makes the effects stage of `tinker check` red by chance (ADR 0175 point 8 compares both ways, as built). The finding then prints "if the change is meant, run `tinker check --write`", and a second write does not help. The `Right:` part of `[tinker/effect]` in `core/testing`, which the check prints, and the cli README say so now.
+  Owner: Claude lead (mission `tinkered/issues-zero`).
+  Next: the lead's gate, then bump 0.39.2. The second half of #117, a finding that names the tests of each set, waits for Duke's pick.
+  Verify: `vp check`, `vp run skills`, `vp run prose` and the cli tests green; a `tinker/effect` finding prints the new line.
+
 ## Review
 
 - **core/worker-root** — #113, ADR 0196 (Duke 2026-12-09 05:42 UTC: option B). A hook's `run` with `role: "worker"`, called while the capsule's start or close span is open, is the root of its own trace, with a `link` event that names the hook's span. Every other role stays a child (ADR 0187 6). remoteData's two stream runs become workers, so each `ws.watch` is one trace per client life again.

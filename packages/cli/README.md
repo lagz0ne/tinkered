@@ -951,6 +951,10 @@ file says writes{}
 - Meant the change? Run `tinker check --write`.
   The reviewer reads the diff of the file.
 - Did not mean it? Fix the code.
+- A set that comes and goes with no change to
+  the code is a write that depends on time or
+  order. Writing the file again does not help.
+  Fix that code or its test.
 - Never delete an assert and write the file
   again to make a finding go away.
 - A set or an exit that the file has and no
