@@ -402,6 +402,26 @@ end with.
 A remote data read never throws. Its last fault
 is data: `sea.board.faults`.
 
+A lost link is data too. The key's fault is
+`link` until its stream is open again and the
+fresh value is in. The reader opens the stream
+again by itself, with a wait that grows to 5 s.
+So a page reads "the link is down" (#118):
+
+```ts no-check
+const faults = useData(sea.board.faults);
+const down = Object.values(faults).some(
+  (fault) => fault?.fault === "link",
+);
+```
+
+- While `down`, show "Reconnecting" and turn off
+  the buttons that write.
+- When a key's fault clears, its cell holds the
+  server's value now.
+- A page with no remote data key has no such
+  cell: it sees a lost link when a call fails.
+
 A key whose stream ends on any fault but `link`
 waits: `refused`, `invalid`, `failed`, `missing`,
 `encode`, `decode`. It never asks again by itself.

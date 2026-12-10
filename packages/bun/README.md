@@ -215,6 +215,16 @@ ws.client({ url: "wss://host/rpc", socket });
 - After `reset`, the client asks `socket`
   for a new one.
 
+The client has no cell for the state of its
+link. A page that reads remote data sees a lost
+link as data:
+
+- the key's fault in `board.faults` is `link`;
+- the reader opens the stream again by itself;
+- the fault clears when the fresh value is in.
+
+The `core/rpc` skill has the code.
+
 ## Databases
 
 Each gives a Drizzle connection.

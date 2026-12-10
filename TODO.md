@@ -112,6 +112,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
+- **skills/link-lost** — GitHub #118. `ws.client` has no cell for the state of its link. The reporter wants to show "Reconnecting", turn off the write buttons while the link is down, and have fresh state before they come back. A page that reads a remoteData key has this as data today: the key's fault in `board.faults` is `link` until its stream is open again and the fresh value is in. The `core/rpc` skill now shows the code, and the bun README points to it.
+  Owner: Claude lead (mission `tinkered/issues-zero`).
+  Next: the lead's gate, the bump 0.39.3, the comment on #118 with the probe's output.
+  Verify: `vp check`, `vp run prose` and `vp run skills` green on the bump; npm shows 0.39.3; the probe's output is on the issue.
 
 ## Review
 
