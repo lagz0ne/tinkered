@@ -61,25 +61,44 @@ In the ledger:
 - #120 (2026-12-10): a started scope cannot
   install a capsule, so a feature that loads
   later keeps its capsule in the start code.
-- Its class is exists: a feature root made
-  later reaches the page's wire through a
-  bridge capsule. The probe passed, and the
-  first answer is on the issue.
+- Duke turned down a second root and a late
+  install: the graph stays whole.
+- His idea: the capsule stays at
+  `createScope`, and what it imports loads
+  later, by a dynamic import.
+- The load is the contract's shapes. The bugs
+  contract of create is 1,964 B gzip, and
+  608 B with keys only.
+- Probe 3 passed on main, in one root: a
+  contract of keys, with shapes that load with
+  the feature's chunk. No change to Tinker.
+- The first answer on the issue shows the
+  second root. It is out of date. Write the
+  new answer after Duke picks.
 - The probe files are in
   `../tinkered-triage-120`, not committed.
-- The ask to Duke is on the road: close as
-  exists with a skill section (the lead's
-  pick), or build a late install.
+  Probe 3 is `probe-120e.test.ts`, with
+  `probe-120-late.ts` and
+  `probe-120-shapes.ts`.
+- Not checked: the probe's types, a real page
+  build of create, React, a real socket.
+- The ask to Duke is on the road: the app
+  cuts, with a skill section (the lead's
+  pick), or Core cuts.
 
 ## Next steps
 
 1. #120, when Duke picks A: a card, a section
    in the `core/performance` skill, one Core
-   test from the probe, a bump, then close.
-2. #120, when Duke picks B: an ADR first. It
-   changes ADR 0088, 0121 and 0128. Then a
-   spike for the bytes: Core has 379 B under
-   its cap.
+   test from probe 3, a row in core feedback
+   for the Core form, a bump. Then the answer
+   on the issue, and close.
+2. #120, when Duke picks C: an ADR first. It
+   changes the rule that an edge parses with
+   no wait, in rpc and in data. Then a spike
+   for the bytes: Core has 379 B under its
+   cap, and the rpc entry about 300 B (a sum,
+   not measured).
 
 ## Waiting on the human
 
