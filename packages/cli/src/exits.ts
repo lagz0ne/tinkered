@@ -241,8 +241,18 @@ type Way = { key: string; between: string[] };
 type Below = Way & { by: "under" | "serve"; label: string; exit: string; id: string };
 
 /**
+ * A run's write set and how it names its test (ADR 0197): `run` is its line of `effects.tsv`.
+ * `at` is the test line of the test's call above it; `key` and `id` are the execution id a
+ * run of its chain holds, and that run's own id, for `servedBy`.
+ */
+type Tested = { run: string; at: string };
+type Served = { run: string; key: string; id: string };
+
+/**
  * The capsule's reads lines (ADR 0176): calls by id, ids read, the ways to each call that holds
- * an execution id, the place where each such call ends, and the runs below.
+ * an execution id, the place where each such call ends, and the runs below. `tests` is the test
+ * line of each test's call that holds an execution id, judged or not; `tested` and `served`
+ * tie write sets to tests (ADR 0197).
  */
 type Reads = {
   calls: Map<string, Call>;
@@ -250,6 +260,9 @@ type Reads = {
   ids: Map<string, Map<string, Way>>;
   ends: Map<string, number>;
   runs: Below[];
+  tests: Map<string, string>;
+  tested: Tested[];
+  served: Served[];
 };
 
 const listOf = (text: string) => (text ? text.split(",") : []);
@@ -262,9 +275,10 @@ const readers: Readonly<Record<string, (reads: Reads, fields: string[]) => void>
   read: ({ read }, [id = ""]) => {
     read.add(id);
   },
-  id: ({ ids }, [key = "", execution = "", between = ""]) => {
+  id: ({ ids, tests }, [key = "", execution = "", between = "", at = ""]) => {
     const ways = ids.get(execution) ?? new Map<string, Way>();
     ids.set(execution, ways.set(key, { key, between: listOf(between) }));
+    if (at) tests.set(key, at);
   },
   end: ({ ends }, [key = "", at = ""]) => {
     ends.set(key, Number(at));
@@ -275,6 +289,12 @@ const readers: Readonly<Record<string, (reads: Reads, fields: string[]) => void>
   serve: ({ runs }, [key = "", label = "", exit = "", between = "", id = ""]) => {
     runs.push({ by: "serve", key, label, exit, between: listOf(between), id });
   },
+  tested: ({ tested }, [label = "", exit = "", cells = "", at = ""]) => {
+    tested.push({ run: `${label}\t${exit}\t${cells}`, at });
+  },
+  served: ({ served }, [label = "", exit = "", cells = "", key = "", id = ""]) => {
+    served.push({ run: `${label}\t${exit}\t${cells}`, key, id });
+  },
 };
 
 function readsOf(lines: readonly string[]) {
@@ -284,6 +304,9 @@ function readsOf(lines: readonly string[]) {
     ids: new Map(),
     ends: new Map(),
     runs: [],
+    tests: new Map(),
+    tested: [],
+    served: [],
   };
   for (const line of lines) {
     const [kind = "", ...fields] = line.split("\t");
@@ -298,7 +321,8 @@ function readsOf(lines: readonly string[]) {
  * call's (point 3).
  */
 function callOf(reads: Reads, ops: ReadonlySet<string>, run: Below) {
-  const way = run.by === "under" ? { key: run.key, between: [] } : servedBy(reads, run);
+  const way =
+    run.by === "under" ? { key: run.key, between: [] } : servedBy(reads, run, reads.calls);
   const call = way && reads.calls.get(way.key);
   if (!way || !call) return undefined;
 
@@ -313,13 +337,18 @@ function placeIn(id: string) {
 }
 
 /**
- * The way to the call a server run answers. A run with no `call` line is no test's call: an
- * in-process fetch makes one that holds the id too. A call in the run's own process counts only
+ * The way to the call a server run answers, among `calls`. For the reads check those are the
+ * calls with a `call` line: a run with none is no test's call, and an in-process fetch makes one
+ * that holds the id too. A call in the run's own process counts only
  * while it is open when the server run starts: a seeded random gives each scope the same ids,
  * so an ended call may hold the id of a later one. With no call in the run's process (a server in
  * another one), the one call that holds the id. Not exactly one: no call (ADR 0176 point 3).
  */
-function servedBy({ ids, ends, calls }: Reads, run: Below) {
+function servedBy(
+  { ids, ends }: Reads,
+  run: Pick<Below, "key" | "id">,
+  calls: ReadonlyMap<string, unknown>,
+) {
   const ways = [...(ids.get(run.key)?.values() ?? [])].filter(({ key }) => calls.has(key));
   const own = placeIn(run.id);
   const near = ways.filter(({ key }) => placeIn(key).session === own.session);
@@ -336,12 +365,16 @@ function servedBy({ ids, ends, calls }: Reads, run: Below) {
 /** A test line, as a key that sorts by path, then by line number. */
 const byLine = (at: string) => at.replace(/\d+$/, (line) => line.padStart(8, "0"));
 
+/** Test lines sorted by path, then by line number, each once: `a.test.ts:9` before `:10`. */
+export const sortedLines = (at: Iterable<string>) =>
+  [...new Set(at)].sort((a, b) => byLine(a).localeCompare(byLine(b)));
+
 /** What a finding of the reads check says: the exits stage's last line asks for it by these. */
 export const unreadWhat = "no test reads the answer";
 
 /** The finding for an exit no test read: it names the first test line that called it. */
 function unreadAt({ path, line, label, exit }: Exits.Exit, at: string[]): Tools.Found {
-  const [first] = at.sort((a, b) => byLine(a).localeCompare(byLine(b)));
+  const [first] = sortedLines(at);
   const how = said[exit] ?? `answers \`${exit}\``;
   const what = `\`${label}\` ${how}, and ${unreadWhat} (${first})`;
   return { path, line, rule: "tinker/exit", what };
@@ -378,6 +411,22 @@ export function unread(lines: readonly string[], declared: Exits.Exit[]): Tools.
           ),
         ],
   );
+}
+
+/**
+ * The test line each run's write set goes with (ADR 0197), by the run's line of `effects.tsv`.
+ * A run under a test's call names that call's line. A server run names the call its execution
+ * id links, by the reads check's own rule (`servedBy`), among every test's call that holds the
+ * id: a call whose answer is a plain value names its test too. A run with no test's call is in
+ * no pair.
+ */
+export function testLinesOf(lines: readonly string[]) {
+  const reads = readsOf(lines);
+  const served = reads.served.flatMap(({ run, key, id }) => {
+    const at = reads.tests.get(servedBy(reads, { key, id }, reads.tests)?.key ?? "");
+    return at ? [{ run, at }] : [];
+  });
+  return [...reads.tested, ...served];
 }
 
 /** A finding for each exit in `declared` that no test reached. */

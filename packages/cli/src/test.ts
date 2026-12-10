@@ -295,11 +295,32 @@ function factsOf(to: string, up: Run | undefined, given: Given | undefined): Fac
   const { call, serve } = linksOf(up);
 
   const from = at ? { key: id, between: [] } : call;
-  if (execution && from) {
-    held.add(from.key);
-    note(to, `id\t${from.key}\t${execution}\t${from.between.join(",")}`);
-  }
+  if (execution && from) hold(to, from, execution, at ?? atTop(up));
   return { id, at, execution, call, serve };
+}
+
+/**
+ * A test's call that holds an execution id, by itself or by a run below it: it writes the link
+ * to that id, and its test line, so the check can name the test of a server run (ADR 0197).
+ */
+function hold(to: string, from: Link, execution: string, at: string | undefined) {
+  held.add(from.key);
+  note(to, `id\t${from.key}\t${execution}\t${from.between.join(",")}\t${at ?? ""}`);
+}
+
+/** The test line of the test's call at the top of a run's chain: none when no test file started it. */
+function atTop(run: Run | undefined) {
+  let top = run;
+  while (top?.up) top = top.up;
+  return top?.facts?.at;
+}
+
+/** The facts of the nearest run of a run's chain that holds an execution id. */
+function holderOf(run: Run) {
+  for (let at: Run | undefined = run; at; at = at.up) {
+    if (at.facts?.execution) return at.facts;
+  }
+  return undefined;
 }
 
 /** Keys that `await` and the matchers look for: a get of one is no read (ADR 0176 point 4). */
@@ -360,9 +381,28 @@ function ended(to: string, { id, at }: Facts) {
   if (at && held.has(id)) note(to, `end\t${id}\t${++runs}`);
 }
 
-/** A run's exit and its cells, sorted: one line, once a file. */
-function effect(to: string, { label, cells }: Run, exit: string) {
-  note(to, `${label}\t${exit}\t${[...(cells ?? [])].sort().join(",")}`);
+/**
+ * A run's exit and its cells, sorted: one line, once a file. When the check asks for the reads
+ * too, the test the line goes with goes to the reads file (ADR 0197).
+ */
+function effect(to: string, run: Run, exit: string) {
+  const line = `${run.label}\t${exit}\t${[...(run.cells ?? [])].sort().join(",")}`;
+  note(to, line);
+  if (reads) tie(reads, run, line);
+}
+
+/**
+ * The test a run's write set goes with (ADR 0197): the test line of the test's call at the top
+ * of its chain. Else the execution id that the nearest run of its chain holds, and that run's
+ * id: the check links it to a call as the reads check does (ADR 0176 point 3). A lifecycle
+ * hook is inside its call's chain, so it names the call's test. With neither there is no line:
+ * the set has no test's call. It walks the chain the run store keeps, and reads no stack.
+ */
+function tie(to: string, run: Run, line: string) {
+  const at = atTop(run);
+  const holder = at ? undefined : holderOf(run);
+  if (at) note(to, `tested\t${line}\t${at}`);
+  else if (holder) note(to, `served\t${line}\t${holder.execution}\t${holder.id}`);
 }
 
 /** Whether a `drop` mutant loses this write: the one cell of the one op it names. */

@@ -8,7 +8,7 @@ import { IntentCoreError } from "@tanstack/intent/core";
 import { budgetStage } from "./budget";
 import { readApp } from "./check";
 import type { Check } from "./check";
-import { effectFindings, effectLines, effectsFile, effectsFileText } from "./effects";
+import { effectFindings, effectLines, effectsFile, effectsFileText, testsBySet } from "./effects";
 import { isError } from "./errors";
 import { unread, unreadWhat } from "./exits";
 import { applyGaps } from "./gaps";
@@ -202,11 +202,17 @@ function graphRan(graph: Graph.Of, graphRules: number, write: boolean) {
 
 /**
  * The stage after the exits: the cells each exit wrote in the tests, against `tinker.effects`
- * (ADR 0175). `--write` wrote the file before the exits were read, so it compares nothing.
+ * (ADR 0175). A finding names the tests of each set by the `reads` lines (ADR 0197).
+ * `--write` wrote the file before the exits were read, so it compares nothing.
  * `ran` names it only when a run wrote a line.
  */
-function afterExits(root: string, write: boolean, lines: string[], ops: Graph.Line[]) {
-  const drift = write ? [] : effectFindings(root, lines, ops);
+function afterExits(
+  root: string,
+  write: boolean,
+  lines: string[],
+  { graph, reads }: { graph: Graph.Of; reads: string[] },
+) {
+  const drift = write ? [] : effectFindings(root, lines, graph.ops, testsBySet(reads, graph));
   const named = lines.length
     ? [`effects (${counted(lines.length, "line")}${wrote(write, effectsFile)})`]
     : [];
@@ -294,7 +300,7 @@ function afterGraph(
   const exits = [...tested.unreached, ...unread(tested.reads, declared)];
   if (exits.length) return failed(root, "exits", exits, gaps);
 
-  const { drift, named } = afterExits(root, write, lines, graph.ops);
+  const { drift, named } = afterExits(root, write, lines, { graph, reads: tested.reads });
   if (drift.length) return failed(root, "effects", drift, gaps);
   return { kind: "ok", ran: [...ran, "tests", "exits", ...named], gaps };
 }
