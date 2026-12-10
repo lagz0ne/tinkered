@@ -1,7 +1,7 @@
 /**
  * A contract of keys whose schemas load later (#120): each schema is a stand-in until a resource
- * imports the file that fills it. Tests run in file order: the first runs before any test loads
- * that file, and the second is the first to load it.
+ * imports the file that fills it. Tests run in file order: the first two run before any test loads
+ * that file, and the third is the first to load it.
  */
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
@@ -95,12 +95,16 @@ test("a call before the schemas load fails as data, names the stand-in, and send
   expect(server.resolve(heard)).toBe(0);
 });
 
-test("an operation that depends on the schemas resource loads them, in one span, then calls", async () => {
+test("an upload's limits are known at define, before any load", () => {
+  expect(notesApi.uploads).toEqual({ "notes.attach": { max: 64, types: ["text/plain"] } });
+});
+
+test("an operation that depends on the schemas resource loads them once, in one span, then calls", async () => {
   const { page } = await pair();
 
-  const answer = await page.run(send);
+  const answers = [await page.run(send), await page.run(send)];
 
-  expect(answer).toEqual({ n: 2 });
+  expect(answers).toEqual([{ n: 2 }, { n: 2 }]);
   expect(page.spans().filter((span) => span.name === "notes.schemas")).toMatchObject([
     { status: "ok" },
   ]);
@@ -124,7 +128,7 @@ test("after the load, a bad input gets the real schema's issue", async () => {
   if (bad.status !== "failed" || !isError(bad.error, "DataValidationFailed")) throw bad;
   expect(bad.error.payload).toMatchObject({
     address: "notes.echo",
-    issues: [{ message: expect.stringContaining("expected int") }],
+    issues: [{ path: ["n"] }],
   });
   expect(server.resolve(heard)).toBe(0);
 });
@@ -145,13 +149,12 @@ test("after the load, a keyed remote read parses its first rows and a live chang
   expect(changed).toEqual([{ book: "b1", id: "r1", amount: 100 }]);
 });
 
-test("an upload's limits are known at define, and its Blob goes through after the load", async () => {
+test("after the load, an upload's Blob goes through", async () => {
   const { page } = await pair();
   await page.resolve(notesSchemas);
   const file = new Blob(["hi"], { type: "text/plain" });
 
   const sent = await page.run(notesApi["notes.attach"], { input: { name: "a", file } });
 
-  expect(notesApi.uploads).toEqual({ "notes.attach": { max: 64, types: ["text/plain"] } });
   expect(sent).toEqual({ name: "a", text: "hi" });
 });

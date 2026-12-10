@@ -3,7 +3,6 @@ import type { RpcBody } from "@/main";
 
 import { late } from "./late";
 
-/** A contract of keys and types (#120): each schema is a stand-in that `late-schemas` fills. */
 export type Echo = { n: number };
 
 export type Row = { book: string; id: string; amount: number };
@@ -22,6 +21,7 @@ const attachInput: typeof attachIn = Object.assign(attachIn, {
   shape: { file: bytes(late<RpcBody>("notes.attach.file"), { max: 64, types: ["text/plain"] }) },
 });
 
+/** A contract of keys and types (#120): each schema is a stand-in that `late-schemas` fills. */
 export const notesApi = rpc({
   "notes.echo": { input: echoIn, output: echoOut },
   "notes.attach": { input: attachInput, output: attachOut },
