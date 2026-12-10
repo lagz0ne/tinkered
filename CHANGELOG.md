@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A feature's contract can load its schemas with
+the feature (#120).
+
+- `@tinkered/core` skill `core/performance`:
+  a new section, "A contract's schemas load
+  with its feature". The contract holds keys
+  and one stand-in per schema. A resource
+  whose factory imports the schemas file fills
+  them, so the graph and the trace show the
+  load. Core does not change.
+- A Core test pins what the pattern leans on:
+  a call before the load fails with
+  `DataValidationFailed` and sends nothing.
+
 ## 0.41.0
 
 An effect finding names the tests of each write

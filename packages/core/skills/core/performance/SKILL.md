@@ -140,6 +140,148 @@ const markdown = resource({
 });
 ```
 
+## A contract's schemas load with its feature
+
+A root installs each rpc capsule at
+`createScope`. So a feature's contract file is
+in the start code, with its schemas. Cut what
+the contract imports, not the graph: it holds
+keys, types, and one stand-in per schema. The
+feature's own file fills each stand-in.
+
+```ts
+import { rpc } from "@tinkered/core";
+import type { Data } from "@tinkered/core";
+import { z } from "zod/mini";
+
+// src/late.ts: once per app
+export const late = <T>(label: string) => {
+  let real: Data.Schema<T> | undefined;
+  const standIn: Data.Schema<T> = {
+    "~standard": {
+      version: 1,
+      vendor: "late",
+      validate: (value) => {
+        const message = `${label}: not loaded`;
+        return real
+          ? real["~standard"].validate(value)
+          : { issues: [{ message }] };
+      },
+    },
+  };
+  const fill = (schema: Data.Schema<T>) => {
+    real = schema;
+  };
+  return Object.assign(standIn, { fill });
+};
+
+// src/bugs/contract.ts: keys and types only
+type Report = { title: string };
+type Saved = { id: string };
+export const reportIn = late<Report>("bugs.report.in");
+export const reportOut = late<Saved>("bugs.report.out");
+export const bugsApi = rpc({
+  "bugs.report": { input: reportIn, output: reportOut },
+});
+
+// src/bugs/schemas.ts: the real schemas
+reportIn.fill(
+  z.object({ title: z.string().check(z.minLength(1)) }),
+);
+reportOut.fill(z.object({ id: z.string() }));
+```
+
+`late` runs at import, before any scope
+exists, so it is no operation. Name it in
+`tinker.json`, or `tinker/plain` flags it:
+
+```json
+{ "plain": { "entries": { "src/late.ts": {
+  "late": "Builds a schema at import."
+} } } }
+```
+
+The page and a cmd load `schemas.ts` one way:
+a resource whose whole factory is the import
+(ADR 0107). The feature exports it. Each
+operation that calls the contract depends on
+it.
+
+```ts no-check
+// src/bugs/index.ts
+export const bugSchemas = resource({
+  label: "bugs.schemas",
+  factory: () => import("./schemas"),
+});
+
+const report = operation({
+  label: "bugs.report.send",
+  input: z.string(),
+  depends: {
+    schemas: bugSchemas,
+    send: bugsApi["bugs.report"],
+  },
+  run: ({ send }, { input }) =>
+    send.run({ input: { title: input } }),
+});
+
+export const bugs = capsule({
+  label: "bugs",
+  exports: { api: bugsApi, schemas: bugSchemas, report },
+});
+```
+
+- The first run waits for the import. The
+  trace shows it as its own span,
+  `bugs.schemas`. Later runs reuse it.
+- `tinker graph` prints the edge on the
+  operation: `bugs.report.send` has
+  `uses{bugs.schemas}`.
+- The call op `bugs.report` has no edge to
+  `bugs.schemas`. A component that runs it
+  with no operation of its own reads
+  `useResource(bugSchemas)` first.
+- A call before the load fails with
+  `DataValidationFailed`. Its issue names the
+  stand-in, and nothing is sent.
+- A test that calls the contract directly
+  resolves `bugSchemas` first.
+- `fill` takes only a schema of the
+  stand-in's type: no cast.
+- A schema that start code uses stays real: a
+  cell the first screen reads, a call at
+  start.
+- Server: import `./schemas` at the top, as in
+  "Pick by side".
+- The capsule stays in the root at
+  `createScope`. The cut is in what the
+  contract imports, not in the graph.
+- Measured, one contract of 13 keys alone
+  (gzip): 1,964 B with its schemas, about
+  600 B with keys only.
+- Prior art: tRPC's client imports only the
+  router's type. ts-rest ships the schemas to
+  both sides.
+
+A key with a `bytes` field: `rpc()` reads its
+limits from `input.shape` at define. So that
+key's stand-in carries a `shape` with the
+marked field:
+
+```ts no-check
+const file = bytes(late<RpcBody>("bugs.pic.file"), {
+  max: 1 << 20,
+});
+const picIn = Object.assign(late<Pic>("bugs.pic.in"), {
+  shape: { file },
+});
+```
+
+Wrong: `import "./schemas"` in the page module
+that loads later. It works, but the graph and
+the trace do not show the load, and no call
+waits for it.
+
 ## Measure one page load as one trace
 
 Find the slow step before you change code.
@@ -272,7 +414,9 @@ page with its data in the HTML.
 ## Schemas
 
 Write schemas with `zod/mini` (ADR 0181). The
-rpc skill shows how a chain maps to a call.
+rpc skill shows how a chain maps to a call. A
+contract a feature loads later: see "A
+contract's schemas load with its feature".
 
 ## Common mistakes
 
@@ -324,6 +468,9 @@ shows no socket wait before the app mark.
 - No value import of it is left in page or cmd
   code: `import type` only.
 - Server code imports it at the top.
+- A contract that a feature loads later holds
+  keys and stand-ins. Each operation that calls
+  it depends on its schemas resource.
 - `tinker check` prints no `tinker/budget`.
 - The first screen of each landing page reads
   its data from the HTML.
