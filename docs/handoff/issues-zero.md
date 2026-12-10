@@ -48,28 +48,28 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   it: a worker run from a start hook is its own
   trace, with a link (ADR 0196). Duke picked
   the wide link: also after the span has ended.
+- 0.41.0 is on npm (bump `078f4ed5`,
+  2026-12-10). #117 closed with it: a
+  `tinker/effect` finding names the tests of
+  each write set (ADR 0197, Duke picked A).
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Duke picked A for #117 on 2026-12-10: a
-  `tinker/effect` finding names the tests of
-  each write set. ADR 0197 and the Doing card
-  `cli/effect-names-tests` are on main
-  (`9bfa48f7`).
-- An Opus writer builds it in
-  `../tinkered-effect-tests`, not pushed. Its
-  brief is `brief-117.md` in the hub folder
-  below. The ledger names the agent.
+- #120 is new (2026-12-10 12:57 UTC): a started
+  scope cannot install a capsule, so a feature
+  that loads later keeps its capsule in the
+  start code. Not triaged yet.
 
 ## Next steps
 
-1. #117: when the writer reports, start an
-   Opus reviewer with `convention-review`.
-   Then one fix round, `gate-land.sh`, a bump.
-   #117 closes with the release.
+1. #120: triage by `docs/issue-triage.md`.
+   Run the repro on main, classify, try no
+   change first. A new public name on a scope
+   is Duke's pick: one ask, with code for each
+   option.
 
 ## Waiting on the human
 
@@ -109,6 +109,9 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - A push to main while a bump's `ci` run is
   not done cancels that run. Check
   `gh run list --commit <full sha>` first.
+- A new test file that reaches many cli files
+  makes the `mutation` lane `cli-7` slow: 2
+  hours on the 0.41.0 bump, 5 minutes before.
 - A skill file may have 500 lines at most.
   `core/rpc` has 496.
 - The Core build reads test files too. A new

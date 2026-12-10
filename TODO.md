@@ -108,11 +108,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/effect-names-tests** — #117, ADR 0197 (Duke 2026-12-10: option A). Under a `tinker/effect` finding, each write set the runs gave has one line that names the tests that gave it, by the test line of the test's call: the first 3, then `N more`. A set that only runs with no test's call gave says `no test's call`. The compare, `tinker.effects` and `--write` do not change.
-  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer. Branch `cli/effect-names-tests` in `../tinkered-effect-tests`.
-  Next: the writer's build, the Opus convention-review, one fix round, the lead's gate, the bump.
-  Verify: one test per ADR 0197 decision 1 to 7 and 9 at the public seam (`main` of the cli, the `exits` capsule), red without its code; one of them runs over a real socket; the 21 tests of `tests/effects.test.ts` stay green with no edit to what they expect of `tinker.effects`; `vp check`, `vp run -r test`, `vp run prose` and `vp run skills` green; the `mutation` run on the bump is green; #117 closed with the release.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -176,6 +171,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/effect-names-tests** — done 2026-12-10, released in 0.41.0 (GitHub #117, second half; ADR 0197; Duke picked A on 2026-12-10). Under a `tinker/effect` finding, each write set the runs gave has one line that names the tests that gave it, by the test line of the test's call: sorted, the first 3, then `N more`. A set that no test's call gave says `no test's call`: a start hook, or a timer that no test's call set. A set that only the file has gets no line. The compare, `tinker.effects` and `--write` do not change. The tie from a run to its test goes to the check's own `reads.tsv`, only when `tinker check` runs the tests.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
+  Proof: 15 tests in `packages/cli/tests/effect-tests.test.ts`, one or more per decision 1 to 7 and 9, among them the two `over a socket` tests. The writer saw 9 of the first 10 fail on the old source; the tenth is the `--write` guard, which passes there by design. The reviewer said NOT READY with one must-fix: a held test's call that throws never ended, so a later server run said `no test's call`. The one fix round fixed it with a test that is red without the fix, and did the other 7 items. The reviewer did not read the fix round; the lead read its diff. In that round the socket tie moved from the nearest to the farthest holder of an execution id in a run's chain (decision 3), with its own test. The 21 tests of `tests/effects.test.ts` pass with no edit. The lead's gate on the bump `078f4ed5`, on vibea2, exited 0: `vp run -r test`, `vp check`, `vp run prose`, `vp run skills`, the release check, the site app's checks and the size check. `ci` run 48529917814 and `mutation` run 48529917828 are green on `078f4ed5`. npm shows 0.41.0 for all six packages. #117 is closed with the release. Not run: Jev (no key on this box) and the style census (it fails on the old cli source too; the writer saw no new hit line).
 
 - **core/worker-root** — done 2026-12-10, released in 0.40.0 (GitHub #113, ADR 0196; Duke picked B on 2026-12-09, then A and A on 2026-12-10: the wide link). A hook's `run` with `role: "worker"`, from a start or close hook, is the root of its own trace, with a `link` event that names the hook's span, also after that span has ended. Every other role stays a child (ADR 0187 6). remoteData's two stream runs are workers, so each `ws.watch` is one trace per client life again. A known limit: in a root made with `createScope({ trace })`, a worker run stays in the given trace.
   Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
