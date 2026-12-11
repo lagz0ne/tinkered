@@ -479,7 +479,7 @@ export const used = resource({
   );
 });
 
-test("a factory that returns a package on one branch and app code on another is no library", () => {
+test("a factory that imports a package on one branch and app code on another gets only the tinker/module finding", () => {
   const result = checkFiles({
     "tinker/modules.ts": `import { resource } from "@tinkered/core";
 
@@ -505,7 +505,7 @@ export const used = resource({
 
   const shape =
     'tinker/modules.ts:6 tinker/module `import("kysely")`: a lazy module takes names: `const { a } = await import("kysely"); return { a };`';
-  expect(result.hits).toBe([shape, hit("tinker/use.ts", 8)].join("\n"));
+  expect(result.hits).toBe(shape);
 });
 
 test("a ReadableStream source and a Proxy handler pass: the platform calls them", () => {

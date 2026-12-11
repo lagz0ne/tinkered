@@ -11,7 +11,6 @@ import {
   isAwaitExpression,
   isBlock,
   isCallExpression,
-  isFunctionExpression,
   isIdentifier,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -21,7 +20,13 @@ import {
   isVariableStatement,
 } from "typescript-api/ast/is";
 
+import { walk } from "./tree";
 import type { Fn } from "./tree";
+
+/** A bare package import is a library; `~/`, `@/` and relative paths are app code. */
+export function library(specifier: string) {
+  return !/^(\.|~\/|@\/)/.test(specifier) && specifier !== "@tinkered/core";
+}
 
 /** `import("<path>")` with a literal path: that path. Any other node, or a path built at run time: none. */
 export function importPath(node: Node) {
@@ -97,16 +102,15 @@ function sameNames(taken: readonly string[], back: readonly string[]) {
   );
 }
 
-/** The statements of an arrow or a function with a block body; none for any other function. */
+/** The statements of a function with a block body: an arrow, a function, or a method. */
 function statementsOf(fn: Fn) {
-  if (!isArrowFunction(fn) && !isFunctionExpression(fn)) return [];
   return fn.body && isBlock(fn.body) ? fn.body.statements : [];
 }
 
 /**
- * The path of a lazy module that takes names (ADR 0198 decision 1): an arrow or a function
- * whose body is `const { a, b } = await import("<path>"); return { a, b };`, each name returned
- * once. A bundler keeps only the exports such a pattern names; every other spelling may keep
+ * The path of a lazy module that takes names (ADR 0198 decision 1): an arrow, a function or a
+ * method whose body is `const { a, b } = await import("<path>"); return { a, b };`, each name
+ * returned once. A bundler keeps only the exports such a pattern names; every other spelling may keep
  * the whole library. `async` is the type checker's to hold: `await` needs it.
  */
 export function takenPath(fn: Fn) {
@@ -117,6 +121,16 @@ export function takenPath(fn: Fn) {
   const pick = taken(first);
   const back = returned(second);
   return pick && back && sameNames(pick.names, back) ? pick.path : undefined;
+}
+
+/** The first `import()` of an outside module in a function, at any depth. */
+export function outsideImport(fn: Fn) {
+  let found: Node | undefined;
+  walk(fn, (node) => {
+    const path = importPath(node);
+    if (!found && path !== undefined && library(path)) found = node;
+  });
+  return found;
 }
 
 /** The path of a factory that is the whole `import()`: `() => import("./schemas")` (ADR 0107). */

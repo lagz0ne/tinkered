@@ -12,9 +12,10 @@ afterAll(() => {
 });
 
 /**
- * An export of `zod/mini` that no lazy module below names. Its constructor name is a string, so
- * minifying keeps it in any build that keeps the export.
+ * Exports of `zod/mini`: one the lazy module below names, one no lazy module names. A
+ * constructor name is a string, so minifying keeps it in any build that keeps the export.
  */
+const named = "ZodMiniObject";
 const unnamed = "ZodMiniEmail";
 
 /**
@@ -52,11 +53,12 @@ test("a lazy module that takes names keeps no export it did not name (ADR 0198)"
     `async () => { const { object, string } = await import("zod/mini"); return { object, string }; }`,
   );
 
+  expect(code).toContain(named);
   expect(code).not.toContain(unnamed);
 });
 
-/** When this fails, the bundler now shakes a namespace handed on: read ADR 0198 again. */
-test("a lazy module that hands on the namespace keeps every export", async () => {
+/** When this fails, the bundler now shakes the whole module handed on: read ADR 0198 again. */
+test("a lazy module that hands on the whole module keeps every export", async () => {
   const code = await built(`() => import("zod/mini")`);
 
   expect(code).toContain(unnamed);

@@ -183,7 +183,7 @@ test("a module resource is a library only as a dependency, the first parameter",
   });
 
   const made = "abcdefghijk".split("").map((name) => `src/${name}.ts:12`);
-  const broken = ["c:16", "d:16", "e:16", "f:16", "g:16", "h:16", "j:16", "k:20"];
+  const broken = ["c:16", "d:16", "f:16", "g:16", "h:16", "j:16", "k:20"];
   expect(hits).toEqual([...made, ...broken.map((at) => `src/${at.replace(":", ".ts:")}`)].sort());
 });
 

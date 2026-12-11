@@ -17,9 +17,9 @@ A lazy module names what it takes (ADR 0198).
   `tinker/module`. A lazy module of an outside
   module takes names from its `import()` and
   returns them, with no `depends`.
-- A namespace handed on keeps the whole library
-  in the build: `zod/mini` is 81 KB gzip whole,
-  4 KB by two names.
+- The whole module handed on keeps the whole
+  library in the build: `zod/mini` is 81 KB
+  gzip whole, 4 KB by two names.
 - The rule also finds `import()`, `require` or
   `createRequire` elsewhere in a unit body, and
   a second lazy module for one path.

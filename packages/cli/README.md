@@ -1478,6 +1478,8 @@ src/ops/sink.server.ts:379 tinker/unit-spread
     anywhere else in a unit body;
   - a second lazy module for one path.
 
+  Own is a relative path, `~/`, `@/` and
+  `@tinkered/core`; every other path is outside.
   An own file stays `() => import("./schemas")`.
   A library the app uses whole gets a gap row.
 

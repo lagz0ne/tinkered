@@ -66,7 +66,7 @@ import {
 
 import type { Check } from "./check";
 import { bindingNames, closes } from "./closure";
-import { takenPath } from "./lazy";
+import { library, outsideImport } from "./lazy";
 import { enclosingFn, isFn, outermostFn, ownWalk, walk } from "./tree";
 import type { Fn } from "./tree";
 import { memberName, sourceOf } from "./typed";
@@ -367,30 +367,15 @@ function moduleResource(file: File, name: string, depth = 0): boolean {
 }
 
 /**
- * A `resource({ factory })` call whose factory takes names from a package (ADR 0198), or returns
- * `import("<package>")` on every return: one branch of app code makes the whole value app code.
- * `tinker/module` owns the finding for the second shape, so it is read here too.
+ * A `resource({ factory })` call whose factory imports a package, in any shape. `tinker/module`
+ * owns the shape (ADR 0198), so a wrong one is read as a library here: one mistake, one finding.
  */
 function libraryResource(file: File, value: Node) {
   if (!isCallExpression(value) || !isIdentifier(value.expression)) return false;
   if (file.core.get(value.expression.text) !== "resource") return false;
 
   const factory = property(value.arguments.at(0), "factory");
-  if (!factory || !isFn(factory)) return false;
-  const taken = takenPath(factory);
-  if (taken !== undefined) return library(taken);
-
-  const returns = returnsOf(factory);
-  return returns.length > 0 && returns.every(importsLibrary);
-}
-
-/** `import("<package>")` of a bare package specifier. */
-function importsLibrary(node: Node) {
-  if (!isCallExpression(node) || node.expression.kind !== SyntaxKind.ImportKeyword) {
-    return false;
-  }
-  const [specifier] = node.arguments;
-  return !!specifier && isStringLiteral(specifier) && library(specifier.text);
+  return !!factory && isFn(factory) && outsideImport(factory) !== undefined;
 }
 
 /** The call this node is a direct argument of. */
@@ -793,11 +778,6 @@ function calledOnce(files: Iterable<File>) {
   return [...first.values()];
 }
 
-/** A bare package import is a library; `~/`, `@/` and relative paths are app code. */
-export function library(specifier: string) {
-  return !/^(\.|~\/|@\/)/.test(specifier) && specifier !== "@tinkered/core";
-}
-
 /** Each local name an import binds, with the name it has in its module. */
 function importNames(clause: ImportClause): [string, string][] {
   const names: [string, string][] = clause.name ? [[clause.name.text, "default"]] : [];
@@ -921,9 +901,9 @@ function check(file: File): Check.Finding[] {
  * - a graph body: a direct option of a Core `operation`, `resource`, `tag` or `data`, or a hook
  *   of a capsule (in `capsule({ hooks })`, or in an object typed `Capsule.Hooks`);
  * - a native option: inside the options of a library call (`Bun.serve`, `createRoute`, ...).
- *   A library may come through a lazy module (a Core `resource` whose factory takes names from
- *   a package, or returns `import("<package>")`): `depends: { x: thatResource }`, then
- *   `x.f({...})`, `const { f } = x; f({...})` or `new x.C({...})`;
+ *   A library may come through a lazy module (a Core `resource` whose factory imports a
+ *   package, in any shape): `depends: { x: thatResource }`, then `x.f({...})`,
+ *   `const { f } = x; f({...})` or `new x.C({...})`;
  * - owned: named inside a passing function that returns it or hands it to a call;
  * - a React component: a capitalized function in a .tsx file that returns JSX;
  * - a flow function: in a `*.flow.ts` or `*.flow.server.ts` file, a body that starts with the

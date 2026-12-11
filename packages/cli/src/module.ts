@@ -3,17 +3,8 @@ import type { CallExpression, Node } from "typescript-api/ast";
 import { isCallExpression, isIdentifier } from "typescript-api/ast/is";
 
 import type { Check } from "./check";
-import { importPath, takenPath, wholePath } from "./lazy";
-import {
-  appFile,
-  coreCall,
-  graphOption,
-  library,
-  lineOf,
-  memberOf,
-  nameOf,
-  property,
-} from "./plain";
+import { importPath, library, outsideImport, takenPath, wholePath } from "./lazy";
+import { appFile, coreCall, graphOption, lineOf, memberOf, nameOf, property } from "./plain";
 import type { File } from "./plain";
 import { enclosingFn, walk } from "./tree";
 import type { Fn } from "./tree";
@@ -55,40 +46,38 @@ function lazyPath(fn: Fn) {
   return whole !== undefined && !library(whole) ? whole : undefined;
 }
 
-/** The first `import()` of an outside module in a factory. */
-function outsideImport(fn: Fn) {
-  let found: Node | undefined;
-  walk(fn, (node) => {
-    const path = importPath(node);
-    if (!found && path !== undefined && library(path)) found = node;
-  });
-  return found;
-}
-
 const textOf = (file: File, node: Node) => node.getText(file.source).replace(/\s+/g, " ");
 
 function finding(file: File, node: Node, what: string): Check.Finding {
   return { path: file.path, line: lineOf(file, node), rule: "tinker/module", what };
 }
 
-/** What a factory that imports an outside module in another shape says: the one shape. */
-function shapeFinding(file: File, call: Node) {
+/**
+ * What a factory that imports an outside module in another shape says: the one shape. When the
+ * body is already that shape, the cause is the `depends` beside it, and the words say so.
+ */
+function shapeFinding(file: File, call: Node, depends: boolean) {
   const path = importPath(call);
   const right = `const { a } = await import("${path}"); return { a };`;
-  return finding(file, call, `\`${textOf(file, call)}\`: a lazy module takes names: \`${right}\``);
+  const cause = depends ? "a lazy module has no `depends`" : "a lazy module takes names";
+  return finding(file, call, `\`${textOf(file, call)}\`: ${cause}: \`${right}\``);
 }
 
-/** What a resource's factory is: a lazy module, or a shape finding at its outside import. */
-type Factory = { kind: "lazy"; path: string } | { kind: "shape"; call: Node };
+/**
+ * What a resource's factory is: a lazy module, or a shape finding at its outside import, and
+ * whether `depends` is all that keeps it from being a lazy module.
+ */
+type Factory = { kind: "lazy"; path: string } | { kind: "shape"; call: Node; depends: boolean };
 
 function readFactory(file: File, unit: Fn): Factory | undefined {
   const options = factoryOptions(file, unit);
   if (!options) return undefined;
 
-  const path = property(options, "depends") ? undefined : lazyPath(unit);
-  if (path !== undefined) return { kind: "lazy", path };
+  const path = lazyPath(unit);
+  const depends = property(options, "depends") !== undefined;
+  if (path !== undefined && !depends) return { kind: "lazy", path };
   const call = outsideImport(unit);
-  return call && { kind: "shape", call };
+  return call && { kind: "shape", call, depends: depends && path !== undefined };
 }
 
 function lazyAt(file: File, node: Node, path: string): Lazy {
@@ -115,7 +104,7 @@ function findIn(file: File, lazies: Lazy[]) {
       return;
     }
     judged.add(unit);
-    if (factory.kind === "shape") hits.push(shapeFinding(file, factory.call));
+    if (factory.kind === "shape") hits.push(shapeFinding(file, factory.call, factory.depends));
     else lazies.push(lazyAt(file, node, factory.path));
   });
   return hits;
@@ -146,7 +135,9 @@ function seconds(lazies: Lazy[]): Check.Finding[] {
  *   `const { a, b } = await import("<path>"); return { a, b };`, with no `depends`;
  * - `import()`, `require` or `createRequire` anywhere else in a unit body: an own module's
  *   lazy module is the whole factory, `() => import("./x")`, as ADR 0107 has it;
- * - a second lazy module for one path in the app. An own path is the file it names.
+ * - a second lazy module for one path in the app. An own path is the file it names. The key
+ *   is the path as written, so `./x.js` and `./x`, `./x/index` and `./x`, `node:fs` and
+ *   `fs` are two paths.
  *
  * Own is what `tinker/plain` calls app code: a relative path, `~/`, `@/`, and `@tinkered/core`.
  * Code outside a unit body is not read: a top-level `import()`, a React component.

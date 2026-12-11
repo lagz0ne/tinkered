@@ -30,6 +30,10 @@ function findings(files: Record<string, string | string[]>) {
 const shape = (at: string, path: string) =>
   `${at} tinker/module \`import("${path}")\`: a lazy module takes names: \`const { a } = await import("${path}"); return { a };\``;
 
+/** What a lazy module in the one shape says when it has `depends` beside it. */
+const withDepends = (at: string, path: string) =>
+  `${at} tinker/module \`import("${path}")\`: a lazy module has no \`depends\`: \`const { a } = await import("${path}"); return { a };\``;
+
 /** What a load anywhere else in a unit body says. */
 const elsewhere = (at: string, call: string) =>
   `${at} tinker/module \`${call}\` in a unit body: take the module from a lazy module in \`depends\``;
@@ -40,7 +44,7 @@ const core = `import { capsule, operation, resource } from "@tinkered/core";`;
 const lazy = (label: string, factory: string) =>
   `export const ${label} = resource({ label: "${label}", factory: ${factory} });`;
 
-test("a lazy module that takes names passes, as an async arrow or function", () => {
+test("a lazy module that takes names passes, as an async arrow, function or method", () => {
   const found = findings({
     "src/a.ts": [
       core,
@@ -49,6 +53,7 @@ test("a lazy module that takes names passes, as an async arrow or function", () 
         `async () => { const { object, default: z } = await import("zod/mini"); return { z, object }; }`,
       ),
       lazy("fn", `async function () { const { a } = await import("lib-fn"); return { a }; }`),
+      `export const method = resource({ label: "method", async factory() { const { a } = await import("lib-method"); return { a }; } });`,
     ],
   });
 
@@ -85,13 +90,18 @@ test("an outside import in a factory of any other shape is one finding, at the i
         `async () => { const { a, b } = await import("lib-missing"); return { a }; }`,
       ),
       lazy("keyed", `async () => { const { a } = await import("lib-keyed"); return { a, b: a }; }`),
-      lazy("twice", `async () => { const { a } = await import("lib-twice"); return { a, a }; }`),
+      lazy("twice", `async () => { const { a, b } = await import("lib-twice"); return { a, a }; }`),
       lazy("other", `async () => { const { a, b } = await import("lib-other"); return { a, c }; }`),
       lazy("list", `async () => { const { a } = await import("lib-list"); return [a]; }`),
       lazy("noReturn", `async () => { const { a } = await import("lib-log"); globalThis.a = a; }`),
+      lazy("bare", `async () => { const { a } = await import("lib-bare"); return; }`),
       lazy("required", `() => { require("lib-x"); return import("lib-req"); }`),
-      `export const method = resource({ label: "method", async factory() { const { a } = await import("lib-method"); return { a }; } });`,
       `export const deps = resource({ label: "deps", depends: { whole }, factory: async () => { const { a } = await import("lib-deps"); return { a }; } });`,
+      `export const pair = resource({ label: "pair", factory: async () => {`,
+      `  const { a } = await import("lib-first");`,
+      `  const { b } = await import("lib-second");`,
+      `  return { a, b };`,
+      `} });`,
     ],
   });
 
@@ -114,11 +124,14 @@ test("an outside import in a factory of any other shape is one finding, at the i
     "other",
     "list",
     "log",
+    "bare",
     "req",
-    "method",
-    "deps",
   ];
-  expect(found).toEqual(paths.map((path, index) => shape(`src/a.ts:${index + 2}`, `lib-${path}`)));
+  expect(found).toEqual([
+    ...paths.map((path, index) => shape(`src/a.ts:${index + 2}`, `lib-${path}`)),
+    withDepends("src/a.ts:22", "lib-deps"),
+    shape("src/a.ts:24", "lib-first"),
+  ]);
 });
 
 test("a lazy module of an own module is the whole import; an own import in another shape is a finding", () => {
@@ -149,6 +162,7 @@ test("import(), require or createRequire anywhere else in a unit body is a findi
       lazy("dynamic", `() => import(process.env.LIB ?? "")`),
       lazy("inner", `() => [1].map(() => require("lib-inner"))`),
       `export const hooked = capsule({ label: "hooked", hooks: { start: () => { createRequire(import.meta.url); } } });`,
+      `export const other = resource({ label: "other", factory: () => 1, dispose: async () => { const { a } = await import("lib-option"); return { a }; } });`,
     ],
   });
 
@@ -157,6 +171,7 @@ test("import(), require or createRequire anywhere else in a unit body is a findi
     elsewhere("src/a.ts:3", `import(process.env.LIB ?? "")`),
     elsewhere("src/a.ts:4", `require("lib-inner")`),
     elsewhere("src/a.ts:5", "createRequire(import.meta.url)"),
+    elsewhere("src/a.ts:6", `import("lib-option")`),
   ]);
 });
 
@@ -190,13 +205,20 @@ test("a second lazy module for one path is a finding that names the first", () =
       lazy("xAgain", `() => import("./x")`),
       zod("third", "number"),
     ],
-    "src/c/d.ts": [core, lazy("otherX", `() => import("./x")`)],
+    "src/c/d.ts": [
+      core,
+      lazy("otherX", `() => import("./x")`),
+      zod("far", "boolean"),
+      lazy("up", `() => import("../x")`),
+    ],
   });
 
   expect(found).toEqual([
     'src/b.ts:2 tinker/module a second lazy module for "zod/mini": the first is at src/a.ts:2; depend on that one',
     'src/b.ts:3 tinker/module a second lazy module for "./x": the first is at src/a.ts:3; depend on that one',
     'src/b.ts:4 tinker/module a second lazy module for "zod/mini": the first is at src/a.ts:2; depend on that one',
+    'src/c/d.ts:3 tinker/module a second lazy module for "zod/mini": the first is at src/a.ts:2; depend on that one',
+    'src/c/d.ts:4 tinker/module a second lazy module for "../x": the first is at src/a.ts:3; depend on that one',
   ]);
 });
 
@@ -238,6 +260,24 @@ test("tinker/plain reads a library through either shape; the old one gets only t
   });
 
   expect(found).toEqual([shape("src/kit.ts:4", "old-kit")]);
+});
+
+test("a library through a lazy module of a third shape gets only the tinker/module finding", () => {
+  const found = findings({
+    "src/kit.ts": [
+      core,
+      lazy("thenKit", `() => import("then-kit").then((m) => ({ make: m.make }))`),
+      lazy("nsKit", `async () => { const m = await import("ns-kit"); return m; }`),
+      "",
+      "export const use = operation({",
+      '  label: "use",',
+      "  depends: { thenKit, nsKit },",
+      "  run: ({ thenKit, nsKit }) => [thenKit.make({ start: () => 1 }), nsKit.make({ start: () => 2 })],",
+      "});",
+    ],
+  });
+
+  expect(found).toEqual([shape("src/kit.ts:2", "then-kit"), shape("src/kit.ts:3", "ns-kit")]);
 });
 
 test("the site's four lazy modules: the old shapes are findings, the new ones pass", () => {
