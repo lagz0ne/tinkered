@@ -843,6 +843,7 @@ start cmds/index.html 165.5 KB gzip of 170 KB
   (app) 273.6 KB
   zod 52.4 KB, top level in 14 files: stays
   marked 38.0 KB, in notes.preview: can be lazy
+  store 8.9 KB, in x.op, with another package: stays
   5 more under 4 KB: 12.1 KB
 lazy cmds/index.html
   esbuild-wasm 4012.0 KB, by play.esbuild
@@ -865,6 +866,9 @@ app uses it, read from the code:
   capsule hook counts as its capsule.
 - `with another package`: no app file in the
   start code imports it.
+- `in <labels>, with another package`: every
+  use is in a unit body, and another package
+  in the start code imports it too.
 
 Only an import of a value counts: `import type`
 does not. A name imported and never used reads
@@ -872,9 +876,11 @@ as top level: its import still runs.
 
 The word at the end:
 
-- `can be lazy`: only for `in <labels>`. Load
-  it on first use, in a lazy module.
-- `stays`: the other three.
+- `can be lazy`: only for `in <labels>` alone.
+  Load it on first use, in a lazy module.
+- `stays`: the other four. Moving the app's
+  import of a package another one brings
+  would move no bytes.
 - `(app)`, the app's own code, has no word.
 
 A package under 4 KB has no line of its own.
@@ -885,8 +891,11 @@ A `lazy` line is a package in a chunk that only
 an `import()` reaches:
 
 - `by <label>`: the lazy module that loads it.
-- `by <file>:<line>`: an `import()` elsewhere.
-  Up to 3 of them, then `<n> more`.
+- `by <file>:<line>`: an `import()` elsewhere
+  in the app.
+- `by <package>`: an `import()` inside that
+  package.
+- Up to 3 of them, then `<n> more`.
 - `small`: under 4 KB.
 - `also at start`: the start code has it too,
   so the split moves less than its line says.
