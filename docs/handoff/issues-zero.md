@@ -85,6 +85,12 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   two wrong words; ADR 0199 gained a where for
   the first (`e964ea09`). Its `ci` and
   `mutation` runs are green.
+- 0.43.0 is on npm (bump `10cd64b1`,
+  2026-12-11). It holds the block of
+  `tinker check` that says which packages can
+  be lazy. The publish got the signing log's
+  500 once more; a re-run of the failed job
+  passed.
 
 ## In flight
 
@@ -93,20 +99,21 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- The 0.43.0 bump is on main, the commit after
-  the Done card. Next: `ci`, `mutation` and
-  `release` green on it, then npm shows 0.43.0
-  for the six packages. The steps are in
-  `land-lazy-facts-steps.md` in the hub folder.
+- A scratch measure of the site's first load:
+  the bytes of each package that run in a
+  browser, in the hub folder under
+  `m-firstload/`. It feeds one question for
+  Duke (leg `first-load`): measure a real first
+  load in the check, or not.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. After 0.43.0 is on npm: ask Duke whether
-   to measure a real first load (ADR 0199, not
-   decided there).
+2. With the scratch measure in hand: ask Duke
+   whether to measure a real first load (ADR
+   0199, not decided there).
 3. `core/async-dep-words` is Ready: the second
    asker of a core feedback row.
 
