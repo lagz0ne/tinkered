@@ -11,7 +11,11 @@ import type { Place } from "./state";
 /** TypeScript's compiler API, loaded on first use: its chunk is the page's largest. */
 export const typescript = resource({
   label: "play.typescript",
-  factory: () => import("typescript-api"),
+  factory: async () => {
+    const { createLanguageService, Extension, JsxEmit, ModuleKind, ScriptSnapshot, ScriptTarget } =
+      await import("typescript-api");
+    return { createLanguageService, Extension, JsxEmit, ModuleKind, ScriptSnapshot, ScriptTarget };
+  },
 });
 
 /**

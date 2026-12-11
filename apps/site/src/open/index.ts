@@ -8,10 +8,20 @@ import { corePackage, welcomeFiles } from "./files";
 // JS and wasm only, so the project takes the published packages, vitest and tsx; vite-plus and
 // oxlint need native binaries, so `vp`, lint and `tinker check` stay on a real machine.
 
-/** The StackBlitz SDK's `openProject`, loaded on first open: the site's first page does not carry it. */
+/** The StackBlitz SDK, loaded on first open: the site's first page does not carry it. */
+const stackblitzSdk = resource({
+  label: "module:@stackblitz/sdk",
+  factory: async () => {
+    const { default: blitz } = await import("@stackblitz/sdk");
+    return { blitz };
+  },
+});
+
+/** The SDK's `openProject`, the one call the site makes: a test swaps this small shape. */
 export const sdk = resource({
   label: "stackblitz.sdk",
-  factory: () => import("@stackblitz/sdk").then((m) => ({ openProject: m.default.openProject })),
+  depends: { module: stackblitzSdk },
+  factory: async ({ module }) => ({ openProject: module.blitz.openProject }),
 });
 
 /** Where the example's README says how to run it in the repo, and what StackBlitz says instead. */

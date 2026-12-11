@@ -23,7 +23,13 @@ import type { PlayFile } from "./state";
 // `defer` undoes it. React holds no effect of its own.
 
 /** esbuild-wasm, loaded on first use: the play chunk carries it, the site's first page does not. */
-export const esbuild = resource({ label: "play.esbuild", factory: () => import("esbuild-wasm") });
+export const esbuild = resource({
+  label: "play.esbuild",
+  factory: async () => {
+    const { build, initialize } = await import("esbuild-wasm");
+    return { build, initialize };
+  },
+});
 
 /** esbuild, started. The browser starts it from the wasm file; Bun needs no start. */
 export const started = resource({
