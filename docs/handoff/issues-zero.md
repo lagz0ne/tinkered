@@ -59,20 +59,36 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   The `core/performance` skill shows the code.
   The Core form (`rpc.later`) is a row in core
   feedback, with create as the first asker.
+- ADR 0198 is on main (`c8ff9584`,
+  2026-12-11): a lazy module names what it
+  takes. Duke asked for outside functions
+  through `depends`; the old shape kept the
+  whole library. The measure is in the hub
+  folder under `m-foreign/`.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Nothing. The open issues are at 0.
+- The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
+- Card `cli/module-rule` (ADR 0198): an Opus
+  writer works in `../tinkered-module-rule`,
+  branch `cli/module-rule`. Its brief is
+  `brief-module-rule.md` in the hub folder.
+  Next: a separate Opus reviewer, one fix
+  round, the gate, then land.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
+2. After `cli/module-rule` lands: the two
+   Blocked cards, `cli/outside-name` and
+   `cli/graph-module-names`. Each waits on a
+   pick by Duke.
 
 ## Waiting on the human
 

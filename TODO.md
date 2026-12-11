@@ -135,8 +135,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 - **cli/outside-name** — ADR 0107 rule 7: a unit body names no import from an outside module. Nothing checks it today, and no count of the findings in the site exists yet.
-  Missing: Duke's pick on how the code apps have today passes (asked 2026-12-11).
-  Next: an ADR for the pick, then the finding under `tinker/module`.
+  Missing: Duke's pick on a lazy module that loads at start (asked 2026-12-11). Without one, rule 7 puts each small helper in its own chunk and makes its body async. Then his pick on how the code apps have today passes.
+  Next: an ADR for the picks, then the finding under `tinker/module`.
 
 - **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module, read from the body's syntax (ADR 0198, not decided there).
   Missing: the line format; Duke picks from examples.
