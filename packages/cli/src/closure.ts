@@ -28,7 +28,8 @@ export function bindingNames(binding: BindingName, into: Set<string>) {
   }
 }
 
-function declares(node: Node, into: Set<string>) {
+/** The names a parameter, a variable or a function declaration declares. */
+export function declares(node: Node, into: Set<string>) {
   if (isParameterDeclaration(node) || isVariableDeclaration(node)) bindingNames(node.name, into);
   if (isFunctionDeclaration(node) && node.name) into.add(node.name.text);
 }

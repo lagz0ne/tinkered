@@ -3,23 +3,29 @@ import { realpathSync } from "node:fs";
 import { SyntaxKind } from "typescript-api/ast";
 import type { Identifier, ImportClause, Node, SourceFile } from "typescript-api/ast";
 import {
+  isBlock,
+  isCatchClause,
   isExportDeclaration,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
   isIdentifier,
   isImportDeclaration,
   isNamespaceExport,
   isNamespaceImport,
-  isPropertyAccessExpression,
-  isPropertyAssignment,
+  isShorthandPropertyAssignment,
+  isSourceFile,
   isStringLiteral,
   isTypeNode,
 } from "typescript-api/ast/is";
 
+import { declares } from "./closure";
 import { importPath, library, takenPath, wholePath } from "./lazy";
 import { factoryOptions, unitOf } from "./module";
 import { appFile, lineOf, unitLabel } from "./plain";
 import type { File } from "./plain";
 import type { Tools } from "./tools";
-import { enclosingFn, walk } from "./tree";
+import { enclosingFn, isFn, walk } from "./tree";
 import type { Fn } from "./tree";
 import { inNodeModules } from "./typed";
 
@@ -64,13 +70,46 @@ function packageNamed(root: string, specifier: string) {
 /** `@tinkered/core` is app code to the rules, but the build counts it as a package. */
 const isPackage = (specifier: string) => library(specifier) || specifier === "@tinkered/core";
 
-/** A name as a value: not in a type, not a key, not the name after a dot. */
-function valueAt(node: Identifier) {
+/**
+ * A name that declares or keys, and reads nothing: a parameter, a variable, a function, a class
+ * or a member by its name, a key, the name after a dot, a JSX attribute. `{ draw }` reads.
+ */
+function declaredAt(node: Identifier) {
   const { parent } = node;
-  if (isPropertyAccessExpression(parent) && parent.name === node) return false;
-  if (isPropertyAssignment(parent) && parent.name === node) return false;
-  for (let at: Node | undefined = parent; at; at = at.parent) {
+  if (isShorthandPropertyAssignment(parent)) return false;
+  if ("name" in parent && parent.name === node) return true;
+  return "propertyName" in parent && parent.propertyName === node;
+}
+
+/** A node whose own names hide the file's for the code inside it. */
+const isScope = (node: Node) =>
+  isFn(node) ||
+  isBlock(node) ||
+  isForStatement(node) ||
+  isForInStatement(node) ||
+  isForOfStatement(node) ||
+  isCatchClause(node);
+
+/** The names a scope declares for itself: an inner function or block keeps its own. */
+function scopeNames(scope: Node) {
+  const names = new Set<string>();
+  const visit = (node: Node) => {
+    declares(node, names);
+    if (!isFn(node) && !isBlock(node)) node.forEachChild(visit);
+  };
+  scope.forEachChild(visit);
+  return names;
+}
+
+/**
+ * A name read as the import's value: not a declaration, not in a type, and not hidden by a
+ * function, block, loop or catch around it that declares the same name.
+ */
+function valueAt(node: Identifier) {
+  if (declaredAt(node)) return false;
+  for (let at: Node = node.parent; !isSourceFile(at); at = at.parent) {
     if (isTypeNode(at)) return false;
+    if (isScope(at) && scopeNames(at).has(node.text)) return false;
   }
   return true;
 }
