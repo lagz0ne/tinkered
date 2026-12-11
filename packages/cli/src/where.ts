@@ -170,7 +170,9 @@ export function readUses(root: string, files: readonly File[], own: ReadonlySet<
       record(file, one, taken.names);
     }
   }
-  return new Map([...seen].map(([name, one]) => [name, useOf(one)]));
+  const uses = new Map<string, Where.Use>();
+  for (const [name, one] of seen) uses.set(name, useOf(one));
+  return uses;
 }
 
 /** A path with no ending and no `/index`: `cmds/later.ts` and `./later` name one file. */
