@@ -79,6 +79,12 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   `tinker/module`. The `release` run passed on
   its fourth try. The first three got a 500
   from the public signing log that npm uses.
+- Card `cli/lazy-facts` is Done (head
+  `25210026`, 2026-12-11): the check prints
+  which packages can be lazy. The review found
+  two wrong words; ADR 0199 gained a where for
+  the first (`e964ea09`). Its `ci` and
+  `mutation` runs are green.
 
 ## In flight
 
@@ -87,23 +93,20 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- Card `cli/lazy-facts` (ADR 0199): the check
-  says which packages can be lazy. The Opus
-  writer is done: branch `cli/lazy-facts` in
-  `../tinkered-lazy-facts`, head `65c11896`.
-  The card is in Review. A separate Opus
-  reviewer writes `review-lazy-facts.md` in the
-  hub folder. Next: one fix round, the lead's
-  gate, then land.
+- The 0.43.0 bump is on main, the commit after
+  the Done card. Next: `ci`, `mutation` and
+  `release` green on it, then npm shows 0.43.0
+  for the six packages. The steps are in
+  `land-lazy-facts-steps.md` in the hub folder.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. After `cli/lazy-facts` lands: ask Duke
-   whether to measure a real first load (ADR
-   0199, not decided there).
+2. After 0.43.0 is on npm: ask Duke whether
+   to measure a real first load (ADR 0199, not
+   decided there).
 3. `core/async-dep-words` is Ready: the second
    asker of a core feedback row.
 

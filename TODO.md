@@ -118,11 +118,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/lazy-facts** — ADR 0199 (accepted 2026-12-11). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `small` and `also at start`. Facts only: no finding, no change to the exit status.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-lazy-facts`.
-  Next: the writer's one fix round. The review at `65c11896` is NOT READY: a `can be lazy` for a package that another start package imports too, and a local name read as a use of an import. Then the lead's gate; then land.
-  Verify: a planted app per where and per word prints its line; the site prints its block, shown on the card; the exit status of `tinker check` is as before; `vp check`, the cli and site tests and `vp run prose` green.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -182,6 +177,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/lazy-facts** — done 2026-12-11 (Duke picked A on 2026-12-11; ADR 0199). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `by` what loads each, `small` and `also at start`. A package used only in unit bodies that another package in the start code imports too reads `in <labels>, with another package: stays`. Facts only: no finding, no change to the exit status.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
+  Proof: head `25210026`; the lead's `gate-land.sh` exit 0 on it; `ci` run 48755427436 and `mutation` run 48755427362 green on it, every cli lane among them; a planted app prints a line per where and per word (cli `budget.test.ts`), and the block prints in an OK report (`stages.test.ts`); the site's block has no `can be lazy` line: each package in its start code is at top level or comes with another package; review NOT READY at `65c11896` (2 must-fix: a wrong `can be lazy`, and a local name read as a use of an import), then one fix round (`90bc8d4a` to `25210026`), read by the lead, its new test red on `65c11896` first. The 0.43.0 bump is the next commit.
 
 - **cli/module-rule** — done 2026-12-11 (Duke picked A on 2026-12-11; ADR 0198). `tinker check` has the rule `tinker/module`: a finding for a resource that imports an outside module in any shape but `const { a, b } = await import("lib"); return { a, b };`, for `import()`, `require` or `createRequire` in any other unit body, and for a second lazy module on one path. `tinker/plain` reads a library through any such resource, so one mistake gives one finding. The site's four resources took the shape, with no gap row. The `core/performance` skill teaches it.
   Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
