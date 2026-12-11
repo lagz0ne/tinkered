@@ -1291,6 +1291,12 @@ Asked by create (GitHub #120, on 0.41.0).
 - `tinker/plain` flags the stand-in's helper
   in an app. The skill names it under
   `plain.entries` in `tinker.json`.
+- The reporter's shape (#120, second comment):
+  `rpc.later(keys, () => import(...))`. At
+  start it holds the addresses, the answer
+  kinds and the `bytes` limits.
+- create's page entry has 10 contracts at
+  start, and most pages use few of them.
 - Ask: a contract key that loads its schemas
   itself, as a lazy module does. The first
   call waits for the import.

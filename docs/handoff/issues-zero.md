@@ -52,53 +52,27 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   2026-12-10). #117 closed with it: a
   `tinker/effect` finding names the tests of
   each write set (ADR 0197, Duke picked A).
+- 0.41.1 is on npm (bump `a12b2038`,
+  2026-12-11). #120 closed with it, as exists:
+  a contract holds keys and stand-ins, and a
+  resource loads its schemas (Duke picked A).
+  The `core/performance` skill shows the code.
+  The Core form (`rpc.later`) is a row in core
+  feedback, with create as the first asker.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #120 (2026-12-10): a started scope cannot
-  install a capsule, so a feature that loads
-  later keeps its capsule in the start code.
-- Duke turned down a second root and a late
-  install: the graph stays whole.
-- His idea: the capsule stays at
-  `createScope`, and what it imports loads
-  later, by a dynamic import.
-- The load is the contract's shapes. The bugs
-  contract of create is 1,964 B gzip, and
-  608 B with keys only.
-- Probe 3 passed on main, in one root: a
-  contract of keys, with shapes that load with
-  the feature's chunk. No change to Tinker.
-- The first answer on the issue shows the
-  second root. It is out of date. Write the
-  new answer after Duke picks.
-- The probe files are in
-  `../tinkered-triage-120`, not committed.
-  Probe 3 is `probe-120e.test.ts`, with
-  `probe-120-late.ts` and
-  `probe-120-shapes.ts`.
-- Not checked: the probe's types, a real page
-  build of create, React, a real socket.
-- The ask to Duke is on the road: the app
-  cuts, with a skill section (the lead's
-  pick), or Core cuts.
+- Nothing. The open issues are at 0.
+- The sweep heartbeat runs every 6 hours.
 
 ## Next steps
 
-1. #120, when Duke picks A: a card, a section
-   in the `core/performance` skill, one Core
-   test from probe 3, a row in core feedback
-   for the Core form, a bump. Then the answer
-   on the issue, and close.
-2. #120, when Duke picks C: an ADR first. It
-   changes the rule that an edge parses with
-   no wait, in rpc and in data. Then a spike
-   for the bytes: Core has 379 B under its
-   cap, and the rpc entry about 300 B (a sum,
-   not measured).
+1. The sweep: `gh issue list --state open`. A
+   new issue gets a leg and goes through
+   `docs/issue-triage.md`.
 
 ## Waiting on the human
 
@@ -142,7 +116,10 @@ See the ask legs: `mission road tinkered/issues-zero`.
   makes the `mutation` lane `cli-7` slow: 2
   hours on the 0.41.0 bump, 5 minutes before.
 - A skill file may have 500 lines at most.
-  `core/rpc` has 496.
+  `core/rpc` has 496, `core/performance` 455.
+- Send a gate's output to a file
+  (`> gate.log 2>&1`). A failed run's output
+  is cut in the tool, and the cause is lost.
 - The Core build reads test files too. A new
   test with a string such as `"up"` can fail
   it (`private-fields.json`).
