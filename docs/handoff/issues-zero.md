@@ -73,12 +73,16 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- Card `cli/module-rule` (ADR 0198): an Opus
-  writer works in `../tinkered-module-rule`,
-  branch `cli/module-rule`. Its brief is
-  `brief-module-rule.md` in the hub folder.
-  Next: a separate Opus reviewer, one fix
-  round, the gate, then land.
+- Card `cli/module-rule` (ADR 0198) is on
+  main, in Review: `tinker check` has the rule
+  `tinker/module`. Next: the `mutation` run of
+  its commit goes green, the card moves to
+  Done, then the 0.42.0 bump.
+- Core feedback owed: a resource over a lazy
+  module must be async, and the type error
+  does not say why (second asker of the
+  2026-10-08 row). The ui-v1 lead holds that
+  file; it has the text by `mission send`.
 
 ## Next steps
 

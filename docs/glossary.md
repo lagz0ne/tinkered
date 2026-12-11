@@ -141,7 +141,7 @@ The copied client has no frame, config tag, or retry.
 - **exit codes** — 0 success · 1 failure · 2 usage or the operation's `parse` failure · 130 interrupted (SIGINT/SIGTERM).
 - **lazy module** — A resource with no deps whose factory only loads one module path. For an outside module it takes names and returns them: `const { eq, sql } = await import("drizzle-orm"); return { eq, sql };` (ADR 0198). For an own module the whole factory is the import: `factory: () => import("./schemas")`. One per path in the workspace; graph code reaches an outside library only through one (ADR 0107). Built once, cached, presettable, spanned (ADR 0042).
 - **graph code** — A unit body, plus every own function it calls, followed through each call. A React component or a server function handler is not graph code (ADR 0107).
-- **outside module** — An import path that is not a relative path, a `#` import, or a `@tinkered/*` package. `node:*` and the host framework are outside modules (ADR 0107).
+- **outside module** — An import path that is not a relative path, a `#` import, or a `@tinkered/*` package. `node:*` and the host framework are outside modules (ADR 0107). `tinker check` also reads `~/` and `@/` as own, and of the `@tinkered/*` packages only `@tinkered/core` (ADR 0198).
 
 ## Harness (`@tinker/harness`)
 

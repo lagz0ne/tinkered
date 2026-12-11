@@ -90,6 +90,8 @@ ADR 0183).
    ```
 
    - No deps, a literal path, two statements.
+     The factory is an arrow, a function or a
+     method.
    - The first takes names from the awaited
      `import()`, in one object pattern.
    - An item of the pattern is a name, or
@@ -115,6 +117,11 @@ ADR 0183).
      in any other unit body (rule 8);
    - a second lazy module for one path in the
      app (rule 9).
+
+   For the rule, own is what `tinker/plain`
+   calls app code: a relative path, `~/`, `@/`
+   and `@tinkered/core`. Every other path is
+   outside (added at landing, 2026-12-11).
 5. The way out is a gap row (`tinker/gap`).
    Example: a library the app uses as a whole,
    such as the TypeScript API.
