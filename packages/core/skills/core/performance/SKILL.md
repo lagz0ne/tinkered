@@ -436,6 +436,8 @@ reason:
 
 Check: `tinker check` prints each entry over its
 limit, its size, and its 3 biggest packages.
+Under each entry it prints where the app uses
+each package; `can be lazy` marks one to move.
 
 ### HIGH: a lazy module hands on the whole library [tinker/module]
 

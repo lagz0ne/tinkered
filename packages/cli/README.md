@@ -830,6 +830,73 @@ It is one line. The fix is in the skill
 `core/performance`: load that package on first
 use, in a resource.
 
+### Which packages can be lazy
+
+After the budget stage, the check prints a
+block for each entry it sized (ADR 0199).
+These are facts: no finding, and the exit
+status does not change.
+
+```text
+start cmds/index.html 165.5 KB gzip of 170 KB
+  react-dom 524.4 KB, top level: stays
+  (app) 273.6 KB
+  zod 52.4 KB, top level in 14 files: stays
+  marked 38.0 KB, in notes.preview: can be lazy
+  5 more under 4 KB: 12.1 KB
+lazy cmds/index.html
+  esbuild-wasm 4012.0 KB, by play.esbuild
+  tiny 0.3 KB, by x.tiny: small
+  zod 1.2 KB, by bugs.schemas: also at start
+```
+
+A `start` line is a package in the start code,
+biggest first, in raw bytes. Then where the
+app uses it, read from the code:
+
+- `top level`: a file uses one of its names
+  outside any function, imports it for its
+  effect, or re-exports it. `in 14 files` when
+  more than one file does.
+- `in components`: every use is inside a
+  function, and one is not in a unit body.
+- `in <labels>`: every use is in a unit body.
+  Up to 3 unit labels, then `<n> more`. A
+  capsule hook counts as its capsule.
+- `with another package`: no app file in the
+  start code imports it.
+
+Only an import of a value counts: `import type`
+does not. A name imported and never used reads
+as top level: its import still runs.
+
+The word at the end:
+
+- `can be lazy`: only for `in <labels>`. Load
+  it on first use, in a lazy module.
+- `stays`: the other three.
+- `(app)`, the app's own code, has no word.
+
+A package under 4 KB has no line of its own.
+One line sums them: a split there gains about
+1 KB gzip or less.
+
+A `lazy` line is a package in a chunk that only
+an `import()` reaches:
+
+- `by <label>`: the lazy module that loads it.
+- `by <file>:<line>`: an `import()` elsewhere.
+  Up to 3 of them, then `<n> more`.
+- `small`: under 4 KB.
+- `also at start`: the start code has it too,
+  so the split moves less than its line says.
+- Both read `small, also at start`.
+
+The block sits just above the `tinker check:`
+line, in each report of a run that reached the
+budget stage. `--json` gives the same facts as
+`facts`.
+
 ## The tests and the exits
 
 An exit is one way out of an operation: each
