@@ -90,6 +90,18 @@ function whereText(use: Where.Use) {
   }
 }
 
+/**
+ * A start package's where and word (ADR 0199 decisions 4 and 5). Used only in unit bodies, it
+ * can be lazy, unless another package in the start code imports it too: then moving the app's
+ * import would move no bytes, so it stays.
+ */
+function judged(use: Where.Use, brought: boolean): Pick<Budget.Start, "where" | "word"> {
+  const where = whereText(use);
+  if (use.kind !== "in units") return { where, word: "stays" };
+  if (brought) return { where: `${where}, with another package`, word: "stays" };
+  return { where, word: "can be lazy" };
+}
+
 /** One entry's facts, from its sized build and the app's files (ADR 0199). */
 function factsOf(
   root: string,
@@ -99,15 +111,12 @@ function factsOf(
   size: Tools.Size,
 ): Budget.Facts {
   const uses = readUses(root, files, new Set(size.own));
+  const read = new Set(files.map(({ path }) => path));
   const start = size.most.map(([name, bytes]): Budget.Start => {
     if (name === "(app)") return { name, bytes };
     const use = uses.get(name) ?? { kind: "with another package" };
-    return {
-      name,
-      bytes,
-      where: whereText(use),
-      word: use.kind === "in units" ? "can be lazy" : "stays",
-    };
+    const brought = (size.importers[name] ?? []).some((path) => !read.has(path));
+    return { name, bytes, ...judged(use, brought) };
   });
 
   const atStart = new Set(size.most.map(([name]) => name));

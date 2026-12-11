@@ -105,18 +105,35 @@ for (const chunk of start) {
 }
 
 /**
- * The app's own files in the start code: each own module of a start chunk, and each own module
- * those import at the top. A module that only re-exports renders no code, so no chunk lists it.
+ * Every module of the start code: each module a start chunk holds, and each module those import
+ * at the top, at any depth. A module that only re-exports renders no code, so no chunk lists it.
  */
-const own = new Set();
+const startIds = new Set();
 
 const take = (id) => {
-  if (id.startsWith("\0") || packageOf(id) !== "(app)" || own.has(id)) return;
-  own.add(id);
+  if (id.startsWith("\0") || startIds.has(id)) return;
+  startIds.add(id);
   (imported.get(id) ?? []).forEach(take);
 };
 
 [...start].flatMap((chunk) => Object.keys(chunk.modules)).forEach(take);
+
+const own = [...startIds].filter((id) => packageOf(id) === "(app)").map(pathOf);
+
+/**
+ * Each package, and the start modules outside it that import one of its modules at the top
+ * (ADR 0199 decision 4): the cli takes away the app files it reads, and what is left is
+ * another package that brings it.
+ */
+const staticImporters = new Map();
+
+for (const id of startIds) {
+  for (const to of imported.get(id) ?? []) {
+    const name = packageOf(to);
+    if (to.startsWith("\0") || name === packageOf(id)) continue;
+    staticImporters.set(name, (staticImporters.get(name) ?? new Set()).add(pathOf(id)));
+  }
+}
 
 /**
  * Each chunk past the start code, with the `import()`s that reach it, as JSON text so a
@@ -162,4 +179,8 @@ const lazy = [...lazyPackages.values()]
   .sort((a, b) => b.bytes - a.bytes)
   .map(({ name, bytes, by }) => ({ name, bytes, by: [...by].map((edge) => JSON.parse(edge)) }));
 
-console.log(JSON.stringify({ bytes, most, own: [...own].map(pathOf), lazy }));
+const importedBy = Object.fromEntries(
+  [...staticImporters].map(([name, paths]) => [name, [...paths]]),
+);
+
+console.log(JSON.stringify({ bytes, most, own, importers: importedBy, lazy }));

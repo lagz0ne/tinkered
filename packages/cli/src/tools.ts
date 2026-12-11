@@ -32,13 +32,15 @@ export declare namespace Tools {
   /**
    * The start size of one entry: `bytes` of its start code, and each package's raw bytes in
    * it, biggest first. The app's own files are `(app)`; `own` names those in the start code,
-   * from the root. `lazy` is each package in a chunk that only an `import()` reaches, biggest
-   * first (ADR 0199).
+   * from the root. `importers` names, for each package, the start modules outside it that
+   * import it at the top, from the root. `lazy` is each package in a chunk that only an
+   * `import()` reaches, biggest first (ADR 0199).
    */
   type Size = {
     bytes: number;
     most: [name: string, bytes: number][];
     own: string[];
+    importers: Record<string, string[]>;
     lazy: Lazy[];
   };
   /** A package in the lazy chunks: its raw bytes there, and each `import()` that reaches it. */
@@ -467,7 +469,8 @@ const sizer = fileURLToPath(new URL("../budget/start.mjs", import.meta.url));
 
 function isSize(value: unknown): value is Tools.Size {
   if (!isRecord(value) || typeof value.bytes !== "number") return false;
-  return Array.isArray(value.most) && Array.isArray(value.own) && Array.isArray(value.lazy);
+  const lists = Array.isArray(value.most) && Array.isArray(value.own) && Array.isArray(value.lazy);
+  return lists && isRecord(value.importers);
 }
 
 /**
