@@ -106,7 +106,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: find the CUJ eval's files. ADR 0156 names that eval as the measure, and its results sit under `/home/paseo/cuj10/`: not in the repo, not on vibea. With them, add the condition setting there and use rung A's journeys as the hidden checks. Without them, add a template suite to `tools/writer-trial`.
   Verify: one results file with 45 rows, one per run, each with every field above; the three start trees differ only in the named files (the diff is on the card) and share one task text and one checker hash; in each condition's setup the golden app passes the hidden checks and a planted-bug app fails them; a report gives, for the check and for the skills, one of "helps", "costs" or "no difference we can see", with the pass counts and the median tokens beside it; the first entry of a dated log (Experiment, Findings, Change) is in the track's `PROGRESS.md`. A capped or crashed run counts as failed, never dropped.
 
+- **core/async-dep-words** — Core feedback "Async deps force an async body", second asker 2026-12-11. A sync body over an async dep fails with TS2322 or TS2769 ("Property 'then' is missing"), and the words do not name the async dep. The error says which dep is async and that the body must be `async`. Types only: no runtime change, 0 B.
+  Verify: a type test where the error text names the dep; `vp check` and the Core tests green; both entry sizes unchanged.
+
 ## Doing
+
+- **cli/lazy-facts** — ADR 0199 (accepted 2026-12-11). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `small` and `also at start`. Facts only: no finding, no change to the exit status.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-lazy-facts`.
+  Next: the writer builds it; a separate reviewer reads the branch.
+  Verify: a planted app per where and per word prints its line; the site prints its block, shown on the card; the exit status of `tinker check` is as before; `vp check`, the cli and site tests and `vp run prose` green.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -134,15 +142,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
-- **cli/outside-name** — ADR 0107 rule 7: a unit body names no import from an outside module. Nothing checks it today, and no count of the findings in the site exists yet.
-  Missing: Duke's pick on a lazy module that loads at start (asked 2026-12-11). Without one, rule 7 puts each small helper in its own chunk and makes its body async. Then his pick on how the code apps have today passes.
-  Next: an ADR for the picks, then the finding under `tinker/module`.
-
-- **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module, read from the body's syntax (ADR 0198, not decided there).
-  Missing: the line format; Duke picks from examples.
-  Next: after cli/module-rule lands, show two formats on the site's graph.
-
 ## Parked
+
+- **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module. The report of ADR 0199 says which units use a package, so this waits.
+  Restart when: someone needs those names in the committed graph, for review.
 
 - **cli/init** — From the Hono v5 read (2026-12-09). `hono agent-init` sets up an app in one command and writes its `AGENTS.md` block between markers, so a second run replaces it. Ours is five steps by hand in `docs/start.md`. `tinker init [root]` would write `intent.skills`, the `AGENTS.md` block, the `tsconfig` `extends`, the lint `gates` and the check script. It is a new command: ADR 0156 keeps a fixed list and names `tinker new` as an idea only, so an ADR comes first.
   Restart when: Duke asks for it, or an app set up by hand is found with a step missing.

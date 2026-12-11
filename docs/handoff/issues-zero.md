@@ -78,21 +78,23 @@ In the ledger:
   `tinker/module`. Next: the `mutation` run of
   its commit goes green, the card moves to
   Done, then the 0.42.0 bump.
-- Core feedback owed: a resource over a lazy
-  module must be async, and the type error
-  does not say why (second asker of the
-  2026-10-08 row). The ui-v1 lead holds that
-  file; it has the text by `mission send`.
+- Card `cli/lazy-facts` (ADR 0199): `tinker
+check` says which packages can be lazy. An
+  Opus writer works in `../tinkered-lazy-facts`.
+  Its brief is `brief-lazy-facts.md` in the hub
+  folder. Next: a separate Opus reviewer, one
+  fix round, the gate, then land.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. After `cli/module-rule` lands: the two
-   Blocked cards, `cli/outside-name` and
-   `cli/graph-module-names`. Each waits on a
-   pick by Duke.
+2. After `cli/lazy-facts` lands: ask Duke
+   whether to measure a real first load (ADR
+   0199, not decided there).
+3. `core/async-dep-words` is Ready: the second
+   asker of a core feedback row.
 
 ## Waiting on the human
 

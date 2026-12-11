@@ -901,7 +901,24 @@ operation({
 The compiler returns TS2322: the result needs PromiseLike.
 The current-user factory has the same limit.
 The honest workaround keeps both async keywords.
-State: open; a Core ticket at its second asker.
+
+Second asker, 2026-12-11: `cli/module-rule` (ADR 0198).
+A resource over a lazy module does no async work.
+It must still be `async`:
+
+```ts
+const sdk = resource({
+  label: "stackblitz.sdk",
+  depends: { module: stackblitzSdk },
+  factory: ({ module }) => ({
+    openProject: module.blitz.openProject,
+  }),
+});
+```
+
+The compiler returns TS2769: "Property 'then' is missing".
+The words do not say that a dep is async.
+State: open; second asker, so the card `core/async-dep-words` is Ready.
 
 
 ## Private brand names in the scaffold check — 2026-10-09
