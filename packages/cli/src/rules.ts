@@ -6,6 +6,7 @@ export const own = [
   "tinker/gap",
   "tinker/barrel",
   "tinker/link",
+  "tinker/module",
 ] as const;
 
 /** A lint rule that is a gate, by its lint code: its Tinker rule id. It belongs to `types`. */

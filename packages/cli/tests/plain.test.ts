@@ -351,7 +351,10 @@ const authModules = `import { resource } from "@tinkered/core";
 
 export const authModule = resource({
   label: "module:better-auth",
-  factory: () => import("better-auth"),
+  factory: async () => {
+    const { betterAuth, verify } = await import("better-auth");
+    return { betterAuth, verify };
+  },
 });
 `;
 
@@ -391,7 +394,10 @@ const kyselyFile = `import { resource } from "@tinkered/core";
 
 const kyselyModule = resource({
   label: "module:kysely",
-  factory: () => import("kysely"),
+  factory: async () => {
+    const { Kysely } = await import("kysely");
+    return { Kysely };
+  },
 });
 
 export const db = resource({
@@ -428,7 +434,7 @@ test("a top-level helper beside module-resource calls still fails, on its own li
     "tinker/db.ts": `${kyselyFile}\nconst helper = (n: number) => n + 1;\n\nexport const two = helper(1);\n`,
   });
 
-  expect(result.hits).toBe(hit("tinker/db.ts", 19));
+  expect(result.hits).toBe(hit("tinker/db.ts", 22));
 });
 
 test("a named helper inside a module-resource factory still fails, on its own line", () => {
@@ -466,8 +472,10 @@ export const used = resource({
 `,
   });
 
+  const second =
+    'tinker/modules.ts:4 tinker/module a second lazy module for "~/x": the first is at tinker/modules.ts:3; depend on that one';
   expect(result.hits).toBe(
-    [hit("tinker/use.ts", 9), hit("tinker/use.ts", 10), hit("tinker/x.ts", 1)].join("\n"),
+    [second, hit("tinker/use.ts", 9), hit("tinker/use.ts", 10), hit("tinker/x.ts", 1)].join("\n"),
   );
 });
 
@@ -495,7 +503,9 @@ export const used = resource({
 `,
   });
 
-  expect(result.hits).toBe(hit("tinker/use.ts", 8));
+  const shape =
+    'tinker/modules.ts:6 tinker/module `import("kysely")`: a lazy module takes names: `const { a } = await import("kysely"); return { a };`';
+  expect(result.hits).toBe([shape, hit("tinker/use.ts", 8)].join("\n"));
 });
 
 test("a ReadableStream source and a Proxy handler pass: the platform calls them", () => {

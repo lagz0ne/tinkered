@@ -7,8 +7,9 @@ import { raise } from "./errors";
 import { appCode } from "./exits";
 import { applyGaps } from "./gaps";
 import { findLink } from "./link";
+import { findModule } from "./module";
 import { findPage } from "./page";
-import { findPlain } from "./plain";
+import { findPlain, readFiles } from "./plain";
 import type { own } from "./rules";
 import { withTypes } from "./typed";
 import type { Typed } from "./typed";
@@ -131,9 +132,11 @@ export function readApp(app: Typed.App) {
   const { root, config } = app;
   const code = sourcesOf(root, appFiles, appFile);
   const page = pageSources(root, config.page ?? {});
+  const files = readFiles(app, code, config.plain?.entries ?? {});
 
   const found = [
-    ...findPlain(app, code, config.plain?.entries ?? {}),
+    ...findPlain(files),
+    ...findModule(files),
     ...page.flatMap((source) => findPage(app, source)),
     ...page.filter(({ path }) => path.endsWith("x")).flatMap((source) => findLink(app, source)),
     ...code.filter(({ path }) => appCode.test(path)).flatMap((source) => findBarrel(app, source)),

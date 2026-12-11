@@ -66,6 +66,7 @@ import {
 
 import type { Check } from "./check";
 import { bindingNames, closes } from "./closure";
+import { takenPath } from "./lazy";
 import { enclosingFn, isFn, outermostFn, ownWalk, walk } from "./tree";
 import type { Fn } from "./tree";
 import { memberName, sourceOf } from "./typed";
@@ -93,7 +94,7 @@ const listenNames = new Set([
  * file they come from), the `defineMain` it imports, its hooks objects, its top-level consts, and
  * its top-level function declarations.
  */
-type File = {
+export type File = {
   pass: Pass;
   path: string;
   source: SourceFile;
@@ -162,7 +163,7 @@ function textOf(name: Node | undefined) {
 }
 
 /** The name a function is bound to: its declaration, variable, property, or assignment. */
-function nameOf(fn: Fn) {
+export function nameOf(fn: Fn) {
   if (!isFunctionExpression(fn) && !isArrowFunction(fn)) return textOf(fn.name);
   return holderName(outer(fn).parent);
 }
@@ -180,7 +181,7 @@ function holderName(holder: Node) {
 }
 
 /** The object literal a named function is a member of, if any. */
-function memberOf(fn: Fn) {
+export function memberOf(fn: Fn) {
   const member = isFunctionExpression(fn) || isArrowFunction(fn) ? outer(fn).parent : fn;
   const isMember =
     isPropertyAssignment(member) ||
@@ -224,7 +225,7 @@ function spreadRoot(array: ArrayLiteralExpression) {
 }
 
 /** The file an app import names, by its path without the extension. */
-function appFile(file: File, specifier: string) {
+export function appFile(file: File, specifier: string) {
   const path = specifier.startsWith("~/")
     ? `tinker/${specifier.slice(2)}`
     : specifier.startsWith("@/")
@@ -340,7 +341,7 @@ function moduleDependency(file: File, fn: Fn, item: BindingElement) {
 }
 
 /** The value of a property of an object literal: `{ name: value }` or `{ name }`. */
-function property(object: Node | undefined, name: string | undefined) {
+export function property(object: Node | undefined, name: string | undefined) {
   if (!object || !isObjectLiteralExpression(object)) return undefined;
   for (const item of object.properties) {
     if (textOf(memberName(item)) !== name) continue;
@@ -366,15 +367,20 @@ function moduleResource(file: File, name: string, depth = 0): boolean {
 }
 
 /**
- * A `resource({ factory })` call whose factory returns `import("<package>")` on every return:
- * one branch of app code makes the whole value app code.
+ * A `resource({ factory })` call whose factory takes names from a package (ADR 0198), or returns
+ * `import("<package>")` on every return: one branch of app code makes the whole value app code.
+ * `tinker/module` owns the finding for the second shape, so it is read here too.
  */
 function libraryResource(file: File, value: Node) {
   if (!isCallExpression(value) || !isIdentifier(value.expression)) return false;
   if (file.core.get(value.expression.text) !== "resource") return false;
 
   const factory = property(value.arguments.at(0), "factory");
-  const returns = factory && isFn(factory) ? returnsOf(factory) : [];
+  if (!factory || !isFn(factory)) return false;
+  const taken = takenPath(factory);
+  if (taken !== undefined) return library(taken);
+
+  const returns = returnsOf(factory);
   return returns.length > 0 && returns.every(importsLibrary);
 }
 
@@ -395,7 +401,7 @@ function argumentOf(node: Node) {
 }
 
 /** The Core name a call's callee is imported as: `operation`, `capsule`, ... */
-function coreCall(file: File, node: Node) {
+export function coreCall(file: File, node: Node) {
   const call = argumentOf(node);
   return call && isIdentifier(call.expression) ? file.core.get(call.expression.text) : undefined;
 }
@@ -417,7 +423,7 @@ function hooksType(file: File, type: TypeNode | undefined) {
 }
 
 /** A direct option of a Core unit, or a hook of a capsule. */
-function graphOption(file: File, fn: Fn) {
+export function graphOption(file: File, fn: Fn) {
   const object = memberOf(fn);
   if (!object) return false;
   if (unitNames.has(coreCall(file, object) ?? "")) return true;
@@ -757,7 +763,7 @@ function helperOf(file: File, call: CallExpression) {
 }
 
 /** The line a node starts on, from 1. */
-function lineOf(file: File, node: Node) {
+export function lineOf(file: File, node: Node) {
   return file.source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 }
 
@@ -788,7 +794,7 @@ function calledOnce(files: Iterable<File>) {
 }
 
 /** A bare package import is a library; `~/`, `@/` and relative paths are app code. */
-function library(specifier: string) {
+export function library(specifier: string) {
   return !/^(\.|~\/|@\/)/.test(specifier) && specifier !== "@tinkered/core";
 }
 
@@ -915,9 +921,9 @@ function check(file: File): Check.Finding[] {
  * - a graph body: a direct option of a Core `operation`, `resource`, `tag` or `data`, or a hook
  *   of a capsule (in `capsule({ hooks })`, or in an object typed `Capsule.Hooks`);
  * - a native option: inside the options of a library call (`Bun.serve`, `createRoute`, ...).
- *   A library may come through a module resource (a Core `resource` whose factory returns
- *   `import("<package>")`): `depends: { x: thatResource }`, then `x.f({...})`,
- *   `const { f } = x; f({...})` or `new x.C({...})`;
+ *   A library may come through a lazy module (a Core `resource` whose factory takes names from
+ *   a package, or returns `import("<package>")`): `depends: { x: thatResource }`, then
+ *   `x.f({...})`, `const { f } = x; f({...})` or `new x.C({...})`;
  * - owned: named inside a passing function that returns it or hands it to a call;
  * - a React component: a capitalized function in a .tsx file that returns JSX;
  * - a flow function: in a `*.flow.ts` or `*.flow.server.ts` file, a body that starts with the
@@ -928,14 +934,17 @@ function check(file: File): Check.Finding[] {
  * away (ADR 0149). A passing function that a call names is a finding, unless it is a closure
  * (it reads a name of a function around it) or an entry.
  */
-export function findPlain(
+export function findPlain(files: readonly File[]) {
+  return [...files.flatMap(check), ...calledOnce(files)];
+}
+
+/** Parse the app's code once, for `tinker/plain` and `tinker/module`; `entries` are its exempt functions. */
+export function readFiles(
   app: Typed.App,
   sources: readonly Check.Source[],
   entries: Check.Entries,
 ) {
   const pass: Pass = { files: new Map(), verdicts: new Map(), entries };
   for (const { path, text } of sources) pass.files.set(stem(path), readFile(app, pass, path, text));
-
-  const files = [...pass.files.values()];
-  return [...files.flatMap(check), ...calledOnce(files)];
+  return [...pass.files.values()];
 }
