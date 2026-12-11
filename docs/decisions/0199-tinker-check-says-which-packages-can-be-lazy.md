@@ -31,7 +31,9 @@ hold:
   about 0.5 KB gzip (ADR 0166).
 - It can move. Its names are used only in unit
   bodies. A name used at top level runs at
-  import, so the package stays.
+  import, so the package stays. So does a
+  package that another package in the start
+  code imports.
 - The first screen does not need it.
 
 The first two can be read from the code. The
@@ -98,16 +100,22 @@ package is used.
      `<n> more`.
    - `with another package`: no file of the app
      imports it.
-5. The word is `can be lazy` for `in <labels>`,
-   and `stays` for the other three. `(app)` has
-   no where and no word.
+   - `in <labels>, with another package`: every
+     use is in a unit body, and another package
+     in the start code imports it too. Moving
+     the app's import would move no bytes.
+5. The word is `can be lazy` for `in <labels>`
+   alone, and `stays` for the other four.
+   `(app)` has no where and no word.
 6. A package under 4 KB raw has no line of its
    own. One line sums them. Under 4 KB a split
    gains about 1 KB gzip or less.
 7. A `lazy` line is a package in a chunk that
    only an `import()` reaches: its name, its raw
    bytes, and `by` the label of its lazy module.
-   For another `import()`, `by <file>:<line>`.
+   For another `import()` in the app,
+   `by <file>:<line>`. For an `import()` inside
+   a package, `by <package>`.
    - `small`: under 4 KB raw.
    - `also at start`: the package is in the
      start code too, so the split moves less
@@ -141,6 +149,12 @@ package is used.
 - `can be lazy` is true for the code as it is
   written. One use at top level, added later,
   turns it to `stays`.
+- The review of the first build found the
+  case of decision 4's last line (2026-12-11):
+  the app used a package in a unit body, a
+  package in the start code imported it too,
+  and the block said `can be lazy`. The sizer
+  now says who imports each package.
 
 ## Options considered
 

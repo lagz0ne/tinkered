@@ -120,7 +120,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/lazy-facts** — ADR 0199 (accepted 2026-12-11). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `small` and `also at start`. Facts only: no finding, no change to the exit status.
   Owner: issues-zero lead (Claude); Opus writer in `../tinkered-lazy-facts`.
-  Next: a separate Opus reviewer reads branch `cli/lazy-facts` (head `65c11896`, the writer's gate green); one fix round; the lead's gate; then land.
+  Next: the writer's one fix round. The review at `65c11896` is NOT READY: a `can be lazy` for a package that another start package imports too, and a local name read as a use of an import. Then the lead's gate; then land.
   Verify: a planted app per where and per word prints its line; the site prints its block, shown on the card; the exit status of `tinker check` is as before; `vp check`, the cli and site tests and `vp run prose` green.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
