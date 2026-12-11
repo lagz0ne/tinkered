@@ -9,6 +9,21 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+`tinker check` says which packages can be lazy
+(ADR 0199).
+
+- `@tinkered/cli`: after the budget stage, the
+  check prints a block per entry. Each package
+  in the start code: its size, where the app
+  uses it, and `stays` or `can be lazy`. Then
+  each package only an `import()` loads, and
+  the lazy module or line that loads it.
+- These are facts: no finding, and the exit
+  status does not change. `--json` gives them
+  as `facts`.
+
 ## 0.42.0
 
 A lazy module names what it takes (ADR 0198).
