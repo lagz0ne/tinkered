@@ -224,6 +224,20 @@ test("a clean app prints what ran, then OK, and exits 0", { timeout: 60_000 }, (
   });
 });
 
+test("a clean app with a page prints its start facts just above OK", { timeout: 60_000 }, () => {
+  const folder = appOf({
+    "src/view.ts": [...answer, `export const one = 1;`],
+    "cmds/index.html": [`<script type="module" src="../src/view.ts"></script>`],
+  });
+
+  const { code, out } = main(["check", folder], "/");
+
+  expect(code).toBe(0);
+  expect(out).toMatch(
+    /\nstart cmds\/index\.html \d+\.\d KB gzip of 170 KB\n {2}\(app\) \d+\.\d KB\ntinker check: OK\n$/,
+  );
+});
+
 test("types: tsrs gives the same findings as tsc", { timeout: 60_000 }, () => {
   const view = [
     ...answer,

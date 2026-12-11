@@ -65,8 +65,9 @@ const page = `<script type="module" src="./main.ts"></script>`;
 
 /**
  * The packages of the notes app, one per line of its block, each a size of its own so the
- * order is fixed. `outer` brings `inner`, and `loader` loads `lazyinner` by `import()`;
- * `split` and `tiny2` also have a module only an `import()` loads.
+ * order is fixed. `outer` brings `inner` and `spare`, `router` brings `store`, and `loader`
+ * loads `lazyinner` by `import()`; `split` and `tiny2` also have a module only an `import()`
+ * loads, and `topbig` a sub-path.
  */
 const notesPackages = {
   topbig: `export const top = "${noise.slice(0, 24_000)}";\n`,
@@ -74,8 +75,15 @@ const notesPackages = {
   rebig: `export const rebig = "${noise.slice(0, 16_000)}";\n`,
   compbig: `export default "${noise.slice(0, 12_000)}";\n`,
   unitbig: `export const render = (x) => x + "${noise.slice(0, 10_000)}";\n`,
-  outer: `import { inner } from "inner";\nexport const outer = inner + "${noise.slice(0, 8000)}";\n`,
+  router: `import { Store } from "store";\nexport const route = Store + "${noise.slice(0, 9000)}";\n`,
+  outer: [
+    `import { inner } from "inner";`,
+    `import { spare } from "spare";`,
+    `export const outer = inner + spare + "${noise.slice(0, 8000)}";`,
+  ].join("\n"),
   inner: `export const inner = "${noise.slice(0, 6000)}";\n`,
+  spare: `export const spare = "${noise.slice(0, 5000)}";\n`,
+  store: `export const Store = "${noise.slice(0, 4500)}";\n`,
   lazybig: `export const big = "${noise.slice(0, 7000)}";\n`,
   loader: `export const load = () => import("lazyinner");\n`,
   lazyinner: `export const deep = "${noise.slice(0, 200)}";\n`,
@@ -86,8 +94,9 @@ const notesPackages = {
 
 /**
  * The notes app: each where (ADR 0199 decision 4) and each lazy word, read from its files.
- * Lines 17 to 19 of `main.ts` are `import()`s outside a lazy module. `alert` has no literal
- * label, so its `const` names it.
+ * Lines 20 to 22 of `main.ts` are `import()`s outside a lazy module. `alert` has no literal
+ * label, so its `const` names it. `again.ts` imports `spare` and never uses it. A listener's
+ * parameter `draw` in `notes.ts` hides the import of that name.
  */
 const notesFiles = {
   "tinker.json": limited("cmds/index.html", "10 KB"),
@@ -97,6 +106,7 @@ const notesFiles = {
     `import comp from "compbig";`,
     `import * as outerNs from "outer";`,
     `import { load } from "loader";`,
+    `import { route } from "router";`,
     `import { part } from "split";`,
     `import { tiny1 } from "tiny1";`,
     `import { tiny2 } from "tiny2";`,
@@ -104,27 +114,33 @@ const notesFiles = {
     `import type { Inner } from "inner";`,
     `import { again } from "./again";`,
     `import { later, lazyBig } from "./lazy";`,
-    `import { alert, archive, keys, preview, publish, render, sink } from "./notes";`,
+    `import { alert, archive, keys, preview, publish, render, sink, stock } from "./notes";`,
+    `import { third } from "./third";`,
     `import { reexported } from "../tinker/reexport";`,
-    `document.body.append(top, outerNs.outer, part, tiny1("a"), tiny2("b"), again, reexported);`,
+    `document.body.append(top, outerNs.outer, part, tiny1("a"), tiny2("b"), again, third);`,
+    `document.body.append(route, reexported);`,
     `document.addEventListener("click", () => document.body.append(comp));`,
     `document.addEventListener("blur", load);`,
     `document.addEventListener("keydown", () => import("split/extra"));`,
     `document.addEventListener("keyup", () => import("tiny2/extra"));`,
     `document.addEventListener("focus", () => import("lazybig"));`,
-    `Object.assign(globalThis, { alert, archive, keys, preview, publish, render, sink });`,
+    `Object.assign(globalThis, { alert, archive, keys, preview, publish, render, sink, stock });`,
     `Object.assign(globalThis, { later, lazyBig });`,
   ].join("\n"),
   "cmds/again.ts": [
     `import { type Inner } from "inner";`,
+    `import { spare } from "spare";`,
     `import { top } from "topbig";`,
     `export const again = top.slice(0, 1);`,
   ].join("\n"),
+  "cmds/third.ts": `import { tail } from "topbig/tail";\nexport const third = tail;\n`,
   "tinker/reexport.ts": `export { rebig as reexported } from "rebig";\n`,
   "cmds/notes.ts": [
     `import { capsule, operation } from "@tinkered/core";`,
+    `import { Store } from "store";`,
     `import { render as draw } from "unitbig";`,
     `type Draw = typeof draw;`,
+    `document.addEventListener("copy", (draw) => draw);`,
     `export const keys = { draw: globalThis.draw };`,
     `export const preview = operation({ label: "notes.preview", run: () => draw("p") });`,
     `export const publish = operation({ label: "notes.publish", run: () => draw("q") });`,
@@ -132,6 +148,7 @@ const notesFiles = {
     `export const archive = operation({ label: "notes.archive", run: () => draw("a") });`,
     `export const alert = operation({ label: \`notes.\${"alert"}\`, run: () => draw("s") });`,
     `export const sink = capsule({ label: "jobs.sink", hooks: { start: () => draw("h") } });`,
+    `export const stock = operation({ label: "notes.stock", run: () => Store });`,
   ].join("\n"),
   "cmds/lazy.ts": [
     `import { resource } from "@tinkered/core";`,
@@ -147,6 +164,7 @@ const notesFiles = {
   "cmds/later.ts": `export const later = "${noise.slice(0, 1500)}";\n`,
   "node_modules/split/extra.js": `export const extra = "${noise.slice(0, 5000)}";\n`,
   "node_modules/tiny2/extra.js": `export const extra = "extra";\n`,
+  "node_modules/topbig/tail.js": `export const tail = "tail";\n`,
 };
 
 const ranOf = (out: string) => out.split("\n").find((line) => line.startsWith("ran:"));
@@ -184,21 +202,24 @@ test(
     expect(lines[0]).toMatch(/^cmds\/index\.html:1 tinker\/budget start /);
     expect(block.filter((line) => !line.startsWith("  (app) "))).toEqual([
       expect.stringMatching(/^start cmds\/index\.html \d+\.\d KB gzip of 10 KB$/),
-      expect.stringMatching(/^ {2}topbig \d+\.\d KB, top level in 2 files: stays$/),
+      expect.stringMatching(/^ {2}topbig \d+\.\d KB, top level in 3 files: stays$/),
       expect.stringMatching(/^ {2}effectbig \d+\.\d KB, top level: stays$/),
       expect.stringMatching(/^ {2}rebig \d+\.\d KB, top level: stays$/),
       expect.stringMatching(/^ {2}compbig \d+\.\d KB, in components: stays$/),
       expect.stringMatching(
         /^ {2}unitbig \d+\.\d KB, in alert, jobs\.sink, notes\.archive, 3 more: can be lazy$/,
       ),
+      expect.stringMatching(/^ {2}router \d+\.\d KB, top level: stays$/),
       expect.stringMatching(/^ {2}outer \d+\.\d KB, top level: stays$/),
       expect.stringMatching(/^ {2}inner \d+\.\d KB, with another package: stays$/),
+      expect.stringMatching(/^ {2}spare \d+\.\d KB, top level: stays$/),
+      expect.stringMatching(/^ {2}store \d+\.\d KB, in notes\.stock, with another package: stays$/),
       expect.stringMatching(/^ {2}4 more under 4 KB: 0\.\d KB$/),
       "lazy cmds/index.html",
-      expect.stringMatching(/^ {2}lazybig \d+\.\d KB, by cmds\/main\.ts:19, notes\.big$/),
-      expect.stringMatching(/^ {2}split \d+\.\d KB, by cmds\/main\.ts:17: also at start$/),
+      expect.stringMatching(/^ {2}lazybig \d+\.\d KB, by cmds\/main\.ts:22, notes\.big$/),
+      expect.stringMatching(/^ {2}split \d+\.\d KB, by cmds\/main\.ts:20: also at start$/),
       expect.stringMatching(/^ {2}lazyinner 0\.\d KB, by loader: small$/),
-      expect.stringMatching(/^ {2}tiny2 0\.\d KB, by cmds\/main\.ts:18: small, also at start$/),
+      expect.stringMatching(/^ {2}tiny2 0\.\d KB, by cmds\/main\.ts:21: small, also at start$/),
     ]);
     expect(block.filter((line) => line.startsWith("  (app) "))).toHaveLength(2);
     expect(lines.slice(-3)).toEqual([
