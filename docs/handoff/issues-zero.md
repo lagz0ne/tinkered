@@ -74,6 +74,11 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   can be lazy. Duke: the goal is to tell what
   should be lazy, not to make every import
   dynamic.
+- 0.42.0 is on npm (bump `2ac68307`,
+  2026-12-11). It holds the rule
+  `tinker/module`. The `release` run passed on
+  its fourth try. The first three got a 500
+  from the public signing log that npm uses.
 
 ## In flight
 
@@ -82,16 +87,14 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- The 0.42.0 bump is on main, the commit after
-  the Done card. Next: `ci`, `mutation` and
-  `release` green on it, then npm shows 0.42.0
-  for the six packages.
 - Card `cli/lazy-facts` (ADR 0199): the check
-  says which packages can be lazy. An
-  Opus writer works in `../tinkered-lazy-facts`.
-  Its brief is `brief-lazy-facts.md` in the hub
-  folder. Next: a separate Opus reviewer, one
-  fix round, the gate, then land.
+  says which packages can be lazy. The Opus
+  writer is done: branch `cli/lazy-facts` in
+  `../tinkered-lazy-facts`, head `65c11896`.
+  The card is in Review. A separate Opus
+  reviewer writes `review-lazy-facts.md` in the
+  hub folder. Next: one fix round, the lead's
+  gate, then land.
 
 ## Next steps
 

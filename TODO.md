@@ -111,17 +111,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/lazy-facts** — ADR 0199 (accepted 2026-12-11). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `small` and `also at start`. Facts only: no finding, no change to the exit status.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-lazy-facts`.
-  Next: the writer builds it; a separate reviewer reads the branch.
-  Verify: a planted app per where and per word prints its line; the site prints its block, shown on the card; the exit status of `tinker check` is as before; `vp check`, the cli and site tests and `vp run prose` green.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **cli/lazy-facts** — ADR 0199 (accepted 2026-12-11). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `small` and `also at start`. Facts only: no finding, no change to the exit status.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-lazy-facts`.
+  Next: a separate Opus reviewer reads branch `cli/lazy-facts` (head `65c11896`, the writer's gate green); one fix round; the lead's gate; then land.
+  Verify: a planted app per where and per word prints its line; the site prints its block, shown on the card; the exit status of `tinker check` is as before; `vp check`, the cli and site tests and `vp run prose` green.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
