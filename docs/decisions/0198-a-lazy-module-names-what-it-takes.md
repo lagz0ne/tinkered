@@ -122,6 +122,7 @@ ADR 0183).
    calls app code: a relative path, `~/`, `@/`
    and `@tinkered/core`. Every other path is
    outside (added at landing, 2026-12-11).
+
 5. The way out is a gap row (`tinker/gap`).
    Example: a library the app uses as a whole,
    such as the TypeScript API.
