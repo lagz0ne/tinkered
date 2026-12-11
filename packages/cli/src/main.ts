@@ -245,10 +245,12 @@ function afterExits(
 /**
  * The stages after clean rules: the graph, the budget, then the tests, their exits and their
  * effects. `facts` are the budget's (ADR 0199), for whatever report follows it. The graph
- * stage compares the code's graph with `tinker.graph`, and tests it against the app's graph rules (ADR 0167). The budget builds each entry and holds its start code to
- * its limit (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when it has a line: an app with no
- * line needs no `tinker.graph`. Code outside `src/` gives a line (ADR 0186). `write` writes `tinker.graph` in place of the compare, and
- * `tinker.effects` once the tests pass (ADR 0175 point 14).
+ * stage compares the code's graph with `tinker.graph`, and tests it against the app's graph
+ * rules (ADR 0167). The budget builds each entry and holds its start code to its limit
+ * (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when it has a line: an
+ * app with no line needs no `tinker.graph`. Code outside `src/` gives a line (ADR 0186).
+ * `write` writes `tinker.graph` in place of the compare, and `tinker.effects` once the tests
+ * pass (ADR 0175 point 14).
  */
 function afterRules(
   app: Typed.App,
