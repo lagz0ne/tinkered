@@ -123,11 +123,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/module-rule** — ADR 0198. `tinker check` has the rule `tinker/module`: a finding for a resource that imports an outside module in any shape but `const { a, b } = await import("lib"); return { a, b };`, for `import()`, `require` or `createRequire` in any other unit body, and for a second lazy module on one path. `tinker/plain` reads a library through any such resource. A test builds both shapes with Vite. The site's four resources took the shape, with no gap row. The `core/performance` skill teaches it.
-  Owner: issues-zero lead (Claude).
-  Proof so far: `gate-land.sh` exit 0 on the landed tree (2026-12-11); the site's `tinker check` is OK and its `tinker.graph` did not change; review NOT READY at `b5b2237c`, then one fix round (`75d86117`), read by the lead.
-  Next: name the green `mutation` run of the landing commit here, then Done; then the 0.42.0 bump.
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -187,6 +182,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/module-rule** — done 2026-12-11 (Duke picked A on 2026-12-11; ADR 0198). `tinker check` has the rule `tinker/module`: a finding for a resource that imports an outside module in any shape but `const { a, b } = await import("lib"); return { a, b };`, for `import()`, `require` or `createRequire` in any other unit body, and for a second lazy module on one path. `tinker/plain` reads a library through any such resource, so one mistake gives one finding. The site's four resources took the shape, with no gap row. The `core/performance` skill teaches it.
+  Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
+  Proof: head `9d5463d8`; the lead's `gate-land.sh` exit 0 on it; `ci` run 48734434700 and `mutation` run 48734434767 green on it, every cli lane among them; the build test holds both shapes on the real `zod/mini` (a named export is in the output, one not named is out; the whole-module shape keeps it); the site's `tinker check` is OK and its `tinker.graph` did not change; review NOT READY at `b5b2237c` (2 important), then one fix round (`75d86117`), read by the lead. The 0.42.0 bump is the next commit.
 
 - **skills/late-shapes** — done 2026-12-11, released in 0.41.1 (GitHub #120; Duke picked A on 2026-12-10: the app cuts, Core does not change). A capsule stays in the root at `createScope`. What a feature's rpc contract adds to the start code is its schemas. The `core/performance` skill has the section "A contract's schemas load with its feature": the contract holds keys, types and one stand-in per schema; a resource whose whole factory imports the schemas file loads them, so the graph and the trace show the load. An operation that reaches the key through the capsule's export prints `calls{bugs.api/bugs.report} uses{bugs.schemas}`. Known limit: the call op that `rpc()` makes has no edge to the schemas. The Core form is a row in core feedback.
   Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.

@@ -65,6 +65,15 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   through `depends`; the old shape kept the
   whole library. The measure is in the hub
   folder under `m-foreign/`.
+- Card `cli/module-rule` is Done (head
+  `9d5463d8`, 2026-12-11): `tinker check` has
+  the rule `tinker/module`. Its `ci` and
+  `mutation` runs are green.
+- ADR 0199 is on main (`8c3375bf`,
+  2026-12-11): the check says which packages
+  can be lazy. Duke: the goal is to tell what
+  should be lazy, not to make every import
+  dynamic.
 
 ## In flight
 
@@ -73,13 +82,12 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- Card `cli/module-rule` (ADR 0198) is on
-  main, in Review: `tinker check` has the rule
-  `tinker/module`. Next: the `mutation` run of
-  its commit goes green, the card moves to
-  Done, then the 0.42.0 bump.
-- Card `cli/lazy-facts` (ADR 0199): `tinker
-check` says which packages can be lazy. An
+- The 0.42.0 bump is on main, the commit after
+  the Done card. Next: `ci`, `mutation` and
+  `release` green on it, then npm shows 0.42.0
+  for the six packages.
+- Card `cli/lazy-facts` (ADR 0199): the check
+  says which packages can be lazy. An
   Opus writer works in `../tinkered-lazy-facts`.
   Its brief is `brief-lazy-facts.md` in the hub
   folder. Next: a separate Opus reviewer, one
