@@ -1,7 +1,8 @@
 # 0199 `tinker check` says which packages can be lazy
 
 Date: 2026-12-11. Status: accepted (Duke,
-2026-12-11 08:05 UTC, option A).
+2026-12-11 08:05 UTC, option A). Decision 10:
+Duke, 2026-12-11 13:08 UTC.
 Changes: rule 7 of ADR 0107 (a unit body names
 no outside import).
 Adds to: ADR 0183 (the start budget), ADR 0198
@@ -128,12 +129,15 @@ package is used.
 9. The limit, the `tinker/budget` finding and
    the `ran:` line do not change. No new
    config, no new flag.
+10. The check measures no first load in a
+    browser. One measure of the site's home
+    page showed why. 46% of the start code ran.
+    Every package ran in part: 28% to 69%, and
+    `@tinkered/react` 8%. No word of the block
+    would change.
 
 ## Not decided here
 
-- What runs on a real first load, measured in a
-  browser. `can be lazy` does not say the first
-  screen can do without the package.
 - Advice for `(app)`, the app's own code. Its
   split is by route.
 - The names of the functions in `tinker.graph`.
@@ -146,6 +150,9 @@ package is used.
   stage does. It adds no second build.
 - A new package in the start code shows in the
   next check, with where it is used.
+- `can be lazy` does not say the first screen
+  can do without the package. Only a browser
+  can say that, and the check has none.
 - `can be lazy` is true for the code as it is
   written. One use at top level, added later,
   turns it to `stays`.
@@ -158,9 +165,13 @@ package is used.
 
 ## Options considered
 
-- **Measure a real first load.** It answers
-  "needed at start" exactly. It needs a browser
-  in the check and is slower. It can follow.
+- **Measure a real first load.** It needs a
+  browser and the app's server in the check.
+  The measure cannot tell code that runs later
+  from code that never runs. A package cannot
+  be half lazy. Duke: not now (decision 10).
+  The precedent is the Coverage tab of Chrome
+  DevTools.
 - **Check rule 7 as a gate.** Every small
   helper would need a lazy module: a file, a
   request and an async body for each.

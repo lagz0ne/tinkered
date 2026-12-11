@@ -91,6 +91,11 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   be lazy. The publish got the signing log's
   500 once more; a re-run of the failed job
   passed.
+- Duke picked A on 2026-12-11 13:08 UTC: the
+  check measures no first load in a browser
+  (ADR 0199, decision 10). The one measure of
+  the site is in the hub folder under
+  `m-firstload/`.
 
 ## In flight
 
@@ -99,22 +104,14 @@ In the ledger:
 
 - The open issues are at 0.
 - The sweep heartbeat runs every 6 hours.
-- A scratch measure of the site's first load:
-  the bytes of each package that run in a
-  browser, in the hub folder under
-  `m-firstload/`. It feeds one question for
-  Duke (leg `first-load`): measure a real first
-  load in the check, or not.
+- No card is in Doing for this mission.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. With the scratch measure in hand: ask Duke
-   whether to measure a real first load (ADR
-   0199, not decided there).
-3. `core/async-dep-words` is Ready: the second
+2. `core/async-dep-words` is Ready: the second
    asker of a core feedback row.
 
 ## Waiting on the human
