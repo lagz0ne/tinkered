@@ -54,7 +54,8 @@ function patternNames(pattern: ObjectBindingPattern) {
 function onlyConst(statement: Statement) {
   if (!isVariableStatement(statement)) return undefined;
   const { flags, declarations } = statement.declarationList;
-  return flags & NodeFlags.Const && declarations.length === 1 ? declarations[0] : undefined;
+  const [declaration] = declarations;
+  return flags & NodeFlags.Const && declarations.length === 1 ? declaration : undefined;
 }
 
 /** The path of `await import("<path>")`, when that is the declared value. */
