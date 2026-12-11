@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.43.0
 
 `tinker check` says which packages can be lazy
 (ADR 0199).
