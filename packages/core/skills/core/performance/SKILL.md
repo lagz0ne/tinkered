@@ -5,8 +5,9 @@ description: >
   route to a Tinker app, when the page or a
   cmd starts slow, when a far user waits for
   the first screen, or a check prints
-  tinker/budget. Loads a heavy library on
-  first use through a resource, by side; puts
+  tinker/budget or tinker/module. Loads a
+  heavy library on first use through a lazy
+  module that takes names, by side; puts
   the first data in the HTML; opens the
   socket early.
 metadata:
@@ -35,9 +36,10 @@ action needs it; a server loads it at start.
 
 ## Load a heavy library on first use
 
-A library that one action needs goes in a
-resource whose factory imports it. The bundler
-cuts it into its own file. The page fetches that
+A library that one action needs goes in a lazy
+module: a resource whose factory takes names
+from `import()`. The bundler cuts it into its
+own file. The page fetches that
 file when an operation that depends on the
 resource first runs. A scope resource builds
 once: later runs reuse it.
@@ -52,15 +54,21 @@ import {
 import { z } from "zod/mini";
 
 // src/notes/index.ts
-const markdown = resource({
-  label: "notes.markdown",
+const markedModule = resource({
+  label: "module:marked",
   factory: async () => {
     const { marked } = await import("marked");
-    return {
-      toHtml: (text: string) =>
-        marked.parse(text, { async: false }),
-    };
+    return { marked };
   },
+});
+
+const markdown = resource({
+  label: "notes.markdown",
+  depends: { lib: markedModule },
+  factory: async ({ lib }) => ({
+    toHtml: (text: string) =>
+      lib.marked.parse(text, { async: false }),
+  }),
 });
 
 const html = data({
@@ -94,7 +102,9 @@ const live = await createScope({
 }).ready;
 ```
 
-- The factory hands back only what the app
+- The lazy module returns the names it takes,
+  and nothing else: `tinker/module` holds that.
+- `markdown` hands back only what the app
   calls. A test then fakes that small shape, with
   no cast.
 - The dependency arrives as its value, not a
@@ -426,6 +436,36 @@ reason:
 
 Check: `tinker check` prints each entry over its
 limit, its size, and its 3 biggest packages.
+
+### HIGH: a lazy module hands on the whole library [tinker/module]
+
+A bundler keeps only the exports an import
+names. `() => import("zod/mini")` names none:
+81 KB gzip, where two names cost 4 KB.
+
+Right: take names from the `import()`, and
+return them, with no `depends`:
+
+```ts no-check
+const zodMini = resource({
+  label: "module:zod/mini",
+  factory: async () => {
+    const { object, string } =
+      await import("zod/mini");
+    return { object, string };
+  },
+});
+```
+
+A unit body loads a module only from one lazy
+module per path, in `depends`. An own file
+stays `() => import("./schemas")`. A library
+used whole gets a gap row.
+
+Check: `tinker check` prints each other shape,
+each other `import()`, `require` or
+`createRequire` in a unit body, and each second
+lazy module for one path.
 
 ### HIGH: the first screen waits for the socket
 

@@ -1457,6 +1457,29 @@ src/ops/sink.server.ts:379 tinker/unit-spread
   A link to another site or to a file, `#top`,
   a download, a new tab, or what the rule
   cannot read passes.
+- `tinker/module` — a unit body loads a module
+  only from a lazy module in `depends`. A lazy
+  module of an outside module takes names, and
+  returns them (ADR 0198):
+
+  ```ts
+  factory: async () => {
+    const { eq, sql } =
+      await import("drizzle-orm");
+    return { eq, sql };
+  },
+  ```
+
+  A finding is one of:
+  - a factory that imports an outside module in
+    any other shape, such as
+    `() => import("drizzle-orm")`;
+  - `import()`, `require` or `createRequire`
+    anywhere else in a unit body;
+  - a second lazy module for one path.
+
+  An own file stays `() => import("./schemas")`.
+  A library the app uses whole gets a gap row.
 
 A page file is a file in `src/` with no `.server`
 in its name.

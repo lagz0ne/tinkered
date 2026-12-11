@@ -9,6 +9,31 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A lazy module names what it takes (ADR 0198).
+
+- `@tinkered/cli`: `tinker check` gets the rule
+  `tinker/module`. A lazy module of an outside
+  module takes names from its `import()` and
+  returns them, with no `depends`.
+- A namespace handed on keeps the whole library
+  in the build: `zod/mini` is 81 KB gzip whole,
+  4 KB by two names.
+- The rule also finds `import()`, `require` or
+  `createRequire` elsewhere in a unit body, and
+  a second lazy module for one path.
+- On upgrade, an app with a lazy module in the
+  old shape, `() => import("lib")`, gets a
+  finding. Two ways out: take names in the new
+  shape, or a gap row, as for a library the app
+  uses whole.
+- `tinker/plain` reads a library through the new
+  shape as through the old one.
+- `@tinkered/core` skill `core/performance`: the
+  `marked` example takes the shape, and a section
+  teaches `tinker/module`.
+
 ## 0.41.1
 
 A feature's contract can load its schemas with
