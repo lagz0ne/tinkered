@@ -5,7 +5,8 @@ import type { ParseArgsOptionsConfig } from "node:util";
 
 import { IntentCoreError } from "@tanstack/intent/core";
 
-import { budgetStage } from "./budget";
+import { budgetStage, factsText } from "./budget";
+import type { Budget } from "./budget";
 import { readApp } from "./check";
 import type { Check } from "./check";
 import { effectFindings, effectLines, effectsFile, effectsFileText, testsBySet } from "./effects";
@@ -21,6 +22,7 @@ import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
 import { readPins } from "./pins";
 import type { Pins } from "./pins";
+import type { File } from "./plain";
 import { rules } from "./rules";
 import { fixOf, listSkills, loadSkill, sectionsOf } from "./skills";
 import type { Skills } from "./skills";
@@ -57,9 +59,10 @@ export declare namespace Main {
    * it has in all: one of Tinker's own (`Tools.Stage`), or a stage from outside by its
    * command's name (ADR 0179). `incomplete` is clean, but a tool did not run for want of its config. `red`
    * is the app's tests failing: `output` is the end of what they said. `stopped` is clean up to the
-   * budget, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK.
+   * budget, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK. `facts`
+   * are each sized entry's, in a run that reached the budget stage (ADR 0199): no finding.
    */
-  type Report =
+  type Report = (
     | { kind: "ok"; ran: string[]; gaps: Check.Gap[] }
     | { kind: "stopped"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
     | { kind: "incomplete"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
@@ -70,7 +73,8 @@ export declare namespace Main {
         total: number;
         findings: Finding[];
         gaps: Check.Gap[];
-      };
+      }
+  ) & { facts?: Budget.Facts[] };
 }
 
 /** A writer fixes a few findings at a time: more than this is noise. */
@@ -124,7 +128,17 @@ function failed(
  */
 function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
   const { root } = app;
-  const { sources, found, doc, tests, graphRules, outside, budgets = {}, typesTool } = readApp(app);
+  const {
+    sources,
+    files,
+    found,
+    doc,
+    tests,
+    graphRules,
+    outside,
+    budgets = {},
+    typesTool,
+  } = readApp(app);
   const tools = runTools(app, sources, typesTool);
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
@@ -142,15 +156,24 @@ function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
   if (broken.length) return failed(root, "rules", broken, gaps);
 
   const ran = [...tools.ran, `rules (${sources.length} files)`];
-  const clean = afterRules(app, write, {
+  const { report: clean, facts } = afterRules(app, write, {
     ran,
     skipped: tools.skipped,
     gaps,
     graphRules,
     budgets,
+    files,
     ...(quick ? {} : tests ? { tests } : {}),
   });
-  return quick ? stoppedAt(clean, tests, outside) : afterOwn(root, clean, outside);
+  return withFacts(
+    quick ? stoppedAt(clean, tests, outside) : afterOwn(root, clean, outside),
+    facts,
+  );
+}
+
+/** A report of a run that reached the budget stage carries its facts (ADR 0199). */
+function withFacts(report: Main.Report, facts: Budget.Facts[]): Main.Report {
+  return facts.length ? { ...report, facts } : report;
 }
 
 /**
@@ -221,8 +244,8 @@ function afterExits(
 
 /**
  * The stages after clean rules: the graph, the budget, then the tests, their exits and their
- * effects. The graph stage compares the code's graph with `tinker.graph`, and tests it against
- * the app's graph rules (ADR 0167). The budget builds each entry and holds its start code to
+ * effects. `facts` are the budget's (ADR 0199), for whatever report follows it. The graph
+ * stage compares the code's graph with `tinker.graph`, and tests it against the app's graph rules (ADR 0167). The budget builds each entry and holds its start code to
  * its limit (ADR 0183); `--no-tests` still runs it. `ran` names the graph only when it has a line: an app with no
  * line needs no `tinker.graph`. Code outside `src/` gives a line (ADR 0186). `write` writes `tinker.graph` in place of the compare, and
  * `tinker.effects` once the tests pass (ADR 0175 point 14).
@@ -236,6 +259,7 @@ function afterRules(
     gaps,
     graphRules,
     budgets,
+    files,
     tests,
   }: {
     ran: string[];
@@ -243,24 +267,25 @@ function afterRules(
     gaps: Check.Gap[];
     graphRules: readonly Check.GraphRule[];
     budgets: Readonly<Record<string, Check.Budget>>;
+    files: readonly File[];
     tests?: string;
   },
-): Main.Report {
+): { report: Main.Report; facts: Budget.Facts[] } {
   const { root } = app;
   const graph = graphOf(app);
   const changed = graphStage(root, write, graph, graphRules);
-  if (changed.length) return failed(root, "graph", changed, gaps);
+  if (changed.length) return { report: failed(root, "graph", changed, gaps), facts: [] };
 
   const { ops, views, hooks, marks, copies, outside } = graph;
   const lined = [ops, views, hooks, marks, copies, outside].flat().length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
 
-  const sized = budgetStage(root, budgets);
-  if (sized.found.length) return failed(root, "budget", sized.found, gaps);
-  ran.push(...sized.named);
-  if (skipped.length) return { kind: "incomplete", ran, skipped, gaps };
-  if (!tests) return { kind: "ok", ran, gaps };
-  return afterGraph(root, write, graph, { ran, gaps, tests });
+  const { found, named, facts } = budgetStage(root, budgets, files);
+  if (found.length) return { report: failed(root, "budget", found, gaps), facts };
+  ran.push(...named);
+  if (skipped.length) return { report: { kind: "incomplete", ran, skipped, gaps }, facts };
+  if (!tests) return { report: { kind: "ok", ran, gaps }, facts };
+  return { report: afterGraph(root, write, graph, { ran, gaps, tests }), facts };
 }
 
 /**
@@ -325,7 +350,14 @@ function exitsNext(findings: readonly Main.Finding[]) {
     : "add a test for each finding";
 }
 
-function failedText({ stage, total, findings, gaps }: Main.Report & { kind: "failed" }) {
+/**
+ * The budget's facts (ADR 0199), a block per entry. They sit just above the `tinker check:`
+ * line of every report that has them, so that line stays the last word.
+ */
+const factLines = ({ facts = [] }: Main.Report) => facts.flatMap(factsText);
+
+function failedText(report: Main.Report & { kind: "failed" }) {
+  const { stage, total, findings, gaps } = report;
   const blocks = findings.map((finding, index) =>
     block(finding, findings.findIndex(({ fix }) => sameFix(fix, finding.fix)) === index),
   );
@@ -336,6 +368,7 @@ function failedText({ stage, total, findings, gaps }: Main.Report & { kind: "fai
   return [
     gapLine(gaps) + blocks.map((lines) => lines.join("\n")).join("\n\n"),
     "",
+    ...factLines(report),
     `tinker check: ${stage} failed${count ? `, ${count}` : ""}.`,
     `Next: ${next}, then run \`tinker check\` again.${after}`,
     "",
@@ -346,11 +379,17 @@ function text(report: Main.Report) {
   const gaps = gapLine(report.gaps);
   switch (report.kind) {
     case "ok":
-      return `${gaps}ran: ${report.ran.join(", ")}\ntinker check: OK\n`;
+      return [
+        `${gaps}ran: ${report.ran.join(", ")}`,
+        ...factLines(report),
+        "tinker check: OK",
+        "",
+      ].join("\n");
     case "incomplete":
       return [
         `${gaps}ran: ${report.ran.join(", ")}`,
         `skipped: ${report.skipped.join(", ")}`,
+        ...factLines(report),
         "tinker check: not done. A check did not run, so this is no OK.",
         "Next: add the config the skipped line names, then run `tinker check` again.",
         "",
@@ -359,6 +398,7 @@ function text(report: Main.Report) {
       return [
         `${gaps}ran: ${report.ran.join(", ")}`,
         `skipped: ${report.skipped.join(", ")} (--no-tests)`,
+        ...factLines(report),
         "tinker check: stopped before the tests (--no-tests). This is no OK.",
         "Next: run `tinker check` with no flag before you call the work done.",
         "",
@@ -367,6 +407,7 @@ function text(report: Main.Report) {
       return [
         report.output,
         "",
+        ...factLines(report),
         "tinker check: tests failed.",
         "Next: make the tests pass, then run `tinker check` again.",
         "",

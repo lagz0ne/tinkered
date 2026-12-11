@@ -31,9 +31,23 @@ export declare namespace Tools {
   type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects";
   /**
    * The start size of one entry: `bytes` of its start code, and each package's raw bytes in
-   * it, biggest first. The app's own files are `(app)`.
+   * it, biggest first. The app's own files are `(app)`; `own` names those in the start code,
+   * from the root. `lazy` is each package in a chunk that only an `import()` reaches, biggest
+   * first (ADR 0199).
    */
-  type Size = { bytes: number; most: [name: string, bytes: number][] };
+  type Size = {
+    bytes: number;
+    most: [name: string, bytes: number][];
+    own: string[];
+    lazy: Lazy[];
+  };
+  /** A package in the lazy chunks: its raw bytes there, and each `import()` that reaches it. */
+  type Lazy = { name: string; bytes: number; by: Edge[] };
+  /**
+   * One `import()` that reaches a lazy chunk: `from` is the module that holds it, `to` the
+   * module it loads, each a path from the app's root.
+   */
+  type Edge = { from: string; to: string };
   /**
    * A run of the app's tests: its exit status, all it said, the exits no test reached, and the
    * lines the `exits` capsule wrote of each run's exit and write set. `reads` are the lines
@@ -452,7 +466,8 @@ export function runTests(root: string, command: string, declared: Exits.Exit[]):
 const sizer = fileURLToPath(new URL("../budget/start.mjs", import.meta.url));
 
 function isSize(value: unknown): value is Tools.Size {
-  return isRecord(value) && typeof value.bytes === "number" && Array.isArray(value.most);
+  if (!isRecord(value) || typeof value.bytes !== "number") return false;
+  return Array.isArray(value.most) && Array.isArray(value.own) && Array.isArray(value.lazy);
 }
 
 /**

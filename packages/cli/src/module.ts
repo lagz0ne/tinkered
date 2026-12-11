@@ -25,14 +25,14 @@ function loads(node: Node): node is CallExpression {
 }
 
 /** The unit body a node is in: the nearest function around it that is a graph option. */
-function unitOf(file: File, node: Node) {
+export function unitOf(file: File, node: Node) {
   for (let fn = enclosingFn(node); fn; fn = enclosingFn(fn)) {
     if (graphOption(file, fn)) return fn;
   }
 }
 
 /** A resource's `factory`: the options it sits in. */
-function factoryOptions(file: File, fn: Fn) {
+export function factoryOptions(file: File, fn: Fn) {
   const options = memberOf(fn);
   if (!options || nameOf(fn) !== "factory") return undefined;
   return coreCall(file, options) === "resource" ? options : undefined;

@@ -124,7 +124,8 @@ function gapsDoc(root: string, path: string): Check.Source {
 
 /**
  * The app's files and what Tinker's rules find in them, before the gap rule allows any. `doc`
- * is the gaps doc, when the config names one.
+ * is the gaps doc, when the config names one. `files` are the parsed code files, for the
+ * budget's facts (ADR 0199).
  *
  * @throws `BadConfig` when the gaps doc `tinker.json` names does not exist.
  */
@@ -144,6 +145,7 @@ export function readApp(app: Typed.App) {
   const sources = [...new Map([...code, ...page].map((source) => [source.path, source])).values()];
   return {
     sources,
+    files,
     found,
     ...(config.gaps ? { doc: gapsDoc(root, config.gaps) } : {}),
     ...(config.tests ? { tests: config.tests } : {}),

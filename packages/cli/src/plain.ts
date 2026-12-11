@@ -415,6 +415,35 @@ export function graphOption(file: File, fn: Fn) {
   return hookNames.has(nameOf(fn) ?? "") && isHooks(file, object);
 }
 
+/**
+ * The unit a graph body belongs to, by name (ADR 0199): the `label` string of its Core call,
+ * else the `const` that holds the call. A capsule hook takes its capsule's; a hooks object held
+ * by a name of its own takes that name. None: the unit has no name the syntax can read.
+ */
+export function unitLabel(file: File, fn: Fn) {
+  const object = memberOf(fn);
+  const holder = object && outer(object).parent;
+  const options = capsuleOptions(holder) ?? object;
+  const label = property(options, "label");
+  if (label && isStringLiteral(label)) return label.text;
+
+  const call = options && argumentOf(options);
+  return heldName(call ? outer(call).parent : holder);
+}
+
+/** Hooks written in place, `capsule({ hooks: { … } })`: the capsule's options. */
+function capsuleOptions(holder: Node | undefined) {
+  if (!holder || !isPropertyAssignment(holder) || textOf(holder.name) !== "hooks") return undefined;
+  return holder.parent;
+}
+
+/** The name of a `const`, when the node is its declaration. */
+function heldName(node: Node | undefined) {
+  return node && isVariableDeclaration(node) && isIdentifier(node.name)
+    ? node.name.text
+    : undefined;
+}
+
 /** The list an object is an item of, written in place, or the object itself. */
 function listOf(node: Node) {
   const item = outer(node).parent;
