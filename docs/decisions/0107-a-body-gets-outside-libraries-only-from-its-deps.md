@@ -2,6 +2,7 @@
 
 Date: 2026-10-08. Status: accepted.
 Refines 0044 and the lazy module of 0042.
+Changed by: ADR 0198 (rule 10: a lazy module names what it takes).
 Replaces the start-scaffold rule "load a library inside the unit that uses it".
 
 ## Context

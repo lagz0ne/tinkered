@@ -108,6 +108,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **cli/module-rule** — ADR 0198 (accepted 2026-12-11). `tinker check` gets `tinker/module`: a finding for a resource that imports an outside module in any shape but `const { a, b } = await import("lib"); return { a, b };`, for `import()`, `require` or `createRequire` in any other unit body, and for a second lazy module on one path. `tinker/plain` reads a library that comes through the new shape. A test builds both shapes with Vite. The site's four resources in the old shape move, or get a gap row with its reason. The `marked` example of `core/performance` takes the shape. No Core change.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-module-rule`.
+  Next: the writer builds it; a separate reviewer reads the branch.
+  Verify: a planted case per finding prints `tinker/module` and its skill; the build test is red when the picked shape keeps an export it did not name; the site's `tinker check` is OK; `vp check`, the cli and site tests, `vp run skills` and `vp run prose` green.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -128,6 +133,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
+
+- **cli/outside-name** — ADR 0107 rule 7: a unit body names no import from an outside module. Nothing checks it today, and no count of the findings in the site exists yet.
+  Missing: Duke's pick on how the code apps have today passes (asked 2026-12-11).
+  Next: an ADR for the pick, then the finding under `tinker/module`.
+
+- **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module, read from the body's syntax (ADR 0198, not decided there).
+  Missing: the line format; Duke picks from examples.
+  Next: after cli/module-rule lands, show two formats on the site's graph.
 
 ## Parked
 
