@@ -206,7 +206,7 @@ two separate values.
 The full [model](../../states/issue-editor/README.md)
 keeps one old call beside the current one.
 It reached 3,484 states.
-All 15 rules passed.
+All 15 rules and the deadlock check passed.
 The chart drops the old call and reached 277 states.
 The saved chart matched a fresh run.
 
@@ -230,3 +230,29 @@ Only the new reply closed the editor.
 
 These checks cover the model.
 The package tests must still cover the same exits.
+The reviewer cleared all nine findings at `86ea9291`.
+
+## Issue editor writer brief
+
+After Duke accepts ADR 0201, use the
+[fixed brief](../contributor-brief.md) and
+[the checked paths](../../states/issue-editor/README.md).
+Start with `packages/ui/tests/issue-editor.test.ts`.
+Use the public entries and the memory transport.
+
+- Run two tabs against the same issue and version.
+  Check one save and one stale answer.
+  Do this on the default cell and on the app cell.
+  Keep the app's extra fields.
+  No `await` may come between the version check
+  and the write.
+- For open, type, submit and close, test
+  each refusal with no DOM.
+  Assert a `refused` exit and unchanged cells.
+- Cover all seven save faults.
+  Use the controlled clock for the deadline.
+  A deadline gives `unconfirmed`, even before send.
+  Only a local `sent: false` fault gives `unsent`.
+  Replay the timeout and reopen path above.
+  Also let the old save land first.
+  The new one must then see `stale`.

@@ -76,7 +76,9 @@ mission road tinkered/ui-v1
    `docs/states/issue-editor/README.md`.
    The first model missed a silent retry,
    a hung save and a stale write.
-   Check the review in the ledger.
+   The revised model passed review.
+   Use the issue editor writer brief in
+   `docs/roadmap/ui-v1/PROGRESS.md`.
    A missing reply can hide a saved title.
    Keep the draft on a fault.
    The next test is

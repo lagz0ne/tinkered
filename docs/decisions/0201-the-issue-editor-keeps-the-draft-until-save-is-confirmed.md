@@ -71,6 +71,7 @@ stop waiting.
    If its version differs, return `stale`.
    Otherwise set the title and add one to the
    version in the same step.
+   Do not wait between the check and the write.
    Keep every other field.
    Return `saved` with the new version.
    A lost reply can hide a completed write.
@@ -96,11 +97,18 @@ stop waiting.
    if the call finishes first.
    On expiry, signal the call to stop.
    End the wait even if the server never replies.
-   Treat the result as unknown.
+   A deadline alone gives no proof that
+   the call left or stayed in the tab.
+   Show `unconfirmed` even if time ran out
+   before the call left.
+   Use `unsent` only for a local fault
+   that reports `sent: false`.
    Let the user edit or close again.
    A late reply cannot change this draft
    or a later one.
    Stopping the wait cannot undo a write.
+   An old call can still save first.
+   The new call then gets `stale`.
 
 ## Example
 

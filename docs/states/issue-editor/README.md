@@ -79,6 +79,9 @@ Nothing assumes that the server answers.
   while one is still late, the older one dies.
 - One issue, one tab, one editor.
 - A deleted issue does not come back.
+- The version check and write form one step.
+  The model cannot see an `await` between them.
+  Test competing saves on both kinds of cell.
 
 ## Faults
 
