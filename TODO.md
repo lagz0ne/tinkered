@@ -116,6 +116,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **bun/sqlite-reader** — GitHub #131, ADR 0203 (accepted 2026-12-12). On a file, `bunSqlite.connection` opens a writer and a read-only reader: `db` is the reader, `begin` and `migrate` use the writer. `:memory:` keeps one connection. No new public name; no Core change.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-sqlite-reader`.
+  Next: the writer's red tests and the change; then the reviewer.
+  Verify: red without the change: a read on `db` beside an open transaction sees committed rows only; a write on `db` on a file fails with SQLite's read-only error and no row is lost; `:memory:` works on one connection; both connections close with the scope. `vp check`, the bun tests and the gate green; the `mutation` run green.
+
 ## Review
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
