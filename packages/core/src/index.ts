@@ -9050,20 +9050,21 @@ function valueOf(label: string, field: string, entry: Scope.ConfigEntry, given: 
 const isSlotUnit = (value: unknown): value is object =>
   isData(value) || isResource(value) || isReader(value) || isOperation(value);
 
+/** Whether a config value is a key field's value as is (ADR 0202). A number that is not finite
+ * passes here: the key's text raises it, with the field. */
+const isKeyValue = (value: unknown): value is string | number | boolean | null =>
+  value === null ||
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "boolean";
+
 /** A config value as key (ADR 0150, decisions 4, 8, 9; ADR 0202): a string, a number, a boolean
  * or `null` as is; a slot (a cell, a capsule export, a resource, an operation) as its unit's
  * number; a keyed read as its cell's number and its part. Anything else raises `InvalidKey`. An
  * operation is a caller: the factory may call it, and a cell write in it raises `WriteInRead`
  * (ADR 0152). */
 function partOf(label: string, field: string, value: unknown): unknown {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return value;
-  }
+  if (isKeyValue(value)) return value;
   if (isSlotUnit(value)) return [idOf(value)];
   if (!isEdge(value) || value.kind !== "read") return raise("InvalidKey", { label, field });
 
