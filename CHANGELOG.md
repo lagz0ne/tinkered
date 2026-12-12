@@ -26,8 +26,8 @@ names in declarations for an exported
 - `transport.Answer` and the rest stay.
 - `bytes()` now returns the type of the
   field it was given. An exported `rpc()`
-  with a `bytes()` field failed with TS4023;
-  now it builds.
+  with a `bytes()` field failed with TS4023.
+  Now it builds.
 - The field keeps its limits at run time, as
   before.
 - Types only: both entries keep their size.

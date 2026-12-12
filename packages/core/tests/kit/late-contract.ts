@@ -13,11 +13,8 @@ export const attachIn = late<{ name: string; file: RpcBody }>("notes.attach.in")
 export const attachOut = late<{ name: string; text: string }>("notes.attach.out");
 export const row = late<Row>("notes.row");
 
-/**
- * `rpc()` reads the bytes limits from `input.shape` at define, so the stand-in carries the mark.
- * Its type stays `typeof attachIn`: the mark's own type cannot be named in an export (TS4023).
- */
-const attachInput: typeof attachIn = Object.assign(attachIn, {
+/** `rpc()` reads the bytes limits from `input.shape` at define, so the stand-in carries the mark. */
+const attachInput = Object.assign(attachIn, {
   shape: { file: bytes(late<RpcBody>("notes.attach.file"), { max: 64, types: ["text/plain"] }) },
 });
 
