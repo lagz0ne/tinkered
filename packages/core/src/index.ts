@@ -4228,6 +4228,14 @@ function buildTrackedResource<T>(
   }
 }
 
+/** A build's promise with React's thenable fields (ADR 0201). Core writes them once the build
+ * settles and reads them nowhere; React's `use()` reads them to skip the suspend. */
+type BuildPromise = Promise<unknown> & {
+  status?: "fulfilled" | "rejected";
+  value?: unknown;
+  reason?: unknown;
+};
+
 /** Wire up an async build: publish on success only if still current, and on rejection drop the
  * in-flight entry and (unless superseded by a replacement) cache the rejected build. Each build
  * marks its own promise when it settles, even a replaced build or one whose scope closed: the
@@ -4246,7 +4254,7 @@ function finishAsyncBuild(
   obs: Obs,
   span: SpanImpl | undefined,
 ): Promise<unknown> {
-  const build: Promise<unknown> = Promise.resolve(result).then(
+  const build: BuildPromise = Promise.resolve(result).then(
     (value) => {
       markSettled("ok");
       if (rec.build === build) rec.build = undefined;
@@ -4255,7 +4263,9 @@ function finishAsyncBuild(
         rec.ready = build;
       }
       closeSpan(obs, span, "ok");
-      Object.assign(build, { status: "fulfilled", value });
+
+      build.status = "fulfilled";
+      build.value = value;
       return value;
     },
     (error: unknown) => {
@@ -4263,7 +4273,9 @@ function finishAsyncBuild(
       if (rec.build === build) rec.build = undefined;
       if (rec.gen === gen) rec.failed = { error, ready: build };
       closeSpan(obs, span, "failed");
-      Object.assign(build, { status: "rejected", reason: error });
+
+      build.status = "rejected";
+      build.reason = error;
       throw error;
     },
   );
