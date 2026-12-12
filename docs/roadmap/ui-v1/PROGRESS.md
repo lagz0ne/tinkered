@@ -171,3 +171,20 @@ Only a saved reply clears the draft.
 A refusal, a failed call, a missing issue
 or a stale version keeps the draft.
 Never retry a stale write with a new version.
+
+## Editor checks
+
+The [model](../../states/issue-editor/README.md)
+reached 402 states and 2504 steps.
+All six ADR rules and the deadlock check passed.
+The six extra checks from the card passed too.
+The diagram in ADR 0200 matches the saved chart.
+
+A reply can get lost after a save.
+Show “Could not confirm the save” for a lost reply.
+Keep the draft available to copy.
+For an old version, ask the user to check
+the current title before editing again.
+Closing discards the draft.
+The app's issue and this local draft are
+two separate values.

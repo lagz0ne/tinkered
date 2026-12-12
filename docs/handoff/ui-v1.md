@@ -71,6 +71,11 @@ mission road tinkered/ui-v1
    The template can move an issue.
    It has no title update yet.
    Do not edit the template without Duke.
+   Start from the chart in ADR 0200 and
+   `docs/states/issue-editor/README.md`.
+   Both model checks passed.
+   A missing reply can hide a saved title.
+   Keep the draft on a fault.
    The next test is
    `packages/ui/tests/issue-editor.test.ts`.
 3. Use a Core release with the new names
@@ -133,6 +138,19 @@ cd packages/ui
 vp pack
 vp test
 vp check
+```
+
+Check the editor model before changing the ops.
+Use the pinned tool in `docs/states/README.md`.
+Run both configs in `docs/states/issue-editor`.
+
+```bash
+statechart IssueEditor.tla \
+  --config IssueEditor.cfg \
+  --view view.ts --out "$(mktemp -d)"
+statechart IssueEditor.tla \
+  --config design.cfg \
+  --view view.ts --out "$(mktemp -d)"
 ```
 
 Check the remote before a push.

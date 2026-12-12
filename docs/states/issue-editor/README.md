@@ -6,9 +6,9 @@ One editor in one tab.
 The spec models its cells, its ops,
 and the server's answers to its one call.
 
-It models the design on card `ui/issue-form`
-(`d44bda52`), not code.
-No code exists yet.
+It models the [issue editor design](../../roadmap/ui-v1/PROGRESS.md#issue-editor)
+on card `ui/issue-form`.
+Tests must check the code against the model.
 The design follows the template's `issue.move`
 (`b5854e44`) and the draft in
 `examples/react/form.tsx`.
