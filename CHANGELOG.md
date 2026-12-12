@@ -9,6 +9,25 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+The site's telemetry writes its health once
+a task (#123). App code only: no package
+changes.
+
+- Before, the queue wrote its health cell
+  for each span and log line, in the sink.
+- A span can close in a keyed resource's
+  build that a reader started. A cell write
+  there is refused (`WriteInRead`), and Core
+  drops what a sink throws.
+- So the write was lost: the cell stayed
+  stale, and the send at 64 records did not
+  start.
+- Now each span marks the write as due, and
+  one write runs after the task, with what
+  the queue holds then.
+
 ## 0.44.0
 
 `@tinkered/core` names 12 `transport` types
