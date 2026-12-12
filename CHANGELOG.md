@@ -57,11 +57,15 @@ as its own value (#129, ADR 0202).
   in a keyed cell and over the wire.
 - A keyed resource with a `tag<boolean>`
   config builds one entry for each value.
-  `null` in a config is a value, not a
-  missing key.
+- `null` in a keyed resource's config is a
+  value now. Before, it took the tag's
+  default, or raised `MissingConfig` when
+  the tag had none. Only `undefined` means
+  "not given".
 - Louder: `where({ project: undefined })`
   was quiet. Now it raises `InvalidKey` with
-  `field: "project"`.
+  `field: "project"`, and so does
+  `board.status` of that part.
 - Louder: a key that is a bare boolean read
   as `{}`. Now it raises `InvalidKey` with
   `field: ""`.

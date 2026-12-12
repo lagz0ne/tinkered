@@ -1483,6 +1483,8 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
   `null`.
 - A part or a window with a boolean or a `null` field is asked over
   the wire and comes back ready.
+- A status of a part or a window with `undefined`, or of a bare key,
+  raises `InvalidKey`.
 - A watch of a part on a closed scope raises `Disposed`, and the part
   stays not in use.
 - A served keyed cell is read by part: a client asks for a part, and the
@@ -1533,9 +1535,11 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
   entry.
 - A factory that writes a cell is a fault named `WriteInRead`, after
   one compute.
-- A config value that is not a string, a number, a boolean, `null` or a
-  slot raises `InvalidKey`.
 - A boolean or `null` config is a key: one entry for each value.
+- `null` given for a config tag with a default stays `null`, in an entry
+  of its own.
+- A keyed read whose window holds a number that is not finite raises
+  `InvalidKey` as a config.
 - A failed compute is the entry's fault until a source changes.
 - A pending resource parks the entry; a built one is read; a failed one
   is a fault.
