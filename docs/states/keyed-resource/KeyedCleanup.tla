@@ -6,7 +6,7 @@ EXTENDS Naturals, Sequences
 \* and the input reset at last leave. A held reader can watch again.
 \* On last leave, the first of two source stops may also throw.
 \* A read inside an end must not start the next build (ADR 0157 d5).
-CONSTANTS DrainAll, ResetEarly
+CONSTANTS DrainAll, ResetEarly, GuardRead
 VARIABLES phase, reason, ran, failed, cached, stopped
 vars == <<phase, reason, ran, failed, cached, stopped>>
 
@@ -47,16 +47,27 @@ WatchAgain == /\ phase = "ended"
               /\ phase' = IF cached THEN "stale" ELSE "fresh"
               /\ UNCHANGED <<reason, ran, failed, cached, stopped>>
 
-Done == /\ (phase \in {"fresh","stale"} \/ (phase = "ended" /\ reason # "leave"))
+\* Source 2 can read the parent after source 1 ended. Reading source 1
+\* would give a different object. The first trial already took the parent
+\* ends out of the list, so fresh can no longer see them. The old loop
+\* left them in place until both sources stopped.
+ReadInside ==
+  /\ phase \in {"stopping", "ending"}
+  /\ reason = "leave"
+  /\ LET newInput == stopped > 0 /\ DrainAll /\ ~ResetEarly IN
+       phase' = IF ~GuardRead /\ (~cached \/ newInput) THEN "early" ELSE phase
+  /\ UNCHANGED <<reason, ran, failed, cached, stopped>>
+
+Done == /\ (phase \in {"fresh","stale","early"} \/ (phase = "ended" /\ reason # "leave"))
         /\ UNCHANGED vars
 
 Next == Start("leave") \/ Start("rebuild") \/ Start("close")
         \/ StopSource(FALSE) \/ StopSource(TRUE)
-        \/ RunEnd(FALSE) \/ RunEnd(TRUE) \/ WatchAgain \/ Done
+        \/ RunEnd(FALSE) \/ RunEnd(TRUE) \/ WatchAgain \/ ReadInside \/ Done
 
 \* ADR 0157 d5
 EndsRunLastFirst == phase # "ended" \/ ran = <<3,2,1>>
 SourcesStopOnLeave == phase # "ended" \/ reason # "leave" \/ stopped = 2
-EndBeforeNextBuild == phase # "ending" \/ cached
+EndBeforeNextBuild == phase # "early"
 NoEndedValueOnRejoin == phase # "stale"
 =============================================================================

@@ -1,0 +1,92 @@
+---
+title: "A keyed end throws (ADR 0157 d5)"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks EndBeforeNextBuild
+    lg1: Path to the EndBeforeNextBuild bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: watching
+  s1: ending, close
+  s2: ending, rebuild
+  s3: stopping, leave, stopped 0
+  s4: ending, close, 3
+  s5: ending, rebuild, 3
+  s6: stopping, leave, stopped 1
+  s7: stopping, leave, stopped 1, a cleanup threw
+  s8: early, leave, stopped 1
+  s9: early, leave, stopped 1, a cleanup threw
+  s10: ending, close, 3 2
+  s11: ending, rebuild, 3 2
+  s12: ending, close, 3 2, a cleanup threw
+  s13: ending, rebuild, 3 2, a cleanup threw
+  s14: ending, leave, stopped 2
+  s15: ending, leave, stopped 2, a cleanup threw
+  s16: early, leave, stopped 2
+  s17: early, leave, stopped 2, a cleanup threw
+  s18: ended, close, 3 2 1
+  s19: ended, rebuild, 3 2 1
+  s20: ended, close, 3 2 1, a cleanup threw
+  s21: ended, rebuild, 3 2 1, a cleanup threw
+  s22: ending, leave, stopped 2, 3
+  s23: ending, leave, stopped 2, 3, a cleanup threw
+  s24: early, leave, stopped 2, 3
+  s25: early, leave, stopped 2, 3, a cleanup threw
+  s26: ending, leave, stopped 2, 3 2
+  s27: ending, leave, stopped 2, 3 2, a cleanup threw
+  s28: early, leave, stopped 2, 3 2
+  s29: early, leave, stopped 2, 3 2, a cleanup threw
+  s30: ended, leave, stopped 2, 3 2 1
+  s31: ended, leave, stopped 2, 3 2 1, a cleanup threw
+  s32: fresh, leave, stopped 2, 3 2 1
+  s33: fresh, leave, stopped 2, 3 2 1, a cleanup threw
+  [*] --> s0
+  s0 --> s1: Start
+  s0 --> s2: Start
+  s0 --> s3: Start
+  s1 --> s4: RunEnd
+  s2 --> s5: RunEnd
+  s3 --> s6: StopSource
+  s3 --> s7: StopSource
+  s4 --> s10: RunEnd
+  s4 --> s12: RunEnd
+  s5 --> s11: RunEnd
+  s5 --> s13: RunEnd
+  s6 --> s8: ReadInside
+  s6 --> s14: StopSource
+  s7 --> s9: ReadInside
+  s7 --> s15: StopSource
+  s10 --> s18: RunEnd
+  s11 --> s19: RunEnd
+  s12 --> s20: RunEnd
+  s13 --> s21: RunEnd
+  s14 --> s16: ReadInside
+  s14 --> s22: RunEnd
+  s15 --> s17: ReadInside
+  s15 --> s23: RunEnd
+  s22 --> s24: ReadInside
+  s22 --> s26: RunEnd
+  s22 --> s27: RunEnd
+  s23 --> s25: ReadInside
+  s23 --> s27: RunEnd
+  s26 --> s28: ReadInside
+  s26 --> s30: RunEnd
+  s27 --> s29: ReadInside
+  s27 --> s31: RunEnd
+  s30 --> s32: WatchAgain
+  s31 --> s33: WatchAgain
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s3 bugPath
+  class s6 bugPath
+  class s8 breaks
+  class s8 bugPath
+  class s9 breaks
+  class s16 breaks
+  class s17 breaks
+  class s24 breaks
+  class s25 breaks
+  class s28 breaks
+  class s29 breaks

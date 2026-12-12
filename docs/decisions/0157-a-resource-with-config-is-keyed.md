@@ -141,6 +141,7 @@ At close, ADR 0027 puts the errors in
 stateDiagram-v2
   [*] --> Live
   Live --> StopSources: last leave
+  StopSources --> StopSources: a read keeps the current build
   StopSources --> Drain: all stops tried
   Live --> Drain: rebuild or close
   Drain --> Drain: run the next end, even after a throw

@@ -530,6 +530,12 @@ The [old path](cleanup-before.mmd) has 22 states
 and breaks three rules.
 [Clearing inputs early](cleanup-early.mmd) adds a fourth break.
 A read inside an end can start a build too soon.
+[Taking out the ends first](cleanup-detached.mmd)
+leaves one rule broken in 34 states.
+The second source can read the parent as it stops.
+The first source then gives a new object.
+The parent sees a change and builds before its end runs.
+Keep reads on the current build while the reader stops.
 The [fixed path](cleanup.mmd) has 26 states and no breaks.
 Stop every source before the reader runs its own ends.
 Clear inputs after the ends run, even on a throw.
@@ -537,7 +543,7 @@ The model checks order and reuse.
 The package tests check which error the caller gets.
 
 Run from this folder.
-The first two commands exit 1.
+The first three commands exit 1.
 The last exits 0.
 
 ```sh
@@ -546,6 +552,9 @@ statechart KeyedCleanup.tla \
   --view cleanup-view.ts --out "$(mktemp -d)"
 statechart KeyedCleanup.tla \
   --config cleanup-early.cfg \
+  --view cleanup-view.ts --out "$(mktemp -d)"
+statechart KeyedCleanup.tla \
+  --config cleanup-detached.cfg \
   --view cleanup-view.ts --out "$(mktemp -d)"
 statechart KeyedCleanup.tla \
   --config cleanup.cfg \
