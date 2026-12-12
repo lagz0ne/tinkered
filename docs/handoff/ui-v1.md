@@ -1,6 +1,7 @@
 # Handoff: ui-v1
 
 Written 2026-12-09 by paseo-b47849a.
+Last change: 2026-12-12 10:50 UTC.
 Repo: `/home/rocky/dev/tinkered`.
 Mission page: `docs/missions/ui-v1.md`.
 Leads so far: paseo-b47849a.
@@ -34,6 +35,24 @@ Ship `@tinkered/ui` with its first component.
 
 ## In flight
 
+- The docs are on main: the commit
+  "docs(ui): research, proofs, the mission
+  page and ADR 0200, accepted".
+- The card `core/rpc-type-names` is Doing.
+  An Opus writer works on the branch
+  `core/rpc-type-names`, in the worktree
+  `../tinkered-rpc-type-names`.
+  It has two commits and runs the gate.
+  Its brief: `brief-rpc-type-names.md` in
+  `~/work/tmp/2026-12-09-tinkered-ui-v1`.
+  Its report is its last message, in the
+  Paseo workspace
+  "tinkered: core/rpc-type-names (writer)".
+- `ui/v1` is main plus one commit: `packages/ui`.
+- `ui/v1-old` holds the nine commits from
+  before the docs landed. Each file of it is
+  on main or on `ui/v1`. Delete it.
+
 In the ledger:
 
 ```bash
@@ -43,16 +62,34 @@ mission road tinkered/ui-v1
 
 ## Next steps
 
-1. The Core card `core/rpc-type-names`
-   (Duke's yes, 2026-12-12). It has a writer
-   and a reviewer, as any Core card.
-2. `packages/ui` lands once Core has the
-   names: its build, then the full gate.
-3. The stylesheet, then the first component.
+1. Read the writer's report. Check its
+   branch: the names, the test and its red
+   run, both sizes.
+2. Start an Opus reviewer with
+   `convention-review` on `main..HEAD` of the
+   writer's branch. One fix round, by the
+   same writer.
+3. Add a note to ADR 0130, under Built: the
+   entry also gives these types by name, and
+   why.
+4. Land: rebase, the gate by exit code,
+   `gh run list`, push. Move the card to Done
+   with its proof. Remove the worktree, the
+   branch and the workspace.
+5. Rebase `ui/v1`. `packages/ui` must build
+   its types: `ui-rebase.sh`. Then the full
+   gate, and land it. The card `ui/package`
+   moves from Blocked to Done.
+6. A release with the Core names, before the
+   template leg. Duke's yes covers one.
+7. The stylesheet (leg `style`), then the
+   first component.
 
 ## Waiting on the human
 
-See the `ask` legs on the road.
+Nothing, on 2026-12-12 10:50 UTC.
+Duke said yes to the page, to ADR 0200 and
+to the Core names on 2026-12-12 10:22 UTC.
 
 ## Traps
 
