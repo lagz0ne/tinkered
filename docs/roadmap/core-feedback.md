@@ -1,5 +1,29 @@
 # Core feedback from authoring
 
+## A sink's cell write is lost with no word — 2026-12-12
+
+Found on `site/telemetry-health-write`
+(GitHub #123).
+
+The site's telemetry wrote a cell from an
+observer sink.
+A sink can run while a keyed resource builds
+for a reader.
+Core refuses a cell write there
+(`WriteInRead`, ADR 0157 decision 7).
+Core's hose drops what a sink throws.
+So the app saw a stale cell, with no log line
+and no count.
+
+The way around is honest: queue the write with
+`queueMicrotask`.
+The Core README says so under "Observation",
+since 0.44.0.
+
+First asker.
+The ask: a count or a log line for a throw
+that a sink loses.
+
 ## An upload blocked the type build — 2026-12-12
 
 The `ui-v1` writer and reviewer found a second

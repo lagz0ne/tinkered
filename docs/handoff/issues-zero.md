@@ -110,6 +110,10 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - Duke picked A on 2026-12-12 13:13 UTC: Core
   marks a built resource's promise as settled
   (ADR 0201, #126).
+- Duke picked C on 2026-12-12 13:56 UTC: a key
+  field holds a string, a finite number, a
+  boolean or `null`, and `undefined` is
+  refused (ADR 0202, #129).
 
 ## In flight
 
@@ -119,20 +123,28 @@ In the ledger:
 - Five issues are open: #123, #124, #126,
   #129 and #131.
 - The sweep heartbeat runs every 6 hours.
-- #123: the card `site/telemetry-health-write`
-  is with its writer, in
-  `../tinkered-telemetry-health`. The card is
-  in that branch, not on main yet. After the
-  review, the same change goes into
-  `lagz0ne/tinker-app`, with a wider
-  `optimizeDeps.include` list (#130).
-- #126: `core/built-promise-marked` is Ready.
-  It starts when the #123 card is in Review.
-- #129: the config type of a keyed resource
-  takes a `tag<boolean>` that the run time
-  refuses. A type fix needs no ask. A loud
-  `InvalidKey` for a boolean in any key costs
-  10 B: that is a question for Duke.
+- #123: the site's fix is on main (`cc0b8f4c`,
+  landed as `568f6f17`). `ci` and `mutation`
+  passed on it. The card is in Review.
+- #123, the template: the same fix is on the
+  branch `land-0291`, in the hub folder under
+  `tinker-app-health/`. Three commits, version
+  0.29.1. The lead's gate passed
+  (`wtpl/lead-gate.log`). It is not pushed. A
+  push tags a template release, so it waits
+  for Duke's go.
+- #130: a longer `optimizeDeps.include` list
+  changed nothing in a run of the template's
+  browser tests (`wtpl/browser-before.log`).
+  It stays out of the template.
+- #126: `core/built-promise-marked` is in
+  Doing, with its writer, in
+  `../tinkered-built-promise`. The brief is
+  `brief-126.md` in the hub folder.
+- #129: `core/key-scalars` is Ready (ADR
+  0202). It starts when the #126 card is in
+  Review. The trial is in the hub folder under
+  `triage/wt-key-c/`.
 - #131: on `bunSqlite`, `db` and `tx` are one
   connection. A read connection is a question
   for Duke. The `reportError` option is not in

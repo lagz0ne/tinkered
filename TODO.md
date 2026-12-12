@@ -25,6 +25,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
+  Owner: the `issues-zero` lead; Opus writer.
+  A key field holds a string, a finite number, a boolean or `null`.
+  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
+  One rule for a keyed cell, the ask of a remote read and the config of a keyed resource.
+  Next: starts when `core/built-promise-marked` is in Review.
+  Verify: tests that are red without the change, for each value in a cell, over the wire and as a config; both entries stay under their caps (+29 B and +40 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
+
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
