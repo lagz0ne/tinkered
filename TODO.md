@@ -129,7 +129,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **ui/issue-form** — Mission `ui-v1`, ADR 0200.
   The `ui-v1` lead owns this card.
   The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
-  Next, check the editor model before writing the ops.
+  Next, check the model against proposed ADR 0201 and get a review.
   Keep a failed draft and refuse a second submit during a save.
   Verify the form and edit dialog through both public entries.
   A test with no DOM must reach every exit.
@@ -152,13 +152,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: check the push and mutation run on main.
   Verify: seven new tests and the Core ticket pass.
   [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
-
-- **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
-  The `ui-v1` lead owns the card.
-  The reviewer cleared `84f096cc`.
-  Both exports now build without TS4023.
-  Next, verify CI and mutation on the push.
-  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#upload-declarations).
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -294,6 +287,12 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   npm shows 0.44.0 for all six packages.
   #125, #127, #128 and #130 are closed with that release.
   `mutation` on `910ad6ec` itself failed in lane `cli-7`: one `tinker upgrade` test got another error text (#133, which closed itself on the bump).
+
+- **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
+  Both upload exports build on `770ee4db`.
+  [CI 48974727723](https://github.com/lagz0ne/tinkered/actions/runs/48974727723) and
+  [mutation 48974727577](https://github.com/lagz0ne/tinkered/actions/runs/48974727577) passed.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#upload-declarations).
 
 - **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
   Six browser tests passed on both hosts with both load orders and two themes.

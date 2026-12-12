@@ -27,6 +27,10 @@ on Node 26.13.1.
 
 ## Upload declarations
 
+The ticket check and all 22 validation checks passed.
+[CI 48974727723](https://github.com/lagz0ne/tinkered/actions/runs/48974727723) and
+[mutation 48974727577](https://github.com/lagz0ne/tinkered/actions/runs/48974727577) passed on `770ee4db`.
+
 Duke approved the field type on 2026-12-12.
 The Opus reviewer cleared `84f096cc`.
 The [two reports](../core-feedback.md)
@@ -174,11 +178,19 @@ Never retry a stale write with a new version.
 
 ## Editor checks
 
-The [model](../../states/issue-editor/README.md)
-reached 402 states and 2504 steps.
-All six ADR rules and the deadlock check passed.
-The six extra checks from the card passed too.
-The diagram in ADR 0200 matches the saved chart.
+The first model passed 402 states.
+The reviewer changed three copies.
+An extra send, a save that never ends and
+taking a new version on a stale answer
+all passed the same checks.
+Those checks could not prove the design.
+
+[Proposed ADR 0201](../../decisions/0201-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+adds a deadline and separates the fault kinds.
+The UI server owns the version check and write.
+The app supplies the team guard.
+A test must check both the default cell
+and an app cell with extra fields.
 
 A reply can get lost after a save.
 Show “Could not confirm the save” for a lost reply.

@@ -263,72 +263,6 @@ export const notesServer = (options: {
 <Notes />
 ```
 
-## Issue editor chart
-
-The [card](../roadmap/ui-v1/PROGRESS.md#issue-editor)
-sets the first component's design.
-This chart shows how it uses decisions 4 and 5.
-The [model](../states/issue-editor/README.md)
-also checks the steps that stay in one box.
-These include a second submit during a save.
-The editor refuses it and keeps the draft.
-
-```mermaid
----
-title: "The issue title editor (ADR 0200 d4, d5)"
----
-stateDiagram-v2
-  state "Legend" as legend {
-    lg0: closed
-    lg1: editing
-    lg2: fault
-    lg3: pending
-  }
-  class lg0 tan
-  class lg1 teal
-  class lg2 pink
-  class lg3 yellow
-  s0: Closed
-  state "Editing" as s1 {
-    s2: Draft
-    s3: Draft, shows failed
-    s4: Draft, shows refused
-    s5: Draft, shows gone
-    s6: Draft, shows stale
-  }
-  state "Saving" as s7 {
-    s8: Call sent
-    s9: Fault on its way
-    s10: Guard passed
-    s11: Saved, answer on its way
-    [*] --> s8
-  }
-  [*] --> s0
-  s0 --> s2: open an issue's title
-  s8 --> s9: a throw or the link fails or the guard refuses
-  s8 --> s10: the guard passes
-  s9 --> s3: failed comes back
-  s10 --> s9: a throw or the link fails or the server finds it gone or the server finds it stale
-  s10 --> s11: the server saves
-  s9 --> s4: refused comes back
-  s11 --> s0: saved: close and clear
-  s11 --> s9: a throw or the link fails
-  s9 --> s5: gone comes back
-  s9 --> s6: stale comes back
-  s1 --> s0: cancel, Escape or outside press
-  s1 --> s7: submit a valid title
-  class s0 tan
-  class s2 teal
-  class s3 pink
-  class s4 pink
-  class s5 pink
-  class s6 pink
-  class s8 yellow
-  class s9 yellow
-  class s10 yellow
-  class s11 yellow
-```
-
 ## Not decided here
 
 - The first component's cells and ops.
@@ -339,8 +273,9 @@ stateDiagram-v2
   stylesheet card sets it and tests it.
 - The three Core asks of 2026-12-09 in
   [core-feedback](../roadmap/core-feedback.md).
-  Core now exports the 12 types by name.
-  The install checks are still open.
+  Until Core exports the 12 types by name, a
+  package cannot build types for an exported
+  `rpc()`.
 
 ## Consequences
 
