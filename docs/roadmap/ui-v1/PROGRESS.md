@@ -23,7 +23,7 @@ Jev had no key.
 The ticket check passed.
 All 22 checks in `pnpm validate` passed
 on Node 26.13.1.
-[Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) is pending.
+[Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) passed.
 
 An exported `rpc()` with an upload still
 fails with TS4023.

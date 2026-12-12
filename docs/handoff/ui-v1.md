@@ -37,7 +37,13 @@ Ship `@tinkered/ui` with its first component.
 
 ## In flight
 
-- Check the road for Core and UI gate results.
+- Core passed CI and mutation.
+- The private notes package is on main.
+  Check its CI and mutation on the road.
+- The stylesheet is the current card.
+  Use the worktree `../tinkered-ui-v1`.
+  Check the 15 cases at the end of Proof 1.
+  Check fonts and shadows too.
 - An upload in an exported `rpc()` still
   gives TS4023.
   See the first example in

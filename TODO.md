@@ -111,6 +111,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
+  The `ui-v1` lead owns the card with an Opus writer.
+  Next, build `@tinkered/ui/style.css` and list the variables it reads.
+  Verify the 15 checks of Proof 1 in plain and shadcn hosts.
+  Use one import and no layer.
+  Check both load orders, two themes from one build, fonts and shadows.
+  Run the browser test on the built CSS and check the Vite build.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -131,15 +139,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify both entries, the required guard and the trace.
   Next, check the mutation run on main for a score of 85 or more.
   [UI progress](docs/roadmap/ui-v1/PROGRESS.md#ui-package).
-
-- **core/rpc-type-names** — `b6239e9e`, ADR 0130.
-  The owner is the `ui-v1` lead.
-  The declaration test failed with 33 errors TS2883 before the fix.
-  It now passes.
-  The ticket check and all 22 validation checks passed.
-  [Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) is pending.
-  Next, check the full run before moving this card to Done.
-  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#core-type-names).
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -200,6 +199,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/rpc-type-names** — `b6239e9e`, ADR 0130.
+  The owner is the `ui-v1` lead.
+  The declaration test failed with 33 errors TS2883 before the fix.
+  It now passes.
+  The ticket check and all 22 validation checks passed.
+  [Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) passed.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#core-type-names).
 
 - **cli/lazy-facts** — done 2026-12-11 (Duke picked A on 2026-12-11; ADR 0199). After the budget stage, `tinker check` prints for each entry the packages in its start code: raw bytes, where the app uses each one (`top level`, `in components`, `in <unit labels>`, `with another package`) and a word (`stays`, `can be lazy`); then the packages that load lazily, with `by` what loads each, `small` and `also at start`. A package used only in unit bodies that another package in the start code imports too reads `in <labels>, with another package: stays`. Facts only: no finding, no change to the exit status.
   Owner: Claude lead (mission `tinkered/issues-zero`); Opus writer; Opus reviewer.
