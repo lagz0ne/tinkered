@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.43.0'
+  library_version: '0.44.0'
 requires:
   - core
 sources:

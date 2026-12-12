@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.44.0
 
 `@tinkered/core` names 12 `transport` types
 in the entry. TypeScript can now write those
