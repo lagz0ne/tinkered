@@ -127,3 +127,27 @@ changes" breaks no app code.
   also when another reader still watches the
   key's entry. Before, that watch raised
   nothing and joined the entry after the close.
+
+### When an end throws
+
+Decision 5 still applies if an end throws.
+Finish the other ends in reverse order.
+The last reader can leave and watch again.
+It must get a new build after the old one ended.
+At close, ADR 0027 puts the errors in
+`teardownErrors` in the order they occurred.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Live
+  Live --> Drain: last leave, rebuild or close
+  Drain --> Drain: run the next end, even after a throw
+  Drain --> Dropped: last leave
+  Drain --> Closed: scope closes
+  Drain --> Build: inputs changed, ends succeeded
+  Drain --> Fault: inputs changed, an end threw
+  Dropped --> Build: the reader watches again
+  Build --> Live
+```
+
+See the [failure paths](../states/keyed-resource/README.md#when-an-end-throws).

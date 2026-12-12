@@ -111,6 +111,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **core/keyed-cleanup** — ADR 0157 d5. Run every end when one throws.
+  Owner: Core review lead, Astra 6.3 high.
+  Next: check the failure on last leave, a new build and close.
+  Verify: the path fails before the fix and passes after it.
+  A held reader gets a fresh value. The error reaches the caller.
+  [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

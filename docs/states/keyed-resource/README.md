@@ -498,3 +498,42 @@ statechart KeyedResource.tla \
 - `watch-before.cfg`: exit 1,
   WatchAfterCloseRefused breaks.
 - `watch.cfg`: exit 0, every rule holds.
+
+## When an end throws
+
+`KeyedCleanup.tla` checks the part that
+`KeyedResource.tla` leaves out.
+One build registered three ends.
+The middle one can throw.
+The build ends on last leave, a change or close.
+ADR 0157 d5 gives both rules.
+
+- **EndsRunLastFirst**. All three ends run once,
+  in order 3, 2, 1.
+- **NoEndedValueOnRejoin**. A held reader
+  cannot reuse a value that ended on last leave.
+
+On `ad2b76a9`, Core took all ends out of the list
+before calling end 3.
+End 2 threw.
+It skipped end 1 and the reset of the saved inputs.
+The same reader watched again and got the closed object.
+
+The [old path](cleanup-before.mmd) breaks both rules.
+It has 18 states.
+The [fixed path](cleanup.mmd) has 21 states and no breaks.
+The model checks order and reuse.
+The package tests check which error the caller gets.
+
+Run from this folder.
+The first command exits 1.
+The second exits 0.
+
+```sh
+statechart KeyedCleanup.tla \
+  --config cleanup-before.cfg \
+  --view cleanup-view.ts --out "$(mktemp -d)"
+statechart KeyedCleanup.tla \
+  --config cleanup.cfg \
+  --view cleanup-view.ts --out "$(mktemp -d)"
+```

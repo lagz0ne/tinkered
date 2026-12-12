@@ -1,0 +1,46 @@
+---
+title: "A keyed end throws (ADR 0157 d5)"
+---
+stateDiagram-v2
+  s0: watching
+  s1: ending, close
+  s2: ending, leave
+  s3: ending, rebuild
+  s4: ending, close, 3
+  s5: ending, leave, 3
+  s6: ending, rebuild, 3
+  s7: ending, close, 3 2
+  s8: ending, close, 3 2, end 2 threw
+  s9: ending, leave, 3 2
+  s10: ending, leave, 3 2, end 2 threw
+  s11: ending, rebuild, 3 2
+  s12: ending, rebuild, 3 2, end 2 threw
+  s13: ended, leave, 3 2 1
+  s14: ended, leave, 3 2 1, end 2 threw
+  s15: ended, close, 3 2 1
+  s16: ended, close, 3 2 1, end 2 threw
+  s17: ended, rebuild, 3 2 1
+  s18: ended, rebuild, 3 2 1, end 2 threw
+  s19: fresh, leave, 3 2 1
+  s20: fresh, leave, 3 2 1, end 2 threw
+  [*] --> s0
+  s0 --> s1: Start
+  s0 --> s2: Start
+  s0 --> s3: Start
+  s1 --> s4: RunEnd
+  s2 --> s5: RunEnd
+  s3 --> s6: RunEnd
+  s4 --> s7: RunEnd
+  s4 --> s8: RunEnd
+  s5 --> s9: RunEnd
+  s5 --> s10: RunEnd
+  s6 --> s11: RunEnd
+  s6 --> s12: RunEnd
+  s7 --> s15: RunEnd
+  s8 --> s16: RunEnd
+  s9 --> s13: RunEnd
+  s10 --> s14: RunEnd
+  s11 --> s17: RunEnd
+  s12 --> s18: RunEnd
+  s13 --> s19: WatchAgain
+  s14 --> s20: WatchAgain
