@@ -125,16 +125,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: seven new tests and the Core ticket pass.
   [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
 
-- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
-  Owner: the `issues-zero` lead; Opus writer.
-  A key field holds a string, a finite number, a boolean or `null`.
-  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
-  One rule for a keyed cell, the ask of a remote read, `board.status` and the config of a keyed resource.
-  Saved as seven commits, `674ea968` to `c2f00543`. The reviewer said NOT READY once: `board.status` skipped the rule.
-  The fix round closed its three findings. The lead's `gate-land.sh` ended with fail=0.
-  Size: 24,517 of 24,684 B with no rpc, 35,470 of 35,513 B with rpc. The rpc entry has 43 B left.
-  Next: `ci` and `mutation` on the push, then the release.
-
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
   The `ui-v1` lead owns the card.
   The reviewer cleared `84f096cc`.
@@ -201,6 +191,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/key-scalars** — done 2026-12-12. GitHub #129, closed. ADR 0202.
+  A key field holds a string, a finite number, a boolean or `null`.
+  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
+  One rule for a keyed cell, the ask of a remote read, `board.status` and the config of a keyed resource.
+  Saved as seven commits, `674ea968` to `c2f00543`; released in 0.45.0 (bump `0dbac635`).
+  Proof: the new tests failed on the old code, five when run and two in the types.
+  The reviewer said NOT READY once: `board.status` skipped the rule. The fix round closed its three findings.
+  The lead's `gate-land.sh` ended with fail=0 on the branch and on the bump tree.
+  Size: 24,517 of 24,684 B with no rpc, 35,470 of 35,513 B with rpc.
+  `ci` run 49003583941 and `mutation` run 49003583938 passed on the bump.
+  npm shows 0.45.0 for all six packages.
 
 - **core/built-promise-marked** — done 2026-12-12. GitHub #126, closed. ADR 0201.
   When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.

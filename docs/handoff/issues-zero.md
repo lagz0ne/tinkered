@@ -122,24 +122,27 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - 0.44.1 is on npm (bump `35bb8357`,
   2026-12-12). #126 closed with it: a built
   resource renders at once in `useResource`.
+- 0.45.0 is on npm (bump `0dbac635`,
+  2026-12-12). #129 closed with it: a key
+  field holds a boolean or `null`.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Three issues are open: #124, #129 and #131.
+- Two issues are open: #124 and #131.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- #129: `core/key-scalars` is in Review, on
-  main. The review found that `board.status`
-  skipped the rule; the fix round moved
-  `keyText` to its own module. Next: `ci` and
-  `mutation` on the push, the bump (0.45.0),
-  then name the release on #129 and close it.
+- #131 waits for Duke (ask leg `ask131`):
+  words about `db`, or a `read` connection.
+  The lead's pick is words.
+- The template on Tinker 0.44 fails 2 tests
+  and 1 check rule (`wtpl/trial-044.log`).
+  Its move to a newer Tinker is not started.
 - The rpc entry of Core has 43 B left under
   its cap (35,470 of 35,513 B).
 - #131: on `bunSqlite`, `db` and `tx` are one
