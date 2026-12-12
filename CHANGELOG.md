@@ -49,6 +49,26 @@ build's promise with the fields React reads:
 - A build that has not settled suspends, as
   before.
 
+A key field holds a boolean or `null`, each
+as its own value (#129, ADR 0202).
+
+- `where({ done: false })` and
+  `where({ owner: null })` work with no cast,
+  in a keyed cell and over the wire.
+- A keyed resource with a `tag<boolean>`
+  config builds one entry for each value.
+  `null` in a config is a value, not a
+  missing key.
+- Louder: `where({ project: undefined })`
+  was quiet. Now it raises `InvalidKey` with
+  `field: "project"`.
+- Louder: a key that is a bare boolean read
+  as `{}`. Now it raises `InvalidKey` with
+  `field: ""`.
+- A server on an older Core refuses an ask
+  with a boolean or `null`: the part shows a
+  fault.
+
 ## 0.44.0
 
 `@tinkered/core` names 12 `transport` types

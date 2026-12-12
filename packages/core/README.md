@@ -1028,7 +1028,16 @@ items.delete({ project, id });
 - A write wakes the readers of its member and of its parts, and no other.
 - `set(member)` is the one way to change a member: it replaces the member
   with that key.
-- A number in a key that is not finite raises `InvalidKey`.
+- A key field holds a string, a finite number, a boolean or `null`
+  (ADR 0202). Each is its own value: `true` is not `"true"`, `null`
+  is not `"null"`, `false` is not `0`.
+- `where({ owner: null })` reads the members whose key holds
+  `owner: null`, not the ones with no `owner` field.
+- A number that is not finite, or `undefined`, in a field of a key or
+  a part raises `InvalidKey` with the field's name. Leave a field out
+  of a part until you have its value.
+- A key that is no string and no object raises `InvalidKey` with
+  `field: ""`.
 
 On a `remoteData` board, a keyed cell is served by part: the first reader
 of a part asks for it, and the guard runs at each ask. `board.invalidate`
@@ -1132,9 +1141,10 @@ read.watch((next) => console.log(next));
 - It builds again only when a source changed. A cell, a read and a
   capsule export are watched; a resource value is fixed until it builds
   again.
-- A config value is a string, a finite number, or a slot: a cell, a
-  read, a capsule export, a resource, or an operation. Any other value
-  raises `InvalidKey`.
+- A config value is a string, a finite number, a boolean, `null`, or a
+  slot: a cell, a read, a capsule export, a resource, or an operation.
+  Any other value raises `InvalidKey`. Only `undefined` is a missing
+  value; `null` is a value of its own (ADR 0202).
 - A slot arrives as a `depends` slot. An operation in a slot is a
   caller: it runs only when the factory calls it.
 - With no required key, the bare unit reads too.
@@ -1463,6 +1473,16 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - `set` replaces one member by its key, and `delete` removes one.
 - A write wakes the watchers of its member and of its parts, and no other.
 - Two keys with the same fields in another order name one member.
+- `true`, `false`, `null`, `0` and `1` are each their own key, apart
+  from their text.
+- `undefined` in a field of a key or a part raises `InvalidKey` with
+  the field.
+- A key that is no string and no object raises `InvalidKey` with no
+  field.
+- `where` with a `null` field reads only the members whose key holds
+  `null`.
+- A part or a window with a boolean or a `null` field is asked over
+  the wire and comes back ready.
 - A watch of a part on a closed scope raises `Disposed`, and the part
   stays not in use.
 - A served keyed cell is read by part: a client asks for a part, and the
@@ -1513,8 +1533,9 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
   entry.
 - A factory that writes a cell is a fault named `WriteInRead`, after
   one compute.
-- A config value that is not a string, a number or a slot raises
-  `InvalidKey`.
+- A config value that is not a string, a number, a boolean, `null` or a
+  slot raises `InvalidKey`.
+- A boolean or `null` config is a key: one entry for each value.
 - A failed compute is the entry's fault until a source changes.
 - A pending resource parks the entry; a built one is read; a failed one
   is a fault.

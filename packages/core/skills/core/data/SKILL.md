@@ -179,12 +179,13 @@ const read = count({ room: "a" });
   when the scope closes.
 - An operation reads it too: name the read in
   `depends`.
-- A config value is a string, a number, or a
-  slot: a cell, a read, a capsule export, a
-  resource, or an operation.
-- A key holds no boolean. Write `"on"` and
-  `"off"`, or `1` and `0`. A boolean config
-  raises `InvalidKey` (#129).
+- A config value is a string, a number, a
+  boolean, `null`, or a slot: a cell, a read, a
+  capsule export, a resource, or an operation.
+- A key field holds a string, a finite number,
+  a boolean or `null`: `true` is not `"true"`
+  (#129). `undefined` raises `InvalidKey`:
+  leave the field out of the part.
 - An operation in a slot is a caller. It runs
   only when the factory calls it.
 - A build that a reader starts must not write a
