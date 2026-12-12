@@ -128,9 +128,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **ui/issue-form** — Mission `ui-v1`, ADR 0200.
   The `ui-v1` lead owns this card.
-  Next, compare the draft operation on each key and on blur.
-  Use the form example with the same final title in both cases.
-  Record the queue's verdict and the choice before design.
+  The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
+  Next, check the editor model before writing the ops.
+  Keep a failed draft and refuse a second submit during a save.
   Verify the form and edit dialog through both public entries.
   A test with no DOM must reach every exit.
 

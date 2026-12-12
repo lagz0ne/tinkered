@@ -149,3 +149,25 @@ It uses the version the editor saw.
 A stale version or a missing issue gets
 its own answer.
 Keep those checks in the editor design.
+
+## Issue editor
+
+Use the draft in `examples/react/form.tsx`
+and the version check in `issue.move`.
+One tab edits one title at a time.
+The cell holds the team, issue, version,
+draft and save status.
+The dialog opens for an edit.
+Cancel, Escape and an outside press ask
+the same close op to discard the draft.
+A pending save refuses a close, a new edit,
+a change to the draft or a second submit.
+
+Only submit sends a title.
+Trim it and check 1 to 200 characters
+on both sides, as in `issue.create`.
+The server runs the guard before the save.
+Only a saved reply clears the draft.
+A refusal, a failed call, a missing issue
+or a stale version keeps the draft.
+Never retry a stale write with a new version.
