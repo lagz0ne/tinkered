@@ -1,5 +1,32 @@
 # Core feedback from authoring
 
+## A key function with two shapes needs a return type — 2026-12-12
+
+Found on `core/key-scalars` (GitHub #129).
+
+A key function whose branches return different
+fields does not compile:
+
+```ts
+key: (row: Owned) =>
+  row.owner === undefined
+    ? { id: row.id }
+    : { id: row.id, owner: row.owner },
+```
+
+TypeScript joins the two shapes as
+`{ id; owner?: undefined } | { id; owner }`.
+`undefined` is not a value of `Data.Key`
+(ADR 0202), so the call fails with TS2769.
+
+The way around is honest: write the return
+type on the function.
+
+First asker.
+The ask: none yet. A type that drops the
+`undefined` twin would hide a real
+`undefined` at run time.
+
 ## A sink's cell write is lost with no word — 2026-12-12
 
 Found on `site/telemetry-health-write`

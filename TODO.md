@@ -116,14 +116,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
-  Owner: the `issues-zero` lead; Opus writer.
-  A key field holds a string, a finite number, a boolean or `null`.
-  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
-  One rule for a keyed cell, the ask of a remote read and the config of a keyed resource.
-  Next: the writer, in `../tinkered-key-scalars`.
-  Verify: tests that are red without the change, for each value in a cell, over the wire and as a config; both entries stay under their caps (+29 B and +40 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
-
 ## Review
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
@@ -133,13 +125,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: seven new tests and the Core ticket pass.
   [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
 
-- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
+- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
   Owner: the `issues-zero` lead; Opus writer.
-  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
-  React's `use()` then reads a built resource with no suspend.
-  Saved as `bfd41f53` and `b49d7bb9`. The reviewer said READY; the lead fixed its two doc findings.
-  All 7 new tests failed on the old code. The lead's `gate-land.sh` ended with fail=0.
-  Size: 24,441 of 24,684 B with no rpc, 35,372 of 35,513 B with rpc.
+  A key field holds a string, a finite number, a boolean or `null`.
+  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
+  One rule for a keyed cell, the ask of a remote read, `board.status` and the config of a keyed resource.
+  Saved as seven commits, `674ea968` to `c2f00543`. The reviewer said NOT READY once: `board.status` skipped the rule.
+  The fix round closed its three findings. The lead's `gate-land.sh` ended with fail=0.
+  Size: 24,517 of 24,684 B with no rpc, 35,470 of 35,513 B with rpc. The rpc entry has 43 B left.
   Next: `ci` and `mutation` on the push, then the release.
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
@@ -208,6 +201,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/built-promise-marked** — done 2026-12-12. GitHub #126, closed. ADR 0201.
+  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
+  React's `use()` then reads a built resource with no suspend.
+  Saved as `bfd41f53` and `b49d7bb9`; released in 0.44.1 (bump `35bb8357`).
+  Proof: all 7 new tests failed on the old code. The reviewer said READY.
+  The lead's `gate-land.sh` ended with fail=0 on the branch and on the bump tree.
+  `ci` run 48996353870 and `mutation` run 48996353919 passed on the bump.
+  npm shows 0.44.1 for all six packages.
 
 - **site/telemetry-health-write** — done 2026-12-12. GitHub #123, closed.
   The telemetry queue makes its health write once a task, in a microtask.

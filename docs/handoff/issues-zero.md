@@ -119,29 +119,29 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   `ci` and `mutation` passed). Duke said yes
   to the template push at 15:38 UTC: template
   v0.29.1 holds the same fix (`b0f300f`).
+- 0.44.1 is on npm (bump `35bb8357`,
+  2026-12-12). #126 closed with it: a built
+  resource renders at once in `useResource`.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Four issues are open: #124, #126, #129 and
-  #131.
+- Three issues are open: #124, #129 and #131.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- #126: `core/built-promise-marked` is in
-  Review (`bfd41f53`, `b49d7bb9`). The
-  reviewer said READY. Next: `ci` and
-  `mutation` on the push, the bump, then name
-  the release on #126 and close it.
-- #129: `core/key-scalars` is in Doing (ADR
-  0202). The brief is `brief-129.md` in the hub
-  folder; the trial patch is
-  `trial-129c.patch`. The writer works in
-  `../tinkered-key-scalars`.
+- #129: `core/key-scalars` is in Review, on
+  main. The review found that `board.status`
+  skipped the rule; the fix round moved
+  `keyText` to its own module. Next: `ci` and
+  `mutation` on the push, the bump (0.45.0),
+  then name the release on #129 and close it.
+- The rpc entry of Core has 43 B left under
+  its cap (35,470 of 35,513 B).
 - #131: on `bunSqlite`, `db` and `tx` are one
   connection. A read connection is a question
   for Duke. The `reportError` option is not in
