@@ -87,7 +87,8 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-Check the road for open questions.
+The road asks Duke to accept ADR 0201.
+Wait for his answer before editor code.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
 
@@ -146,12 +147,20 @@ vp check
 Check the editor model before changing the ops.
 Use the pinned tool in `docs/states/README.md`.
 Run in `docs/states/issue-editor`.
+The full check keeps one late call.
+The chart uses fewer states to fit the tool.
 
 ```bash
 statechart IssueEditor.tla \
   --config IssueEditor.cfg \
   --view view.ts --out "$(mktemp -d)"
 ```
+
+To draw the chart, use `--config chart.cfg`
+instead and compare with `chart.mmd`.
+For a failed path that the chart cannot show,
+omit `--view view.ts`.
+The tool then prints the full state.
 
 Check the remote before a push.
 If the site browser cannot reach Bun,

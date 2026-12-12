@@ -200,3 +200,33 @@ the current title before editing again.
 Closing discards the draft.
 The app's issue and this local draft are
 two separate values.
+
+## Lost reply check
+
+The full [model](../../states/issue-editor/README.md)
+keeps one old call beside the current one.
+It reached 3,484 states.
+All 15 rules passed.
+The chart drops the old call and reached 277 states.
+The saved chart matched a fresh run.
+
+The lead changed five copies.
+Each failed on the rule for its change.
+
+- Call again without a new submit.
+- Take the new version from a stale reply.
+- Remove the deadline while the server hangs.
+- Call a lost reply an unsent request.
+- Let an old reply change a new draft.
+
+A separate path reached all 15 steps.
+One save timed out.
+The user closed the editor, opened it again
+and submitted another title.
+The new write succeeded first.
+The old call got a stale answer.
+It left the pending draft alone.
+Only the new reply closed the editor.
+
+These checks cover the model.
+The package tests must still cover the same exits.

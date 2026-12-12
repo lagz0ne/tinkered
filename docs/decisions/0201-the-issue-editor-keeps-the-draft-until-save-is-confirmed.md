@@ -119,6 +119,80 @@ The field still reads “Fix the clock”.
 A second submit still names version 7.
 It gets `stale` and cannot replace version 8.
 
+## Editor chart
+
+This chart comes from the checked model.
+A key press updates the draft in place.
+The model also checks steps that stay
+in the same box.
+
+```mermaid
+---
+title: "The issue title editor"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: closed
+    lg1: editing
+    lg2: fault
+    lg3: pending
+  }
+  class lg0 tan
+  class lg1 teal
+  class lg2 pink
+  class lg3 yellow
+  s0: Closed
+  state "Editing" as s1 {
+    s2: Draft
+    s3: Draft, shows unsent
+    s4: Draft, shows unconfirmed
+    s5: Draft, shows invalid
+    s6: Draft, shows missing
+    s7: Draft, shows refused
+    s8: Draft, shows gone
+    s9: Draft, shows stale
+  }
+  state "Saving" as s10 {
+    s11: Not sent yet
+    s12: Call sent
+    s13: Reply on its way
+    s14: Guard passed
+    [*] --> s11
+  }
+  [*] --> s0
+  s0 --> s2: open: edit an issue's title
+  s11 --> s3: the call cannot leave
+  s11 --> s12: the call leaves
+  s12 --> s13: the server finds the input invalid or no one serves the call or the guard refuses
+  s12 --> s4: the reply is lost
+  s12 --> s14: the guard passes
+  s13 --> s4: the reply is lost or unconfirmed comes back
+  s13 --> s5: invalid comes back
+  s13 --> s6: missing comes back
+  s13 --> s7: refused comes back
+  s14 --> s4: the reply is lost
+  s14 --> s13: the op throws or the server saves or the server finds it gone or the server finds it stale
+  s13 --> s0: saved: close and clear
+  s13 --> s8: gone comes back
+  s13 --> s9: stale comes back
+  s1 --> s0: close: cancel, Escape or outside press
+  s1 --> s10: submit a valid title
+  s10 --> s4: the deadline ends the wait
+  class s0 tan
+  class s2 teal
+  class s3 pink
+  class s4 pink
+  class s5 pink
+  class s6 pink
+  class s7 pink
+  class s8 pink
+  class s9 pink
+  class s11 yellow
+  class s12 yellow
+  class s13 yellow
+  class s14 yellow
+```
+
 ## Checks
 
 The [editor model](../states/issue-editor/README.md)
