@@ -89,7 +89,7 @@ const limitKey = Symbol("rpc.bytes");
 export const bytes = <S extends Data.Schema<unknown>>(
   field: S,
   { max, types = ["application/octet-stream"] }: { max: number; types?: readonly string[] },
-): S & { readonly [limitKey]: BytesLimit } => {
+): S => {
   if (!Number.isSafeInteger(max) || max <= 0 || types.length === 0) {
     throw new TypeError("bytes: max is a positive whole number, and types lists one at least");
   }

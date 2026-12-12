@@ -176,7 +176,8 @@ console.log("core entries: main loads no testing; all three testing helpers work
 // those values name needs a name in the entry, or the declaration build fails with TS2883
 // ("cannot be named without a reference to 'Answer'"). So a small package of such exports builds
 // its types against Core as npm ships it: the built `.d.mts` files, by Core's TypeScript 7.
-const consumerCode = `import { capsule, channel, data, operation, remoteData, rpc } from "@tinkered/core";
+const consumerCode = `import { bytes, capsule, channel, data, operation, remoteData, rpc } from "@tinkered/core";
+import type { RpcBody } from "@tinkered/core";
 import { z } from "zod";
 
 const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
@@ -223,6 +224,10 @@ export const server = (options: { guard: Guards }) =>
       implement: { "notes.add": { run: add, onStart: options.guard }, "notes.ticks": ticks },
     }),
   ] as const;
+
+// A bytes field's type names only its schema: a private mark in it gave TS4023.
+export const file = bytes(z.custom<RpcBody>(), { max: 64 });
+export const uploads = rpc({ attach: { input: z.object({ file }), output: z.string() } });
 
 export const status = board.status(board.list.where({ thread: "a" }));
 export const notes = capsule({ label: "notes", exports: { board, api, browser, server } });
@@ -271,9 +276,11 @@ try {
   assert.equal(
     build.status,
     0,
-    `a package that exports rpc() and remoteData() must build its types:\n${build.stdout}${build.stderr}`,
+    `a package that exports rpc(), bytes() and remoteData() must build its types:\n${build.stdout}${build.stderr}`,
   );
-  console.log("core types: a package that exports rpc() and remoteData() builds its types");
+  console.log(
+    "core types: a package that exports rpc(), bytes() and remoteData() builds its types",
+  );
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }
