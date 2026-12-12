@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -158,3 +171,113 @@ for (let i = 0; i < 2; i++) {
 assert.equal(ids[0].length, 1, "the operation must export its span");
 assert.deepEqual(ids[0], ids[1], "both entries must share seeded trace state");
 console.log("core entries: main loads no testing; all three testing helpers work across entries");
+
+// A package that exports an `rpc()` or a `remoteData()` value builds its own types. Each type
+// those values name needs a name in the entry, or the declaration build fails with TS2883
+// ("cannot be named without a reference to 'Answer'"). So a small package of such exports builds
+// its types against Core as npm ships it: the built `.d.mts` files, by Core's TypeScript 7.
+const consumerCode = `import { capsule, channel, data, operation, remoteData, rpc } from "@tinkered/core";
+import { z } from "zod";
+
+const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
+type Note = z.infer<typeof note>;
+
+export const list = data({
+  label: "notes.list",
+  mode: "keyed",
+  parse: note,
+  key: (n: Note) => ({ thread: n.thread, id: n.id }),
+});
+export const count = data({ label: "notes.count", initial: 0 });
+export const board = remoteData({ list, count });
+
+export const api = rpc({
+  "notes.add": {
+    input: z.object({ thread: z.string(), text: z.string() }),
+    output: z.object({ id: z.string() }),
+  },
+  "notes.ticks": { mode: "stream", input: z.object({ to: z.number() }), output: z.number() },
+});
+
+const add = operation({ label: "notes.add.do", input: api["notes.add"].input, run: () => ({ id: "1" }) });
+const ticks = operation({
+  label: "notes.ticks.do",
+  input: api["notes.ticks"].input,
+  depends: { out: channel.required },
+  run: ({ out }, { input }) => {
+    for (let n = 1; n <= input.to; n++) out.send(n);
+  },
+});
+
+type ApiConfig = NonNullable<Parameters<typeof api>[0]>;
+type BoardConfig = NonNullable<Parameters<typeof board>[0]>;
+export type Via = NonNullable<BoardConfig["read"]> & NonNullable<ApiConfig["remote"]>;
+export type Guards = NonNullable<ApiConfig["onStart"]>;
+
+export const browser = (options: { via: Via }) =>
+  [board({ read: options.via }), api({ remote: options.via })] as const;
+export const server = (options: { guard: Guards }) =>
+  [
+    board({ serve: true, onStart: options.guard }),
+    api({
+      implement: { "notes.add": { run: add, onStart: options.guard }, "notes.ticks": ticks },
+    }),
+  ] as const;
+
+export const status = board.status(board.list.where({ thread: "a" }));
+export const notes = capsule({ label: "notes", exports: { board, api, browser, server } });
+`;
+
+const consumer = mkdtempSync(join(tmpdir(), "core-types-"));
+
+try {
+  const home = join(consumer, "node_modules", "@tinkered", "core");
+  const dist = dirname(mainPath);
+  mkdirSync(join(home, "dist"), { recursive: true });
+  writeFileSync(
+    join(home, "package.json"),
+    JSON.stringify({ ...corePkg, types: corePkg.publishConfig.types }),
+  );
+  for (const name of readdirSync(dist).filter((name) => name.endsWith(".d.mts"))) {
+    copyFileSync(join(dist, name), join(home, "dist", name));
+  }
+  const coreModules = fileURLToPath(new URL("../packages/core/node_modules/", import.meta.url));
+  symlinkSync(realpathSync(join(coreModules, "zod")), join(consumer, "node_modules", "zod"), "dir");
+
+  mkdirSync(join(consumer, "src"));
+  writeFileSync(join(consumer, "src", "notes.ts"), consumerCode);
+  const compilerOptions = {
+    target: "esnext",
+    module: "esnext",
+    moduleResolution: "bundler",
+    strict: true,
+    declaration: true,
+    emitDeclarationOnly: true,
+    rootDir: "src",
+    outDir: "out",
+    skipLibCheck: true,
+    types: [],
+  };
+  writeFileSync(
+    join(consumer, "tsconfig.json"),
+    JSON.stringify({ compilerOptions, files: ["src/notes.ts"] }),
+  );
+
+  const typescript = realpathSync(join(coreModules, "typescript"));
+  const tsc = join(typescript, JSON.parse(readFileSync(join(typescript, "package.json"))).bin.tsc);
+  const started = performance.now();
+  const build = spawnSync(process.execPath, [tsc, "-p", consumer, "--pretty", "false"], {
+    encoding: "utf8",
+  });
+  const took = Math.round(performance.now() - started);
+  assert.equal(
+    build.status,
+    0,
+    `a package that exports rpc() and remoteData() must build its types:\n${build.stdout}${build.stderr}`,
+  );
+  console.log(
+    `core types: a package that exports rpc() and remoteData() builds its types (${took} ms)`,
+  );
+} finally {
+  rmSync(consumer, { recursive: true, force: true });
+}

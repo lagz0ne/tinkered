@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A package can build types for an exported
+`rpc()` or `remoteData()`.
+
+- `@tinkered/core`: the entry exports by name
+  each type such a value names: `RpcAnswer`,
+  `RpcBytesLimit`, `RpcCall`, `RpcEntry`,
+  `RpcFaultKind`, `RpcHooks`, `RpcOnError`,
+  `RpcOnFinish`, `RpcOnStart`, `RpcOnSuccess`,
+  `RpcStream` and `RpcWatch`.
+- Before, they were only in `transport`, and the
+  declaration build failed with TS2883.
+  `transport.Answer` and the rest stay.
+- Types only: both entries keep their size.
+
 ## 0.43.0
 
 `tinker check` says which packages can be lazy
