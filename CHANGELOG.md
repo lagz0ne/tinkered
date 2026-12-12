@@ -9,6 +9,29 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+On a file, `db` of `@tinkered/bun/sqlite` is
+a read-only reader (#131, ADR 0203).
+
+- Breaking: on a file, `bunSqlite.connection`
+  opens a writer and a read-only reader.
+  `db` is the reader. `migrate` and `begin`
+  use the writer.
+- A read on `db` sees committed rows only.
+  It waits for no write turn.
+- A write on `db` now throws. Its cause is
+  SQLite's "attempt to write a readonly
+  database". Before, it ran: beside another
+  session's open transaction it joined it,
+  and that session's rollback lost it.
+- Write through the `tx` of `begin`. Read
+  your own write through `tx` too: `db`
+  sees it only after the commit.
+- `:memory:` keeps one connection, so a
+  test on `:memory:` does not show the
+  error. Test a write path on a file.
+
 ## 0.45.0
 
 A key field holds a boolean or `null`, each

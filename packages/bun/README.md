@@ -241,6 +241,10 @@ capsules: [bunSql({ url: new URL(env.DATABASE_URL) }), drizzlePg({ driver: bunSq
 - `bunSqlite`: `file` (`:memory:`).
 - The file is in WAL mode, with foreign
   keys on.
+- On a file, `db` is a read-only reader.
+- A read on `db` sees committed rows only.
+- Write through the `tx` of `begin`.
+- `:memory:` has one connection.
 - `begin` takes the write lock at once.
 - Each closes with the scope.
 
