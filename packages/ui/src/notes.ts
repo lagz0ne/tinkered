@@ -2,7 +2,6 @@ import { capsule, data, remoteData, rpc } from "@tinkered/core";
 import { z } from "zod/mini";
 
 const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
-export type Note = z.infer<typeof note>;
 
 const gone = z.object({ kind: z.literal("gone"), id: z.string() });
 
@@ -30,14 +29,16 @@ export const api = rpc({
 type BoardConfig = NonNullable<Parameters<typeof board>[0]>;
 type ApiConfig = NonNullable<Parameters<typeof api>[0]>;
 
-/** The backend a tab reaches the server through: `ws.client`, or `memory.client` in a test. */
-export type Via = NonNullable<BoardConfig["read"]> & NonNullable<ApiConfig["remote"]>;
+export declare namespace Notes {
+  /** The backend a tab reaches the server through: `ws.client`, or `memory.client` in a test. */
+  type Via = NonNullable<BoardConfig["read"]> & NonNullable<ApiConfig["remote"]>;
 
-/** The app's guards: each read and each call runs them first. */
-export type Guards = NonNullable<ApiConfig["onStart"]>;
+  /** The app's guards: each read and each call runs them first. */
+  type Guards = NonNullable<ApiConfig["onStart"]>;
+}
 
 /** The tab's one line: reads the board and sends the calls through `via`. */
-const browser = (options: { via: Via }) =>
+const browser = (options: { via: Notes.Via }) =>
   [board({ read: options.via }), api({ remote: options.via })] as const;
 
 /** What a socket serves for this component. */

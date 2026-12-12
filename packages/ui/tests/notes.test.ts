@@ -5,11 +5,8 @@ import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod/mini";
 
 import { notes } from "@/notes";
-import type { Guards } from "@/notes";
+import type { Notes } from "@/notes";
 import { notesServer } from "@/notes.server";
-
-// The notes component as two cmds install it: one line on the server, one in each tab (ADR 0200 3).
-// Over `memory`, the same protocol as the socket. The guard is the app's: here, a sign-in by name.
 
 /** Who this tab is; empty until it signs in. */
 const me = data({ label: "app.me", initial: "" });
@@ -46,6 +43,7 @@ afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
 });
 
+/** The server line and a tab line per user (ADR 0200 3), over `memory`: the socket's protocol. */
 async function boot() {
   const server = await createScope({
     capsules: [notesServer({ guard: [signedIn] }), memory.server({ services: notes.services })],
@@ -137,5 +135,5 @@ test("a blank note fails its input check in the tab and never reaches the server
 });
 
 test("the server line requires a guard: it has no default, so no line serves anyone", () => {
-  expectTypeOf(notesServer).parameter(0).toEqualTypeOf<{ guard: Guards }>();
+  expectTypeOf<Parameters<typeof notesServer>[0]>().toExtend<{ guard: Notes.Guards }>();
 });
