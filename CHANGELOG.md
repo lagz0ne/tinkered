@@ -9,6 +9,32 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+A key field holds a boolean or `null`, each
+as its own value (#129, ADR 0202).
+
+- `where({ done: false })` and
+  `where({ owner: null })` work with no cast,
+  in a keyed cell and over the wire.
+- A keyed resource with a `tag<boolean>`
+  config builds one entry for each value.
+- `null` in a keyed resource's config is a
+  value now. Before, it took the tag's
+  default, or raised `MissingConfig` when
+  the tag had none. Only `undefined` means
+  "not given".
+- Louder: `where({ project: undefined })`
+  was quiet. Now it raises `InvalidKey` with
+  `field: "project"`, and so does
+  `board.status` of that part.
+- Louder: a key that is a bare boolean read
+  as `{}`. Now it raises `InvalidKey` with
+  `field: ""`.
+- A server on an older Core refuses an ask
+  with a boolean or `null`: the part shows a
+  fault.
+
 ## 0.44.1
 
 The site's telemetry writes its health once
@@ -48,30 +74,6 @@ build's promise with the fields React reads:
   with no fallback first.
 - A build that has not settled suspends, as
   before.
-
-A key field holds a boolean or `null`, each
-as its own value (#129, ADR 0202).
-
-- `where({ done: false })` and
-  `where({ owner: null })` work with no cast,
-  in a keyed cell and over the wire.
-- A keyed resource with a `tag<boolean>`
-  config builds one entry for each value.
-- `null` in a keyed resource's config is a
-  value now. Before, it took the tag's
-  default, or raised `MissingConfig` when
-  the tag had none. Only `undefined` means
-  "not given".
-- Louder: `where({ project: undefined })`
-  was quiet. Now it raises `InvalidKey` with
-  `field: "project"`, and so does
-  `board.status` of that part.
-- Louder: a key that is a bare boolean read
-  as `{}`. Now it raises `InvalidKey` with
-  `field: ""`.
-- A server on an older Core refuses an ask
-  with a boolean or `null`: the part shows a
-  fault.
 
 ## 0.44.0
 
