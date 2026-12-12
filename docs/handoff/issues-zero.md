@@ -137,18 +137,29 @@ In the ledger:
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- #131 waits for Duke (ask leg `ask131`):
-  words about `db`, or a `read` connection.
-  The lead's pick is words.
+- #131: Duke picked C on 2026-12-12 (ADR
+  0203). On a file, `db` becomes a read-only
+  reader. Card `bun/sqlite-reader` is in
+  Doing. The writer works in
+  `../tinkered-sqlite-reader`. Then 0.46.0.
+  Then words in the template (v0.29.2): that
+  push needs Duke's yes.
+- The proof and the trials of #131 are three
+  test files in the hub folder, under
+  `tpl-131/tests/`. Their logs are
+  `proof-131.log`, `proof-131-fix.log` and
+  `proof-131-pg.log`.
+- The Postgres run needs a server:
+  `tpl-131/issue131-pg.sh` starts one in a
+  rootless podman container and removes it.
 - The template on Tinker 0.44 fails 2 tests
   and 1 check rule (`wtpl/trial-044.log`).
   Its move to a newer Tinker is not started.
 - The rpc entry of Core has 43 B left under
   its cap (35,470 of 35,513 B).
-- #131: on `bunSqlite`, `db` and `tx` are one
-  connection. A read connection is a question
-  for Duke. The `reportError` option is not in
-  Tinker: the reporter was asked for code.
+- #131, part 2: the `reportError` option is
+  not in Tinker. The reporter was asked for
+  code.
 - #124: backoff and sampling in the template's
   telemetry are a question for Duke. The
   reporter was asked for facts on the memory.

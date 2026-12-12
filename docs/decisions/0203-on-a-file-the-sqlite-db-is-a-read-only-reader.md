@@ -52,6 +52,22 @@ the open one.
   `:memory:` gets a new database. So a second
   connection cannot read the first one's
   rows.
+- **SQLite's isolation page.** It names the
+  fault in a heading: "No Isolation Between
+  Operations On The Same Database
+  Connection".
+- **GRDB again.** "All writes performed by
+  one `DatabaseQueue` or `DatabasePool`
+  instance are serialized". That is our
+  write turn.
+- **Rails and Django.** Rails opens SQLite in
+  WAL mode and begins each transaction as
+  immediate, as ours does. Django's page
+  advises `IMMEDIATE` too.
+- **node-postgres.** "Do not use
+  transactions with the `pool.query`
+  method". A pool and one client are two
+  things, as `db` and `tx` are.
 - **Where ours is simpler.** One reader, not
   a pool. `bun:sqlite` is sync, so one
   statement runs at a time.
@@ -118,5 +134,31 @@ connections, under the template's own facade:
 - A test on `:memory:` does not show the
   error of decision 5. A test of a write
   path uses a file.
-- The Postgres drivers do not change. They
-  were not probed here.
+- The Postgres drivers do not change. The
+  probe below shows why.
+
+## Postgres, probed after the decision
+
+The same cases ran on the template's Postgres
+facade: 8 of 8 tests passed.
+
+- **Bun.sql**, on Postgres 16 with a pool. A
+  read on `db` beside an open write returns
+  at once, with committed rows only. A write
+  on `db` commits on its own. It stays when
+  the other session rolls back.
+- **PGlite**, one connection. A read or a
+  write on `db` waits until the open
+  transaction ends. Then it runs. It sees
+  committed rows only, and its write stays.
+
+So one rule holds on every driver:
+
+- A read on `db` sees committed rows only.
+- A write on `db` never joins another
+  session's transaction.
+
+SQLite keeps the second line by refusing the
+write. A write that must commit on its own
+takes its own session, on every driver: the
+template calls that "own".
