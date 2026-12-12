@@ -9068,8 +9068,9 @@ const isSlotUnit = (value: unknown): value is object =>
 
 /** A config value as key (ADR 0150, decisions 4, 8, 9; ADR 0202): a string, a number, a boolean
  * or `null` as is; a slot (a cell, a capsule export, a resource, an operation) as its unit's
- * number; a keyed read as its cell's number and its part. Anything else raises `InvalidKey`. An operation is a caller: the
- * factory may call it, and a cell write in it raises `WriteInRead` (ADR 0152). */
+ * number; a keyed read as its cell's number and its part. Anything else raises `InvalidKey`. An
+ * operation is a caller: the factory may call it, and a cell write in it raises `WriteInRead`
+ * (ADR 0152). */
 function partOf(label: string, field: string, value: unknown): unknown {
   if (
     value === null ||
