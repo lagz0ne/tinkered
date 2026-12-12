@@ -9107,7 +9107,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       defer: (end) => {
         if (!this.hooked) {
           this.hooked = true;
-          addDefer(layer, { fn: () => this.end(), owned: undefined });
+          addDefer(layer, { fn: () => this.end("close"), owned: undefined });
         }
 
         this.ends.push(end);
@@ -9189,17 +9189,33 @@ class BuiltEntry implements Data.Reader<unknown> {
     return () => {
       if (!this.watchers.delete(watcher) || this.watchers.size !== 0) return;
       this.own.delete(this.text);
-      for (const stop of this.stops.splice(0)) stop();
-      if (this.ends.length === 0) return;
 
-      this.end();
-      this.inputs = undefined;
+      const hadEnds = this.ends.length !== 0;
+      try {
+        this.end("last stop");
+      } finally {
+        if (hadEnds) this.inputs = undefined;
+      }
     };
   }
 
-  /** Run the ends the last build registered, last first, as a resource's defers run. */
-  private end(): void {
-    for (const end of this.ends.splice(0).reverse()) end();
+  /** Close collects every error in order (ADR 0027). Stop and rebuild see the first throw. */
+  private end(reason: "last stop" | "rebuild" | "close"): void {
+    const steps = reason === "last stop" ? this.stops.splice(0) : [];
+    for (let i = this.ends.length - 1; i >= 0; i--) steps.push(this.ends[i]);
+    this.ends.length = 0;
+
+    let first: { error: unknown } | undefined;
+    for (const end of steps) {
+      try {
+        end();
+      } catch (error) {
+        if (reason === "close") addError(this.layer, error);
+        else first ??= { error };
+      }
+    }
+
+    if (first !== undefined) throw first.error;
   }
 
   /** A source still builds: the entry waits for it, then reads it again. A source that settles
@@ -9239,7 +9255,7 @@ class BuiltEntry implements Data.Reader<unknown> {
     const obs = this.layer.obs;
     const span = openSpan(obs, this.layer, undefined, this.def.label, "resource", this.chain);
     try {
-      this.end();
+      this.end("rebuild");
       this.value = this.def.factory(deps, this.ctx);
       this.fault = undefined;
       closeSpan(obs, span, "ok");

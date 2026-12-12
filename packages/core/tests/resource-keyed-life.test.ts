@@ -32,6 +32,38 @@ const count = operation({
   run: ({ open }) => open.get(),
 });
 
+const level = data({ label: "life.cleanup.level", initial: 0 });
+const lastError = new Error("end 1");
+
+function throwingEnds(ends: number[], cause: unknown) {
+  return resource({
+    label: "life.cleanup",
+    config: {},
+    depends: { level },
+    factory: ({ level }, { defer }) => {
+      defer(() => {
+        ends.push(1);
+        throw lastError;
+      });
+      defer(() => {
+        ends.push(2);
+        throw cause;
+      });
+      defer(() => void ends.push(3));
+      return { level };
+    },
+  });
+}
+
+function thrownBy(call: () => void): unknown {
+  try {
+    call();
+  } catch (error) {
+    return error;
+  }
+  expect.unreachable("expected a cleanup error");
+}
+
 test("a resource with config is keyed, follows its source, ends, and is a span an op can read", async () => {
   const spans: string[] = [];
   const scope = createScope({ observe: { export: (s) => void spans.push(`${s.kind} ${s.name}`) } });
@@ -139,6 +171,124 @@ test("a scope close runs the ends of a build that still has a reader, last first
   await scope.close();
 
   expect(ends).toEqual(["second", "first"]);
+});
+
+test("the last stop runs every end and throws the first error, even undefined", async () => {
+  const ends: number[] = [];
+  const scope = createScope();
+  const stop = scope.resolve(throwingEnds(ends, undefined)).watch(() => undefined);
+
+  const error = thrownBy(stop);
+  stop();
+  await scope.close();
+
+  expect(error).toBeUndefined();
+  expect(ends).toEqual([3, 2, 1]);
+});
+
+test("a held reader gets a fresh value when it watches again after a throwing stop", async () => {
+  const scope = createScope();
+  const reader = scope.resolve(throwingEnds([], new Error("end 2")));
+  const stop = reader.watch(() => undefined);
+  const old = reader.get();
+
+  thrownBy(stop);
+  reader.watch(() => undefined);
+  const next = reader.get();
+  await scope.close();
+
+  expect(next).not.toBe(old);
+});
+
+test("a read inside an end cannot start the next build before the last end runs", async () => {
+  const steps: string[] = [];
+  const scope = createScope();
+  const item = resource({
+    label: "life.reentry",
+    config: {},
+    factory: (_, { defer }): number => {
+      steps.push("build");
+      defer(() => void steps.push("end"));
+      if (steps.length === 1) defer(() => reader.get());
+      return 1;
+    },
+  });
+  const reader = scope.resolve(item);
+  const stop = reader.watch(() => undefined);
+
+  stop();
+  reader.watch(() => undefined);
+  await scope.close();
+
+  expect(steps).toEqual(["build", "end", "build", "end"]);
+});
+
+test("a throwing source stop still lets later sources and the parent end in order", async () => {
+  const ends: string[] = [];
+  const source = (label: string, cause: unknown) =>
+    resource({
+      label,
+      config: {},
+      factory: (_, { defer }) => {
+        defer(() => {
+          ends.push(label);
+          throw cause;
+        });
+      },
+    });
+  const parent = resource({
+    label: "life.parent",
+    config: {},
+    depends: { first: source("first", undefined), second: source("second", lastError) },
+    factory: (_, { defer }) => {
+      defer(() => {
+        ends.push("parent");
+        throw lastError;
+      });
+      return {};
+    },
+  });
+  const scope = createScope();
+  const reader = scope.resolve(parent);
+  const stop = reader.watch(() => undefined);
+  const old = reader.get();
+
+  const error = thrownBy(stop);
+  reader.watch(() => undefined);
+  const next = reader.get();
+
+  expect(error).toBeUndefined();
+  expect(ends).toEqual(["first", "second", "parent"]);
+  expect(next).not.toBe(old);
+  await scope.close();
+});
+
+test("a rebuild runs every end and keeps the first error for the reader", async () => {
+  const ends: number[] = [];
+  const cause = new Error("end 2");
+  const scope = createScope();
+  const reader = scope.resolve(throwingEnds(ends, cause));
+  reader.watch(() => undefined);
+
+  scope.controller(level).set(1);
+  const error = thrownBy(() => reader.get());
+  await scope.close();
+
+  expect(error).toBe(cause);
+  expect(ends).toEqual([3, 2, 1]);
+});
+
+test("close reports every keyed end error in the order the ends ran", async () => {
+  const ends: number[] = [];
+  const cause = new Error("end 2");
+  const scope = createScope();
+  scope.resolve(throwingEnds(ends, cause)).watch(() => undefined);
+
+  const result = await scope.close({ graceful: true });
+
+  expect(result.status).toBe("success");
+  expect(result.teardownErrors).toEqual([cause, lastError]);
+  expect(ends).toEqual([3, 2, 1]);
 });
 
 test("a keyed resource with no end keeps its build when its last reader leaves", () => {
