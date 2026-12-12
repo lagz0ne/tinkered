@@ -1,7 +1,7 @@
 # Handoff: ui-v1
 
 Written 2026-12-09 by paseo-b47849a.
-Last change: 2026-12-12 10:50 UTC.
+Last change: 2026-12-12 10:55 UTC.
 Repo: `/home/rocky/dev/tinkered`.
 Mission page: `docs/missions/ui-v1.md`.
 Leads so far: paseo-b47849a.
@@ -42,12 +42,19 @@ Ship `@tinkered/ui` with its first component.
   An Opus writer works on the branch
   `core/rpc-type-names`, in the worktree
   `../tinkered-rpc-type-names`.
-  It has two commits and runs the gate.
-  Its brief: `brief-rpc-type-names.md` in
-  `~/work/tmp/2026-12-09-tinkered-ui-v1`.
-  Its report is its last message, in the
-  Paseo workspace
-  "tinkered: core/rpc-type-names (writer)".
+  It has two commits, and it is done.
+  Its gate passed after the rebase:
+  `w-rpc-gate3.log`.
+  Its brief and its report are in
+  `~/work/tmp/2026-12-09-tinkered-ui-v1`:
+  `brief-rpc-type-names.md` and
+  `writer-rpc-type-names-report.txt`.
+  No lead has read its code yet.
+- The writer found one more blocker.
+  An exported `rpc()` with a `bytes()` field
+  fails its type build with TS4023.
+  It is the ask leg `core-bytes`.
+  The card lands without it.
 - `ui/v1` is main plus one commit: `packages/ui`.
 - `ui/v1-old` holds the nine commits from
   before the docs landed. Each file of it is
@@ -65,6 +72,11 @@ mission road tinkered/ui-v1
 1. Read the writer's report. Check its
    branch: the names, the test and its red
    run, both sizes.
+   The sizes on main are 24305 B and 35236 B.
+   The card in `TODO.md` has older numbers:
+   fix its Verify line.
+   Add the writer's `bytes()` case as a row in
+   `docs/roadmap/core-feedback.md`.
 2. Start an Opus reviewer with
    `convention-review` on `main..HEAD` of the
    writer's branch. One fix round, by the
@@ -87,7 +99,7 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-Nothing, on 2026-12-12 10:50 UTC.
+One ask on the road: `core-bytes`.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
 
