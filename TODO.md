@@ -25,14 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
-  Owner: the `issues-zero` lead; Opus writer.
-  A key field holds a string, a finite number, a boolean or `null`.
-  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
-  One rule for a keyed cell, the ask of a remote read and the config of a keyed resource.
-  Next: starts when `core/built-promise-marked` is in Review.
-  Verify: tests that are red without the change, for each value in a cell, over the wire and as a config; both entries stay under their caps (+29 B and +40 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
-
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -124,12 +116,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
+- **core/key-scalars** — GitHub #129, ADR 0202 (Duke picked C on 2026-12-12).
   Owner: the `issues-zero` lead; Opus writer.
-  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
-  React's `use()` then reads a built resource with no suspend.
-  Next: the brief, then the writer.
-  Verify: a React browser test where a built resource shows with no fallback, red without the change; both entries stay under their caps (+38 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
+  A key field holds a string, a finite number, a boolean or `null`.
+  `undefined` in a key or a part raises `InvalidKey`. So does a key that is no string and no object.
+  One rule for a keyed cell, the ask of a remote read and the config of a keyed resource.
+  Next: the writer, in `../tinkered-key-scalars`.
+  Verify: tests that are red without the change, for each value in a cell, over the wire and as a config; both entries stay under their caps (+29 B and +40 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
 
 ## Review
 
@@ -140,14 +133,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: seven new tests and the Core ticket pass.
   [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
 
-- **site/telemetry-health-write** — GitHub #123.
-  Owner: the `issues-zero` lead.
-  The telemetry queue now makes its health write once a task, in a microtask.
-  A sink that runs while a keyed resource builds no longer hits `WriteInRead`.
-  The send at 64 records no longer sits behind a write that can throw.
-  Saved as `cc0b8f4c`. The reviewer said READY, with no finding.
-  Both new site tests failed on the old `queue.ts`.
-  Next: `ci` and `mutation` on the push, the same change in tinker-app, then the release.
+- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
+  Owner: the `issues-zero` lead; Opus writer.
+  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
+  React's `use()` then reads a built resource with no suspend.
+  Saved as `bfd41f53` and `b49d7bb9`. The reviewer said READY; the lead fixed its two doc findings.
+  All 7 new tests failed on the old code. The lead's `gate-land.sh` ended with fail=0.
+  Size: 24,441 of 24,684 B with no rpc, 35,372 of 35,513 B with rpc.
+  Next: `ci` and `mutation` on the push, then the release.
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
   The `ui-v1` lead owns the card.
@@ -215,6 +208,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **site/telemetry-health-write** — done 2026-12-12. GitHub #123, closed.
+  The telemetry queue makes its health write once a task, in a microtask.
+  Saved as `cc0b8f4c`. The reviewer said READY, with no finding.
+  Proof: both new site tests failed on the old `queue.ts`.
+  The lead's `gate-land.sh` ended with fail=0.
+  `ci` run 48980580242 and `mutation` run 48980580261 passed on `568f6f17`.
+  The same change is in tinker-app v0.29.1 (`b0f300f`). Its `gates` run 48992696236 passed.
+  No npm release: the fix is app code.
 
 - **skills/port-answers** — done 2026-12-12. GitHub #123, #125, #127, #128, #129, #130.
   Words only: the skills and READMEs say what the answers on those issues say.

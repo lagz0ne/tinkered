@@ -90,7 +90,7 @@
 - **`useData`** — Reactive read of a `data` cell via `useSyncExternalStore` over `watch`/`get`. `useData(cell)` returns the value; `useData(cell, selector, isEqual?)` subscribes to a slice via the with-selector shim.
 - **`useData(cell, { writable: true })`** — The same subscription plus the cell's `set`: `[value, set]` (or `[slice, set]` with a selector). An option, not a second hook.
 - **`useController`** — Returns a cell's full `DataController` (`get`/`set`/`update`/`watch`) for writes. A write-only component subscribes to nothing.
-- **`useResource`** — Suspends: returns a resource's built value, handing an async build to `use()` (a `<Suspense>` fallback shows; a rejected build throws to the error boundary). Query-like (ADR 0032).
+- **`useResource`** — Suspends: returns a resource's built value, handing an async build to `use()` (a `<Suspense>` fallback shows while the build runs; a build that has settled renders at once, ADR 0201; a rejected build throws to the error boundary). Query-like (ADR 0032).
 - **`useResource(handle, { suspense: false })`** — Query shape for a resource: `{ status, data, error, isPending, isSuccess, isError, refetch }`, never suspends or throws; `refetch` = release + rebuild (ADR 0032).
 - **`useResolve`** — Imperative, never suspends: react-query mutation shape for an operation — `resolve(input)` fires and forgets into `status/data/error/variables`, `resolveAsync(input)` returns the value or rejects, `reset()`, status booleans, `onSuccess/onError/onSettled` options (ADR 0032).
 - **`useRelease`** — Returns a thin `release(cellOrResource)` over `scope.release`, for retry/reset UIs (pairs with an error-boundary reset to rebuild a failed resource).

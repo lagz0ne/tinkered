@@ -30,7 +30,8 @@ changes.
 
 `useResource` on a built resource renders at
 once (#126, ADR 0201). Core marks a settled
-build's promise with React's thenable fields.
+build's promise with the fields React reads:
+`status`, `value` and `reason`.
 
 - Before, React's `use()` suspended once on
   each promise it had not seen, even a settled

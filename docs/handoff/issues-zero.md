@@ -114,37 +114,34 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   field holds a string, a finite number, a
   boolean or `null`, and `undefined` is
   refused (ADR 0202, #129).
+- #123 closed, 2026-12-12. The site's fix is
+  on main (`cc0b8f4c`, landed as `568f6f17`;
+  `ci` and `mutation` passed). Duke said yes
+  to the template push at 15:38 UTC: template
+  v0.29.1 holds the same fix (`b0f300f`).
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Five issues are open: #123, #124, #126,
-  #129 and #131.
+- Four issues are open: #124, #126, #129 and
+  #131.
 - The sweep heartbeat runs every 6 hours.
-- #123: the site's fix is on main (`cc0b8f4c`,
-  landed as `568f6f17`). `ci` and `mutation`
-  passed on it. The card is in Review.
-- #123, the template: the same fix is on the
-  branch `land-0291`, in the hub folder under
-  `tinker-app-health/`. Three commits, version
-  0.29.1. The lead's gate passed
-  (`wtpl/lead-gate.log`). It is not pushed. A
-  push tags a template release, so it waits
-  for Duke's go.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
 - #126: `core/built-promise-marked` is in
-  Doing, with its writer, in
-  `../tinkered-built-promise`. The brief is
-  `brief-126.md` in the hub folder.
-- #129: `core/key-scalars` is Ready (ADR
-  0202). It starts when the #126 card is in
-  Review. The trial is in the hub folder under
-  `triage/wt-key-c/`.
+  Review (`bfd41f53`, `b49d7bb9`). The
+  reviewer said READY. Next: `ci` and
+  `mutation` on the push, the bump, then name
+  the release on #126 and close it.
+- #129: `core/key-scalars` is in Doing (ADR
+  0202). The brief is `brief-129.md` in the hub
+  folder; the trial patch is
+  `trial-129c.patch`. The writer works in
+  `../tinkered-key-scalars`.
 - #131: on `bunSqlite`, `db` and `tx` are one
   connection. A read connection is a question
   for Duke. The `reportError` option is not in
@@ -218,6 +215,10 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - The template `lagz0ne/tinker-app` is pinned
   to Tinker 0.36. A clone is in the hub folder
   under `tinker-app/`.
+- A push from that clone needs the owner's
+  name in the URL, as the main checkout's
+  remote has it. Without it git takes another
+  account and the push gets a 403.
 - Send a gate's output to a file
   (`> gate.log 2>&1`). A failed run's output
   is cut in the tool, and the cause is lost.
