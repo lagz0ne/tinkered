@@ -111,18 +111,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/notes-mutation** — Fix the red UI job on main.
-  The `ui-v1` lead owns the card with an Opus writer.
-  Next, check how the runner treats a broken import.
-  Verify the UI score reaches 85 with all source included.
-  Keep all 43 changes in the check.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **ui/notes-mutation** — The first UI run scored 76.74.
+  The `ui-v1` lead owns the card with an Opus writer.
+  Run the test command so a broken import fails the run.
+  Next, check the new `ui-command` job on main.
+  Verify all 43 changes and a score of at least 85.
 
 - **ui/package** — Mission `ui-v1`, ADR 0200.
   Owner is the `ui-v1` lead.

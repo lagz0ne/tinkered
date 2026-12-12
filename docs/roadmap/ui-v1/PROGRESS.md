@@ -54,3 +54,15 @@ All eight UI tests, the workspace tests,
 `vp check`, prose, skills and all 22 checks
 in `pnpm validate` passed.
 The mutation job runs in CI.
+
+## Notes mutation
+
+[The first UI run](https://github.com/lagz0ne/tinkered/actions/runs/48970373243/job/150619730702)
+caught 33 of 43 changes.
+Even an empty RPC contract survived.
+A broken import can stop test collection.
+The Vitest runner reads individual test results.
+The command runner checks the exit code
+of the whole test command.
+A new job name gives this run a fresh cache.
+The score must still reach 85.
