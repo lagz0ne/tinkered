@@ -1,0 +1,46 @@
+# UI v1 progress
+
+## Core type names
+
+Duke approved the 12 names on 2026-12-12.
+The Opus reviewer cleared `b6239e9e`.
+Core exports the types from its main entry.
+The names under `transport` still work.
+
+With the names removed, the consumer in
+`scripts/check-core-entries.mjs` failed
+with 33 errors TS2883.
+It passed with the names back.
+The notes package on Core 0.43.0 showed the
+same 33 errors.
+
+The size check measured 24305 B gzip
+without rpc and 35236 B with rpc.
+Both matched main at `7aae8a50`.
+The strict style check found the same
+old issues in both trees.
+Jev had no key.
+
+An exported `rpc()` with an upload still
+fails with TS4023.
+See [Core feedback](../core-feedback.md).
+
+## UI package
+
+The notes example uses the two public entries.
+The server requires the app's guard.
+Making it optional broke the type test.
+The trace test follows a call to the server.
+A refused call stops at the guard.
+The graph check failed before the trace test
+and passed with it.
+
+The Opus reviewer cleared the UI fix round.
+All eight tests passed.
+The strict style check passed.
+A separate app used the built Core and UI.
+Node loaded both UI entries.
+TypeScript checked both install lines
+with `skipLibCheck` off.
+The package stays private until Duke approves
+the first publish.
