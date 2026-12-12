@@ -138,13 +138,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
-  Owner: Core review lead, Astra 6.3 high.
-  The reviewer cleared the held reader fix.
-  Next: check the push and mutation run on main.
-  Verify: seven new tests and the Core ticket pass.
-  [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -163,7 +156,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   The `ui-v1` lead owns this card.
   The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
   The model passed review at `86ea9291`.
-  Next, wait for Duke on ADR 0202 before the first editor test.
+  Next, wait for Duke on ADR 0203 before the first editor test.
   Keep a failed draft and refuse a second submit during a save.
   Verify the form and edit dialog through both public entries.
   A test with no DOM must reach every exit.
@@ -278,6 +271,13 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   `ci` run 48980580242 and `mutation` run 48980580261 passed on `568f6f17`.
   The same change is in tinker-app v0.29.1 (`b0f300f`). Its `gates` run 48992696236 passed.
   No npm release: the fix is app code.
+
+- **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
+  The reviewer cleared the held reader fix.
+  Seven new tests and the Core ticket passed.
+  [CI 48981940713](https://github.com/lagz0ne/tinkered/actions/runs/48981940713) passed on `3fadb7cf`.
+  All 22 jobs in [mutation 48981940860](https://github.com/lagz0ne/tinkered/actions/runs/48981940860) passed.
+  [Checks](docs/roadmap/keyed-cleanup/PROGRESS.md).
 
 - **skills/port-answers** — done 2026-12-12. GitHub #123, #125, #127, #128, #129, #130.
   Words only: the skills and READMEs say what the answers on those issues say.

@@ -1,4 +1,4 @@
-# 0202 The issue editor keeps the draft until save is confirmed
+# 0203 The issue editor keeps the draft until save is confirmed
 
 Date: 2026-12-12. Status: proposed.
 Builds on ADR 0200 decisions 3 to 6.

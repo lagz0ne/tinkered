@@ -185,7 +185,7 @@ taking a new version on a stale answer
 all passed the same checks.
 Those checks could not prove the design.
 
-[Proposed ADR 0202](../../decisions/0202-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+[Proposed ADR 0203](../../decisions/0203-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 adds a deadline and separates the fault kinds.
 The UI server owns the version check and write.
 The app supplies the team guard.
@@ -234,7 +234,7 @@ The reviewer cleared all nine findings at `86ea9291`.
 
 ## Issue editor writer brief
 
-After Duke accepts ADR 0202, use the
+After Duke accepts ADR 0203, use the
 [fixed brief](../contributor-brief.md) and
 [the checked paths](../../states/issue-editor/README.md).
 Start with `packages/ui/tests/issue-editor.test.ts`.
