@@ -1,0 +1,73 @@
+---
+title: "A keyed end throws (ADR 0157 d5)"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks EndBeforeNextBuild or EndsRunLastFirst or NoEndedValueOnRejoin or SourcesStopOnLeave
+    lg1: Path to the EndBeforeNextBuild or EndsRunLastFirst or NoEndedValueOnRejoin or SourcesStopOnLeave bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: watching
+  s1: ending, close
+  s2: ending, rebuild
+  s3: stopping, leave, stopped 0
+  s4: ended, leave, stopped 1, a cleanup threw
+  s5: ending, close, 3
+  s6: ending, rebuild, 3
+  s7: stopping, leave, stopped 1
+  s8: ending, leave, stopped 2
+  s9: ending, close, 3 2
+  s10: ending, close, 3 2, a cleanup threw
+  s11: ending, rebuild, 3 2
+  s12: ending, rebuild, 3 2, a cleanup threw
+  s13: stale, leave, stopped 1, a cleanup threw
+  s14: ending, leave, stopped 2, 3
+  s15: ended, close, 3 2 1
+  s16: ended, close, 3 2 1, a cleanup threw
+  s17: ended, rebuild, 3 2 1
+  s18: ended, rebuild, 3 2 1, a cleanup threw
+  s19: ending, leave, stopped 2, 3 2
+  s20: ending, leave, stopped 2, 3 2, a cleanup threw
+  s21: ended, leave, stopped 2, 3 2 1
+  s22: ended, leave, stopped 2, 3 2 1, a cleanup threw
+  s23: fresh, leave, stopped 2, 3 2 1
+  s24: fresh, leave, stopped 2, 3 2 1, a cleanup threw
+  [*] --> s0
+  s0 --> s1: Start
+  s0 --> s2: Start
+  s0 --> s3: Start
+  s1 --> s5: RunEnd
+  s2 --> s6: RunEnd
+  s3 --> s4: StopSource
+  s3 --> s7: StopSource
+  s4 --> s13: WatchAgain
+  s5 --> s9: RunEnd
+  s5 --> s10: RunEnd
+  s6 --> s11: RunEnd
+  s6 --> s12: RunEnd
+  s7 --> s8: StopSource
+  s8 --> s14: RunEnd
+  s9 --> s15: RunEnd
+  s10 --> s16: RunEnd
+  s11 --> s17: RunEnd
+  s12 --> s18: RunEnd
+  s14 --> s19: RunEnd
+  s14 --> s20: RunEnd
+  s19 --> s21: RunEnd
+  s20 --> s22: RunEnd
+  s21 --> s23: WatchAgain
+  s22 --> s24: WatchAgain
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s3 bugPath
+  class s4 breaks
+  class s4 bugPath
+  class s7 bugPath
+  class s8 breaks
+  class s8 bugPath
+  class s13 breaks
+  class s13 bugPath
+  class s14 breaks
+  class s19 breaks
+  class s20 breaks

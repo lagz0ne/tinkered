@@ -4,43 +4,54 @@ title: "A keyed end throws (ADR 0157 d5)"
 stateDiagram-v2
   s0: watching
   s1: ending, close
-  s2: ending, leave
-  s3: ending, rebuild
+  s2: ending, rebuild
+  s3: stopping, leave, stopped 0
   s4: ending, close, 3
-  s5: ending, leave, 3
-  s6: ending, rebuild, 3
-  s7: ending, close, 3 2
-  s8: ending, close, 3 2, end 2 threw
-  s9: ending, leave, 3 2
-  s10: ending, leave, 3 2, end 2 threw
-  s11: ending, rebuild, 3 2
-  s12: ending, rebuild, 3 2, end 2 threw
-  s13: ended, leave, 3 2 1
-  s14: ended, leave, 3 2 1, end 2 threw
-  s15: ended, close, 3 2 1
-  s16: ended, close, 3 2 1, end 2 threw
-  s17: ended, rebuild, 3 2 1
-  s18: ended, rebuild, 3 2 1, end 2 threw
-  s19: fresh, leave, 3 2 1
-  s20: fresh, leave, 3 2 1, end 2 threw
+  s5: ending, rebuild, 3
+  s6: stopping, leave, stopped 1
+  s7: stopping, leave, stopped 1, a cleanup threw
+  s8: ending, close, 3 2
+  s9: ending, close, 3 2, a cleanup threw
+  s10: ending, rebuild, 3 2
+  s11: ending, rebuild, 3 2, a cleanup threw
+  s12: ending, leave, stopped 2
+  s13: ending, leave, stopped 2, a cleanup threw
+  s14: ended, close, 3 2 1
+  s15: ended, close, 3 2 1, a cleanup threw
+  s16: ended, rebuild, 3 2 1
+  s17: ended, rebuild, 3 2 1, a cleanup threw
+  s18: ending, leave, stopped 2, 3
+  s19: ending, leave, stopped 2, 3, a cleanup threw
+  s20: ending, leave, stopped 2, 3 2
+  s21: ending, leave, stopped 2, 3 2, a cleanup threw
+  s22: ended, leave, stopped 2, 3 2 1
+  s23: ended, leave, stopped 2, 3 2 1, a cleanup threw
+  s24: fresh, leave, stopped 2, 3 2 1
+  s25: fresh, leave, stopped 2, 3 2 1, a cleanup threw
   [*] --> s0
   s0 --> s1: Start
   s0 --> s2: Start
   s0 --> s3: Start
   s1 --> s4: RunEnd
   s2 --> s5: RunEnd
-  s3 --> s6: RunEnd
-  s4 --> s7: RunEnd
+  s3 --> s6: StopSource
+  s3 --> s7: StopSource
   s4 --> s8: RunEnd
-  s5 --> s9: RunEnd
+  s4 --> s9: RunEnd
   s5 --> s10: RunEnd
-  s6 --> s11: RunEnd
-  s6 --> s12: RunEnd
-  s7 --> s15: RunEnd
-  s8 --> s16: RunEnd
-  s9 --> s13: RunEnd
-  s10 --> s14: RunEnd
+  s5 --> s11: RunEnd
+  s6 --> s12: StopSource
+  s7 --> s13: StopSource
+  s8 --> s14: RunEnd
+  s9 --> s15: RunEnd
+  s10 --> s16: RunEnd
   s11 --> s17: RunEnd
   s12 --> s18: RunEnd
-  s13 --> s19: WatchAgain
-  s14 --> s20: WatchAgain
+  s13 --> s19: RunEnd
+  s18 --> s20: RunEnd
+  s18 --> s21: RunEnd
+  s19 --> s21: RunEnd
+  s20 --> s22: RunEnd
+  s21 --> s23: RunEnd
+  s22 --> s24: WatchAgain
+  s23 --> s25: WatchAgain

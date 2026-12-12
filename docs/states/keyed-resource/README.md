@@ -506,10 +506,15 @@ statechart KeyedResource.tla \
 One build registered three ends.
 The middle one can throw.
 The build ends on last leave, a change or close.
-ADR 0157 d5 gives both rules.
+At last leave the reader stops two sources.
+The first stop can throw too.
+ADR 0157 d5 gives these rules.
 
 - **EndsRunLastFirst**. All three ends run once,
   in order 3, 2, 1.
+- **SourcesStopOnLeave**. Last leave stops both sources.
+- **EndBeforeNextBuild**. A read during cleanup
+  cannot start the next build.
 - **NoEndedValueOnRejoin**. A held reader
   cannot reuse a value that ended on last leave.
 
@@ -519,19 +524,28 @@ End 2 threw.
 It skipped end 1 and the reset of the saved inputs.
 The same reader watched again and got the closed object.
 
-The [old path](cleanup-before.mmd) breaks both rules.
-It has 18 states.
-The [fixed path](cleanup.mmd) has 21 states and no breaks.
+If a source stop threw, the next source stayed live.
+The reader skipped its own ends too.
+The [old path](cleanup-before.mmd) has 22 states
+and breaks three rules.
+[Clearing inputs early](cleanup-early.mmd) adds a fourth break.
+A read inside an end can start a build too soon.
+The [fixed path](cleanup.mmd) has 26 states and no breaks.
+Stop every source before the reader runs its own ends.
+Clear inputs after the ends run, even on a throw.
 The model checks order and reuse.
 The package tests check which error the caller gets.
 
 Run from this folder.
-The first command exits 1.
-The second exits 0.
+The first two commands exit 1.
+The last exits 0.
 
 ```sh
 statechart KeyedCleanup.tla \
   --config cleanup-before.cfg \
+  --view cleanup-view.ts --out "$(mktemp -d)"
+statechart KeyedCleanup.tla \
+  --config cleanup-early.cfg \
   --view cleanup-view.ts --out "$(mktemp -d)"
 statechart KeyedCleanup.tla \
   --config cleanup.cfg \

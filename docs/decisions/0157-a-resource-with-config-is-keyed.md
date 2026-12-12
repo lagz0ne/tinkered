@@ -140,7 +140,9 @@ At close, ADR 0027 puts the errors in
 ```mermaid
 stateDiagram-v2
   [*] --> Live
-  Live --> Drain: last leave, rebuild or close
+  Live --> StopSources: last leave
+  StopSources --> Drain: all stops tried
+  Live --> Drain: rebuild or close
   Drain --> Drain: run the next end, even after a throw
   Drain --> Dropped: last leave
   Drain --> Closed: scope closes
