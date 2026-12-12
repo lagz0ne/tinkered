@@ -12,7 +12,7 @@ metadata:
     a slot, a keyed resource wraps the backend.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.44.1'
+  library_version: '0.45.0'
 requires:
   - core
   - capsule
