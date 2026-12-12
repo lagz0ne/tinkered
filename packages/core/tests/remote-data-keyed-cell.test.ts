@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, rpc, transport } from "@/main";
+import { createScope, data, isError, operation, remoteData, rpc, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -289,6 +289,30 @@ test("a part with a boolean or a null field is asked over the wire and comes bac
 
   expect(readers.map((reader) => reader.get().map((j) => j.id))).toEqual([["a"], ["a"]]);
   for (const stop of stops) stop();
+});
+
+test("a status of a part or a window with undefined, or of a bare key, raises InvalidKey (#129)", () => {
+  const reads = [
+    () => board.status(board.tasks.where({ project: undefined })),
+    () => board.status(board.tasks.where({ project: "p1" }, { limit: undefined } as never)),
+    () => board.status(board.tasks.of(true as never)),
+  ];
+
+  const payloads = reads.map((read) => {
+    try {
+      read();
+    } catch (error) {
+      if (!isError(error, "InvalidKey")) throw error;
+      return error.payload;
+    }
+    return undefined;
+  });
+
+  expect(payloads).toEqual([
+    { label: "task.items", field: "project" },
+    { label: "task.items", field: "limit" },
+    { label: "task.items", field: "" },
+  ]);
 });
 
 test("a part names one slot whatever the order of its fields", async () => {

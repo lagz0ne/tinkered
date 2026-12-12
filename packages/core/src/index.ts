@@ -1,6 +1,7 @@
 import { isError, makeError, raise } from "./errors";
 import { causesOf, closeOrigin, failureKind, originOf, raiseFrom, stampOrigin } from "./errors";
 import type { Origin, RunResult } from "./errors";
+import { keyText } from "./key-text";
 import type { presetSym } from "./preset-symbol";
 import { refusedBrand } from "./refused-symbol";
 import { streamKeys } from "./stream-keys";
@@ -8483,23 +8484,6 @@ type KeyedRead = {
  * the call that leaves the part. remoteData asks the server for the part here (ADR 0137). */
 type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) => () => void;
 
-/** A key or a part as text: fields sorted, then JSON, as TanStack Query does. Keyed data and a
- * keyed resource's config share it (ADR 0135, 0150). JSON writes `undefined` in a list, `NaN`
- * and `Infinity` as `null`, so each raises rather than name the member of `null` (ADR 0202). */
-function keyText(label: string, key: Data.Key): string {
-  if (typeof key === "string") return JSON.stringify(key);
-  if (typeof key !== "object" || key === null) raise("InvalidKey", { label, field: "" });
-
-  const fields = Object.keys(key).sort();
-  for (const field of fields) {
-    const value: unknown = key[field];
-    if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
-      raise("InvalidKey", { label, field });
-    }
-  }
-  return JSON.stringify(fields.map((field) => [field, key[field]]));
-}
-
 /** A keyed cell's rules (ADR 0135, 0138): how a member is admitted, how a key is written as
  * text, and the index each value of the cell carries. The value of the cell stays a plain list
  * of members, so every single-cell path (layers, namespaces, presets, hooks) carries it as is. */
@@ -9084,7 +9068,12 @@ function partOf(label: string, field: string, value: unknown): unknown {
   if (!isEdge(value) || value.kind !== "read") return raise("InvalidKey", { label, field });
 
   const read = value as unknown as Data.Read<unknown>;
-  return [idOf(read.cell), read.read, keyText(label, read.part), read.window];
+  return [
+    idOf(read.cell),
+    read.read,
+    keyText(label, read.part),
+    read.window && keyText(label, read.window),
+  ];
 }
 
 /** One entry of a keyed resource (ADR 0150): one per unit and per config as text, on one layer. It

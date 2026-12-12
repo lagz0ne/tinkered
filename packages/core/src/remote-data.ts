@@ -1,6 +1,7 @@
 import { isError, raise } from "./errors";
 import { capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
+import { keyText } from "./key-text";
 import { channel, rpc } from "./rpc";
 import type { RpcFault } from "./rpc";
 import * as z from "./rpc-shape";
@@ -1373,9 +1374,14 @@ export function remoteData<const D extends Cells>(cells: D) {
         : undefined,
     /** The state of a keyed read's part (ADR 0139 1): `useData(board.status(read))`. A watch of
      * it holds the part, as a reader does; a `get()` holds nothing (ADR 0164). Undefined while
-     * no one holds the part. */
+     * no one holds the part. The part and the window pass the key rule first: a watch asks for
+     * the part, and JSON would drop an `undefined` field (ADR 0202). */
     status: (read: Data.Read<unknown>) => {
       const key = Object.keys(made).find((k) => made[k] === read.cell)!;
+      const { label } = cells[key]!;
+      keyText(label, read.part);
+      if (read.window) keyText(label, read.window);
+
       const watched: StatusKey = { at: partSlot(key, read), [holding]: { key, read } };
       return states.of(watched);
     },

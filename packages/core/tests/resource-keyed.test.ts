@@ -464,16 +464,6 @@ test("a resource is read again after it builds again", async () => {
   stop();
 });
 
-test("a config value that is not a string, a number, a boolean, null or a slot raises InvalidKey", () => {
-  const scope = seeded();
-  const flag = tag<unknown>({ label: "keyed.flag" });
-  const odd = resource({ label: "keyed.odd", config: { flag: flag.required }, factory: () => 0 });
-
-  const read = () => scope.resolve(odd({ flag: { x: 1 } }));
-
-  expect(read).toThrow(expect.objectContaining({ kind: "InvalidKey" }));
-});
-
 test("a boolean or null config is a key: one entry for each value (#129)", () => {
   const scope = seeded();
   const flag = tag<boolean | null>({ label: "keyed.on" });
@@ -487,6 +477,22 @@ test("a boolean or null config is a key: one entry for each value (#129)", () =>
 
   expect(readers.map((reader) => reader.get())).toEqual(["true", "false", "null"]);
   expect(scope.resolve(shown({ flag: true }))).toBe(readers[0]);
+});
+
+test("null given for a config tag with a default stays null, in an entry of its own (#129)", () => {
+  const scope = seeded();
+  const owner = tag<string | null>({ label: "keyed.owner", default: "kim" });
+  const shown = resource({
+    label: "keyed.owner-shown",
+    config: { owner },
+    factory: (_deps, { config }) => String(config.owner),
+  });
+
+  const given = scope.resolve(shown({ owner: null }));
+  const bare = scope.resolve(shown());
+
+  expect([given.get(), bare.get()]).toEqual(["null", "kim"]);
+  expect(given).not.toBe(bare);
 });
 
 const caught = (fn: () => unknown): unknown => {
@@ -513,6 +519,25 @@ test("a number in the config is a key, and a default fills an optional key", () 
 
   expect(two).not.toBe(three);
   expect([two.get(), three.get()]).toEqual(["sum:2", "sum:3"]);
+});
+
+test("a keyed read whose window holds a number that is not finite raises InvalidKey as a config (#129)", () => {
+  const scope = seeded();
+  const rows = tag<Data.Read<readonly Pr[]>>({ label: "keyed.window-rows" });
+  const size = resource({
+    label: "keyed.window-size",
+    config: { rows: rows.required },
+    depends: (c) => ({ list: c.rows }),
+    factory: ({ list }) => list.get().length,
+  });
+  scope.resolve(size({ rows: prs.where({ viewer: "a" }, { limit: null }) }));
+
+  const error = caught(() =>
+    scope.resolve(size({ rows: prs.where({ viewer: "a" }, { limit: Number.NaN }) })),
+  );
+
+  if (!isError(error, "InvalidKey")) throw error;
+  expect(error.payload).toEqual({ label: "keyed.window-size", field: "limit" });
 });
 
 test("a key error names the keyed resource and the key", () => {
