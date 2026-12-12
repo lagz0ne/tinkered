@@ -35,24 +35,22 @@ Ship `@tinkered/ui` with its first component.
   `scripts/check-core-entries.mjs` failed
   without the exports and passed with them.
 
+- Core and the private notes package passed CI.
+  The first notes mutation run missed import errors.
+  The command runner passed at 95.35.
+- The stylesheet passed CI and mutation.
+  Six browser tests cover both hosts and two themes.
+- Duke approved the upload fix on 2026-12-12.
+  `bytes()` keeps the limits at run time.
+  Both exports now build their types.
+  The old ledger check can pass without this.
+  Use the consumer test in
+  `scripts/check-core-entries.mjs`.
+
 ## In flight
 
-- Core passed CI and mutation.
-- The private notes package is on main.
-  Its first mutation run missed import errors.
-  The command runner passed at 95.35.
-- The stylesheet uses one plain CSS file.
-  The browser test passed on both hosts.
-  See the road for its CI state.
-  Use the worktree `../tinkered-ui-v1`.
-- An upload in an exported `rpc()` still
-  gives TS4023.
-  See the first example in
-  `docs/roadmap/core-feedback.md`.
-  The old ledger check on `core-bytes` can
-  pass while the example fails.
-  Confirm the answer and run the example.
-  The notes and issue form need no upload.
+Use `../tinkered-ui-v1` for the issue form.
+See the ledger for checks still running.
 
 In the ledger:
 
@@ -74,7 +72,7 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-One ask on the road: `core-bytes`.
+Check the road for open questions.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
 

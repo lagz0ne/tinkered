@@ -112,6 +112,10 @@ reads, the protocol options.
   A zod object takes only zod fields, as multer keeps its
   limits beside the form's fields.
   Core still checks that the value is bytes.
+  `bytes()` returns the field's own type `S`.
+  The private mark stays on the field at run time.
+  A package can export the contract without
+  naming the mark in its types.
 - A bad rpc output now raises Core's `SchemaRejected`
   (`payload.issues`), not a `ZodError`.
 - The size build renames private fields.

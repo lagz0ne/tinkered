@@ -1,10 +1,11 @@
 # Core feedback from authoring
 
-## A contract with an upload still fails its type build — 2026-12-12
+## An upload blocked the type build — 2026-12-12
 
 The `ui-v1` writer and reviewer found a second
 case while checking `core/rpc-type-names`.
-Duke's answer is open on `core-bytes`.
+Duke approved the field type on 2026-12-12.
+`core/bytes-field-type` fixes both reports.
 
 Build this export with declarations on.
 Use Core's built files and TypeScript 7.
@@ -23,15 +24,15 @@ export const api = rpc({
 });
 ```
 
-TS4023 says it cannot name `limitKey`.
-The return type in `packages/core/src/rpc.ts`
-includes that private symbol.
-The 12 transport names fix TS2883 only.
+Before the fix, TS4023 said it could
+not name the private symbol `limitKey`.
+The 12 transport names fixed TS2883 only.
 
-Proposal for Duke — return `S` in the type.
-Keep the mark on the field at run time.
-Core reads it to check the upload limits.
-The notes example and issue form have no upload.
+Now `bytes()` returns `S` in the type.
+Core still reads the mark at run time
+to check the upload limits.
+The consumer test builds both a field
+and a contract that uses it.
 
 ## A package cannot build types for an exported `rpc()` — 2026-12-09
 
@@ -1475,19 +1476,14 @@ State: open, first asker.
 
 Found on `skills/late-shapes` (GitHub #120).
 
-- `bytes()` returns its schema with a mark. The
-  mark's key, `limitKey`, is not exported.
-- The writer saw Core's build fail on a test
-  kit file that exports an `rpc()` contract
-  with a marked input: TS4023, the name
-  `limitKey` "cannot be named".
-- The way round: give the marked input the
-  type of the unmarked one, as
-  `tests/kit/late-contract.ts` does.
-- Not run: an app package that emits
-  declarations and exports a contract with
-  `bytes(z.custom())`.
-- Ask: export the mark's type, or have
-  `bytes()` return the schema's own type.
+The test kit once gave its marked input
+the type of the unmarked input to avoid
+TS4023 on `limitKey`.
 
-State: open, first asker.
+`core/bytes-field-type` answered this on
+2026-12-12.
+`tests/kit/late-contract.ts` now exports
+the contract without that extra type.
+The test in `scripts/check-core-entries.mjs`
+also builds an app export with a
+`bytes(z.custom<RpcBody>(), { max: 64 })` field.

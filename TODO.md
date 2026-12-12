@@ -111,14 +111,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
-  Duke approved the field type on 2026-12-12.
-  Owner is the `ui-v1` lead with an Opus writer.
-  Next, reproduce TS4023 in the consumer test and return `S` from `bytes()`.
-  Keep the mark and all upload checks at run time.
-  Verify the consumer declarations and the upload tests.
-  Run the Core ticket check and the public examples.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -126,11 +118,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
+- **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
   The `ui-v1` lead owns the card.
-  Six browser tests cover both hosts, both load orders and two themes.
+  The reviewer cleared `84f096cc`.
+  Both exports now build without TS4023.
   Next, verify CI and mutation on the push.
-  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#stylesheet).
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#upload-declarations).
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -191,6 +184,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
+  Six browser tests passed on both hosts with both load orders and two themes.
+  CI and [mutation 48972320091](https://github.com/lagz0ne/tinkered/actions/runs/48972320091) passed on `6bc8113a`.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#stylesheet).
 
 - **ui/package** and **ui/notes-mutation** — Mission `ui-v1`, ADR 0200.
   The `ui-v1` lead owns both cards.

@@ -25,9 +25,28 @@ All 22 checks in `pnpm validate` passed
 on Node 26.13.1.
 [Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) passed.
 
-An exported `rpc()` with an upload still
-fails with TS4023.
-See [Core feedback](../core-feedback.md).
+## Upload declarations
+
+Duke approved the field type on 2026-12-12.
+The Opus reviewer cleared `84f096cc`.
+The [two reports](../core-feedback.md)
+had one cause.
+The return type named a private symbol.
+
+The consumer test failed with TS4023 for
+both `file` and `uploads` before the fix.
+Both build now.
+The test kit also emits the type of
+`notesApi` without its old workaround.
+
+SCIP found one fewer use of `limitKey` in
+`rpc.ts` and no change to uses of `bytes`.
+The assignment and both reads stayed.
+The 13 Core upload and late schema tests
+and 44 Bun upload and server tests passed.
+The strict check found the same old rules
+failing on main and the branch.
+Jev had no key.
 
 ## UI package
 
@@ -74,6 +93,9 @@ The two survivors set the list label and mode
 to empty strings.
 
 ## Stylesheet
+
+[CI 48972320053](https://github.com/lagz0ne/tinkered/actions/runs/48972320053) and
+[mutation 48972320091](https://github.com/lagz0ne/tinkered/actions/runs/48972320091) passed.
 
 The package copies one plain CSS file.
 The app imports `@tinkered/ui/style.css` once.
