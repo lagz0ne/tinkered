@@ -25,13 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
-  Owner: the `issues-zero` lead; Opus writer.
-  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
-  React's `use()` then reads a built resource with no suspend.
-  Next: starts when `site/telemetry-health-write` is in Review.
-  Verify: a React browser test where a built resource shows with no fallback, red without the change; both entries stay under their caps (+38 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
-
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -123,17 +116,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **site/telemetry-health-write** — GitHub #123.
+- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
   Owner: the `issues-zero` lead; Opus writer.
-  The telemetry queue writes its health cell from a sink.
-  A sink can run while a keyed resource builds for a reader.
-  Core refuses that write (`WriteInRead`) and drops the throw.
-  So the health cell goes stale, and the send at 64 records is skipped.
-  Fix: one health write for each task, in a microtask.
-  Next: the writer, then the reviewer, then the same change in tinker-app.
-  Verify: a site test that is red without the fix; `vp check` and the site tests pass.
+  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
+  React's `use()` then reads a built resource with no suspend.
+  Next: the brief, then the writer.
+  Verify: a React browser test where a built resource shows with no fallback, red without the change; both entries stay under their caps (+38 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
 
 ## Review
+
+- **site/telemetry-health-write** — GitHub #123.
+  Owner: the `issues-zero` lead.
+  The telemetry queue now makes its health write once a task, in a microtask.
+  A sink that runs while a keyed resource builds no longer hits `WriteInRead`.
+  The send at 64 records no longer sits behind a write that can throw.
+  Saved as `cc0b8f4c`. The reviewer said READY, with no finding.
+  Both new site tests failed on the old `queue.ts`.
+  Next: `ci` and `mutation` on the push, the same change in tinker-app, then the release.
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
   The `ui-v1` lead owns the card.
