@@ -265,19 +265,15 @@ try {
 
   const typescript = realpathSync(join(coreModules, "typescript"));
   const tsc = join(typescript, JSON.parse(readFileSync(join(typescript, "package.json"))).bin.tsc);
-  const started = performance.now();
   const build = spawnSync(process.execPath, [tsc, "-p", consumer, "--pretty", "false"], {
     encoding: "utf8",
   });
-  const took = Math.round(performance.now() - started);
   assert.equal(
     build.status,
     0,
     `a package that exports rpc() and remoteData() must build its types:\n${build.stdout}${build.stderr}`,
   );
-  console.log(
-    `core types: a package that exports rpc() and remoteData() builds its types (${took} ms)`,
-  );
+  console.log("core types: a package that exports rpc() and remoteData() builds its types");
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }
