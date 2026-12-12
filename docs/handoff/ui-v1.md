@@ -64,8 +64,15 @@ mission road tinkered/ui-v1
 1. Finish the open checks in the ledger.
    Keep the UI package private.
 2. Build the issue form and edit dialog.
-   Check the cost of each key before picking
-   how to store the draft.
+   Keep the draft current on each key.
+   Save on submit.
+   Read the draft check in
+   `docs/roadmap/ui-v1/PROGRESS.md`.
+   The template can move an issue.
+   It has no title update yet.
+   Do not edit the template without Duke.
+   The next test is
+   `packages/ui/tests/issue-editor.test.ts`.
 3. Use a Core release with the new names
    before the template step.
    Duke approved one for the names.

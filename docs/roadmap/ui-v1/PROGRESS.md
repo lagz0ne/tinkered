@@ -118,3 +118,34 @@ against the built package.
 The mutation job changes TypeScript only.
 Its sandbox has no built stylesheet.
 It runs all eight notes tests.
+
+## Draft check
+
+Queue job `86f66df6e638` ran 61 rounds.
+The probe used `drafts.typeDraft` from
+`examples/react/form.tsx` through Bun.
+It typed a 40-character title 1,000 times.
+Both sides checked each final title and
+then cleared it.
+
+- A wrote once when the field lost focus.
+- B wrote on each key.
+- The queue said `b is slower`.
+
+Keep the draft in one cell on each key.
+The extra cost per key was small in this
+check of the operation alone.
+Submitting without leaving the field
+must read the last key too.
+Only submit writes to the server.
+Check actual typing again with the view.
+The probe did not render React or a page.
+
+The template at `b5854e44` has
+`issue.create` and `issue.move`.
+It has no call to change a title.
+A move checks team membership before reading.
+It uses the version the editor saw.
+A stale version or a missing issue gets
+its own answer.
+Keep those checks in the editor design.
