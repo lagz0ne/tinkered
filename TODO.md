@@ -123,6 +123,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **site/telemetry-health-write** — GitHub #123.
+  Owner: the `issues-zero` lead; Opus writer.
+  The telemetry queue writes its health cell from a sink.
+  A sink can run while a keyed resource builds for a reader.
+  Core refuses that write (`WriteInRead`) and drops the throw.
+  So the health cell goes stale, and the send at 64 records is skipped.
+  Fix: one health write for each task, in a microtask.
+  Next: the writer, then the reviewer, then the same change in tinker-app.
+  Verify: a site test that is red without the fix; `vp check` and the site tests pass.
+
 ## Review
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
