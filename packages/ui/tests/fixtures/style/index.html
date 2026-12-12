@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A host app</title>
+    <script type="module" src="/app.ts"></script>
+  </head>
+  <body>
+    <h1 id="host-heading">The host's own page</h1>
+    <button id="host-button" class="bg-primary text-primary-foreground rounded-md px-4 py-2">
+      The host's button
+    </button>
+    <input id="host-input" class="border-input rounded-md border px-3 py-1" />
+
+    <div data-tk class="tk-card" id="ui-card">
+      <input data-tk class="tk-input" id="ui-input" />
+      <button data-tk class="tk-button" id="ui-button">Save</button>
+    </div>
+    <div class="nested">
+      <button data-tk class="tk-button" id="ui-nested-button">Save</button>
+    </div>
+    <div class="dark">
+      <div data-tk class="tk-card" id="ui-dark-card"></div>
+      <div data-tk class="tk-popup" id="ui-dark-popup"></div>
+    </div>
+    <div data-tk class="tk-popup" id="ui-popup">A popup, as a portal puts it</div>
+  </body>
+</html>

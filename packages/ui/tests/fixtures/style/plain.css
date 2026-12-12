@@ -1,0 +1,25 @@
+/* A host with no Tailwind: its own element rules, and one nested theme. */
+body {
+  font-family: Georgia, serif;
+}
+
+h1 {
+  margin: 40px 0;
+  font-size: 50px;
+}
+
+button {
+  padding: 20px;
+  border: 3px solid green;
+  border-radius: 0;
+  background: tomato;
+  font-family: "Courier New", monospace;
+}
+
+input {
+  padding: 20px;
+}
+
+.nested {
+  --primary: oklch(0.586 0.253 17.585);
+}

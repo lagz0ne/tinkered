@@ -16,7 +16,14 @@ export default defineConfig({
     },
     deps: { resolveDepSubpath: true },
     dts: { generator: "tsgo" },
-    exports: true,
+    /** The stylesheet ships as written: no build step, no layer (ADR 0200 8). */
+    copy: [{ from: "src/style.css", to: "dist" }],
+    exports: {
+      customExports(exports) {
+        exports["./style.css"] = "./dist/style.css";
+        return exports;
+      },
+    },
   },
   lint: { options: { typeAware: true, typeCheck: true } },
   fmt: {},

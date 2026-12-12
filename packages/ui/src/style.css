@@ -1,0 +1,75 @@
+/*
+ * @tinkered/ui's one stylesheet (ADR 0200, decision 8).
+ * No layer: the app imports it as it is.
+ * Each class has the prefix tk. The reset touches only [data-tk].
+ * Each token is the app's shadcn token, read with a fallback.
+ * The file never declares a shadcn name: the fallbacks are --tkd-*.
+ * The tokens it reads: packages/ui/README.md.
+ */
+
+:root {
+  --tkd-card: oklch(1 0 0);
+  --tkd-card-foreground: oklch(0.145 0 0);
+  --tkd-popover: oklch(1 0 0);
+  --tkd-popover-foreground: oklch(0.145 0 0);
+  --tkd-primary: oklch(0.205 0 0);
+  --tkd-primary-foreground: oklch(0.985 0 0);
+  --tkd-border: oklch(0.922 0 0);
+  --tkd-input: oklch(0.922 0 0);
+}
+
+.dark {
+  --tkd-card: oklch(0.205 0 0);
+  --tkd-card-foreground: oklch(0.985 0 0);
+  --tkd-popover: oklch(0.205 0 0);
+  --tkd-popover-foreground: oklch(0.985 0 0);
+  --tkd-primary: oklch(0.922 0 0);
+  --tkd-primary-foreground: oklch(0.205 0 0);
+  --tkd-border: oklch(1 0 0 / 10%);
+  --tkd-input: oklch(1 0 0 / 15%);
+}
+
+/* With no --font-sans, the font-family is invalid, so a part takes its parent's font. */
+[data-tk] {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: var(--font-sans);
+}
+
+.tk-button {
+  padding: calc(var(--spacing, 0.25rem) * 2) calc(var(--spacing, 0.25rem) * 4);
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  background-color: var(--primary, var(--tkd-primary));
+  color: var(--primary-foreground, var(--tkd-primary-foreground));
+  cursor: pointer;
+}
+
+.tk-input {
+  padding: var(--spacing, 0.25rem) calc(var(--spacing, 0.25rem) * 3);
+  border: 1px solid var(--input, var(--tkd-input));
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+}
+
+.tk-card {
+  padding: calc(var(--spacing, 0.25rem) * 6);
+  border: 1px solid var(--border, var(--tkd-border));
+  border-radius: calc(var(--radius, 0.625rem) + 4px);
+  background-color: var(--card, var(--tkd-card));
+  color: var(--card-foreground, var(--tkd-card-foreground));
+  box-shadow: var(--shadow-sm, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1));
+}
+
+.tk-popup {
+  position: fixed;
+  padding: calc(var(--spacing, 0.25rem) * 6);
+  border: 1px solid var(--border, var(--tkd-border));
+  border-radius: var(--radius, 0.625rem);
+  background-color: var(--popover, var(--tkd-popover));
+  color: var(--popover-foreground, var(--tkd-popover-foreground));
+  box-shadow: var(--shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+}
