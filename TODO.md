@@ -116,6 +116,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **skills/port-answers** — GitHub #123, #125, #127, #128, #129, #130.
+  Owner: the `issues-zero` lead.
+  Words only: the skills and READMEs say what the answers on those issues say.
+  Next: the gate, the push, then the bump.
+  #125, #127, #128 and #130 close with that release.
+  Verify: `vp run skills` and `vp run prose` pass; the new fence in the React skill is a whole example.
+
 ## Review
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.

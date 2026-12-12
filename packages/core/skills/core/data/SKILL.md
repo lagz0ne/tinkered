@@ -182,12 +182,21 @@ const read = count({ room: "a" });
 - A config value is a string, a number, or a
   slot: a cell, a read, a capsule export, a
   resource, or an operation.
+- A key holds no boolean. Write `"on"` and
+  `"off"`, or `1` and `0`. A boolean config
+  raises `InvalidKey` (#129).
 - An operation in a slot is a caller. It runs
   only when the factory calls it.
 - A build that a reader starts must not write a
   cell: that raises `WriteInRead`. A build that
   a source's change sets off may write, so a
   keyed resource can react to a cell.
+- The write goes in an operation: it loads and
+  writes the cell, and the keyed resource only
+  reads. A route loader or a capsule `start`
+  hook runs the operation. Do not move the
+  write into a microtask: that hides it from
+  the rule (#128).
 - With `config: {}` it has one key and still
   follows its sources.
 - With no required key, the bare unit reads too.

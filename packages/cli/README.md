@@ -920,8 +920,8 @@ Name the test command in `tinker.json`:
 
 Then the check runs three more stages:
 
-5. **tests:** the command. Red tests print the
-   end of their output.
+5. **tests:** the command, run once. Red tests
+   print the end of their output.
 6. **exits:** each exit that the types declare
    and no test reached is a finding.
 7. **effects:** each exit's write set must match
@@ -932,6 +932,14 @@ src/todos.server.ts:41 tinker/exit `todo.remove.do`
 answers `gone`, and no test reaches it
   Right: a test for each exit the check names.
 ```
+
+The check adds no Vite config: the tests run
+under the app's own. Name each package the
+browser tests import in the browser project's
+`optimizeDeps.include`. A package that Vite
+finds mid-run makes it bundle again and reload
+the page. A test file then fails to import, and
+the rerun passes (#130).
 
 A test scope lists the capsule that writes the
 exits. A scope with no `exits` reaches none.

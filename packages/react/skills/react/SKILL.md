@@ -256,9 +256,47 @@ useEffect(() => {
 }, []);
 ```
 
-Right: a `resource` holds the timer and its
-cleanup. An operation or a capsule `start` hook
-depends on it.
+Right: a `resource` holds the timer. An
+operation or a capsule `start` hook depends on
+it.
+
+```ts
+import { operation, resource } from "@tinkered/core";
+
+const refresh = operation({
+  label: "inbox.refresh",
+  run: async () => "fresh",
+});
+
+export const poller = resource({
+  label: "inbox.poller",
+  depends: { refresh },
+  factory: ({ refresh }, ctx) => {
+    const loop = (async () => {
+      while (!ctx.closing.aborted) {
+        try {
+          await ctx.clock.sleep(1000, ctx.closing);
+        } catch {
+          return;
+        }
+        await refresh.settle();
+      }
+    })();
+    ctx.defer(() => loop);
+    return "polling";
+  },
+});
+```
+
+- The loop sleeps on `ctx.closing`. It aborts
+  when closing begins, on both close modes.
+- Do not stop a timer in `ctx.defer`. It runs
+  after the drain, so a tick can land in a
+  closing scope.
+- `run` on a closing scope throws `Disposed` at
+  once. A sync operation has no promise to
+  reject. `settle` gives the refusal back as a
+  value (#127).
 
 ### HIGH: `fetch` in a component [tinker/one-wire]
 

@@ -386,9 +386,10 @@ script.
   `Scope.Starting`, not a union with
   `Scope.Handle`: a union of the two fails to
   call `run` (TS2349).
-- On a route that shows its own opening view,
-  set `pendingMs: 0, pendingMinMs: 0`. The
-  default hold cost easel 500 ms.
+- On a route with its own opening view, set
+  `pendingMs: 0, pendingMinMs: 0`. Once a
+  pending view shows, TanStack holds it 500 ms
+  (easel). No pending view, no hold (#125).
 
 ## A heavy page loads as its own document
 

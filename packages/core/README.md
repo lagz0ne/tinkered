@@ -1219,6 +1219,10 @@ All taps share the first tap's clock.
 No tap makes no spans.
 One tap is called directly; two or more use a loop.
 A throwing sink does not stop the other sinks.
+The hose drops what a sink throws.
+A sink can run while a keyed resource builds for a reader.
+A cell write there raises `WriteInRead`, so the write is lost.
+Queue a sink's cell write with `queueMicrotask` (#123).
 
 ```ts
 const telemetry = capsule({

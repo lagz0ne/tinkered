@@ -32,6 +32,22 @@ names in declarations for an exported
   before.
 - Types only: both entries keep their size.
 
+The skills and READMEs answer six issues from
+one port of a large app. Words only.
+
+- React skill: a timer lives in a resource as
+  a loop on `ctx.closing`, with code (#127).
+- Data skill: where the write of a keyed
+  resource goes (#128), and no boolean in a
+  key (#129).
+- Performance skill: when TanStack's
+  `pendingMinMs` hold applies (#125).
+- Testing skill and cli README: name the
+  packages of the browser tests in
+  `optimizeDeps.include` (#130).
+- Core README: a sink's cell write during a
+  keyed build is lost (#123).
+
 ## 0.43.0
 
 `tinker check` says which packages can be lazy

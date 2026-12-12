@@ -389,6 +389,8 @@ to its section of the
 - **Render while the scope starts.** Do not wait
   for `ready`. On a route with its own opening
   view, set `pendingMs: 0, pendingMinMs: 0`.
+  The hold starts only once a pending view has
+  shown.
   [Skill](packages/core/skills/core/performance/SKILL.md#render-while-the-scope-starts).
 - **A heavy page loads as its own document.**
   A client move reads each part on the socket,

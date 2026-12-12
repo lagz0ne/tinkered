@@ -238,6 +238,13 @@ In a browser test the scope has no file. It
 passes the page's store:
 `exits({ store: localStorage })`.
 
+Name each package a browser test imports in
+the browser project's `optimizeDeps.include`.
+A package that Vite finds mid-run reloads the
+page, and a test file fails to import. The
+rerun passes, so the run is red by chance
+(#130).
+
 If no state can give the answer, remove it from
 the operation.
 
