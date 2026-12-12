@@ -30,6 +30,26 @@ const seeded = (): Scope.KeyedController<Task, { project: string; id: string }> 
   return items;
 };
 
+type Flag = { id: string; n: number; state: string | number | boolean | null };
+
+/** A keyed cell whose key holds a value of each kind in one field. */
+const flags = data({
+  label: "flags",
+  mode: "keyed",
+  key: (row: Flag) => ({ id: row.id, state: row.state }),
+});
+
+/** The payload of the `InvalidKey` that `fn` raises; undefined when it raises none. */
+const keyError = (fn: () => unknown): unknown => {
+  try {
+    fn();
+  } catch (error) {
+    if (!isError(error, "InvalidKey")) throw error;
+    return error.payload;
+  }
+  return undefined;
+};
+
 test("a keyed cell starts empty and reads all members in the order they came", () => {
   const items = createScope().controller(tasks);
   const empty = items.get();
@@ -241,6 +261,78 @@ test("a number and a string with the same text are two keys", () => {
   items.set({ id: "1" });
 
   expect(items.get()).toEqual([{ id: 1 }, { id: "1" }]);
+});
+
+test("true, false, null, 0 and 1 are each their own key, apart from their text (#129)", () => {
+  const items = createScope().controller(flags);
+  const states: Flag["state"][] = [true, "true", false, 0, null, "null", 1, "1"];
+
+  states.forEach((state, n) => items.set({ id: "x", n, state }));
+  const parts = states.map((state) =>
+    items
+      .where({ state })
+      .get()
+      .map((row) => row.n),
+  );
+  const ones = states.map((state) => items.of({ id: "x", state }).get()?.n);
+
+  expect(items.get()).toHaveLength(8);
+  expect(parts).toEqual([[0], [1], [2], [3], [4], [5], [6], [7]]);
+  expect(ones).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("undefined in a field of a key or a part raises InvalidKey with the field (#129)", () => {
+  const items = createScope().controller(flags);
+  items.set({ id: "a", n: 0, state: "on" });
+  const loose = { id: "a", state: undefined } as never;
+
+  const payloads = [
+    () => items.set({ id: "b", n: 1, state: undefined } as never),
+    () => items.of(loose),
+    () => items.delete(loose),
+    () => items.where({ state: undefined }),
+    () => items.where({ id: "a" }, { order: undefined } as never),
+  ].map(keyError);
+
+  expect(payloads).toEqual([
+    { label: "flags", field: "state" },
+    { label: "flags", field: "state" },
+    { label: "flags", field: "state" },
+    { label: "flags", field: "state" },
+    { label: "flags", field: "order" },
+  ]);
+  expect(items.get()).toEqual([{ id: "a", n: 0, state: "on" }]);
+});
+
+test("a key that is no string and no object raises InvalidKey with no field (#129)", () => {
+  const items = createScope().controller(flags);
+
+  const payloads = [true, 1, null, undefined].map((key) => keyError(() => items.of(key as never)));
+
+  expect(payloads).toEqual([
+    { label: "flags", field: "" },
+    { label: "flags", field: "" },
+    { label: "flags", field: "" },
+    { label: "flags", field: "" },
+  ]);
+});
+
+test("where with a null field reads only the members whose key holds null (#129)", () => {
+  type Owned = { id: string; owner?: string | null };
+  const owned = data({
+    label: "owned",
+    mode: "keyed",
+    key: (row: Owned): { id: string } | { id: string; owner: string | null } =>
+      row.owner === undefined ? { id: row.id } : { id: row.id, owner: row.owner },
+  });
+  const items = createScope().controller(owned);
+  items.set({ id: "free", owner: null });
+  items.set({ id: "none" });
+  items.set({ id: "text", owner: "null" });
+
+  const free = items.where({ owner: null }).get();
+
+  expect(free).toEqual([{ id: "free", owner: null }]);
 });
 
 test("a string key reads one member", () => {

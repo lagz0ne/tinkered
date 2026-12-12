@@ -180,15 +180,19 @@ const holds = (ask: Ask, key: Data.Key): boolean =>
     ? textOf(ask.part) === textOf(key)
     : Object.keys(ask.part).every((f) => Object(key)[f] === Object(ask.part)[f]);
 
-/** Whether a value is a key or a part: a string, or a flat object of strings and finite
- * numbers. */
+/** Whether a value is a key or a part: a string, or a flat object whose fields hold a string,
+ * a finite number, a boolean or `null` (ADR 0202). */
 const isKey = (part: unknown): part is Data.Key =>
   typeof part === "string" ||
   (typeof part === "object" &&
     part !== null &&
     !Array.isArray(part) &&
     Object.values(part).every(
-      (v) => typeof v === "string" || (typeof v === "number" && Number.isFinite(v)),
+      (v) =>
+        v === null ||
+        typeof v === "string" ||
+        typeof v === "boolean" ||
+        (typeof v === "number" && Number.isFinite(v)),
     ));
 
 /** An ask from the wire: `of` or `where`, and a key or a part. */

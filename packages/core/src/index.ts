@@ -88,13 +88,15 @@ export declare namespace Data {
     readonly atNamespace: { readonly controller: Edge<"controller", Cell<T>> };
   };
 
-  /** A key (ADR 0135, 0138): a string, or a flat object of strings and finite numbers. Core
-   * sorts an object's fields before it writes the key as text, so the order of the fields
-   * names no new member. `1` and `"1"` are two keys. */
-  export type Key = string | { readonly [field: string]: string | number };
+  /** A key (ADR 0135, 0138, 0202): a string, or a flat object whose fields hold a string, a
+   * finite number, a boolean or `null`. Core sorts an object's fields before it writes the key
+   * as text, so the order of the fields names no new member. Each value is its own: `1` and
+   * `"1"`, `true` and `"true"`, `null` and `"null"` are two keys each. */
+  export type Key = string | { readonly [field: string]: string | number | boolean | null };
 
   /** What `where` names: some fields of an object key, each with an equal value (ADR 0136). A
-   * string key has no fields, so it has no part. */
+   * string key has no fields, so it has no part. A field given as `undefined` raises
+   * `InvalidKey`: leave the field out instead (ADR 0202). */
   export type Part<K extends Key> = K extends string ? never : { readonly [F in keyof K]?: K[F] };
 
   /** A cell that holds members (ADR 0135). Each member is under the key that `key` reads from it
@@ -488,8 +490,9 @@ export declare namespace Scope {
   /** A keyed cell's handle (ADR 0135, 0138). `set` takes a member and reads its key from it: it
    * adds the member or replaces the one with that key (ADR 0158: the one way to change a member).
    * `delete` takes a key. `get` and `watch` read all members. A reader from `of` or `where` reads
-   * one member or one part, and its watcher wakes only for a change there. A key with a number
-   * that is not finite raises `InvalidKey`. */
+   * one member or one part, and its watcher wakes only for a change there. A key or a part with
+   * a number that is not finite or an `undefined` field raises `InvalidKey` with the field;
+   * a key that is no string and no object raises it with `field: ""` (ADR 0138, 0202). */
   export type KeyedController<V, K extends Data.Key> = {
     get(): readonly V[];
     watch(listener: (next: readonly V[], prev: readonly V[]) => void): () => void;
@@ -8481,13 +8484,16 @@ type KeyedRead = {
 type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) => () => void;
 
 /** A key or a part as text: fields sorted, then JSON, as TanStack Query does. Keyed data and a
- * keyed resource's config share it (ADR 0135, 0150). */
+ * keyed resource's config share it (ADR 0135, 0150). JSON writes `undefined` in a list, `NaN`
+ * and `Infinity` as `null`, so each raises rather than name the member of `null` (ADR 0202). */
 function keyText(label: string, key: Data.Key): string {
   if (typeof key === "string") return JSON.stringify(key);
+  if (typeof key !== "object" || key === null) raise("InvalidKey", { label, field: "" });
 
   const fields = Object.keys(key).sort();
   for (const field of fields) {
-    if (!Number.isFinite(key[field]) && typeof key[field] === "number") {
+    const value: unknown = key[field];
+    if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
       raise("InvalidKey", { label, field });
     }
   }
@@ -9047,9 +9053,10 @@ function builtReader(
 }
 
 /** A config key's value: the one given, else its tag's default. A required key with neither
- * raises, as a capsule's does (ADR 0120). */
+ * raises, as a capsule's does (ADR 0120). Only `undefined` is not given: `null` is a value of
+ * the key (ADR 0202). */
 function valueOf(label: string, field: string, entry: Scope.ConfigEntry, given: unknown): unknown {
-  const value = given ?? ("kind" in entry ? entry.target : entry).def;
+  const value = given === undefined ? ("kind" in entry ? entry.target : entry).def : given;
   if (value === undefined && needsConfig(entry)) raise("MissingConfig", { label, key: field });
   return value;
 }
@@ -9059,12 +9066,19 @@ function valueOf(label: string, field: string, entry: Scope.ConfigEntry, given: 
 const isSlotUnit = (value: unknown): value is object =>
   isData(value) || isResource(value) || isReader(value) || isOperation(value);
 
-/** A config value as key (ADR 0150, decisions 4, 8, 9): a string or a number as is; a slot (a
- * cell, a capsule export, a resource, an operation) as its unit's number; a keyed read as its
- * cell's number and its part. Anything else raises `InvalidKey`. An operation is a caller: the
+/** A config value as key (ADR 0150, decisions 4, 8, 9; ADR 0202): a string, a number, a boolean
+ * or `null` as is; a slot (a cell, a capsule export, a resource, an operation) as its unit's
+ * number; a keyed read as its cell's number and its part. Anything else raises `InvalidKey`. An operation is a caller: the
  * factory may call it, and a cell write in it raises `WriteInRead` (ADR 0152). */
 function partOf(label: string, field: string, value: unknown): unknown {
-  if (typeof value === "string" || typeof value === "number") return value;
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
   if (isSlotUnit(value)) return [idOf(value)];
   if (!isEdge(value) || value.kind !== "read") return raise("InvalidKey", { label, field });
 

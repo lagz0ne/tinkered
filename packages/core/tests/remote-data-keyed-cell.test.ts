@@ -243,6 +243,8 @@ test("an ask from the wire that is not a part is invalid", async () => {
     { read: "where", part: ["p1"] },
     { read: "where", part: { project: { deep: "p1" } } },
     { read: "where", part: { n: Number.NaN } },
+    { read: "where", part: { project: undefined } },
+    { read: "of", part: true },
     { read: "where" },
   ];
 
@@ -257,6 +259,36 @@ test("an ask from the wire that is not a part is invalid", async () => {
 
   expect(replies.map((r) => Object(r).kind)).toEqual(bad.map(() => "invalid"));
   expect(good).toEqual({ ok: true, value: [] });
+});
+
+test("a part with a boolean or a null field is asked over the wire and comes back ready (#129)", async () => {
+  type Job = { id: string; done: boolean; owner: string | null };
+  const jobs = data({
+    label: "job.items",
+    mode: "keyed",
+    key: (j: Job) => ({ id: j.id, done: j.done, owner: j.owner }),
+  });
+  const crew = remoteData({ jobs });
+  const server = await createScope({
+    capsules: [crew({ serve: true }), memory.server({ services: [crew] })],
+  }).ready;
+  closers.push(() => server.close());
+  server.controller(jobs).set({ id: "a", done: true, owner: null });
+  server.controller(jobs).set({ id: "b", done: false, owner: "kim" });
+  server.controller(jobs).set({ id: "c", done: false, owner: "null" });
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), crew({ read: memory.client })],
+  }).ready;
+  closers.push(() => tab.close());
+
+  const reads = [crew.jobs.where({ done: true }), crew.jobs.where({ owner: null })];
+  const readers = reads.map((read) => tab.resolve(read));
+  const states = reads.map((read) => tab.resolve(crew.status(read)));
+  const stops = readers.map((reader) => reader.watch(() => undefined));
+  await until(() => states.every((state) => state.get()?.status === "ready"));
+
+  expect(readers.map((reader) => reader.get().map((j) => j.id))).toEqual([["a"], ["a"]]);
+  for (const stop of stops) stop();
 });
 
 test("a part names one slot whatever the order of its fields", async () => {

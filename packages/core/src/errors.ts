@@ -34,7 +34,8 @@ type Payloads = {
   /** A keyed cell's `update` named a key that holds no member (ADR 0138). `key` is the key as
    * text. */
   /** A keyed cell's `update` gave a member under another key (ADR 0138). */
-  /** A key's field holds a number that is not finite (ADR 0138): JSON writes it as `null`. */
+  /** A key's field holds a number that is not finite or `undefined`, which JSON cannot tell from
+   * `null`; or a key is no string and no object, with `field: ""` (ADR 0138, 0202). */
   InvalidKey: { label: string; field: string };
   /** One write set off a chain of writes more than the limit deep (ADR 0152). `cells` holds the
    * labels of the last cells written, oldest first. */

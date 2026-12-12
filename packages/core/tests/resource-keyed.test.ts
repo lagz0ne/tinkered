@@ -464,18 +464,29 @@ test("a resource is read again after it builds again", async () => {
   stop();
 });
 
-test("a config value that is not a string, a number or a slot raises InvalidKey", () => {
+test("a config value that is not a string, a number, a boolean, null or a slot raises InvalidKey", () => {
   const scope = seeded();
   const flag = tag<unknown>({ label: "keyed.flag" });
   const odd = resource({ label: "keyed.odd", config: { flag: flag.required }, factory: () => 0 });
 
-  const reads = [true, { x: 1 }, null].map((value) => () => scope.resolve(odd({ flag: value })));
+  const read = () => scope.resolve(odd({ flag: { x: 1 } }));
 
-  for (const read of reads) {
-    expect(read).toThrow(
-      expect.objectContaining({ kind: expect.stringMatching(/InvalidKey|MissingConfig/) }),
-    );
-  }
+  expect(read).toThrow(expect.objectContaining({ kind: "InvalidKey" }));
+});
+
+test("a boolean or null config is a key: one entry for each value (#129)", () => {
+  const scope = seeded();
+  const flag = tag<boolean | null>({ label: "keyed.on" });
+  const shown = resource({
+    label: "keyed.shown-flag",
+    config: { flag: flag.required },
+    factory: (_deps, { config }) => String(config.flag),
+  });
+
+  const readers = [true, false, null].map((flag) => scope.resolve(shown({ flag })));
+
+  expect(readers.map((reader) => reader.get())).toEqual(["true", "false", "null"]);
+  expect(scope.resolve(shown({ flag: true }))).toBe(readers[0]);
 });
 
 const caught = (fn: () => unknown): unknown => {

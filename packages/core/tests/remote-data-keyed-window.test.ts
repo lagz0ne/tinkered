@@ -253,6 +253,44 @@ test("a board with no load cannot sort: a window fails", async () => {
   expect(top.get()).toEqual([]);
 });
 
+test("a window field may hold a boolean or null, and load gets it (#129)", async () => {
+  const items = data({
+    label: "window.flags",
+    mode: "keyed",
+    key: (t: Task) => ({ project: t.project, id: t.id }),
+  });
+  const flagged = remoteData({ items });
+  const asked: unknown[] = [];
+  const load = operation({
+    label: "window.flags.load",
+    input: z.object({ project: z.string(), mine: z.boolean(), team: z.null() }),
+    run: (_, { input }) => {
+      asked.push(input);
+      return [task(input.project, "a", 1)];
+    },
+  });
+  const server = await createScope({
+    capsules: [
+      flagged({ serve: true, load: { items: load } }),
+      memory.server({ services: [flagged] }),
+    ],
+  }).ready;
+  closers.push(() => server.close());
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), flagged({ read: memory.client })],
+  }).ready;
+  closers.push(() => tab.close());
+
+  const read = flagged.items.where({ project: "p1" }, { mine: true, team: null });
+  const top = watch(tab, read);
+  const state = tab.resolve(flagged.status(read));
+  await until(() => state.get()?.status === "ready");
+
+  expect(ids(top.get())).toEqual(["a"]);
+  expect(asked).toEqual([{ project: "p1", mine: true, team: null }]);
+  top.stop();
+});
+
 test("a window that comes back shows no rows until its new answer", async () => {
   const app = await boot();
   const tab = await app.client();
