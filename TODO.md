@@ -163,7 +163,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   The `ui-v1` lead owns this card.
   The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
   The model passed review at `86ea9291`.
-  Next, wait for Duke on ADR 0201 before the first editor test.
+  Next, wait for Duke on ADR 0202 before the first editor test.
   Keep a failed draft and refuse a second submit during a save.
   Verify the form and edit dialog through both public entries.
   A test with no DOM must reach every exit.

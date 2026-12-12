@@ -72,7 +72,7 @@ mission road tinkered/ui-v1
    The template can move an issue.
    It has no title update yet.
    Do not edit the template without Duke.
-   Read proposed ADR 0201 and
+   Read proposed ADR 0202 and
    `docs/states/issue-editor/README.md`.
    The first model missed a silent retry,
    a hung save and a stale write.
@@ -89,7 +89,7 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-The road asks Duke to accept ADR 0201.
+The road asks Duke to accept ADR 0202.
 Wait for his answer before editor code.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.

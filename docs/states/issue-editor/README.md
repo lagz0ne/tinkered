@@ -14,10 +14,10 @@ The design follows the template's `issue.move`
 (`b5854e44`) and the draft in
 `examples/react/form.tsx`.
 
-Its rules come from proposed ADR 0201
+Its rules come from proposed ADR 0202
 (the issue editor), d1 to d5,
 and from ADR 0200 d4 and d5 and ADR 0141.
-ADR 0201 is not accepted yet.
+ADR 0202 is not accepted yet.
 
 ## Boundaries
 
@@ -141,41 +141,41 @@ TLC reached 3,484 states.
 0 rules break.
 
 - **OpenNamesTarget** — holds.
-  ADR 0200 d5, 0201 d1.
+  ADR 0200 d5, 0202 d1.
   An open editor names its issue.
 - **RefusalChangesNothing** — holds.
-  ADR 0200 d5, 0201 d1.
+  ADR 0200 d5, 0202 d1.
   A refused op changes no cell.
 - **ClearsOnlySavedOrClose** — holds.
-  0201 d1. Only a confirmed save or an
+  0202 d1. Only a confirmed save or an
   idle close clears the draft.
-- **OneCall** — holds. 0201 d2.
+- **OneCall** — holds. 0202 d2.
   One pending call, only while pending.
-- **PendingOwnsEdit** — holds. 0201 d2.
+- **PendingOwnsEdit** — holds. 0202 d2.
   A pending save owns the draft and target.
-- **SentTitleValid** — holds. 0201 d2.
+- **SentTitleValid** — holds. 0202 d2.
   Only a valid, trimmed title goes out.
 - **OneSendPerSubmit** — holds.
-  0201 d2, ADR 0141.
+  0202 d2, ADR 0141.
   One call per submit, also while pending.
-- **BaseOnlyAtOpen** — holds. 0201 d2.
+- **BaseOnlyAtOpen** — holds. 0202 d2.
   The editor's base changes only at open.
-- **StaleSeen** — holds. 0201 d2.
+- **StaleSeen** — holds. 0202 d2.
   After stale, no submit before the next
   open can save.
 - **GuardBeforeAccess** — holds.
-  ADR 0200 d4, 0201 d3.
+  ADR 0200 d4, 0202 d3.
   The guard runs before the op reads.
-- **NoOverwrite** — holds. 0201 d3.
+- **NoOverwrite** — holds. 0202 d3.
   A write lands only on its own base.
-- **FaultKeepsDraft** — holds. 0201 d4.
-- **HonestFault** — holds. 0201 d4.
+- **FaultKeepsDraft** — holds. 0202 d4.
+- **HonestFault** — holds. 0202 d4.
   A fault but `unconfirmed` means no write.
   `unsent` means nothing left.
-- **PendingEnds** — holds. 0201 d5.
+- **PendingEnds** — holds. 0202 d5.
   A save ends, even if the server
   never answers.
-- **LateReplyIgnored** — holds. 0201 d5.
+- **LateReplyIgnored** — holds. 0202 d5.
   A late reply changes no cell,
   also after a new submit.
 - **NoDeadlock** — holds. From the tool.
