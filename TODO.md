@@ -126,6 +126,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/issue-form** — Mission `ui-v1`, ADR 0200.
+  The `ui-v1` lead owns this card.
+  Next, compare the draft operation on each key and on blur.
+  Use the form example with the same final title in both cases.
+  Record the queue's verdict and the choice before design.
+  Verify the form and edit dialog through both public entries.
+  A test with no DOM must reach every exit.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
