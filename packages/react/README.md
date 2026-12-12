@@ -10,7 +10,8 @@ adds no store, no cache, no reducer, no query-key ([ADR 0030](../../docs/decisio
 
 - **Reactive reads** → `useSyncExternalStore` over a cell's `watch`/`get`.
 - **Scope provision** → the core `Handle` rides on React Context; the nearest one wins.
-- **Async** → resources suspend (`use()` + `<Suspense>`); operations are imperative (a mutation).
+- **Async** → a resource suspends while it builds (`use()` + `<Suspense>`); a built one renders at once.
+  Operations are imperative (a mutation).
 
 ## Install
 
@@ -84,7 +85,9 @@ function App() {
   Each reader of the same config gets the same value, so it needs no `useMemo`.
 - `useController` supplies writes without subscribing the component.
 - `useResource` reads a built resource.
-  Async builds suspend; failures reach the error boundary.
+  An async build suspends until it settles; failures reach the error boundary.
+  A settled build renders at once, with no fallback (ADR 0201).
+  So a route loader can await `scope.resolve(handle)`, and the view reads it with no fallback.
 - `useResource(handle, { suspense: false })` returns local query state.
   It includes `status`, `data`, `error`, and `refetch`.
 - `useRun` runs an operation and reports the latest result.
@@ -242,6 +245,8 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - A rejected build is not rebuilt on the Suspense retry: the original error shows, one build.
 - A re-render while pending reuses one build: the factory runs once and Suspense still resolves.
 - resolve() hands back one stable promise per owner, while pending and after settle.
+- A build that settled before the render shows its value in the first commit, with no fallback.
+- A build that rejected before the render reaches the error boundary with no fallback.
 - A query reports its status through one flag at a time.
 - An async query with no value leaves pending when it succeeds.
 - suspense:false renders pending then success without a Suspense boundary.

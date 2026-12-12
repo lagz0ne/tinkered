@@ -19,6 +19,11 @@ function ShowN({ handle }: { handle: Resource.Handle<Promise<Numbered>> }): Reac
   return <p>n:{useResource(handle).n}</p>;
 }
 
+function Loading({ seen }: { seen: string[] }): React.ReactElement {
+  seen.push("loading");
+  return <p>loading</p>;
+}
+
 function BumpParent({
   handle,
 }: {
@@ -100,6 +105,26 @@ test("resolve() hands back one stable promise per owner — while pending and af
 
   const afterSettle = scope.controller(stable).resolve();
   expect(afterSettle).toBe(first);
+
+  await scope.close();
+});
+
+test("a build that settled before the render shows its value in the first commit, with no fallback", async () => {
+  const scope = createScope();
+  const profile = resource({ label: "profile", factory: async () => ({ name: "ada" }) });
+  const seen: string[] = [];
+  await scope.resolve(profile);
+
+  const screen = await render(
+    <ScopeProvider scope={scope}>
+      <Suspense fallback={<Loading seen={seen} />}>
+        <ShowName handle={profile} />
+      </Suspense>
+    </ScopeProvider>,
+  );
+
+  expect(screen.container.textContent).toBe("name:ada");
+  expect(seen).toEqual([]);
 
   await scope.close();
 });

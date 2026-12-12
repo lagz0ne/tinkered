@@ -1595,6 +1595,11 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - An async dependency arrives as its value, read without awaiting; an async factory's thenable resolves
   to its awaited value.
 - Concurrent resolves share one in-flight build; later resolves keep the same settled instance and promise.
+- A fulfilled async build marks its promise fulfilled with the value, and resolve keeps that promise.
+- A rejected async build marks its promise rejected with the reason, and resolve keeps that promise.
+- A released resource builds a new promise with no status until that build settles.
+- A build that a newer build replaced still marks its own promise when it settles.
+- A build that settles after its scope closed still marks its promise.
 - A resource that resolves itself fails with `CircularResource` naming the resource.
 - `get` before `resolve` fails with `NotResolved` naming the resource; through a closed owner it fails
   with `Disposed`, and a resolve then builds nothing.

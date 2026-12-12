@@ -28,6 +28,26 @@ changes.
   one write runs after the task, with what
   the queue holds then.
 
+`useResource` on a built resource renders at
+once (#126, ADR 0201). Core marks a settled
+build's promise with React's thenable fields.
+
+- Before, React's `use()` suspended once on
+  each promise it had not seen, even a settled
+  one. A sync render then showed the Suspense
+  fallback, and React held the content 300 ms.
+- So a page that awaited its resource in the
+  route loader was still blank for 300 ms.
+- Now, when an async build settles, Core sets
+  `status: "fulfilled"` and `value`, or
+  `status: "rejected"` and `reason`, on its
+  promise. It stays the same promise.
+- `use()` then reads it with no suspend. A
+  rejected build reaches the error boundary
+  with no fallback first.
+- A build that has not settled suspends, as
+  before.
+
 ## 0.44.0
 
 `@tinkered/core` names 12 `transport` types

@@ -27,6 +27,11 @@ function ShowRegion(): React.ReactElement {
   return <p>r:{useResource(needsRegion)}</p>;
 }
 
+function Loading({ seen }: { seen: string[] }): React.ReactElement {
+  seen.push("loading");
+  return <p>loading</p>;
+}
+
 let captured: unknown;
 
 function capture(error: unknown): React.ReactElement {
@@ -107,6 +112,31 @@ test("a core registry failure from a build surfaces and narrows via core isError
   await expect.element(screen.getByText("caught")).toBeVisible();
   if (!isError(captured, "MissingTag")) throw captured;
   expect(captured.payload.label).toBe("region");
+
+  await scope.close();
+});
+
+test("a build that rejected before the render reaches the error boundary with no fallback", async () => {
+  const scope = createScope();
+  captured = undefined;
+  const failure = new Error("nope");
+  const failing = resource({ label: "failing", factory: () => Promise.reject<Boxed>(failure) });
+  const seen: string[] = [];
+  await expect(scope.resolve(failing)).rejects.toBe(failure);
+
+  const screen = await render(
+    <ScopeProvider scope={scope}>
+      <Catch fallback={capture}>
+        <Suspense fallback={<Loading seen={seen} />}>
+          <Show handle={failing} />
+        </Suspense>
+      </Catch>
+    </ScopeProvider>,
+  );
+
+  await expect.element(screen.getByText("caught")).toBeVisible();
+  expect(captured).toBe(failure);
+  expect(seen).toEqual([]);
 
   await scope.close();
 });

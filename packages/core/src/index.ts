@@ -464,7 +464,9 @@ type Flat<T> = { [K in keyof T]: T[K] };
 
 export declare namespace Scope {
   /** What a resource delivers: an async factory is normalized to a plain `Promise<value>`,
-   * so the extra shape of a returned thenable never leaks into the caller's type. */
+   * so the extra shape of a returned thenable never leaks into the caller's type. Once the build
+   * settles, that same promise carries React's thenable fields, `status: "fulfilled"` and `value`
+   * or `status: "rejected"` and `reason`, so React's `use()` reads it with no suspend (ADR 0201). */
   export type ResourceValue<T> = T extends PromiseLike<unknown> ? Promise<Awaited<T>> : T;
 
   /** A build-once handle onto one resource instance. */
@@ -4227,7 +4229,9 @@ function buildTrackedResource<T>(
 }
 
 /** Wire up an async build: publish on success only if still current, and on rejection drop the
- * in-flight entry and (unless superseded by a replacement) cache the rejected build. A failed build is
+ * in-flight entry and (unless superseded by a replacement) cache the rejected build. Each build
+ * marks its own promise when it settles, even a replaced build or one whose scope closed: the
+ * fields tell the truth about that promise (ADR 0201). A failed build is
  * sticky — a re-resolve returns the same rejection (not a fresh rebuild) until the resource is
  * released/closed, so `resolve()` stays promise-stable across a consumer's retry (e.g. React Suspense),
  * which would otherwise loop rebuilding. Its dependency edges are KEPT (not detached) while it stays
@@ -4251,6 +4255,7 @@ function finishAsyncBuild(
         rec.ready = build;
       }
       closeSpan(obs, span, "ok");
+      Object.assign(build, { status: "fulfilled", value });
       return value;
     },
     (error: unknown) => {
@@ -4258,6 +4263,7 @@ function finishAsyncBuild(
       if (rec.build === build) rec.build = undefined;
       if (rec.gen === gen) rec.failed = { error, ready: build };
       closeSpan(obs, span, "failed");
+      Object.assign(build, { status: "rejected", reason: error });
       throw error;
     },
   );

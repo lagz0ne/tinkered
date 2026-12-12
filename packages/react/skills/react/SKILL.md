@@ -218,6 +218,37 @@ Read a field only in the case of a kind that has
 it. `out.version` in case `gone` fails the type
 check.
 
+### A resource the route loads first
+
+The route loader awaits the resource. The view
+reads it with `useResource`. A built resource
+renders at once, with no fallback (ADR 0201).
+
+```tsx no-check
+const board = resource({
+  label: "board.view",
+  factory: () => import("./board-view"),
+});
+
+const route = createRoute({
+  getParentRoute: () => root,
+  path: "/board",
+  loader: ({ context }) =>
+    context.scope.resolve(board),
+  component: Board,
+});
+
+function Board() {
+  const view = useResource(board);
+  return <view.BoardView />;
+}
+```
+
+- A build that has not settled suspends: the
+  nearest `<Suspense>` shows its fallback.
+- A build that failed throws to the nearest
+  error boundary, with no fallback first.
+
 ## Common mistakes
 
 ### HIGH: a kind with no case [tinker/kind]
