@@ -1,5 +1,118 @@
 # Core feedback from authoring
 
+## A package cannot build types for an exported `rpc()` — 2026-12-09
+
+Asked by the `ui-v1` research
+([proof 2](ui-v1/PROOFS.md#proof-2-one-install-line-per-side)).
+Status: Duke said yes on 2026-12-12; the card is
+`core/rpc-type-names`.
+The workaround is honest: ship TypeScript source.
+
+A package that exports what `rpc()` or
+`remoteData()` returns fails its declaration build.
+The component of the proof, cut short:
+
+```ts
+export const board = remoteData({ list });
+export const api = rpc({
+  "notes.add": { input, output },
+});
+```
+
+Run `tsc` with `declaration: true`.
+Observed on 0.36.0 and on 0.38.0: 33 errors TS2883.
+Observed again on 0.39.1, inside this repo:
+`vp pack` of a `packages/ui` with that code gives
+the same 33 errors.
+One of them:
+
+```text
+The inferred type of 'board' cannot be named
+without a reference to 'Answer' from
+'…/@tinkered/core/dist/rpc-transport-….mjs'.
+This is likely not portable.
+```
+
+The 12 types it cannot name: `Answer`, `BytesLimit`,
+`Call`, `Entry`, `Fault`, `Hooks`, `OnError`,
+`OnFinish`, `OnStart`, `OnSuccess`, `Stream`, `Watch`.
+Core's entry gives them only as `transport.Answer`
+(`packages/core/src/main.ts`, `export * as transport`).
+The declaration build cannot use that path.
+
+Wanted: the entry exports these 12 types by name.
+Then a library of capsules can ship built types,
+as Core's own packages do.
+
+A probe on 0.39.1 shows it. One line more in
+`main.ts` exports the 12 types, each under a
+second name, such as `Call as TransportCall`.
+
+- Core builds.
+- `packages/ui` builds its types: 0 errors.
+- Core's entries stay at 24195 B and 35097 B gzip.
+
+The probe's names are not a pick.
+`Hooks` is taken in the entry. `RpcFault` is too:
+it is the error, and the type here is its kind.
+
+## A half-installed component is found only at run time — 2026-12-09
+
+Asked by the `ui-v1` research
+([proof 2](ui-v1/PROOFS.md#proof-2-one-install-line-per-side)).
+Status: first asker. An ask on `tinker check` as
+much as on Core.
+
+A packaged component needs three lines: one in each
+cmd's `capsules`, and one entry in the socket's
+`services`.
+Leave one out, and the types pass and
+`tinker check` prints OK.
+The first call then says:
+
+- no `services` entry: `notes.add: missing`,
+  a `missing` fault;
+- no line in the tab: `CapsuleMissing`.
+  The message we printed names no capsule; we did
+  not read its payload;
+- no line on the server: `notes.add: failed`,
+  a `failed` fault. The server's start does not
+  fail.
+
+`tinker.graph` cannot show it either: it gains no
+line for a component in `node_modules` or in
+`tinker/components/`.
+
+Wanted: a check that reads each cmd's `capsules`
+and each socket's `services`. A contract that one
+side serves, and that the other side does not
+read or the socket does not list, is a finding.
+
+## An install helper is `tinker/plain` in app code — 2026-12-09
+
+Found by the `ui-v1` research.
+No Core change is requested: this is a limit to
+know.
+
+A function that returns a list of installs gives
+one install line per side, since `capsules` is
+`Many<Capsule.Installable>`.
+Core's `remoteData()` is such a function.
+
+```ts
+const browser = (options: { via: Via }) => [
+  board({ read: options.via }),
+  api({ remote: options.via }),
+];
+```
+
+In `src/` and in `tinker/components/`,
+`tinker check` reports it:
+`tinker/plain a plain function`.
+In a package the check does not look.
+So a component with one install line ships as a
+package, not as copied files.
+
 ## Live scope inspection — 2026-10-02
 
 Asked by `start/poc`.

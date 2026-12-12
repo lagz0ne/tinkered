@@ -26,6 +26,11 @@
 - **`atScope` / `atNamespace`** — `cell.atScope.controller` writes the root outside any namespace; `cell.atNamespace.controller` writes the root in the caller's namespace; `cell.controller` writes its own layer. The use picks; the cell declares no place; a read view has neither (ADR 0126).
 - **reader** — What a read view hands a unit: `get()` and `watch()`, never a write (ADR 0123).
 - **foreign export** — A value in a capsule's `exports` that is not a unit, such as a React component; copied as is (ADR 0125).
+- **ui component** — A capsule, its server half and a view, in one package, `@tinkered/ui` (ADR 0200).
+- **server half** — What only a server cmd installs for a ui component: the bodies of its ops, its store and its guard (ADR 0200).
+- **view** — The React part that draws a ui component: it reads cells and runs ops, and holds no state the app's meaning depends on. A **bundled view** ships in the package; another view can replace it. Not: read view (ADR 0200).
+- **install line** — One entry in a cmd's `capsules` that installs every capsule of a ui component for that side, such as `notes.browser({ via })` (ADR 0200, as `remoteData()`).
+- **theme** — One CSS file that sets the variables a ui view reads; one customer has one theme (ADR 0200).
 - **list key** — A config key declared as `tag.all`: the call takes a list, and every item is one binding. Reads in the call's order (ADR 0193).
 - **slot key** — A config key whose tag holds a unit (a resource or operation handle), so the app picks the unit the library uses.
 - **data** — A mutable value cell that callers can read, watch, and write.

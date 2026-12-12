@@ -115,6 +115,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
+- **core/rpc-type-names** — Mission `ui-v1`; the first row of `docs/roadmap/core-feedback.md` (2026-12-09). Core's entry exports by name each type that the declared type of `rpc()` or `remoteData()` names, so a package that exports one can build its declaration files. Today those types are only under `transport`, and such a build fails with TS2883 (33 errors in `packages/ui`). The names follow `RpcBody`: `RpcAnswer`, `RpcBytesLimit`, `RpcCall`, `RpcEntry`, `RpcFaultKind` (`RpcFault` is the error), `RpcHooks`, `RpcOnError`, `RpcOnFinish`, `RpcOnStart`, `RpcOnSuccess`, `RpcStream`, `RpcWatch`. Types only. Duke 2026-12-12 10:22 UTC: yes.
+  Owner: Claude lead of mission `tinkered/ui-v1`; Opus writer, branch `core/rpc-type-names`.
+  Next: the writer's report, then the reviewer.
+  Verify: a test builds the declarations of a file that exports an `rpc()` and a `remoteData()` against Core's built files with 0 errors, and it fails without the export line; both Core entries keep their size (24195 B and 35097 B gzip); `vp check`, Core's tests and `vp run skills` green.
 
 ## Review
 
@@ -131,6 +135,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
+
+- **ui/package** — Mission `ui-v1`, ADR 0200. `packages/ui` is `@tinkered/ui`, private, with one entry for each part of a ui component. Its first content is the `notes` component of Proof 2 (`docs/roadmap/ui-v1/PROOFS.md`), as the probe for the type build. On `ui/v1`: its two-sided test passes (2 tests) and `vp check` in the package is clean; `vp pack` fails with 33 errors TS2883.
+  Owner: Claude lead of mission `tinkered/ui-v1`, branch `ui/v1`.
+  Missing: Core's entry exports the 12 transport types by name (the first row of `docs/roadmap/core-feedback.md`). A probe shows that one export line gives 0 errors and no size change. Duke said yes on 2026-12-12: the card `core/rpc-type-names` (Doing).
+  Next, once Core has it: build with types, then the full gate.
+  Verify: `vp run -r build` builds `packages/ui` with its types; the two-sided test passes over `memory`; a server line with no guard is a type error; `vp check` green.
 
 ## Parked
 
