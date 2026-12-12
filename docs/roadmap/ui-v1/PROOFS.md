@@ -181,7 +181,7 @@ import "./app.css";
 - **Tailwind 4.0.0.** The scratch install
   could not build that host: no result.
 
-### Not tested
+### Not tested in the scratch proof
 
 - A Tailwind 3 host.
 - Enter and exit animations.
@@ -203,7 +203,25 @@ The same results, with that check left out:
 
 So one import line with no layer serves both
 hosts.
-Not run: the Vite build with no layer.
+The scratch proof skipped the Vite build
+with no layer.
+
+### Package check, 2026-12-12
+
+The browser test in
+`packages/ui/tests/style.test.ts` now builds
+both hosts through Vite and loads the package
+with one import and no layer.
+
+```ts
+import "@tinkered/ui/style.css";
+```
+
+All 15 checks passed in both hosts
+in both load orders.
+One build took two themes.
+The font and both shadows followed each theme.
+See [UI progress](PROGRESS.md#stylesheet).
 
 ## Proof 2: one install line per side
 

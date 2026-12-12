@@ -39,11 +39,12 @@ Ship `@tinkered/ui` with its first component.
 
 - Core passed CI and mutation.
 - The private notes package is on main.
-  Check its CI and mutation on the road.
-- The stylesheet is the current card.
+  Its first mutation run missed import errors.
+  The command runner passed at 95.35.
+- The stylesheet uses one plain CSS file.
+  The browser test passed on both hosts.
+  See the road for its CI state.
   Use the worktree `../tinkered-ui-v1`.
-  Check the 15 cases at the end of Proof 1.
-  Check fonts and shadows too.
 - An upload in an exported `rpc()` still
   gives TS4023.
   See the first example in
@@ -64,13 +65,10 @@ mission road tinkered/ui-v1
 
 1. Finish the open checks in the ledger.
    Keep the UI package private.
-2. Build the stylesheet.
-   Use Proof 1 and ADR 0200.
-   Check all 15 cases in both hosts.
-3. Build the issue form and edit dialog.
+2. Build the issue form and edit dialog.
    Check the cost of each key before picking
    how to store the draft.
-4. Use a Core release with the new names
+3. Use a Core release with the new names
    before the template step.
    Duke approved one for the names.
 

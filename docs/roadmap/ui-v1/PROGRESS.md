@@ -66,3 +66,33 @@ The command runner checks the exit code
 of the whole test command.
 A new job name gives this run a fresh cache.
 The score must still reach 85.
+
+At `9b335984`, [the UI job](https://github.com/lagz0ne/tinkered/actions/runs/48971167754/job/150622194925)
+caught 41 of the same 43 changes.
+The score was 95.35.
+The two survivors set the list label and mode
+to empty strings.
+
+## Stylesheet
+
+The package copies one plain CSS file.
+The app imports `@tinkered/ui/style.css` once.
+The token list is in
+[the package](../../../packages/ui/README.md).
+
+All six browser tests failed before the export.
+All six passed with it.
+Vite built a plain host and a Tailwind 4 host
+with current shadcn tokens.
+Each passed all 15 checks of Proof 1
+in both load orders with no layer.
+Changing the theme after a build changed
+colour, radius, font and both shadows.
+A class from the app on a part stays out
+under ADR 0200 decision 9.
+
+The workspace tests run the CSS checks
+against the built package.
+The mutation job changes TypeScript only.
+Its sandbox has no built stylesheet.
+It runs all eight notes tests.

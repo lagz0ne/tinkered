@@ -111,14 +111,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
-  The `ui-v1` lead owns the card with an Opus writer.
-  Next, build `@tinkered/ui/style.css` and list the variables it reads.
-  Verify the 15 checks of Proof 1 in plain and shadcn hosts.
-  Use one import and no layer.
-  Check both load orders, two themes from one build, fonts and shadows.
-  Run the browser test on the built CSS and check the Vite build.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -126,19 +118,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **ui/notes-mutation** — The first UI run scored 76.74.
-  The `ui-v1` lead owns the card with an Opus writer.
-  Run the test command so a broken import fails the run.
-  Next, check the new `ui-command` job on main.
-  Verify all 43 changes and a score of at least 85.
-
-- **ui/package** — Mission `ui-v1`, ADR 0200.
-  Owner is the `ui-v1` lead.
-  The private package builds both notes entries.
-  The reviewer cleared the fixes.
-  Verify both entries, the required guard and the trace.
-  Next, check the mutation run on main for a score of 85 or more.
-  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#ui-package).
+- **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
+  The `ui-v1` lead owns the card.
+  Six browser tests cover both hosts, both load orders and two themes.
+  Next, verify CI and mutation on the push.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#stylesheet).
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -199,6 +183,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **ui/package** and **ui/notes-mutation** — Mission `ui-v1`, ADR 0200.
+  The `ui-v1` lead owns both cards.
+  The private package landed at `16ff05a5`.
+  The first UI mutation job failed with 76.74.
+  The command runner landed at `9b335984`.
+  The [UI job](https://github.com/lagz0ne/tinkered/actions/runs/48971167754/job/150622194925) caught 41 of 43 changes.
+  The score reached 95.35 with the same floor of 85.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#notes-mutation).
+  [Mutation 48971167754](https://github.com/lagz0ne/tinkered/actions/runs/48971167754) passed.
 
 - **core/rpc-type-names** — `b6239e9e`, ADR 0130.
   The owner is the `ui-v1` lead.
