@@ -11,8 +11,8 @@ export default defineConfig({
   pack: {
     /** One entry for each part of a ui component (ADR 0200 2). */
     entry: {
-      notes: "src/notes/index.ts",
-      "notes/server": "src/notes/server.ts",
+      notes: "src/notes.ts",
+      "notes/server": "src/notes.server.ts",
     },
     deps: { resolveDepSubpath: true },
     dts: { generator: "tsgo" },

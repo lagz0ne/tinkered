@@ -23,12 +23,15 @@
     "build": "vp pack",
     "dev": "vp pack --watch",
     "test": "vp test",
+    "mutate": "stryker run",
     "check": "vp check"
   },
   "dependencies": {
     "@tinkered/core": "workspace:*"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "catalog:",
+    "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "^26.1.1",
     "vite-plus": "catalog:",
     "vitest": "catalog:",

@@ -1,7 +1,7 @@
 import { operation } from "@tinkered/core";
 
-import { api, board, list } from "./index";
-import type { Guards } from "./index";
+import { api, board, list } from "@/notes";
+import type { Guards } from "@/notes";
 
 const add = operation({
   label: "notes.add.do",

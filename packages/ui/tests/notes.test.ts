@@ -1,11 +1,12 @@
-import { createScope, data, operation, tag, transport } from "@tinkered/core";
+import { createScope, data, isError, operation, tag, transport } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod/mini";
 
-import { notes } from "@/notes/index";
-import { notesServer } from "@/notes/server";
+import { notes } from "@/notes";
+import type { Guards } from "@/notes";
+import { notesServer } from "@/notes.server";
 
 // The notes component as two cmds install it: one line on the server, one in each tab (ADR 0200 3).
 // Over `memory`, the same protocol as the socket. The guard is the app's: here, a sign-in by name.
@@ -106,7 +107,35 @@ test("the guard in the server line refuses a tab that has not signed in", async 
   expect(server.resolve(notes.board.list).get()).toEqual([]);
 });
 
-/** Never called: the type check alone must refuse a server line with no guard. */
-export const noGuard = () =>
-  // @ts-expect-error the guard has no default: a line with no guard would serve anyone
-  notesServer({});
+test("a tab reading one thread sees every note of that thread and none of another", async () => {
+  const { tab } = await boot();
+  const [ana, bo] = [await tab("ana"), await tab("bo")];
+  const seen = reading(bo);
+
+  const a = await ana.run(notes.api["notes.add"], { input: { thread, text: "a" } });
+  const b = await ana.run(notes.api["notes.add"], { input: { thread, text: "b" } });
+  await ana.run(notes.api["notes.add"], { input: { thread: "t2", text: "c" } });
+
+  await expect
+    .poll(() => seen.get())
+    .toEqual([
+      { id: a.id, thread, text: "a" },
+      { id: b.id, thread, text: "b" },
+    ]);
+});
+
+test("a blank note fails its input check in the tab and never reaches the server", async () => {
+  const { server, tab } = await boot();
+  const ana = await tab("ana");
+
+  const failed = await ana
+    .run(notes.api["notes.add"], { input: { thread, text: "   " } })
+    .catch((error: unknown) => error);
+
+  if (!isError(failed, "DataValidationFailed")) throw failed;
+  expect(server.resolve(notes.board.list).get()).toEqual([]);
+});
+
+test("the server line requires a guard: it has no default, so no line serves anyone", () => {
+  expectTypeOf(notesServer).parameter(0).toEqualTypeOf<{ guard: Guards }>();
+});
