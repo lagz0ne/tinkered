@@ -115,12 +115,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
-- **core/rpc-type-names** — Mission `ui-v1`; the first row of `docs/roadmap/core-feedback.md` (2026-12-09). Core's entry exports by name each type that the declared type of `rpc()` or `remoteData()` names, so a package that exports one can build its declaration files. Today those types are only under `transport`, and such a build fails with TS2883 (33 errors in `packages/ui`). The names follow `RpcBody`: `RpcAnswer`, `RpcBytesLimit`, `RpcCall`, `RpcEntry`, `RpcFaultKind` (`RpcFault` is the error), `RpcHooks`, `RpcOnError`, `RpcOnFinish`, `RpcOnStart`, `RpcOnSuccess`, `RpcStream`, `RpcWatch`. Types only. Duke 2026-12-12 10:22 UTC: yes.
-  Owner: Claude lead of mission `tinkered/ui-v1`; Opus writer, branch `core/rpc-type-names`.
-  Next: the writer's report, then the reviewer.
-  Verify: a test builds the declarations of a file that exports an `rpc()` and a `remoteData()` against Core's built files with 0 errors, and it fails without the export line; both Core entries keep their size (24195 B and 35097 B gzip); `vp check`, Core's tests and `vp run skills` green.
 
 ## Review
+
+- **core/rpc-type-names** — Mission `ui-v1`, ADR 0130.
+  Export 12 transport type names to fix TS2883.
+  Uploads have a separate question, `core-bytes`.
+  Owner is the `ui-v1` lead with an Opus writer.
+  Next, recheck the release notes and run the gates.
+  Verify the declaration test fails without the names.
+  Check both entries against main at 24305 B and 35236 B gzip.
+  Run `scripts/ticket.sh`, `vp run skills` and `vp run prose`.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.

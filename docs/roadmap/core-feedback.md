@@ -1,5 +1,38 @@
 # Core feedback from authoring
 
+## A contract with an upload still fails its type build — 2026-12-12
+
+The `ui-v1` writer and reviewer found a second
+case while checking `core/rpc-type-names`.
+Duke's answer is open on `core-bytes`.
+
+Build this export with declarations on.
+Use Core's built files and TypeScript 7.
+
+```ts
+import { bytes, rpc } from "@tinkered/core";
+import type { RpcBody } from "@tinkered/core";
+import { z } from "zod";
+
+const file = bytes(z.custom<RpcBody>(), { max: 64 });
+export const api = rpc({
+  attach: {
+    input: z.object({ file }),
+    output: z.string(),
+  },
+});
+```
+
+TS4023 says it cannot name `limitKey`.
+The return type in `packages/core/src/rpc.ts`
+includes that private symbol.
+The 12 transport names fix TS2883 only.
+
+Proposal for Duke — return `S` in the type.
+Keep the mark on the field at run time.
+Core reads it to check the upload limits.
+The notes example and issue form have no upload.
+
 ## A package cannot build types for an exported `rpc()` — 2026-12-09
 
 Asked by the `ui-v1` research

@@ -12,8 +12,9 @@ They move to one version together.
 ## Unreleased
 
 `@tinkered/core` names 12 `transport` types
-in the entry, so a declaration build of an
-exported `rpc()` or `remoteData()` passes TS2883.
+in the entry. TypeScript can now write those
+names in declarations for an exported
+`rpc()` or `remoteData()`.
 
 - The 12 names: `RpcAnswer`, `RpcBytesLimit`,
   `RpcCall`, `RpcEntry`, `RpcFaultKind`,

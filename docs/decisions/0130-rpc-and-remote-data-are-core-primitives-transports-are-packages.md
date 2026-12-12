@@ -86,6 +86,12 @@ reads, the protocol options.
 - `src/main.ts` is the package entry.
   It adds `rpc`, `channel`, `bytes`, `remoteData` and the
   `transport` namespace to the Core exports.
+- The entry also exports 12 transport types by name.
+  TypeScript needs those names to write the types of an
+  exported `rpc()` or `remoteData()` in another package.
+  For example, it can write `RpcAnswer`.
+  The namespace alone gave TS2883.
+  The same type remains available as `transport.Answer`.
 - `transport` holds what a transport package needs:
   - `protocol`, `kept`, the wire shapes;
   - `request`, `requestStop` and `traceparentOf`.
