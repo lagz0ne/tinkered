@@ -25,6 +25,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/built-promise-marked** — GitHub #126, ADR 0201 (Duke picked A on 2026-12-12).
+  Owner: the `issues-zero` lead; Opus writer.
+  When an async build settles, Core sets `status` and `value`, or `status` and `reason`, on its promise.
+  React's `use()` then reads a built resource with no suspend.
+  Next: starts when `site/telemetry-health-write` is in Review.
+  Verify: a React browser test where a built resource shows with no fallback, red without the change; both entries stay under their caps (+38 B in the lead's trial); `scripts/ticket.sh`, `vp check` and the Core and React tests pass.
+
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -116,13 +123,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **skills/port-answers** — GitHub #123, #125, #127, #128, #129, #130.
-  Owner: the `issues-zero` lead.
-  Words only: the skills and READMEs say what the answers on those issues say.
-  Next: the gate, the push, then the bump.
-  #125, #127, #128 and #130 close with that release.
-  Verify: `vp run skills` and `vp run prose` pass; the new fence in the React skill is a whole example.
-
 ## Review
 
 - **core/bytes-field-type** — Mission `ui-v1`, ADR 0130.
@@ -191,6 +191,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **skills/port-answers** — done 2026-12-12. GitHub #123, #125, #127, #128, #129, #130.
+  Words only: the skills and READMEs say what the answers on those issues say.
+  Saved as `910ad6ec`; released in 0.44.0 (bump `568a5e72`).
+  Proof: the lead's `gate-land.sh` exited 0 on the bump tree, on its second run.
+  The first run hit 5 s test timeouts in three packages, under load.
+  `ci` run 48977433238 and `mutation` run 48977433284 passed on the bump.
+  npm shows 0.44.0 for all six packages.
+  #125, #127, #128 and #130 are closed with that release.
+  `mutation` on `910ad6ec` itself failed in lane `cli-7`: one `tinker upgrade` test got another error text (#133, which closed itself on the bump).
 
 - **ui/style** — Mission `ui-v1`, ADR 0200 decisions 8 and 9.
   Six browser tests passed on both hosts with both load orders and two themes.

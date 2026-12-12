@@ -96,22 +96,60 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   (ADR 0199, decision 10). The one measure of
   the site is in the hub folder under
   `m-firstload/`.
+- Nine issues came on 2026-12-12 from one
+  reporter, #123 to #131: a 41k-line app moved
+  to 0.43 from the template. None had repro
+  code. Five investigators checked each claim
+  on main; their reports and logs are in the
+  hub folder under `triage/`.
+- 0.44.0 is on npm (bump `568a5e72`,
+  2026-12-12). It holds the words for six of
+  the answers (`910ad6ec`) and the `ui-v1`
+  lead's two Core type changes. #125, #127,
+  #128 and #130 closed with it.
+- Duke picked A on 2026-12-12 13:13 UTC: Core
+  marks a built resource's promise as settled
+  (ADR 0201, #126).
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- The open issues are at 0.
+- Five issues are open: #123, #124, #126,
+  #129 and #131.
 - The sweep heartbeat runs every 6 hours.
-- No card is in Doing for this mission.
+- #123: the card `site/telemetry-health-write`
+  is with its writer, in
+  `../tinkered-telemetry-health`. The card is
+  in that branch, not on main yet. After the
+  review, the same change goes into
+  `lagz0ne/tinker-app`, with a wider
+  `optimizeDeps.include` list (#130).
+- #126: `core/built-promise-marked` is Ready.
+  It starts when the #123 card is in Review.
+- #129: the config type of a keyed resource
+  takes a `tag<boolean>` that the run time
+  refuses. A type fix needs no ask. A loud
+  `InvalidKey` for a boolean in any key costs
+  10 B: that is a question for Duke.
+- #131: on `bunSqlite`, `db` and `tx` are one
+  connection. A read connection is a question
+  for Duke. The `reportError` option is not in
+  Tinker: the reporter was asked for code.
+- #124: backoff and sampling in the template's
+  telemetry are a question for Duke. The
+  reporter was asked for facts on the memory.
+- One question to Duke at a time.
 
 ## Next steps
 
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. `core/async-dep-words` is Ready: the second
+2. The open issues, in the order of "In
+   flight".
+3. `core/async-dep-words` is Ready: the second
    asker of a core feedback row.
 
 ## Waiting on the human
@@ -156,7 +194,18 @@ See the ask legs: `mission road tinkered/issues-zero`.
   makes the `mutation` lane `cli-7` slow: 2
   hours on the 0.41.0 bump, 5 minutes before.
 - A skill file may have 500 lines at most.
-  `core/rpc` has 496, `core/performance` 455.
+  `core/rpc` has 496, `core/performance` 498.
+- No script checks the code in a skill's
+  fence. Check a new example by hand, or in a
+  test.
+- The cli test "upgrade with no connection
+  from the registry" failed once in the
+  `mutation` lane `cli-7` (#133) and passed on
+  the next push. It expects `ECONNREFUSED` in
+  the text.
+- The template `lagz0ne/tinker-app` is pinned
+  to Tinker 0.36. A clone is in the hub folder
+  under `tinker-app/`.
 - Send a gate's output to a file
   (`> gate.log 2>&1`). A failed run's output
   is cut in the tool, and the cause is lost.
