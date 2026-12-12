@@ -20,6 +20,10 @@ Both matched main at `7aae8a50`.
 The strict style check found the same
 old issues in both trees.
 Jev had no key.
+The ticket check passed.
+All 22 checks in `pnpm validate` passed
+on Node 26.13.1.
+[Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) is pending.
 
 An exported `rpc()` with an upload still
 fails with TS4023.
@@ -44,3 +48,9 @@ TypeScript checked both install lines
 with `skipLibCheck` off.
 The package stays private until Duke approves
 the first publish.
+
+Both entries built again on main's Core.
+All eight UI tests, the workspace tests,
+`vp check`, prose, skills and all 22 checks
+in `pnpm validate` passed.
+The mutation job runs in CI.

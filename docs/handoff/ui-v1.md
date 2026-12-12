@@ -23,10 +23,10 @@ Ship `@tinkered/ui` with its first component.
 - ADR 0200 took Duke's word of 2026-12-12:
   one way for each kind of change, and no
   class from the app on a part.
-- `packages/ui` holds the `notes` probe, on
-  the branch `ui/v1` only.
-  Its two-sided test passes, and `vp check`
-  in the package is clean.
+- The private package has two notes entries.
+  Both build against the new Core.
+  The eight tests include the guard and
+  the trace of a refused call.
 - On Core 0.43.0 the notes build gave 33
   errors TS2883.
   The new Core entry names all 12 transport
@@ -57,7 +57,6 @@ mission road tinkered/ui-v1
 ## Next steps
 
 1. Finish the open checks in the ledger.
-   Run the UI build against the new Core.
    Keep the UI package private.
 2. Build the stylesheet.
    Use Proof 1 and ADR 0200.
@@ -128,9 +127,13 @@ vp check
 ```
 
 Check the remote before a push.
+If the site browser cannot reach Bun,
+use IPv6 first for the push.
+The full hooks still run.
 
 ```bash
 gh run list --branch main
+BUN_OPTIONS=--dns-result-order=ipv6first \
 git push origin HEAD:main
 ```
 

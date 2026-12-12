@@ -118,14 +118,22 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/rpc-type-names** — Mission `ui-v1`, ADR 0130.
-  Export 12 transport type names to fix TS2883.
-  Uploads have a separate question, `core-bytes`.
-  Owner is the `ui-v1` lead with an Opus writer.
-  Next, recheck the release notes and run the gates.
-  Verify the declaration test fails without the names.
-  Check both entries against main at 24305 B and 35236 B gzip.
-  Run `scripts/ticket.sh`, `vp run skills` and `vp run prose`.
+- **ui/package** — Mission `ui-v1`, ADR 0200.
+  Owner is the `ui-v1` lead.
+  The private package builds both notes entries.
+  The reviewer cleared the fixes.
+  Verify both entries, the required guard and the trace.
+  Next, check the mutation run on main for a score of 85 or more.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#ui-package).
+
+- **core/rpc-type-names** — `b6239e9e`, ADR 0130.
+  The owner is the `ui-v1` lead.
+  The declaration test failed with 33 errors TS2883 before the fix.
+  It now passes.
+  The ticket check and all 22 validation checks passed.
+  [Mutation 48969450225](https://github.com/lagz0ne/tinkered/actions/runs/48969450225) is pending.
+  Next, check the full run before moving this card to Done.
+  [UI progress](docs/roadmap/ui-v1/PROGRESS.md#core-type-names).
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -140,12 +148,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
-
-- **ui/package** — Mission `ui-v1`, ADR 0200. `packages/ui` is `@tinkered/ui`, private, with one entry for each part of a ui component. Its first content is the `notes` component of Proof 2 (`docs/roadmap/ui-v1/PROOFS.md`), as the probe for the type build. On `ui/v1`: its two-sided test passes (2 tests) and `vp check` in the package is clean; `vp pack` fails with 33 errors TS2883.
-  Owner: Claude lead of mission `tinkered/ui-v1`, branch `ui/v1`.
-  Missing: Core's entry exports the 12 transport types by name (the first row of `docs/roadmap/core-feedback.md`). A probe shows that one export line gives 0 errors and no size change. Duke said yes on 2026-12-12: the card `core/rpc-type-names` (Doing).
-  Next, once Core has it: build with types, then the full gate.
-  Verify: `vp run -r build` builds `packages/ui` with its types; the two-sided test passes over `memory`; a server line with no guard is a type error; `vp check` green.
 
 ## Parked
 
