@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "command",
-  "commandRunner": { "command": "vp test" },
+  "commandRunner": { "command": "vp test run --exclude tests/style.test.ts" },
   "coverageAnalysis": "off",
   "mutate": ["src/**/*.ts"],
   "ignorePatterns": ["/tsconfig.json", "dist"],
