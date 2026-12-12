@@ -94,4 +94,4 @@ hook tide#run reads{} writes{} runs{tide.send} wraps{ocean.press} uses{}
 hook tide#start reads{} writes{} runs{} wraps{} uses{tide.shore}
 outside . files{1} lines{115}
 outside scripts files{6} lines{165}
-outside tests files{26} lines{3300}
+outside tests files{26} lines{3334}
