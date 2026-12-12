@@ -18,6 +18,10 @@ import "@tinkered/ui/style.css";
 - With no token, a part uses ui's default.
 - A `.dark` element gets ui's dark defaults.
 
+It does not shield a part from every host rule.
+A scoped host rule, such as `.content button`, beats `.tk-button`.
+So scope a host rule to the host's own controls.
+
 ## The tokens it reads
 
 A theme is one CSS file that sets these:
