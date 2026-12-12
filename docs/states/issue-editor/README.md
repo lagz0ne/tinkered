@@ -95,8 +95,10 @@ Each keeps the draft and the target.
   Nothing ran.
 - `unsent`: the call never left.
   Nothing ran.
-- `unconfirmed`: the call left and no
-  answer came. The title may be saved.
+- `unconfirmed`: the editor cannot tell
+  if the server saved.
+  This includes a deadline before the call
+  left, or a fault after the write.
 
 How each ADR 0141 fault maps:
 
@@ -117,7 +119,13 @@ How each ADR 0141 fault maps:
 - `link`, `sent: true` → `unconfirmed`.
 - `decode` (local, `sent: true`):
   the server ran it → `unconfirmed`.
-- The 30 s deadline → `unconfirmed`.
+- `failed` (local, a throw in the client):
+  Core cannot say if the call left
+  → `unconfirmed`. It has no step of its own:
+  HonestFault allows `unconfirmed`
+  whether or not the call left.
+- The 30 s deadline, before or after the
+  call left → `unconfirmed`.
 
 So a server answer is never `unsent`.
 A reply lost after the server saved
