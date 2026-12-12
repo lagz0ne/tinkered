@@ -35,9 +35,9 @@ async function open(file = join(folder, `${crypto.randomUUID()}.db`)) {
 const titles = (rows: Array<{ title: string }>) => rows.map((r) => r.title);
 
 /** A write on `db`: what SQLite said when it threw, which Drizzle keeps as the cause. */
-async function writeOnDb(conn: Awaited<ReturnType<typeof open>>["conn"], title: string) {
+function writeOnDb(conn: Awaited<ReturnType<typeof open>>["conn"], title: string) {
   try {
-    await conn.db.run(sql`INSERT INTO notes (title) VALUES (${title})`);
+    conn.db.run(sql`INSERT INTO notes (title) VALUES (${title})`);
   } catch (thrown) {
     const { code, message } = Object(Object(thrown).cause);
     return { code, message };
@@ -62,12 +62,10 @@ test("migrate runs the folder's migrations once, and db reads the new table", as
   await conn.migrate(migrations);
   await conn.migrate(migrations);
   const { tx, end } = await conn.begin();
-  await tx.run(sql`INSERT INTO notes (title) VALUES ('a')`);
+  tx.run(sql`INSERT INTO notes (title) VALUES ('a')`);
   await end(true);
 
-  expect(await conn.db.all(sql`SELECT title, votes FROM notes`)).toEqual([
-    { title: "a", votes: 0 },
-  ]);
+  expect(conn.db.all(sql`SELECT title, votes FROM notes`)).toEqual([{ title: "a", votes: 0 }]);
 });
 
 test("begin and end: a commit keeps the writes, a rollback drops them", async () => {
@@ -75,13 +73,13 @@ test("begin and end: a commit keeps the writes, a rollback drops them", async ()
   await conn.migrate(migrations);
 
   const kept = await conn.begin();
-  await kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
+  kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
   await kept.end(true);
   const dropped = await conn.begin();
-  await dropped.tx.run(sql`INSERT INTO notes (title) VALUES ('dropped')`);
+  dropped.tx.run(sql`INSERT INTO notes (title) VALUES ('dropped')`);
   await dropped.end(false);
 
-  expect(titles(await conn.db.all(sql`SELECT title FROM notes`))).toEqual(["kept"]);
+  expect(titles(conn.db.all(sql`SELECT title FROM notes`))).toEqual(["kept"]);
 });
 
 test("a read on db beside an open transaction sees committed rows only", async () => {
@@ -89,12 +87,12 @@ test("a read on db beside an open transaction sees committed rows only", async (
   await conn.migrate(migrations);
 
   const kept = await conn.begin();
-  await kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
-  const besideKept = titles(await conn.db.all(sql`SELECT title FROM notes`));
+  kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
+  const besideKept = titles(conn.db.all(sql`SELECT title FROM notes`));
   await kept.end(true);
   const dropped = await conn.begin();
-  await dropped.tx.run(sql`INSERT INTO notes (title) VALUES ('dropped')`);
-  const besideDropped = titles(await conn.db.all(sql`SELECT title FROM notes`));
+  dropped.tx.run(sql`INSERT INTO notes (title) VALUES ('dropped')`);
+  const besideDropped = titles(conn.db.all(sql`SELECT title FROM notes`));
   await dropped.end(false);
 
   expect({ besideKept, besideDropped }).toEqual({ besideKept: [], besideDropped: ["kept"] });
@@ -104,18 +102,18 @@ test("a write on db on a file fails with SQLite's read-only error, and none of i
   const { conn } = await open();
   await conn.migrate(migrations);
 
-  const alone = await writeOnDb(conn, "alone");
+  const alone = writeOnDb(conn, "alone");
   const kept = await conn.begin();
-  await kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
-  const besideCommit = await writeOnDb(conn, "beside a commit");
+  kept.tx.run(sql`INSERT INTO notes (title) VALUES ('kept')`);
+  const besideCommit = writeOnDb(conn, "beside a commit");
   await kept.end(true);
   const dropped = await conn.begin();
-  const besideRollback = await writeOnDb(conn, "beside a rollback");
+  const besideRollback = writeOnDb(conn, "beside a rollback");
   await dropped.end(false);
 
   const readOnly = { code: "SQLITE_READONLY", message: "attempt to write a readonly database" };
   expect([alone, besideCommit, besideRollback]).toEqual([readOnly, readOnly, readOnly]);
-  expect(titles(await conn.db.all(sql`SELECT title FROM notes`))).toEqual(["kept"]);
+  expect(titles(conn.db.all(sql`SELECT title FROM notes`))).toEqual(["kept"]);
 });
 
 test("begin takes the write lock at once: a second writer is busy", async () => {
@@ -143,11 +141,11 @@ test("the default file is in memory, on one connection: tx and db meet one datab
 
   await conn.migrate(migrations);
   const { tx, end } = await conn.begin();
-  await tx.run(sql`INSERT INTO notes (title) VALUES ('a')`);
+  tx.run(sql`INSERT INTO notes (title) VALUES ('a')`);
   await end(true);
 
   expect(await conn.db.get(sql`PRAGMA journal_mode`)).toEqual({ journal_mode: "memory" });
-  expect(titles(await conn.db.all(sql`SELECT title FROM notes`))).toEqual(["a"]);
+  expect(titles(conn.db.all(sql`SELECT title FROM notes`))).toEqual(["a"]);
 });
 
 test("a file that is not a non-empty name stops the start", () => {
