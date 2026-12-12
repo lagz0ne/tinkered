@@ -263,6 +263,46 @@ test("a throwing source stop still lets later sources and the parent end in orde
   await scope.close();
 });
 
+test("a source end that reads its parent cannot rebuild it before the parent ends", async () => {
+  const steps: string[] = [];
+  const first = resource({
+    label: "life.first",
+    config: {},
+    factory: (_, { defer }) => {
+      defer(() => void steps.push("first"));
+      return {};
+    },
+  });
+  const second = resource({
+    label: "life.second",
+    config: {},
+    factory: (_, { defer }): void => {
+      defer(() => reader.get());
+    },
+  });
+  const parent = resource({
+    label: "life.parent",
+    config: {},
+    depends: { first, second },
+    factory: (_, { defer }) => {
+      steps.push("build");
+      defer(() => {
+        steps.push("parent");
+        throw lastError;
+      });
+    },
+  });
+  const scope = createScope();
+  const reader = scope.resolve(parent);
+  const stop = reader.watch(() => undefined);
+
+  const error = thrownBy(stop);
+  await scope.close();
+
+  expect(error).toBe(lastError);
+  expect(steps).toEqual(["build", "first", "parent"]);
+});
+
 test("a rebuild runs every end and keeps the first error for the reader", async () => {
   const ends: number[] = [];
   const cause = new Error("end 2");

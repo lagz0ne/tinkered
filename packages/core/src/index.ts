@@ -9074,7 +9074,8 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** Whether the layer's close already knows this entry's ends. */
   private hooked: boolean;
   private stops: (() => void)[];
-  private inputs: unknown[] | undefined;
+  /** Null while ends run: a read must not rebuild from a source that just stopped (ADR 0157 d5). */
+  private inputs: unknown[] | null | undefined;
   private value: unknown;
   private fault: { readonly error: unknown } | undefined;
   /** A pending build of a source: `get` throws it, so React suspends (ADR 0032, 0044). */
@@ -9189,28 +9190,35 @@ class BuiltEntry implements Data.Reader<unknown> {
     return () => {
       if (!this.watchers.delete(watcher) || this.watchers.size !== 0) return;
       this.own.delete(this.text);
-
-      const hadEnds = this.ends.length !== 0;
-      try {
-        this.end("last stop");
-      } finally {
-        if (hadEnds) this.inputs = undefined;
-      }
+      this.end("last stop");
     };
   }
 
-  /** Close collects every error in order (ADR 0027). Stop and rebuild see the first throw. */
   private end(reason: "last stop" | "rebuild" | "close"): void {
-    const steps = reason === "last stop" ? this.stops.splice(0) : [];
+    const leaving = reason === "last stop";
+    if (!leaving && this.ends.length === 0) return;
+
+    const after = leaving && this.ends.length !== 0 ? undefined : this.inputs;
+    const steps = leaving ? this.stops.splice(0) : [];
     for (let i = this.ends.length - 1; i >= 0; i--) steps.push(this.ends[i]);
     this.ends.length = 0;
 
+    this.inputs = null;
+    try {
+      this.runEnds(steps, reason === "close");
+    } finally {
+      this.inputs = after;
+    }
+  }
+
+  /** Close collects every error in order (ADR 0027). Stop and rebuild see the first throw. */
+  private runEnds(steps: (() => void)[], closing: boolean): void {
     let first: { error: unknown } | undefined;
     for (const end of steps) {
       try {
         end();
       } catch (error) {
-        if (reason === "close") addError(this.layer, error);
+        if (closing) addError(this.layer, error);
         else first ??= { error };
       }
     }
@@ -9238,6 +9246,8 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** Compute again when an input changed: a failed compute is the entry's fault until the next.
    * An input that still builds parks the entry instead. */
   private fresh(woken = false): void {
+    if (this.inputs === null) return;
+
     const inputs = this.sources.map((source) => source.read());
     const pending = inputs.find((input) => input instanceof Promise);
     if (pending !== undefined) return this.park(pending as Promise<unknown>);
