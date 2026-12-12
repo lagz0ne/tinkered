@@ -4,11 +4,6 @@ import { capsule, resource, tag } from "@tinkered/core";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 
-// SQLite through Bun's own `bun:sqlite`: sync, in process. On a file, two connections: a writer
-// and a read-only reader (ADR 0203); in memory, one. The connection is what a Drizzle facade takes
-// (`drizzleSqlite({ driver: bunSqlite.connection })`): its db, its migrator, and `begin`, a plain
-// BEGIN and COMMIT on the writer.
-
 /** The database file; `:memory:` keeps it in memory. */
 const file = tag<string>({
   label: "bunSqlite.file",
@@ -46,7 +41,7 @@ const connection = resource({
     return {
       db,
       migrate: async (folder: string) => void migrate(tx, { migrationsFolder: folder }),
-      // A sync driver: the facade's write turn keeps other sessions' transactions off it.
+      /** BEGIN and COMMIT on the writer; the facade's write turn keeps other sessions off it. */
       begin: async () => {
         writer.exec("BEGIN IMMEDIATE");
 
@@ -59,7 +54,11 @@ const connection = resource({
   },
 });
 
-/** SQLite on `bun:sqlite`. */
+/**
+ * SQLite through Bun's own `bun:sqlite`: sync, in process. On a file, two connections: a writer
+ * and a read-only reader (ADR 0203); in memory, one. Its `connection` is what a Drizzle facade
+ * takes (`drizzleSqlite({ driver: bunSqlite.connection })`).
+ */
 export const bunSqlite = capsule({
   label: "bunSqlite",
   config: { file },
