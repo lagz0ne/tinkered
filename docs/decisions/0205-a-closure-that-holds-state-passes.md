@@ -10,6 +10,14 @@ From: GitHub #134.
 ## What the user said
 
 - "A, but don't let that be abused".
+- On a method's own `this`, the same day:
+  "We protect from the usecase level, we
+  don't need flexibility, we need enable
+  usecase and reserve just enough to express
+  what's needed, but we don't reserve more
+  than one way to do thing. We protect
+  testability, composibility and especially
+  observable".
 
 ## Context
 
@@ -83,13 +91,18 @@ statement counts. A `const` of `2` counts.
 2. State is one of these, of a function
    around it:
    - a parameter: a dep, `ctx`, the input;
-   - a local that is not a `const`;
+   - a local that is not a `const`. A `let`
+     or `var` with a value, that nothing in
+     its function assigns again, is read as
+     a `const` of that value;
    - a `const` of a value made when the code
      runs: a list, an object, a `new`, a
      call, an `await`;
    - a `const` or a function made from any
      of those;
-   - `this`.
+   - `this`, in an arrow function: the
+     `this` of a function around it. A
+     method's own `this` is no state.
 3. A `const` of a constant is no state:
    literals, joined by operators or not, and
    another name for a top-level name.
@@ -97,7 +110,12 @@ statement counts. A `const` of `2` counts.
    value. These do not count: a name alone as
    a statement, a name under `void`, a name
    in a type, a key, a default parameter, and
-   a name the function declares itself.
+   a name the function declares itself. Nor
+   do a label, a lowercase JSX tag, a
+   declaration's own name, `new.target`, or a
+   name alone behind parens, `!`, `as` or
+   `satisfies`. The nearest function that
+   declares a name decides what it is.
 5. One test for both rules. The guard of
    ADR 0149 (a passing function that a call
    names) reads a closure the same way.
@@ -141,10 +159,48 @@ with no state "no state". The site failed: a
 method that fills a `const` list was a
 finding. So a made value counts (decision 2).
 
+## After the review
+
+Two reviewers tried more ways through. Duke
+answered on a method's own `this` (see "What
+the user said"). The use case is a small read
+of the unit's state, written once and called
+by name. The rule keeps what that needs, and
+one way to write it.
+
+- **A `let` that nothing assigns again.**
+  `let K = 2` was the easiest way round
+  decision 3. Precedent, ESLint
+  `prefer-const`: "If a variable is never
+  reassigned, using the `const` declaration
+  is better."
+- **`this`.** An object of methods that read
+  their own `this` is a second way to write
+  a helper. Only an arrow reads the `this` of
+  a function around it.
+- **Names that read no value**, and names
+  alone behind a wrapper (decision 4).
+
+With these, the 21 shapes say the same: 5
+pass, 13 are findings, 3 pass. The site has
+no finding. The template (v0.30.1) has none.
+
 ## What the check does not see
 
 - A value that is read and then not used.
   Review sees that, as ADR 0149 says.
+- A made value of constants: a list, an
+  object, `Number(2)`, `new Set([1])`.
+- A `let` assigned again by any write:
+  `K = K`, or a write in dead code.
+- A read in the default of an inner
+  callback's parameter, and `<T>x;`.
+- The blocks of one function are one scope
+  to the check. A name that a sibling block
+  declares can hide an outer read. That
+  gives a finding, never a pass.
+- `arguments` and `super` in an arrow are
+  not read as state. Also a finding.
 - A resource has no `tree`. A closure in a
   factory does not show in the graph.
 
@@ -171,6 +227,11 @@ finding. So a made value counts (decision 2).
   alone as a statement, is now a finding:
   "a helper, called by name". The site has
   none.
+- The same holds for a passing member that
+  a call names and that reads only its own
+  `this`, and for a function whose only
+  outer name is a `let` nothing assigns
+  again.
 - The release is a minor one.
 - The glossary row for "closure" says the
   new meaning.

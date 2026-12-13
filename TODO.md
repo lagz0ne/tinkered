@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **cli/fix-text-order** — From the reviews of `cli/closure-pass`. `fixOf` picks a skill section by a part of its title first. "a plain function" is a part of the adapter finding's words, so only the order of the sections keeps the adapter's fix right. Pick by the code in backticks first, then by the title.
+  Owner: none yet.
+  Next: a brief. The change moves the pick for every rule, so list each rule's fix before and after.
+  Verify: red without the change: with the two sections swapped, the adapter finding still prints the adapter's fix. `vp check`, `vp run skills` and the cli tests green.
+
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
@@ -116,12 +121,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **cli/closure-pass** — GitHub #134, ADR 0205 (accepted 2026-12-13). A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. The guard of ADR 0149 reads a closure the same way. The `core/operation` skill and the cli README say the new rule. With it, the fix text (was card `cli/plain-fix-text`): each `tinker/plain` finding prints the fix of its own skill section. Today `a plain function` and `a helper, called by name` print the adapter's fix.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-closure-pass`.
-  Next: the writer's red tests and the change; then the reviewer.
-  Verify: one test per ADR 0205 decision 1 to 6, red without its code: the 5 honest closures pass; the 13 tries are findings; the 3 the check cannot see are in a test that says so. The 56 tests of the rule pass with no edit. A cli test runs the three kinds of finding against the real skill text, and each prints the `Right:` part of its own section. The site's and the template's `tinker check` say OK. `vp check`, `vp run skills` and the cli tests green; the `mutation` run green.
+- **cli/closure-names** — GitHub #134, from the second review of `cli/closure-pass`. A type, an interface, a type parameter, a class or an enum that a function's body declares is not a read of an outer name of the same name. Tests for the branches of the `this` rule and of the `let` walk that no test reaches. One dead check and one misplaced TSDoc in `closure.ts`.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-closure-pass`, branch `cli/closure-names`.
+  Next: the writer's red tests and the change. It lands after 0.47.0 is out.
+  Verify: red without its code: in a run with an `input`, a function whose body only declares `type input = number` is a finding, and so for an interface, a type parameter, a class and an enum. Each shape the review names for `this` and for the `let` walk has a test line. `vp check` and the cli tests green; the `mutation` run green.
 
 ## Review
+
+- **cli/closure-pass** — GitHub #134, ADR 0205. A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. Each `tinker/plain` finding prints the fix of its own skill section.
+  Owner: issues-zero lead (Claude). The first reviewer said NOT READY: names that read no value counted as reads. The one fix round closed that and took two stricter rules: a `let` nothing assigns again is read as a `const`, and only the `this` of a function around counts (Duke, 2026-12-13). The second reviewer said READY.
+  Proof so far: the lead's gate on `caa51ca8` ended with fail=0. The 21 trial shapes: 5 honest closures pass, 13 tries are findings, 3 pass as the ADR says. Template v0.30.1 has no `tinker/plain` finding under the branch's cli.
+  Next: the `ci` and `mutation` runs on main; then 0.47.0, and close #134.
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
