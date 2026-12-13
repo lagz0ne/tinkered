@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.46.0
 
 On a file, `db` of `@tinkered/bun/sqlite` is
 a read-only reader (#131, ADR 0203).
