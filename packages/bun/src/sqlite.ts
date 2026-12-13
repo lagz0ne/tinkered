@@ -15,7 +15,7 @@ const file = tag<string>({
 });
 
 /**
- * The database, in WAL mode; both connections close with the scope. On a file, `db` is a
+ * The database, in WAL mode on a file; every connection closes with the scope. On a file, `db` is a
  * read-only reader: it sees committed rows only, waits for no write turn, and a write on it
  * throws SQLite's "attempt to write a readonly database". `migrate` and `begin` use the
  * writer, which has foreign keys on. In memory, a second connection would be a new empty
