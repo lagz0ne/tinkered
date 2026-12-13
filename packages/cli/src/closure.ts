@@ -201,20 +201,48 @@ function used(node: Node) {
 }
 
 /**
+ * Whether a function gives `this` to the code at a node: the nearest function around it that is
+ * not an arrow is a `function`, a method, an accessor or a constructor, with no class between.
+ */
+function givesThis(node: Node) {
+  for (let at = node.parent; at; at = at.parent) {
+    if (isArrowFunction(at)) continue;
+    if (isClassDeclaration(at) || isClassExpression(at)) return false;
+    if (isFn(at) || at.kind === SyntaxKind.Constructor) return true;
+  }
+  return false;
+}
+
+/** A node with a `this` of its own: a function that is not an arrow, or a class. */
+function ownsThis(node: Node) {
+  return (
+    (isFn(node) && !isArrowFunction(node)) || isClassDeclaration(node) || isClassExpression(node)
+  );
+}
+
+/**
  * The names the code under a node reads and uses, each but where a function around the read,
  * up to the node, declares it: `hidden` holds those at the node. A name in a type does not
- * count. `this` counts as the name "this": no identifier has that text.
+ * count. `this` counts as the name "this" (no identifier has that text) when `outerThis` says
+ * a function around gives it, and only outside a function or class with its own (ADR 0205 d2).
  */
-function readNames(node: Node, hidden: Set<string>) {
+/** A `this` that counts: a function around gives it (`outer`), and its value is used. */
+function readsThis(at: Node, outer: boolean) {
+  return outer && at.kind === SyntaxKind.ThisKeyword && used(at);
+}
+
+function readNames(node: Node, hidden: Set<string>, outerThis: boolean) {
   const names = new Set<string>();
-  const visit = (at: Node, own: Set<string>) => {
+  const visit = (at: Node, own: Set<string>, outer: boolean) => {
     if (isTypeNode(at)) return;
-    if (at.kind === SyntaxKind.ThisKeyword && used(at)) names.add("this");
+    if (readsThis(at, outer)) names.add("this");
     if (reads(at) && used(at) && !own.has(at.text)) names.add(at.text);
+
     const inner = isFn(at) ? hiding(own, at) : own;
-    at.forEachChild((child) => visit(child, inner));
+    const keeps = outer && !ownsThis(at);
+    at.forEachChild((child) => visit(child, inner, keeps));
   };
-  visit(node, hidden);
+  visit(node, hidden, outerThis);
   return names;
 }
 
@@ -327,8 +355,8 @@ function variableSource(node: VariableDeclaration, assigned: Set<string>): Sourc
   if (!value || makes(value)) return { names, state: true, reads: new Set() };
   const reads =
     isArrowFunction(value) || isFunctionExpression(value)
-      ? readNames(value.body, ownNames(value))
-      : readNames(value, new Set());
+      ? readNames(value.body, ownNames(value), isArrowFunction(value) && givesThis(value))
+      : readNames(value, new Set(), givesThis(value));
   return { names, state: false, reads };
 }
 
@@ -346,7 +374,7 @@ function sourcesOf(owner: Fn) {
     if (isFunctionDeclaration(node) && node.name && node.body) {
       const names = new Set<string>();
       names.add(node.name.text);
-      sources.push({ names, state: false, reads: readNames(node.body, ownNames(node)) });
+      sources.push({ names, state: false, reads: readNames(node.body, ownNames(node), false) });
     }
     if (!isFn(node)) node.forEachChild(visit);
   };
@@ -411,17 +439,19 @@ function stateIn(name: string, from: Fn | undefined, scopes: Closure.Scopes): bo
 }
 
 /**
- * A closure: its body reads and uses state of a function around it, or `this` (ADR 0205). A
- * name it declares itself does not count, nor one that a function inside it declares, where it
- * does; nor does a default parameter, since only the body is read. A top-level name is no state.
- * Syntax only, as ADR 0149: a read that throws its value away later, or multiplies it by zero,
- * still counts.
+ * A closure: its body reads and uses state of a function around it (ADR 0205). The `this` of a
+ * function around is state too, so only an arrow reads `this` as state: a method's or a
+ * `function`'s own `this` is not. A name it declares itself does not count, nor one that a
+ * function inside it declares, where it does; nor does a default parameter, since only the body
+ * is read. A top-level name is no state. Syntax only, as ADR 0149: a read that throws its value
+ * away later, or multiplies it by zero, still counts.
  */
 export function holds(fn: Fn, scopes: Closure.Scopes) {
   const owner = enclosingFn(fn);
   if (!owner || !fn.body) return false;
 
-  for (const name of readNames(fn.body, ownNames(fn))) {
+  const outerThis = isArrowFunction(fn) && givesThis(fn);
+  for (const name of readNames(fn.body, ownNames(fn), outerThis)) {
     if (stateIn(name, owner, scopes)) return true;
   }
   return false;

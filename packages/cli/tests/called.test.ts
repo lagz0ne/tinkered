@@ -85,7 +85,7 @@ test("an owned function that holds no state and is called by name fails", () => 
     ],
   });
 
-  expect(hits).toEqual([helper("src/a.ts:7", "src/a.ts:20")]);
+  expect(hits).toEqual([helper("src/a.ts:7", "src/a.ts:20"), helper("src/a.ts:14", "src/a.ts:18")]);
 });
 
 test("a function handed to a call and then called by name fails, unless it holds state", () => {

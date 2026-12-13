@@ -448,7 +448,7 @@ test("a template that reads state is a read; a template, a ternary or a regex of
   ]);
 });
 
-test("a class method inside a run holds state when it reads this; one that reads only its parameters is a finding", () => {
+test("a class method inside a run that reads only its own this and its parameters is a finding", () => {
   const hits = plainIn({
     "src/a.ts": inRun([
       `class Counter {`,
@@ -466,7 +466,7 @@ test("a class method inside a run holds state when it reads this; one that reads
     ]),
   });
 
-  expect(hits).toEqual(["src/a.ts:13 a plain function"]);
+  expect(hits).toEqual(["src/a.ts:13 a plain function", "src/a.ts:9 a plain function"]);
 });
 
 test("a name that reads no value is no read: a label, a break or continue label, a lowercase JSX tag, a declaration's own name, new.target", () => {
@@ -625,4 +625,34 @@ test("each way to assign again makes a let state: =, a compound form, ++ and --,
   });
 
   expect(hits).toEqual([]);
+});
+
+test("this counts only as the this of a function around: an arrow in a method passes; a method's or function's own this does not", () => {
+  const hits = plainIn({
+    "src/tally.ts": [
+      `import { resource } from "@tinkered/core";`,
+      `export const tally = resource({`,
+      `  label: "p.tally",`,
+      `  factory: () => ({`,
+      `    n: 0,`,
+      `    count() {`,
+      `      const add = () => this.n + 1;`,
+      `      const odd = () => [1].map(function (n: number) { return this ?? n; }).length;`,
+      `      return add() + add() + odd();`,
+      `    },`,
+      `  }),`,
+      `});`,
+    ],
+    "src/a.ts": inRun([
+      `const fmt = { unit: "kg", show(n: number) { return n + this.unit; } };`,
+      `function f(this: unknown, n: number) { return [this, n][1]; }`,
+      `return [fmt.show(1), f.call(null, 1), input, items].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual([
+    "src/a.ts:7 a plain function in an object, `{ key: fn }`",
+    "src/a.ts:8 a plain function",
+    "src/tally.ts:8 a plain function",
+  ]);
 });
