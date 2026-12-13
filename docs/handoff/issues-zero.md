@@ -137,7 +137,7 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- One issue is open: #124.
+- Two issues are open: #124 and #134.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
@@ -164,15 +164,24 @@ In the ledger:
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
-- #124 waits for Duke (ask leg `ask124`):
-  fix the send loop as the OTLP rule says, or
-  also add sampling. The lead's pick is the
-  send loop only. Measured on the template
+- #124: the site's fix is with a writer (card
+  `site/telemetry-retry`, tree
+  `../tinkered-telemetry-retry`, brief
+  `brief-124.md`). The template push and
+  sampling wait for Duke (ask leg `ask124`).
+  The lead's pick is no sampling. Measured on the template
   (`measure-124.log`): 3,414 POSTs in 10 s to
   a collector that answers 503, and one batch
   refused with 400 blocks every later one.
   The site and the template share `queue.ts`
   and `delivery.ts`.
+- #134, seen on 0.46.0 (`probe-134.log`): a
+  closure in a `run` that is only called by
+  name is a `tinker/plain` finding. The same
+  closure handed to a call once passes.
+  The wrong fix text is a bug: Ready card
+  `cli/plain-fix-text`. The rule is a question
+  for Duke, after `ask124`.
 - One question to Duke at a time.
 
 ## Next steps
