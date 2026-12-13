@@ -179,8 +179,9 @@ These functions pass with no change:
   returned or handed to a call.
 - **A closure:** named inside a passing
   function, and it uses that function's state:
-  a dep, `ctx`, the input, a `let`, or a value
-  the body made (ADR 0205).
+  a dep, `ctx`, the input, a `let` that is
+  assigned again, or a value the body made
+  (ADR 0205).
 - **A React component:** a capitalized function
   in a `.tsx` file that returns JSX.
 - **An entry:** each function the app lists in

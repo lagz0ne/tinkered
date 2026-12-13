@@ -22,6 +22,8 @@ passes `tinker/plain` (#134, ADR 0205).
   `const` of a list, an object, a `new`, a
   call or an `await`, what is made from
   those, or `this`.
+- A `let` or `var` that nothing assigns again
+  is read as a `const` of its value.
 - A `const` of a constant is no state. A name
   alone as a statement, under `void`, in a
   type, as a key or in a default parameter is
@@ -29,7 +31,8 @@ passes `tinker/plain` (#134, ADR 0205).
 - Stricter: the guard for a call by name
   (ADR 0149) reads a closure the same way. A
   function handed to a call and then called
-  by name that reads only a constant is now
+  by name that reads only a constant, or a
+  `let` that nothing assigns again, is now
   "a helper, called by name":
 
   ```ts

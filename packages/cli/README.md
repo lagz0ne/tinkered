@@ -1603,6 +1603,8 @@ State is, of a function around it:
 - a parameter: a dep, `ctx`, the input;
 - a local that is not a `const`: a `let`, a
   `var`, a loop's variable, a `catch` name;
+  a `let` or `var` that nothing assigns again
+  is read as a `const` of its value;
 - a `const` of a value made when the code
   runs: a list, an object, a `new`, a call,
   an `await`;

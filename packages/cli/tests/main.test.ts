@@ -193,7 +193,7 @@ test("each kind of tinker/plain finding prints the Right part of its own section
   const { out } = main(["check", folder], "/");
 
   expect(out).toContain(
-    "src/a.ts:2 tinker/plain a plain function\n  Right: make it an operation and name it in\n",
+    "src/a.ts:2 tinker/plain a plain function\n  Right: make it an operation and name it in `depends`,\n",
   );
   expect(out).toContain(
     "src/a.ts:5 tinker/plain a plain function in an object, `{ key: fn }`\n  Right: make the adapter a backend capsule, and\n",
