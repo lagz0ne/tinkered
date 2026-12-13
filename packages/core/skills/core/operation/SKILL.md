@@ -190,7 +190,7 @@ async function suggest(idea: string) {
 
 ## Common mistakes
 
-### HIGH: a plain helper function [tinker/plain]
+### HIGH: a plain function [tinker/plain]
 
 A helper has no span and no deps. A trace cannot
 show it, and a tool cannot draw it.
@@ -209,7 +209,7 @@ Right: make it an operation and name it in
 Check: `tinker check` prints the file and
 the line of each plain function.
 
-### HIGH: a helper behind a callback [tinker/plain]
+### HIGH: a helper, called by name [tinker/plain]
 
 A function passes the check when Core, a library
 or React calls it. When your code calls it by

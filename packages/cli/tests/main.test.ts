@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,9 @@ import { afterAll, expect, test } from "vite-plus/test";
 import { check, isError, main } from "@/index";
 
 const folders: string[] = [];
+
+/** Core's package, as an app installs it: Intent reads its skills from there. */
+const core = fileURLToPath(new URL("../../core", import.meta.url));
 
 /** The CLI's own entry, run in a child process. */
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -160,6 +163,44 @@ test("a rule with no section says so, and points at the skill list", () => {
     "  No skill you have teaches this rule: run `tinker skill list`.",
     "",
   ]);
+});
+
+test("each kind of tinker/plain finding prints the Right part of its own section of Core's skills (#134)", () => {
+  const folder = appOf({
+    "package.json": JSON.stringify({
+      dependencies: { "@tinkered/core": "*" },
+      intent: { skills: ["@tinkered/*"] },
+    }),
+    "src/a.ts": [
+      `import { operation } from "@tinkered/core";`,
+      `export function shout(text: string) {`,
+      `  return text + "!";`,
+      `}`,
+      `export const smtp = { send: async (to: string) => void to };`,
+      `export const use = operation({`,
+      `  label: "use",`,
+      `  run: () => {`,
+      `    const add = (a: number, b: number) => a + b;`,
+      `    [1].map(add);`,
+      `    return add(1, 2);`,
+      `  },`,
+      `});`,
+    ].join("\n"),
+  });
+  mkdirSync(join(folder, "node_modules/@tinkered"), { recursive: true });
+  symlinkSync(core, join(folder, "node_modules/@tinkered/core"), "dir");
+
+  const { out } = main(["check", folder], "/");
+
+  expect(out).toContain(
+    "src/a.ts:2 tinker/plain a plain function\n  Right: make it an operation and name it in\n",
+  );
+  expect(out).toContain(
+    "src/a.ts:5 tinker/plain a plain function in an object, `{ key: fn }`\n  Right: make the adapter a backend capsule, and\n",
+  );
+  expect(out).toContain(
+    "src/a.ts:9 tinker/plain a helper, called by name at src/a.ts:11\n  Right: make `add` an operation. Or keep a\n",
+  );
 });
 
 test("at most 5 findings print, in file, line and rule order; the count says how many", () => {
