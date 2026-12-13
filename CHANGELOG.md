@@ -9,6 +9,16 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+In `@tinkered/cli`, `tinker/plain` tells a
+closure's own names from outer ones (#134,
+ADR 0205).
+
+- A type, an interface, a type parameter, a
+  class or an enum that a function declares
+  is no read of an outer name.
+
 ## 0.47.0
 
 In `@tinkered/cli`, a closure that holds state
@@ -29,9 +39,6 @@ passes `tinker/plain` (#134, ADR 0205).
   alone as a statement, under `void`, in a
   type, as a key or in a default parameter is
   no read.
-- A type, an interface, a type parameter, a
-  class or an enum that a function declares
-  is no read of an outer name.
 - Stricter: the guard for a call by name
   (ADR 0149) reads a closure the same way. A
   function handed to a call and then called
