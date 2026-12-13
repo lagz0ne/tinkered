@@ -29,6 +29,9 @@ passes `tinker/plain` (#134, ADR 0205).
   alone as a statement, under `void`, in a
   type, as a key or in a default parameter is
   no read.
+- A type, an interface, a type parameter, a
+  class or an enum that a function declares
+  is no read of an outer name.
 - Stricter: the guard for a call by name
   (ADR 0149) reads a closure the same way. A
   function handed to a call and then called
