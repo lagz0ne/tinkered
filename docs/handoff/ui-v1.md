@@ -8,7 +8,8 @@ Current lead: `mission status tinkered/ui-v1`.
 
 ## Goal
 
-Ship `@tinkered/ui` with its first component.
+Ship reusable UI primitives in `@tinkered/ui`.
+The app builds the issue editor with them.
 
 ## Done
 
@@ -50,7 +51,7 @@ Ship `@tinkered/ui` with its first component.
 
 ## In flight
 
-Use `../tinkered-ui-v1` for the issue form.
+Use `../tinkered-ui-v1` for the form primitive.
 See the ledger for checks still running.
 
 In the ledger:
@@ -64,36 +65,25 @@ mission road tinkered/ui-v1
 
 1. Finish the open checks in the ledger.
    Keep the UI package private.
-2. Build the issue form and edit dialog.
-   Keep the draft current on each key.
-   Save on submit.
-   Read the draft check in
+2. Read the package plan in
    `docs/roadmap/ui-v1/PROGRESS.md`.
-   The template can move an issue.
-   It has no title update yet.
+   Duke corrected the scope on 2026-12-13.
+   The issue editor is an app example.
+   Its code and storage stay out of the package.
+   The editor writer stopped before package code.
+   Start with the proposed form in ADR 0206.
+   Test reuse with an unrelated profile form.
+   Keep the editor model as an example only.
    Do not edit the template without Duke.
-   Read ADR 0205 and
-   `docs/states/issue-editor/README.md`.
-   The first model missed a silent retry,
-   a hung save and a stale write.
-   The revised model passed review.
-   Use the issue editor writer brief in
-   `docs/roadmap/ui-v1/PROGRESS.md`.
-   A missing reply can hide a saved title.
-   Keep the draft on a fault.
-   The next test is
-   `packages/ui/tests/issue-editor.test.ts`.
 3. Use a Core release with the new names
    before the template step.
    Duke approved one for the names.
 
 ## Waiting on the human
 
-Duke accepted ADR 0205 on 2026-12-13.
-The view uses compound parts.
-Run the same browser checks on both views.
-See the package plan in
-`docs/roadmap/ui-v1/PROGRESS.md`.
+ADR 0207 describes only the example.
+ADR 0206 proposes the reusable form.
+Wait for Duke before building that API.
 The template and first publish still need Duke.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.

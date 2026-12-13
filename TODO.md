@@ -126,15 +126,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/issue-form** — Mission `ui-v1`, ADR 0200.
+- **ui/form-primitive** — Mission `ui-v1`, ADR 0200.
   The `ui-v1` lead owns this card.
-  The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
-  The model passed review at `86ea9291`.
-  Duke accepted ADR 0205 on 2026-12-13.
-  Next, test the editor through the public entries before writing the ops.
-  Keep a failed draft and refuse a second submit during a save.
-  Verify the form and edit dialog through both public entries.
-  A test with no DOM must reach every exit.
+  Duke clarified that apps build features with UI primitives.
+  [Package plan](docs/roadmap/ui-v1/PROGRESS.md#package-plan).
+  Next, check the proposed form API with Duke before package code.
+  Verify one form works for an issue title and a profile name.
+  The package knows neither field.
+  Test every exit without a DOM and run the same checks on two views.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.

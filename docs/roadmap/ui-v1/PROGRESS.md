@@ -185,11 +185,11 @@ taking a new version on a stale answer
 all passed the same checks.
 Those checks could not prove the design.
 
-[ADR 0205](../../decisions/0205-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+[ADR 0207](../../decisions/0207-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 adds a deadline and separates the fault kinds.
-The UI server owns the version check and write.
+The app owns the version check and write.
 The app supplies the team guard.
-A test must check both the default cell
+A test must check both the example cell
 and an app cell with extra fields.
 
 A reply can get lost after a save.
@@ -234,55 +234,62 @@ The reviewer cleared all nine findings at `86ea9291`.
 
 ## Package plan
 
-Duke accepted ADR 0205 on 2026-12-13.
-Keep one package and one entry for each part.
-The notes entries are a probe.
-The first component edits an issue title.
+Duke clarified the goal on 2026-12-13.
+Build primitives that an app composes into a feature.
+The previous plan put the issue editor in the package.
+The writer stopped before adding any exports.
 
-- `@tinkered/ui/issue-editor` holds the capsule.
-  Use `issueEditor.browser({ via: ws.client })`
-  in the tab and `...issueEditor.services`
-  on the socket.
-  The capsule has no React or server import.
-- `@tinkered/ui/issue-editor/server` checks the
-  guard and writes the title.
-  Use `issueEditorServer({ guard: [teamMember] })`.
-  The app can also supply its issue cell.
-- `@tinkered/ui/issue-editor/view` draws the
-  whole edit dialog or its parts with Base UI.
-  The root shows the save result so a custom
-  layout cannot forget the warning by mistake.
-  The parts bind the existing React hooks.
-  A second view uses only public exports.
-- `@tinkered/ui/issue-editor/testing` is for
-  tests only.
-  Give each view the same checks for a save,
-  a refusal, a stale title and a lost reply.
-  Each view tells the test how to use its controls.
-  Check focus and keys for the controls it has.
-  No test runner belongs on a page.
-- Import `@tinkered/ui/style.css` once.
-  Both views must work with the host theme.
-- Ship the skill with the package.
-  It must teach an agent to add the editor to a new app.
+Start with the form from the
+[research](RESEARCH.md#components-and-what-each-stands-on).
+Use the slot in `examples/react/form.tsx` as precedent.
+[ADR 0206](../../decisions/0206-a-form-binds-a-draft-to-an-app-action.md)
+proposes the public names.
 
-The assignee example showed why both layers matter.
-The server refused the guest in both views.
-Hiding the warning with CSS still left the
-right owner in the cell.
-Only the browser check caught the missing warning.
+- A form owns draft values, errors and submit status.
+  The app supplies the schema, guard and write.
+  No issue field or storage belongs to the form.
+- The view binds the existing hooks to parts.
+  The root shows feedback for the whole form.
+  A field shows its own errors.
+  Let the app put the form on a page or in a dialog.
+- The same browser checks run against two views.
+  Use a real save, a refusal and a lost reply.
+  Check focus and keys for each kind of control.
+  A hidden message must fail the check.
+- Use one stylesheet and one skill.
+  The skill shows how to add a form to a new app.
+  The notes entries remain a probe while private.
 
-## Issue editor writer brief
+## First proof
 
-Use ADR 0205, the
-[fixed brief](../contributor-brief.md) and
-[the checked paths](../../states/issue-editor/README.md).
-Start with `packages/ui/tests/issue-editor.test.ts`.
+On 2026-12-13 a type check used draft declarations
+for the proposed API in ADR 0206.
+Both the profile and project examples passed.
+TypeScript rejected a project field on the profile.
+It also rejected a checkbox on a text field.
+This check ran no form code.
+
+Use the same form twice through public entries.
+One example changes a profile name on a page.
+The other edits an issue title in a dialog.
+Only the second knows about a team or version.
+Check that a pending submit in one form leaves
+the other form free to edit.
+Start the package tests in `tests/form.test.ts`
+after Duke accepts the design.
+Check the form model before code.
+The editor model alone cannot prove the form.
+
+## Issue editor example
+
+Keep [ADR 0207](../../decisions/0207-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+and [its paths](../../states/issue-editor/README.md)
+as tests of the app example.
 Use the public entries and the memory transport.
 
 - Run two tabs against the same issue and version.
   Check one save and one stale answer.
-  Do this on the default cell and on the app cell.
+  Do this on the example cell and on the app cell.
   Keep the app's extra fields.
   No `await` may come between the version check
   and the write.

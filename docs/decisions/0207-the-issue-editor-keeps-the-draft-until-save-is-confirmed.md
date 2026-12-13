@@ -1,9 +1,12 @@
-# 0205 The issue editor keeps the draft until save is confirmed
+# 0207 The issue editor keeps the draft until save is confirmed
 
 Date: 2026-12-12. Status: accepted.
 Duke accepted it on 2026-12-13 at 01:47 UTC.
 Builds on ADR 0200 decisions 3 to 6.
-Applies to the first component in `@tinkered/ui`.
+Scope clarified by Duke on 2026-12-13.
+These rules describe the app example.
+The issue model and its write belong to the app.
+The editor is not an export of `@tinkered/ui`.
 
 ## Why
 
@@ -61,12 +64,12 @@ stop waiting.
    the editor opened with.
    Only a fresh open can take a new version.
 
-3. **The UI server checks and writes the title.**
+3. **The app server checks and writes the title.**
    The app supplies a guard for team access.
    The guard has no default.
    Run it before reading an issue.
-   Use the UI server's keyed issue cell by default.
-   An app can supply its own cell at install.
+   Use the example's keyed issue cell or
+   the app's existing cell.
    Read the issue by team and id.
    If absent, return `gone`.
    If its version differs, return `stale`.
@@ -209,11 +212,11 @@ checks the order of steps.
 The clock must advance.
 The server need not respond.
 
-The package tests must use the public entries.
+The example tests must use the public entries.
 Use a controlled clock for the deadline.
 Test a late reply after a fresh open.
 Use two tabs to test the version check.
-Run the same save tests with the default cell
+Run the same save tests with the example cell
 and an app cell with extra fields.
 
 ## Cost

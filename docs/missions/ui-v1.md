@@ -8,8 +8,10 @@ State: open. It ends at Done when.
 
 ## Goal
 
-`@tinkered/ui` is on npm with its first
-component.
+Ship reusable UI primitives in `@tinkered/ui`.
+Apps compose them into features.
+The first primitive supports a form.
+The issue editor is an example in the app.
 An app adds the component with one install
 line per side, one stylesheet import and one
 tag on a page.
@@ -53,12 +55,15 @@ Duke's goals, 2026-12-09 and 2026-12-12.
    (ADR 0200, decision 9).
    One build under two themes gives two
    looks.
-4. The first component works on both sides:
-   a form and an edit dialog for an issue.
-   A test with no DOM reaches each exit.
+4. The same form works with two app actions.
+   One app edits an issue in a dialog.
+   A second example edits a profile on a page.
+   Fields, guards and writes belong to the app.
+   A test with no DOM reaches each form exit.
    A browser test covers the view.
-5. A second view draws the same component
+5. A second view draws the same form
    from public exports only.
+   Both views pass the same behavior checks.
 6. The template app uses the component:
    one line per side, and `tinker check: OK`.
 7. The skill ships in the package.
