@@ -2,7 +2,6 @@ import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import type {
   BindingName,
   ClassDeclaration,
-  ClassExpression,
   EnumDeclaration,
   EnumMember,
   GetAccessorDeclaration,
@@ -139,16 +138,12 @@ function member(
   );
 }
 
-/** A declaration whose name is its own: a class, an enum, an enum member. */
-function named(
-  node: Node,
-): node is ClassDeclaration | ClassExpression | EnumDeclaration | EnumMember {
-  return (
-    isClassDeclaration(node) ||
-    isClassExpression(node) ||
-    isEnumDeclaration(node) ||
-    isEnumMember(node)
-  );
+/**
+ * A declaration whose name is its own: a class, an enum, an enum member. A class expression's
+ * own name is hidden under it instead (`hiddenUnder`), as a function expression's is.
+ */
+function named(node: Node): node is ClassDeclaration | EnumDeclaration | EnumMember {
+  return isClassDeclaration(node) || isEnumDeclaration(node) || isEnumMember(node);
 }
 
 /** A name that is a label: a statement's label, a `break` or `continue` target, `new.target`. */
@@ -240,6 +235,15 @@ function typeOnly(node: Node) {
   );
 }
 
+/** The names hidden under a node: a function's own, and a class expression's own name. */
+function hiddenUnder(at: Node, own: Set<string>) {
+  if (isFn(at)) return hiding(own, at);
+  if (!isClassExpression(at) || !at.name) return own;
+  const inner = new Set(own);
+  inner.add(at.name.text);
+  return inner;
+}
+
 /**
  * The names the code under a node reads and uses, each but where a function around the read,
  * up to the node, declares it: `hidden` holds those at the node. A name in a type, or in a
@@ -254,7 +258,7 @@ function readNames(node: Node, hidden: Set<string>, outerThis: boolean) {
     if (readsThis(at, outer)) names.add("this");
     if (reads(at) && used(at) && !own.has(at.text)) names.add(at.text);
 
-    const inner = isFn(at) ? hiding(own, at) : own;
+    const inner = hiddenUnder(at, own);
     const keeps = outer && !ownsThis(at);
     at.forEachChild((child) => visit(child, inner, keeps));
   };
@@ -379,7 +383,27 @@ function variableSource(node: VariableDeclaration, assigned: Set<string>): Sourc
   return { names, state: false, reads };
 }
 
-/** Each declaration a function makes for the code inside it: parameters, locals, functions. */
+/**
+ * A named function, class or enum that a function declares: no state by itself, made of what
+ * it reads, as a `const` of a function is.
+ */
+function declarationSource(node: Node): Source | undefined {
+  const names = new Set<string>();
+  if (isFunctionDeclaration(node) && node.name && node.body) {
+    names.add(node.name.text);
+    return { names, state: false, reads: readNames(node.body, ownNames(node), false) };
+  }
+  if ((isClassDeclaration(node) || isEnumDeclaration(node)) && node.name) {
+    names.add(node.name.text);
+    return { names, state: false, reads: readNames(node, new Set(), false) };
+  }
+  return undefined;
+}
+
+/**
+ * Each declaration a function makes for the code inside it: parameters, locals, functions,
+ * classes, enums.
+ */
 function sourcesOf(owner: Fn) {
   const sources: Source[] = owner.parameters.map((parameter) => {
     const names = new Set<string>();
@@ -390,11 +414,8 @@ function sourcesOf(owner: Fn) {
   const assigned = assignedNames(owner);
   const visit = (node: Node) => {
     if (isVariableDeclaration(node)) sources.push(variableSource(node, assigned));
-    if (isFunctionDeclaration(node) && node.name && node.body) {
-      const names = new Set<string>();
-      names.add(node.name.text);
-      sources.push({ names, state: false, reads: readNames(node.body, ownNames(node), false) });
-    }
+    const declared = declarationSource(node);
+    if (declared) sources.push(declared);
     if (!isFn(node)) node.forEachChild(visit);
   };
   if (owner.body) visit(owner.body);

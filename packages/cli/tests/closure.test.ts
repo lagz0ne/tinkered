@@ -699,13 +699,21 @@ test("a type, an interface, a type parameter, a class or an enum that a body dec
       `const generic = (n: number) => [n].map(<input,>(x: input) => x)[0] * 2;`,
       `const classed = (n: number) => { class input {} return [new input(), n * 2][1]; };`,
       `const enumed = (n: number) => { enum input { a } return n * input.a; };`,
-      `return [aliased(1), declared(1), generic(1), classed(1), enumed(1), input, items].length;`,
+      `const outerClass = (n: number) => { class input { v = 2 } const g = () => new input().v; return g() + g() + n * items.length; };`,
+      `const outerEnum = (n: number) => { enum input { a = 2 } const g = () => input.a; return g() + g() + n * items.length; };`,
+      `const madeClass = (n: number) => { class input { v = items.get().length } const g = () => new input().v; return g() + g() + n; };`,
+      `const madeEnum = (n: number) => { enum input { a = items.get().length } const g = () => input.a; return g() + g() + n; };`,
+      `const selfNamed = (n: number) => { const C = class input { static v = 1; w = input.v; }; return new C().w * n; };`,
+      `return [aliased(1), declared(1), generic(1), classed(1), enumed(1), outerClass(1), outerEnum(1), madeClass(1), madeEnum(1), selfNamed(1), input, items].length;`,
     ]),
   });
 
   expect(hits).toEqual([
     "src/a.ts:10 a plain function",
     "src/a.ts:11 a plain function",
+    "src/a.ts:12 a plain function",
+    "src/a.ts:13 a plain function",
+    "src/a.ts:16 a plain function",
     "src/a.ts:7 a plain function",
     "src/a.ts:8 a plain function",
     "src/a.ts:9 a plain function",
