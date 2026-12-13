@@ -65,7 +65,8 @@ import {
 } from "typescript-api/ast/is";
 
 import type { Check } from "./check";
-import { bindingNames, closes } from "./closure";
+import { bindingNames, holds } from "./closure";
+import type { Closure } from "./closure";
 import { library, outsideImport } from "./lazy";
 import { enclosingFn, isFn, outermostFn, ownWalk, walk } from "./tree";
 import type { Fn } from "./tree";
@@ -107,10 +108,14 @@ export type File = {
   fns: Map<string, FunctionDeclaration>;
 };
 
-/** What one run shares: every file by its path without the extension, and each verdict once. */
+/**
+ * What one run shares: every file by its path without the extension, each verdict once, and the
+ * state each function holds for the closures inside it.
+ */
 type Pass = {
   files: Map<string, File>;
   verdicts: Map<Node, boolean>;
+  scopes: Closure.Scopes;
   entries: Check.Entries;
 };
 
@@ -619,8 +624,18 @@ function judge(file: File, fn: Fn) {
     component(file, fn, name) ||
     graphOption(file, fn) ||
     nativeOption(file, fn) ||
-    owned(file, fn, name)
+    owned(file, fn, name) ||
+    kept(file, fn)
   );
+}
+
+/**
+ * A closure: named inside a passing function, and it holds state of a function around it, so it
+ * cannot live at the top level (ADR 0205). It may be called by name.
+ */
+function kept(file: File, fn: Fn) {
+  const owner = enclosingFn(fn);
+  return !!owner && passes(file, owner) && holds(fn, file.pass.scopes);
 }
 
 function passes(file: File, fn: Fn): boolean {
@@ -773,7 +788,7 @@ function helperOf(file: File, call: CallExpression) {
   const name = nameOf(found.fn);
   if (name !== undefined && exempt(found.file, name)) return undefined;
   if (flowCall(file, call, found)) return undefined;
-  return closes(found.fn) ? undefined : found;
+  return holds(found.fn, file.pass.scopes) ? undefined : found;
 }
 
 /** The line a node starts on, from 1. */
@@ -934,6 +949,8 @@ function check(file: File): Check.Finding[] {
  *   package, in any shape): `depends: { x: thatResource }`, then `x.f({...})`,
  *   `const { f } = x; f({...})` or `new x.C({...})`;
  * - owned: named inside a passing function that returns it or hands it to a call;
+ * - a closure: named inside a passing function, and it holds state of a function around it: a
+ *   parameter, a local that is not a `const`, a `const` of a made value, or `this` (ADR 0205);
  * - a React component: a capitalized function in a .tsx file that returns JSX;
  * - a flow function: in a `*.flow.ts` or `*.flow.server.ts` file, a body that starts with the
  *   directive `"use workflow"` or `"use step"` (the Workflow SDK's workflow and step);
@@ -941,7 +958,7 @@ function check(file: File): Check.Finding[] {
  *
  * A pass says who calls the function: Core, a library, React. So a call by name takes the pass
  * away (ADR 0149). A passing function that a call names is a finding, unless it is a closure
- * (it reads a name of a function around it) or an entry.
+ * (it holds state of a function around it) or an entry.
  */
 export function findPlain(files: readonly File[]) {
   return [...files.flatMap(check), ...calledOnce(files)];
@@ -953,7 +970,7 @@ export function readFiles(
   sources: readonly Check.Source[],
   entries: Check.Entries,
 ) {
-  const pass: Pass = { files: new Map(), verdicts: new Map(), entries };
+  const pass: Pass = { files: new Map(), verdicts: new Map(), scopes: new Map(), entries };
   for (const { path, text } of sources) pass.files.set(stem(path), readFile(app, pass, path, text));
   return [...pass.files.values()];
 }
