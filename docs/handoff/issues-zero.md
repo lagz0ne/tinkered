@@ -173,15 +173,26 @@ In the ledger:
   code.
 - #134: Duke picked A on 2026-12-13: "A, but
   don't let that be abused". ADR 0205 holds
-  the rule and its guards. One card in Doing,
-  `cli/closure-pass`, with the wrong fix text
-  folded in. Its writer works in
-  `../tinkered-closure-pass` (brief
-  `brief-134.md`, id in `writer-134.id`).
-  The trial is `trial-134-one.patch`; its
-  shapes are in `wt-134` under
-  `packages/cli/tests/`. Then a reviewer, the
-  gate, a minor release (0.47.0), and close.
+  the rule, its guards, and Duke's second
+  quote (one way, from the use case). The
+  code is on main (`a0b34047`, fix `fad7f2ee`)
+  and goes out in 0.47.0 (bump `d0ed8a14`).
+  When npm has it: post
+  `comment-134-close.md` and close #134.
+- Card `cli/closure-names` is the follow-up:
+  same writer (id in `writer-134.id`), tree
+  `../tinkered-closure-pass`, branch
+  `cli/closure-names`. It lands after 0.47.0
+  is on npm, and needs a patch release.
+- A cli test must not read a file outside
+  `packages/cli` by a relative path. A
+  Stryker sandbox holds only the package, so
+  each cli `mutation` lane stops in its dry
+  run. Check with
+  `npx stryker run --dryRunOnly` before a
+  landing that adds a cli test with a path.
+- A full cli `mutation` run takes about two
+  hours after a change to `closure.ts`.
 - One question to Duke at a time.
 
 ## Next steps

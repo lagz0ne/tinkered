@@ -121,12 +121,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **cli/closure-names** — GitHub #134, from the second review of `cli/closure-pass`. A type, an interface, a type parameter, a class or an enum that a function's body declares is not a read of an outer name of the same name. Tests for the branches of the `this` rule and of the `let` walk that no test reaches. One dead check and one misplaced TSDoc in `closure.ts`.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-closure-pass`, branch `cli/closure-names`.
-  Next: the writer's red tests and the change. It lands after 0.47.0 is out.
-  Verify: red without its code: in a run with an `input`, a function whose body only declares `type input = number` is a finding, and so for an interface, a type parameter, a class and an enum. Each shape the review names for `this` and for the `let` walk has a test line. `vp check` and the cli tests green; the `mutation` run green.
-
 ## Review
+
+- **cli/closure-names** — From the second review of `cli/closure-pass` (GitHub #134). A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
+  Owner: issues-zero lead (Claude). The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round closed it.
+  Proof so far: the writer applied each mutant the reviews list: 28 of 29 die, and the one left changes no result on valid code. Stryker's dry run alone passed on `ddd4091a`, before the rebase onto 0.47.0. The lead's gate ran on the rebased head.
+  Next: it lands when 0.47.0 is on npm. Then the `ci` and `mutation` runs on main. It goes out in the next patch.
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.

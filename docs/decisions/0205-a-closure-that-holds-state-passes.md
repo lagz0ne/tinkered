@@ -180,6 +180,10 @@ one way to write it.
   a function around it.
 - **Names that read no value**, and names
   alone behind a wrapper (decision 4).
+- **Names a function declares.** A type, an
+  interface, a type parameter, a class or an
+  enum hides an outer name of the same name,
+  as a local does.
 
 With these, the 21 shapes say the same: 5
 pass, 13 are findings, 3 pass. The site has
@@ -193,6 +197,11 @@ no finding. The template (v0.30.1) has none.
   object, `Number(2)`, `new Set([1])`.
 - A `let` assigned again by any write:
   `K = K`, or a write in dead code.
+- One write in a destructuring makes each of
+  its names state: `let [K, spare] = [2, 0]`
+  with `spare = 1`.
+- An `extends` clause that reads state.
+  That gives a finding, never a pass.
 - A read in the default of an inner
   callback's parameter, and `<T>x;`.
 - The blocks of one function are one scope
