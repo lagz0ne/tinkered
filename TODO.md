@@ -123,11 +123,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **site/telemetry-sample** — GitHub #124, ADR 0204. The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id, as OpenTelemetry's `ProbabilitySampler` decides; a failed span is always kept; a span not kept makes no record. App code only: no Core change.
-  Owner: issues-zero lead (Claude). The reviewer said READY. The one fix round took its two points: the edge test now runs at 0.2, so a changed rounding of the threshold fails it; and one changelog line.
-  Proof so far: the lead's gate on `85bbb7e2` ended with fail=0. The writer ran `tests/telemetry-sample.test.ts`: 17 of 17. 16 of those fail on the old code; the other guards the default. The reviewer checked the arithmetic against `BigInt`: 906,261 checks, 0 wrong.
-  Next: the `ci` and `mutation` runs on main; then both #124 changes in the template, after Duke's yes.
-
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
   The reviewer cleared the held reader fix.
@@ -201,6 +196,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **site/telemetry-sample** — done 2026-12-13. GitHub #124, still open: the template is next.
+  The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id; a failed span is always kept (ADR 0204).
+  Saved as `9fbe7f7e`, `b94e956b` and `85bbb7e2`. The reviewer said READY; the one fix round took its two points.
+  Proof: 16 of the 17 new site tests failed on the old code; the other guards the default. The reviewer checked the arithmetic against `BigInt`: 906,261 checks, 0 wrong.
+  The lead's `gate-land.sh` ended with fail=0 on `85bbb7e2`.
+  `ci` run 49059617959 and `mutation` run 49059617951 passed on `31e7c7ba`.
+  No npm release: the change is app code. The template gets it as v0.30.1, after Duke's yes.
 
 - **site/telemetry-retry** — done 2026-12-13. GitHub #124, still open: sampling is next.
   The telemetry queue retries as OTLP says: it waits after a failed send, and drops a refused batch.

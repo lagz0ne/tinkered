@@ -166,24 +166,25 @@ In the ledger:
   code.
 - #124: Duke picked B on 2026-12-13: fix the
   send loop and add `sampleRatio`. Three
-  steps. One is done: the send loop is on
-  main (`be4cf852`, card
-  `site/telemetry-retry`). Two: sampling, with
-  a writer (ADR 0204, card
-  `site/telemetry-sample`, tree
-  `../tinkered-telemetry-sample`, brief
-  `brief-124b.md`). Three: both in the
-  template as v0.30.1. That push needs a yes
-  from Duke.
+  steps. One and two are done: the send loop
+  (`be4cf852`) and sampling (`31e7c7ba`, ADR 0204) are on main. Three: both in the
+  template as v0.30.1. It is a local commit,
+  `c4a031a` on branch `land-0301` in
+  `tpl-046`; its gates passed
+  (`trial-0301b.log`). The push needs a yes
+  from Duke (ask leg `asktpl2`). Then close
+  #124 with a comment.
 - #134: Duke picked A on 2026-12-13: "A, but
   don't let that be abused". ADR 0205 holds
-  the rule and its guards. Two Ready cards:
-  `cli/closure-pass`, then
-  `cli/plain-fix-text` (the wrong fix text).
+  the rule and its guards. One card in Doing,
+  `cli/closure-pass`, with the wrong fix text
+  folded in. Its writer works in
+  `../tinkered-closure-pass` (brief
+  `brief-134.md`, id in `writer-134.id`).
   The trial is `trial-134-one.patch`; its
   shapes are in `wt-134` under
-  `packages/cli/tests/`; its log is
-  `trial-134-one.log`. Then a minor release.
+  `packages/cli/tests/`. Then a reviewer, the
+  gate, a minor release (0.47.0), and close.
 - One question to Duke at a time.
 
 ## Next steps
