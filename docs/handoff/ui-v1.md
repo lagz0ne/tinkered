@@ -72,7 +72,7 @@ mission road tinkered/ui-v1
    The template can move an issue.
    It has no title update yet.
    Do not edit the template without Duke.
-   Read ADR 0204 and
+   Read ADR 0205 and
    `docs/states/issue-editor/README.md`.
    The first model missed a silent retry,
    a hung save and a stale write.
@@ -89,7 +89,7 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-Duke accepted ADR 0204 on 2026-12-13.
+Duke accepted ADR 0205 on 2026-12-13.
 The view uses compound parts.
 Run the same browser checks on both views.
 See the package plan in

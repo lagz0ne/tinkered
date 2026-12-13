@@ -185,7 +185,7 @@ taking a new version on a stale answer
 all passed the same checks.
 Those checks could not prove the design.
 
-[ADR 0204](../../decisions/0204-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+[ADR 0205](../../decisions/0205-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 adds a deadline and separates the fault kinds.
 The UI server owns the version check and write.
 The app supplies the team guard.
@@ -234,7 +234,7 @@ The reviewer cleared all nine findings at `86ea9291`.
 
 ## Package plan
 
-Duke accepted ADR 0204 on 2026-12-13.
+Duke accepted ADR 0205 on 2026-12-13.
 Keep one package and one entry for each part.
 The notes entries are a probe.
 The first component edits an issue title.
@@ -274,7 +274,7 @@ Only the browser check caught the missing warning.
 
 ## Issue editor writer brief
 
-Use ADR 0204, the
+Use ADR 0205, the
 [fixed brief](../contributor-brief.md) and
 [the checked paths](../../states/issue-editor/README.md).
 Start with `packages/ui/tests/issue-editor.test.ts`.
