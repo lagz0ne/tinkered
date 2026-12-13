@@ -187,7 +187,7 @@ test("a sampleRatio outside 0 to 1 fails its root's start, naming telemetry.samp
 
 for (const [ratio, edge, below] of [
   [0.5, "80000000000000", "7fffffffffffff"],
-  [0.1, "e6666666666668", "e6666666666667"],
+  [0.2, "ccccccccccccd0", "cccccccccccccf"],
 ] as const) {
   test(`at ${ratio} a trace whose last 7 bytes are ${edge} is kept and ${below} is not, whatever the 9 in front (ADR 0204 d2)`, async () => {
     const ids = ["0", "f"].flatMap((front) => [edge, below].map((tail) => front.repeat(18) + tail));
