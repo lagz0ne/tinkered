@@ -47,6 +47,35 @@ changes.
   within its 1.5 s, and counts the rest in
   `dropped`.
 
+The site's telemetry can send a share of
+its traces (#124, ADR 0204). App code only:
+no package changes.
+
+- `telemetry.server`, `telemetry.thread` and
+  `telemetry.browser` take `sampleRatio`: a
+  number from 0 to 1.
+- The default is 1: every span is sent, as
+  before.
+- A value outside 0 to 1 fails the root's
+  start with `DataValidationFailed`.
+- The choice comes from the trace id, as in
+  OpenTelemetry's `ProbabilitySampler`.
+- R is the 56 rightmost bits of the id. A
+  span is kept when R is at least
+  `(1 - sampleRatio) * 2 ** 56`.
+- So each span of a trace gets the same
+  choice, in the tab and on the server.
+- A trace kept at a low ratio is kept at a
+  higher one too.
+- A span that failed is always kept.
+- A span not kept makes no record: no span,
+  no `core.span` line, no console line.
+- It does not count in `dropped`.
+- Each log line the app writes is kept.
+- The server does not sample a tab's batch:
+  the tab chose already.
+- The remote `sampled` hint is not read.
+
 ## 0.46.0
 
 On a file, `db` of `@tinkered/bun/sqlite` is
