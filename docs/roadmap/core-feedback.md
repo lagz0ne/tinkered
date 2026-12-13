@@ -1,5 +1,28 @@
 # Core feedback from authoring
 
+## A span gives its trace id only as hex text — 2026-12-13
+
+Found on `site/telemetry-sample` (GitHub #124).
+
+The site keeps a span by the last 56 bits of
+its trace id (ADR 0204).
+`Observe.Span` gives the id as hex text only.
+Core makes that text on the first read.
+
+```ts
+const digit = span.traceId.charCodeAt(18);
+```
+
+So the site reads 14 hex digits by char code.
+A span that is not kept still gets its text
+made.
+It costs nothing more today: the old code
+made the text for every span too.
+
+First asker.
+The ask: none yet. ADR 0204 says "Core has no
+sampler", and adds none.
+
 ## A key function with two shapes needs a return type — 2026-12-12
 
 Found on `core/key-scalars` (GitHub #129).

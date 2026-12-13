@@ -123,11 +123,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/closure-names** — From the second review of `cli/closure-pass` (GitHub #134). A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
-  Owner: issues-zero lead (Claude). The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round closed it.
-  Proof so far: the writer applied each mutant the reviews list: 28 of 29 die, and the one left changes no result on valid code. Stryker's dry run alone passed on `ddd4091a`, before the rebase onto 0.47.0. The lead's gate ran on the rebased head.
-  Next: it lands when 0.47.0 is on npm. Then the `ci` and `mutation` runs on main. It goes out in the next patch.
-
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
   The reviewer cleared the held reader fix.
@@ -202,6 +197,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/closure-names** — done 2026-12-13. From the second review of `cli/closure-pass` (GitHub #134, ADR 0205). It goes out in 0.47.1.
+  A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
+  Saved as `b7f02aee` to `8e4ba06f`. The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round (`d4f5da13`) closed it.
+  Proof: the lead's `gate-land.sh` ended with fail=0 on `c28dbb01`. Stryker's dry run alone passed there with 427 tests. The writer applied each mutant the reviews list: 28 of 29 die, and the one left changes no result on valid code.
+  `ci` run 49082252759 and `mutation` run 49082252746 passed on `c28dbb01`. The cli score is 88.45; the floor is 85.
 - **cli/closure-pass** — done 2026-12-13. GitHub #134, ADR 0205. It goes out in 0.47.0.
   A named function inside a passing function passes `tinker/plain` when it holds state of a function around it. Each `tinker/plain` finding prints the fix of its own skill section.
   Saved as `3e4b20ed` to `caa51ca8`. The first reviewer said NOT READY. The one fix round closed it and took two stricter rules: a `let` nothing assigns again is read as a `const`, and only the `this` of a function around counts. The second reviewer said READY.

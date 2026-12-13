@@ -137,13 +137,23 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   take `sampleRatio` (`31e7c7ba`, ADR 0204).
   No npm release: both are app code. The
   template has both since v0.30.1.
+- 0.47.0 is on npm (bump `d0ed8a14`,
+  2026-12-13). #134 closed with it: a closure
+  that holds state passes `tinker/plain`
+  (ADR 0205; Duke picked A, with guards).
+- Card `cli/closure-names` is Done (head
+  `c28dbb01`, 2026-12-13): a type, a class or
+  an enum that a function declares is no read
+  of an outer name. Its `ci` and `mutation`
+  runs are green. It goes out in 0.47.1: the
+  bump is the commit after this one.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- One issue is open: #134.
+- No issue is open.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
@@ -171,28 +181,6 @@ In the ledger:
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
-- #134: Duke picked A on 2026-12-13: "A, but
-  don't let that be abused". ADR 0205 holds
-  the rule, its guards, and Duke's second
-  quote (one way, from the use case). The
-  code is on main (`a0b34047`, fix `fad7f2ee`)
-  and goes out in 0.47.0 (bump `d0ed8a14`).
-  When npm has it: post
-  `comment-134-close.md` and close #134.
-- Card `cli/closure-names` is the follow-up:
-  same writer (id in `writer-134.id`), tree
-  `../tinkered-closure-pass`, branch
-  `cli/closure-names`. It lands after 0.47.0
-  is on npm, and needs a patch release.
-- A cli test must not read a file outside
-  `packages/cli` by a relative path. A
-  Stryker sandbox holds only the package, so
-  each cli `mutation` lane stops in its dry
-  run. Check with
-  `npx stryker run --dryRunOnly` before a
-  landing that adds a cli test with a path.
-- A full cli `mutation` run takes about two
-  hours after a change to `closure.ts`.
 - One question to Duke at a time.
 
 ## Next steps
@@ -218,8 +206,21 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - No git hook runs here (`core.hooksPath` is not
   set). Run `vp check` through the gate before
   each push.
-- The gate needs no `--host`: vibea2 has the
-  Playwright browser since 2026-12-10.
+- Pin the gate to vibea2 (`--host vibea2`).
+  On vibea, under load, a Core test passes
+  its time limit (see below).
+- A cli test must not read a file outside
+  `packages/cli` by a relative path. A
+  Stryker sandbox holds only the package, so
+  each cli `mutation` lane stops in its dry
+  run (#135). Check with
+  `npx stryker run --dryRunOnly` before a
+  landing that adds a cli test with a path.
+- A `mutation` run takes about 85 minutes
+  after a change to `closure.ts`.
+- A `mutation` run also starts on a schedule.
+  It counts as a run on main: wait for it
+  before a push.
 - Before a Playwright bump, tell the perf lead:
   `mission send work/perf "<text>"`.
 - The gate runs the site app's checks too.
@@ -276,7 +277,7 @@ The gate, from inside a worktree:
 
 ```bash
 D=~/work/tmp/2026-12-08-tinkered-issues
-offload --timeout 55min -- \
+offload --host vibea2 --timeout 55min -- \
   bash -c "$(cat $D/gate-land.sh)"
 ```
 
