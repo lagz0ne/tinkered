@@ -264,7 +264,7 @@ The first component edits an issue title.
 - Import `@tinkered/ui/style.css` once.
   Both views must work with the host theme.
 - Ship the skill with the package.
-  It must teach an agent to build another component.
+  It must teach an agent to add the editor to a new app.
 
 The assignee example showed why both layers matter.
 The server refused the guest in both views.
