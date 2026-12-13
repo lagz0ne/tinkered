@@ -36,16 +36,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/g110-wall-clock** — found on `core/rpc-contracts-value`. `build/private-fields.test.ts` G110 asserts a guard flags within 2,000 ms of wall clock. On this shared box (load 20-30) it took 2,027-6,567 ms and failed `ticket.sh` and `pnpm validate` with no code change (seen in two trees, one without the card's change). A test must not depend on the box's speed.
   Verify: G110 checks what the guard does, not how fast; it passes under load (for example 20 runs while a mutation lane runs).
 
-- **cli/closure-pass** — GitHub #134, ADR 0205 (accepted 2026-12-13). A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. The guard of ADR 0149 reads a closure the same way. The `core/operation` skill and the cli README say the new rule.
-  Owner: issues-zero lead (Claude); Opus writer.
-  Next: after `site/telemetry-sample` leaves Doing. The trial is `trial-134-one.patch` in the hub folder, with its 21 shapes.
-  Verify: one test per ADR 0205 decision 1 to 6, red without its code: the 5 honest closures pass; the 13 tries are findings; the 3 the check cannot see are in a test that says so. The 56 tests of the rule pass with no edit. The site's and the template's `tinker check` say OK. `vp check`, `vp run skills` and the cli tests green; the `mutation` run green.
-
-- **cli/plain-fix-text** — GitHub #134. Each `tinker/plain` finding prints the fix of its own skill section. Today `a plain function` and `a helper, called by name` print the adapter's fix: `core/capsule` comes first in the skill list, and its section is the first with the rule's id. Seen on 0.46.0, in the template.
-  Owner: issues-zero lead (Claude); Opus writer.
-  Next: after `site/telemetry-retry` leaves Doing.
-  Verify: red without the change: a cli test runs the three kinds of finding against the real skill text, and each prints the `Right:` part of its own section (a plain helper function, a helper behind a callback, the adapter). `vp check`, `vp run skills` and the cli tests green; the `mutation` run green.
-
 - **core/paged-read** — GitHub #116, ADR 0195 (accepted 2026-12-09). A window whose `load` answers a page (`{ rows, next, more, total? }`) is a paged read: one list over its loaded pages, `board.more` for the next page, `page` on `board.status(read)`, and a reload of the loaded pages in order on a trigger. Core adds only `after` to `load`'s input.
   Next: measure both entries first. The rpc entry has 416 B of room (35097 of 35513 B) and the no-rpc entry 489 B (24195 of 24684 B). A need for more stops the card as Blocked, with the exact size.
   Verify: one test per ADR 0195 decision 1 to 8, at the public seam, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, both sizes on the card.
@@ -126,12 +116,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **site/telemetry-sample** — GitHub #124, ADR 0204 (accepted 2026-12-13). The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id, as OpenTelemetry's `ProbabilitySampler` decides; a failed span is always kept; a span not kept makes no record. App code only: no Core change.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-telemetry-sample`.
+- **cli/closure-pass** — GitHub #134, ADR 0205 (accepted 2026-12-13). A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. The guard of ADR 0149 reads a closure the same way. The `core/operation` skill and the cli README say the new rule. With it, the fix text (was card `cli/plain-fix-text`): each `tinker/plain` finding prints the fix of its own skill section. Today `a plain function` and `a helper, called by name` print the adapter's fix.
+  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-closure-pass`.
   Next: the writer's red tests and the change; then the reviewer.
-  Verify: one test per ADR 0204 decision 1 to 9, at the public seam, red without its code: the default sends every span; at 0 only a failed span goes out; at a ratio the kept traces are those the threshold names, whole, on each side; a lower ratio's traces are among a higher one's. `vp check`, the site tests and the gate green.
+  Verify: one test per ADR 0205 decision 1 to 6, red without its code: the 5 honest closures pass; the 13 tries are findings; the 3 the check cannot see are in a test that says so. The 56 tests of the rule pass with no edit. A cli test runs the three kinds of finding against the real skill text, and each prints the `Right:` part of its own section. The site's and the template's `tinker check` say OK. `vp check`, `vp run skills` and the cli tests green; the `mutation` run green.
 
 ## Review
+
+- **site/telemetry-sample** — GitHub #124, ADR 0204. The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id, as OpenTelemetry's `ProbabilitySampler` decides; a failed span is always kept; a span not kept makes no record. App code only: no Core change.
+  Owner: issues-zero lead (Claude). The reviewer said READY. The one fix round took its two points: the edge test now runs at 0.2, so a changed rounding of the threshold fails it; and one changelog line.
+  Proof so far: the lead's gate on `85bbb7e2` ended with fail=0. The writer ran `tests/telemetry-sample.test.ts`: 17 of 17. 16 of those fail on the old code; the other guards the default. The reviewer checked the arithmetic against `BigInt`: 906,261 checks, 0 wrong.
+  Next: the `ci` and `mutation` runs on main; then both #124 changes in the template, after Duke's yes.
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
