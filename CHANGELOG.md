@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.47.0
 
 In `@tinkered/cli`, a closure that holds state
 passes `tinker/plain` (#134, ADR 0205).
