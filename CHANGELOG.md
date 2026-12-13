@@ -9,6 +9,42 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+The site's telemetry retries as OTLP/HTTP
+says (#124). App code only: no package
+changes.
+
+- Before, once 64 records waited, each new
+  record started a send, and the 1 s timer
+  sent at a fixed rate. A collector that was
+  down got over 3,000 POSTs in 10 s.
+- A batch refused with 400 stayed at the
+  head of the queue and was sent again and
+  again. No span after it arrived.
+- Now traces and logs each get their own
+  answer to a send.
+- Any 2xx is accepted.
+- 408, 429, 502, 503, 504, or no answer, is
+  retried.
+- Any other status is refused. The batch is
+  dropped, counted in `dropped`, and never
+  sent twice.
+- After a retry answer, no send starts until
+  the wait ends: not at 64 records, and not
+  from the timer.
+- The wait is the answer's `Retry-After`,
+  up to 60 s.
+- With no `Retry-After`, the step is 1 s,
+  then twice as long each time, up to 60 s.
+  Each wait is a random time from half the
+  step to all of it.
+- A send with no retry answer puts the step
+  back to 1 s.
+- Close does not wait: it makes one last try
+  within its 1.5 s, and counts the rest in
+  `dropped`.
+
 ## 0.46.0
 
 On a file, `db` of `@tinkered/bun/sqlite` is

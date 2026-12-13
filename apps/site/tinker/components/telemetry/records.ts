@@ -14,9 +14,15 @@ export declare namespace Telemetry {
     | { kind: "failed"; failure: string }
   );
   type SpanBody = Omit<Span, "side">;
-  /** Retained JSON is owned by the queue until storage accepts it. */
+  /** Retained JSON is owned by the queue until storage accepts or refuses it. */
   type Record = { kind: "trace" | "log"; side: Side; json: string; bytes: number };
-  type Delivery = { traces: boolean; logs: boolean };
+  /**
+   * One kind's answer to a send, by the OTLP/HTTP failure rule: any 2xx is accepted; 408, 429,
+   * 502, 503, 504 or no answer at all is retry; any other status is refused. `wait` is the
+   * response's `Retry-After` in ms, when it had a readable one.
+   */
+  type Answer = { kind: "accepted" | "refused" } | { kind: "retry"; wait: number | undefined };
+  type Delivery = { traces: Answer; logs: Answer };
   /** The span fields OTLP needs: a Core span fits, and so does one read back from a worker line. */
   type SpanFields = Pick<
     Observe.Span,
@@ -111,7 +117,7 @@ export const encodeValue = operation({
 export const spanBody = operation({
   label: "telemetry.spanBody",
   depends: { encodeValue },
-  // Trusted: only the exporter calls it, with a Core span or a worker line it already read.
+  /** Trusted: only the exporter calls it, with a Core span or a worker line it already read. */
   input: (raw: unknown) => raw as { span: Telemetry.SpanFields; encoded: boolean },
   run: ({ encodeValue }, ctx): Telemetry.SpanBody => {
     const { span, encoded } = ctx.input;
