@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,8 +10,14 @@ import { check, isError, main } from "@/index";
 
 const folders: string[] = [];
 
-/** Core's package, as an app installs it: Intent reads its skills from there. */
-const core = fileURLToPath(new URL("../../core", import.meta.url));
+/**
+ * Core's package, as an app installs it: Intent reads its skills from there. Found through this
+ * package's own `node_modules`, which a Stryker sandbox links too: the tree above a sandbox
+ * holds no `core`.
+ */
+const core = realpathSync(
+  fileURLToPath(new URL("../node_modules/@tinkered/core", import.meta.url)),
+);
 
 /** The CLI's own entry, run in a child process. */
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
