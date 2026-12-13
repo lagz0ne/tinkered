@@ -36,6 +36,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/g110-wall-clock** — found on `core/rpc-contracts-value`. `build/private-fields.test.ts` G110 asserts a guard flags within 2,000 ms of wall clock. On this shared box (load 20-30) it took 2,027-6,567 ms and failed `ticket.sh` and `pnpm validate` with no code change (seen in two trees, one without the card's change). A test must not depend on the box's speed.
   Verify: G110 checks what the guard does, not how fast; it passes under load (for example 20 runs while a mutation lane runs).
 
+- **site/telemetry-sample** — GitHub #124, ADR 0204 (accepted 2026-12-13). The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id, as OpenTelemetry's `ProbabilitySampler` decides; a failed span is always kept; a span not kept makes no record. App code only: no Core change.
+  Owner: issues-zero lead (Claude); Opus writer.
+  Next: after `site/telemetry-retry` lands (the two touch the same tests and `CHANGELOG.md`).
+  Verify: one test per ADR 0204 decision 1 to 9, at the public seam, red without its code: the default sends every span; at 0 only a failed span goes out; at a ratio the kept traces are those the threshold names, whole, on each side; a lower ratio's traces are among a higher one's. `vp check`, the site tests and the gate green.
+
 - **cli/plain-fix-text** — GitHub #134. Each `tinker/plain` finding prints the fix of its own skill section. Today `a plain function` and `a helper, called by name` print the adapter's fix: `core/capsule` comes first in the skill list, and its section is the first with the rule's id. Seen on 0.46.0, in the template.
   Owner: issues-zero lead (Claude); Opus writer.
   Next: after `site/telemetry-retry` leaves Doing.

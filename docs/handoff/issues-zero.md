@@ -164,17 +164,15 @@ In the ledger:
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
-- #124: the site's fix is with a writer (card
-  `site/telemetry-retry`, tree
+- #124: Duke picked B on 2026-12-13: fix the
+  send loop and add `sampleRatio`. Three
+  steps. One: the send loop, with a writer
+  (card `site/telemetry-retry`, tree
   `../tinkered-telemetry-retry`, brief
-  `brief-124.md`). The template push and
-  sampling wait for Duke (ask leg `ask124`).
-  The lead's pick is no sampling. Measured on the template
-  (`measure-124.log`): 3,414 POSTs in 10 s to
-  a collector that answers 503, and one batch
-  refused with 400 blocks every later one.
-  The site and the template share `queue.ts`
-  and `delivery.ts`.
+  `brief-124.md`). Two: sampling (ADR 0204,
+  Ready card `site/telemetry-sample`). Three:
+  both in the template as v0.30.1. That push
+  needs a yes from Duke.
 - #134, seen on 0.46.0 (`probe-134.log`): a
   closure in a `run` that is only called by
   name is a `tinker/plain` finding. The same
