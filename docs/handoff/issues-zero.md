@@ -125,27 +125,35 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - 0.45.0 is on npm (bump `0dbac635`,
   2026-12-12). #129 closed with it: a key
   field holds a boolean or `null`.
+- 0.46.0 is on npm (bump `ac771e20`,
+  2026-12-13). #131 closed with it: on a file,
+  `db` of `bunSqlite` is a read-only reader
+  (ADR 0203, Duke picked C). Postgres needed
+  no change: the same cases passed on Bun.sql
+  and PGlite.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Two issues are open: #124 and #131.
+- One issue is open: #124.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- #131: Duke picked C on 2026-12-12 (ADR
-  0203). On a file, `db` becomes a read-only
-  reader. The fix is on main (`4975b055`). Card
-  `bun/sqlite-reader` is in Review. Then
-  0.46.0. Not checked: macOS, where Bun
+- #131 is closed. What is left of it: the
+  template. Its move to Tinker 0.46, with the
+  words about `db` and a test, is one commit
+  on the branch `land-0300` in the hub folder,
+  under `tpl-046/`. It is not pushed: the push
+  needs Duke's yes (ask leg `asktpl`). All the
+  template's gates passed there
+  (`trial-046e.log`, `trial-046pg.log`).
+- Not checked for #131: macOS, where Bun
   uses the system SQLite and may read a URI
   name as an in-memory database.
-  Then words in the template (v0.29.2): that
-  push needs Duke's yes.
 - The proof and the trials of #131 are three
   test files in the hub folder, under
   `tpl-131/tests/`. Their logs are
@@ -154,9 +162,6 @@ In the ledger:
 - The Postgres run needs a server:
   `tpl-131/issue131-pg.sh` starts one in a
   rootless podman container and removes it.
-- The template on Tinker 0.44 fails 2 tests
-  and 1 check rule (`wtpl/trial-044.log`).
-  Its move to a newer Tinker is not started.
 - The rpc entry of Core has 43 B left under
   its cap (35,470 of 35,513 B).
 - #131, part 2: the `reportError` option is

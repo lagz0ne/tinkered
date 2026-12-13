@@ -118,11 +118,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **bun/sqlite-reader** — GitHub #131, ADR 0203. On a file, `bunSqlite.connection` opens a writer and a read-only reader: `db` is the reader, `begin` and `migrate` use the writer. `:memory:` keeps one connection.
-  Owner: issues-zero lead (Claude). The reviewer said READY; one fix round closed its doc note.
-  Proof so far: the lead's gate on `4975b055` exited 0, with 9 of 9 in `tests/sqlite.test.ts`. Two of those tests fail on the old driver: the read beside an open transaction, and the write on `db`.
-  Next: the `ci` and `mutation` runs on main, then the 0.46.0 bump.
-
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
   The reviewer cleared the held reader fix.
@@ -196,6 +191,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **bun/sqlite-reader** — done 2026-12-13. GitHub #131, closed. ADR 0203.
+  On a file, `bunSqlite.connection` opens a writer and a read-only reader. `db` is the reader.
+  A read on `db` sees committed rows only. A write on `db` throws SQLite's read-only error.
+  Proof: two tests in `packages/bun/tests/sqlite.test.ts` fail on the old driver. The lead's gate passed on `4975b055`.
+  Main `5bba4972`: `ci` 49044332609 and `mutation` 49044332579 passed.
+  Released in 0.46.0 (`ac771e20`): `ci` 49045133834 and `mutation` 49045133668 passed.
 
 - **core/key-scalars** — done 2026-12-12. GitHub #129, closed. ADR 0202.
   A key field holds a string, a finite number, a boolean or `null`.
