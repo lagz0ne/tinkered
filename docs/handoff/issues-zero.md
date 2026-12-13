@@ -143,14 +143,11 @@ In the ledger:
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- #131 is closed. What is left of it: the
-  template. Its move to Tinker 0.46, with the
-  words about `db` and a test, is one commit
-  on the branch `land-0300` in the hub folder,
-  under `tpl-046/`. It is not pushed: the push
-  needs Duke's yes (ask leg `asktpl`). All the
-  template's gates passed there
-  (`trial-046e.log`, `trial-046pg.log`).
+- The template is on Tinker 0.46 since
+  v0.30.0 (`e793105`, 2026-12-13; its `gates`
+  run 49050600487 passed). Duke said yes to
+  that push. It has the words about `db` and
+  the test `tests/drizzle-db.test.ts`.
 - Not checked for #131: macOS, where Bun
   uses the system SQLite and may read a URI
   name as an in-memory database.
@@ -167,9 +164,15 @@ In the ledger:
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
-- #124: backoff and sampling in the template's
-  telemetry are a question for Duke. The
-  reporter was asked for facts on the memory.
+- #124 waits for Duke (ask leg `ask124`):
+  fix the send loop as the OTLP rule says, or
+  also add sampling. The lead's pick is the
+  send loop only. Measured on the template
+  (`measure-124.log`): 3,414 POSTs in 10 s to
+  a collector that answers 503, and one batch
+  refused with 400 blocks every later one.
+  The site and the template share `queue.ts`
+  and `delivery.ts`.
 - One question to Duke at a time.
 
 ## Next steps
@@ -233,8 +236,8 @@ See the ask legs: `mission road tinkered/issues-zero`.
   `mutation` lane `cli-7` (#133) and passed on
   the next push. It expects `ECONNREFUSED` in
   the text.
-- The template `lagz0ne/tinker-app` is pinned
-  to Tinker 0.36. A clone is in the hub folder
+- The template `lagz0ne/tinker-app` is on Tinker
+  0.46 (v0.30.0). A clone is in the hub folder
   under `tinker-app/`.
 - A push from that clone needs the owner's
   name in the URL, as the main checkout's
