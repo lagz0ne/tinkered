@@ -128,11 +128,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/closure-pass** — GitHub #134, ADR 0205. A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. Each `tinker/plain` finding prints the fix of its own skill section.
-  Owner: issues-zero lead (Claude). The first reviewer said NOT READY: names that read no value counted as reads. The one fix round closed that and took two stricter rules: a `let` nothing assigns again is read as a `const`, and only the `this` of a function around counts (Duke, 2026-12-13). The second reviewer said READY.
-  Proof so far: the lead's gate on `caa51ca8` ended with fail=0. The 21 trial shapes: 5 honest closures pass, 13 tries are findings, 3 pass as the ADR says. Template v0.30.1 has no `tinker/plain` finding under the branch's cli.
-  Next: the `ci` and `mutation` runs on main; then 0.47.0, and close #134.
-
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
   The reviewer cleared the held reader fix.
@@ -206,6 +201,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/closure-pass** — done 2026-12-13. GitHub #134, ADR 0205. It goes out in 0.47.0.
+  A named function inside a passing function passes `tinker/plain` when it holds state of a function around it. Each `tinker/plain` finding prints the fix of its own skill section.
+  Saved as `3e4b20ed` to `caa51ca8`. The first reviewer said NOT READY. The one fix round closed it and took two stricter rules: a `let` nothing assigns again is read as a `const`, and only the `this` of a function around counts. The second reviewer said READY.
+  Proof: the lead's `gate-land.sh` ended with fail=0 on `caa51ca8`. The 21 trial shapes: 5 pass, 13 are findings, 3 pass as the ADR says. Template v0.30.1 has no finding.
+  The first `mutation` run (49069052682) failed: a new test read Core from outside the package, and a Stryker sandbox holds only the package. Fixed forward in `fad7f2ee`.
+  `ci` run 49070415931 and `mutation` run 49070416053 passed on `fad7f2ee`. The cli score is 88.17; the floor is 85.
 
 - **site/telemetry-sample** — done 2026-12-13. GitHub #124, still open: the template is next.
   The telemetry capsules take `sampleRatio` (0 to 1, default 1). A span is kept by its trace id; a failed span is always kept (ADR 0204).
