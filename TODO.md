@@ -126,13 +126,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **site/telemetry-retry** — GitHub #124. The telemetry queue retries as OTLP says. After a send that can be retried (408, 429, 502, 503, 504, or no answer) it waits 1 s, then twice as long each time, up to 60 s, with jitter, or as `Retry-After` says. A batch refused with any other status is dropped and counted. App code only: no Core change, no new setting.
-  Owner: issues-zero lead (Claude); Opus writer in `../tinkered-telemetry-retry`.
-  Next: the writer's red tests and the change; then the reviewer.
-  Verify: red without the change: against a collector that answers 503, more records make no new POST before the wait ends, and the waits double; a batch refused with 400 is sent once, counted in `dropped`, and the next spans arrive. `vp check`, the site tests and the gate green.
-  Measured before the fix, on the template: 3,414 POSTs in 10 s against a 503; 0 of 100 spans arrived behind one refused batch.
-
 ## Review
+
+- **site/telemetry-retry** — GitHub #124. The telemetry queue retries as OTLP says. After a send that can be retried (408, 429, 502, 503, 504, or no answer) it waits 1 s, then twice as long each time, up to 60 s, with jitter; a longer `Retry-After` is honoured. A batch refused with any other status is dropped and counted.
+  Owner: issues-zero lead (Claude). The reviewer said NOT READY once: `Retry-After: 0` brought the storm back. The one fix round closed its three findings (a floor of the step, as OpenTelemetry's Go exporter has; tests for 408, 502, 504, the 60 s cap and a timer tick inside a wait).
+  Proof so far: the lead's gate on `e5a2c750` ended with fail=0, with 17 of 17 in `tests/telemetry-retry.test.ts`. 12 of those fail on the old queue; for the other 5 the writer showed the mutant that each kills.
+  Next: the `ci` and `mutation` runs on main; then `site/telemetry-sample`, and both in the template.
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
