@@ -145,8 +145,9 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   `c28dbb01`, 2026-12-13): a type, a class or
   an enum that a function declares is no read
   of an outer name. Its `ci` and `mutation`
-  runs are green. It goes out in 0.47.1: the
-  bump is the commit after this one.
+  runs are green.
+- 0.47.1 is on npm (bump `70abe659`,
+  2026-12-13). It holds `cli/closure-names`.
 
 ## In flight
 
@@ -206,6 +207,11 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - No git hook runs here (`core.hooksPath` is not
   set). Run `vp check` through the gate before
   each push.
+- An install inside a worktree sets that path
+  for every worktree. A push then runs the
+  whole test suite on vibea. So run `fmt.sh`
+  through `offload`, never straight here.
+  The undo: `git config --unset core.hooksPath`.
 - Pin the gate to vibea2 (`--host vibea2`).
   On vibea, under load, a Core test passes
   its time limit (see below).
@@ -218,9 +224,12 @@ See the ask legs: `mission road tinkered/issues-zero`.
   landing that adds a cli test with a path.
 - A `mutation` run takes about 85 minutes
   after a change to `closure.ts`.
-- A `mutation` run also starts on a schedule.
-  It counts as a run on main: wait for it
-  before a push.
+- A `mutation` run also starts each night. It
+  has its own queue, and the release reads
+  push runs only. A push need not wait for it.
+- That nightly run has ended cancelled since
+  2026-11-29: the lane `cli-7` passes 5 hours.
+  The Ready card is `repo/nightly-cli-7`.
 - Before a Playwright bump, tell the perf lead:
   `mission send work/perf "<text>"`.
 - The gate runs the site app's checks too.

@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **repo/nightly-cli-7** — found on the 0.47.1 bump. The nightly `mutation` run (`--force`) has not finished since 2026-11-28. The 12 runs since then ended cancelled. In the two that were read (48961502758, 48757227696), the lane `cli-7` passed the job limit of 300 minutes. A cancelled lane saves nothing, so `cli-7` gets no new base, and `cli-score` is skipped. `Trunk status` skips a cancelled run, so no issue opens. Push runs are not touched: they are incremental and have their own queue.
+  Owner: none yet.
+  Next: find which files of `cli-7` take the time, from the lane's log of a nightly run. Then give the slow files their own lanes, as `cli-1` to `cli-12` did before.
+  Verify: one nightly run ends green, and its `cli-score` job ran. The card also says whether a cancelled nightly run should open a red issue.
+
 - **cli/fix-text-order** — From the reviews of `cli/closure-pass`. `fixOf` picks a skill section by a part of its title first. "a plain function" is a part of the adapter finding's words, so only the order of the sections keeps the adapter's fix right. Pick by the code in backticks first, then by the title.
   Owner: none yet.
   Next: a brief. The change moves the pick for every rule, so list each rule's fix before and after.
@@ -197,7 +202,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
-- **cli/closure-names** — done 2026-12-13. From the second review of `cli/closure-pass` (GitHub #134, ADR 0205). It goes out in 0.47.1.
+- **cli/closure-names** — done 2026-12-13. From the second review of `cli/closure-pass` (GitHub #134, ADR 0205). Released in 0.47.1 (bump `70abe659`).
   A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
   Saved as `b7f02aee` to `8e4ba06f`. The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round (`d4f5da13`) closed it.
   Proof: the lead's `gate-land.sh` ended with fail=0 on `c28dbb01`. Stryker's dry run alone passed there with 427 tests. The writer applied each mutant the reviews list: 28 of 29 die, and the one left changes no result on valid code.
