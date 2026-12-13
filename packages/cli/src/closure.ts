@@ -1,29 +1,69 @@
 import { NodeFlags, SyntaxKind } from "typescript-api/ast";
-import type { BindingName, Identifier, Node, VariableDeclaration } from "typescript-api/ast";
+import type {
+  BindingName,
+  ClassDeclaration,
+  ClassExpression,
+  EnumDeclaration,
+  EnumMember,
+  GetAccessorDeclaration,
+  Identifier,
+  MethodDeclaration,
+  Node,
+  PropertyAssignment,
+  PropertyDeclaration,
+  SetAccessorDeclaration,
+  VariableDeclaration,
+} from "typescript-api/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
   isAwaitExpression,
+  isBinaryExpression,
   isBindingElement,
+  isBreakStatement,
   isCallExpression,
+  isClassDeclaration,
+  isClassExpression,
+  isContinueStatement,
+  isEnumDeclaration,
+  isEnumMember,
   isExpressionStatement,
+  isForInStatement,
+  isForOfStatement,
   isFunctionDeclaration,
   isFunctionExpression,
+  isGetAccessorDeclaration,
   isIdentifier,
   isJsxAttribute,
+  isJsxClosingElement,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isLabeledStatement,
+  isMetaProperty,
   isMethodDeclaration,
   isNewExpression,
+  isNonNullExpression,
   isObjectLiteralExpression,
   isOmittedExpression,
   isParameterDeclaration,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isPropertyDeclaration,
+  isSatisfiesExpression,
+  isSetAccessorDeclaration,
+  isShorthandPropertyAssignment,
+  isSpreadAssignment,
+  isSpreadElement,
   isTypeNode,
   isVariableDeclaration,
   isVoidExpression,
 } from "typescript-api/ast/is";
 
-import { enclosingFn, isFn, walk } from "./tree";
+import { enclosingFn, isFn } from "./tree";
 import type { Fn } from "./tree";
 
 export declare namespace Closure {
@@ -52,21 +92,90 @@ export function declares(node: Node, into: Set<string>) {
   if (isFunctionDeclaration(node) && node.name) into.add(node.name.text);
 }
 
-/** Every name declared inside a function, at any depth. A read of one is not a capture. */
-function innerNames(fn: Fn) {
+/**
+ * The names a function declares for the code inside it: its parameters, its locals, its inner
+ * functions, and a function expression's own name. Not the names of the functions inside it.
+ */
+function ownNames(fn: Fn) {
   const names = new Set<string>();
-  walk(fn, (node) => declares(node, names));
+  for (const parameter of fn.parameters) bindingNames(parameter.name, names);
+  if (isFunctionExpression(fn) && fn.name) names.add(fn.name.text);
+
+  const visit = (node: Node) => {
+    declares(node, names);
+    if (!isFn(node)) node.forEachChild(visit);
+  };
+  if (fn.body) visit(fn.body);
   return names;
 }
 
-/** A name in a place that reads no value: a property's name, a member's key, a JSX attribute. */
+/** The names hidden inside a function: those hidden around it, and those it declares. */
+function hiding(hidden: Set<string>, fn: Fn) {
+  const inner = new Set(hidden);
+  for (const name of ownNames(fn)) inner.add(name);
+  return inner;
+}
+
+/** A member's own name: of a property, a method, a field, an accessor. */
+function member(
+  node: Node,
+): node is
+  | PropertyAssignment
+  | MethodDeclaration
+  | PropertyDeclaration
+  | GetAccessorDeclaration
+  | SetAccessorDeclaration {
+  return (
+    isPropertyAssignment(node) ||
+    isMethodDeclaration(node) ||
+    isPropertyDeclaration(node) ||
+    isGetAccessorDeclaration(node) ||
+    isSetAccessorDeclaration(node)
+  );
+}
+
+/** A declaration whose name is its own: a class, an enum, an enum member. */
+function named(
+  node: Node,
+): node is ClassDeclaration | ClassExpression | EnumDeclaration | EnumMember {
+  return (
+    isClassDeclaration(node) ||
+    isClassExpression(node) ||
+    isEnumDeclaration(node) ||
+    isEnumMember(node)
+  );
+}
+
+/** A name that is a label: a statement's label, a `break` or `continue` target, `new.target`. */
+function label(node: Node) {
+  return (
+    isLabeledStatement(node) ||
+    isBreakStatement(node) ||
+    isContinueStatement(node) ||
+    isMetaProperty(node)
+  );
+}
+
+/** A lowercase JSX tag, such as `<input />`: a host element, not a name. */
+function hostTag(parent: Node, node: Identifier) {
+  const tag =
+    isJsxOpeningElement(parent) || isJsxSelfClosingElement(parent) || isJsxClosingElement(parent)
+      ? parent.tagName
+      : undefined;
+  return tag === node && /^[a-z]/.test(node.text);
+}
+
+/**
+ * A name in a place that reads no value: a property's name, a member's key, a declaration's own
+ * name, a label, a JSX attribute or host tag.
+ */
 function keyOnly(node: Identifier) {
   const parent = node.parent;
-  if (isPropertyAccessExpression(parent)) return parent.name === node;
-  if (isPropertyAssignment(parent) || isMethodDeclaration(parent)) {
+  if (isPropertyAccessExpression(parent) || member(parent) || named(parent)) {
     return parent.name === node;
   }
-  return isJsxAttribute(parent) || (isBindingElement(parent) && parent.propertyName === node);
+  if (isBindingElement(parent)) return parent.propertyName === node;
+  return isJsxAttribute(parent) || label(parent) || hostTag(parent, node);
 }
 
 /** A name read as a value. */
@@ -74,24 +183,101 @@ function reads(node: Node): node is Identifier {
   return isIdentifier(node) && !keyOnly(node);
 }
 
-/** A read the body uses: not a name alone as a statement, not under `void` (ADR 0205 d4). */
+/**
+ * A read the body uses: not a name alone as a statement, not under `void` (ADR 0205 d4). Parens,
+ * `!`, `as` and `satisfies` keep a name alone.
+ */
 function used(node: Node) {
-  return !isExpressionStatement(node.parent) && !isVoidExpression(node.parent);
+  let at = node.parent;
+  while (
+    isParenthesizedExpression(at) ||
+    isNonNullExpression(at) ||
+    isAsExpression(at) ||
+    isSatisfiesExpression(at)
+  ) {
+    at = at.parent;
+  }
+  return !isExpressionStatement(at) && !isVoidExpression(at);
 }
 
 /**
- * The names the code under a node reads and uses, but those in `skip`. A name in a type does
- * not count. `this` counts as the name "this": no identifier has that text.
+ * The names the code under a node reads and uses, each but where a function around the read,
+ * up to the node, declares it: `hidden` holds those at the node. A name in a type does not
+ * count. `this` counts as the name "this": no identifier has that text.
  */
-function readNames(node: Node, skip: Set<string>) {
+function readNames(node: Node, hidden: Set<string>) {
   const names = new Set<string>();
-  const visit = (at: Node) => {
+  const visit = (at: Node, own: Set<string>) => {
     if (isTypeNode(at)) return;
     if (at.kind === SyntaxKind.ThisKeyword && used(at)) names.add("this");
-    if (reads(at) && used(at) && !skip.has(at.text)) names.add(at.text);
-    at.forEachChild(visit);
+    if (reads(at) && used(at) && !own.has(at.text)) names.add(at.text);
+    const inner = isFn(at) ? hiding(own, at) : own;
+    at.forEachChild((child) => visit(child, inner));
   };
-  visit(node);
+  visit(node, hidden);
+  return names;
+}
+
+/** A destructuring target, or what holds one: a list, an object, parens, a spread. */
+function pattern(node: Node) {
+  return (
+    isArrayLiteralExpression(node) ||
+    isObjectLiteralExpression(node) ||
+    isParenthesizedExpression(node) ||
+    isSpreadElement(node) ||
+    isSpreadAssignment(node)
+  );
+}
+
+/** The names a target writes: `a`, `[a, ...b]`, `({ a, b: c })`, with defaults. */
+function targetNames(target: Node, into: Set<string>) {
+  if (isIdentifier(target)) into.add(target.text);
+  else if (isShorthandPropertyAssignment(target)) targetNames(target.name, into);
+  else if (isPropertyAssignment(target)) targetNames(target.initializer, into);
+  else if (isBinaryExpression(target)) targetNames(target.left, into);
+  else if (pattern(target)) target.forEachChild((child) => targetNames(child, into));
+}
+
+/** The target of `=` and each compound form, such as `+=` and `??=`. */
+function assignedLeft(at: Node) {
+  if (!isBinaryExpression(at)) return undefined;
+  const kind = at.operatorToken.kind;
+  return kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment
+    ? at.left
+    : undefined;
+}
+
+/** The operand of `++` or `--`. */
+function counted(at: Node) {
+  if (!isPrefixUnaryExpression(at) && !isPostfixUnaryExpression(at)) return undefined;
+  const step =
+    at.operator === SyntaxKind.PlusPlusToken || at.operator === SyntaxKind.MinusMinusToken;
+  return step ? at.operand : undefined;
+}
+
+/** The variable of a `for in` or `for of` written without a declaration. */
+function loopTarget(at: Node) {
+  if (!isForInStatement(at) && !isForOfStatement(at)) return undefined;
+  return at.initializer.kind === SyntaxKind.VariableDeclarationList ? undefined : at.initializer;
+}
+
+/**
+ * The names the code under a function assigns again, at any depth, but where a function inside
+ * declares that name for itself: that is another variable. One walk.
+ */
+function assignedNames(owner: Fn) {
+  const names = new Set<string>();
+  const visit = (at: Node, own: Set<string>) => {
+    const target = assignedLeft(at) ?? counted(at) ?? loopTarget(at);
+    if (target) {
+      const written = new Set<string>();
+      targetNames(target, written);
+      for (const name of written) if (!own.has(name)) names.add(name);
+    }
+    const inner = isFn(at) ? hiding(own, at) : own;
+    at.forEachChild((child) => visit(child, inner));
+  };
+  if (owner.body) visit(owner.body, new Set());
   return names;
 }
 
@@ -118,28 +304,30 @@ function makes(value: Node) {
 }
 
 /**
- * The value of a `const`. Any other local has none here, so it is state: `let`, `var`,
- * `using`, a loop's variable, a `catch` name. `await using` carries the `const` flag too.
+ * The value a variable keeps: a `const`'s, or a `let`'s or `var`'s that nothing assigns
+ * again, as ESLint's `prefer-const` reads it. A local with none is state: `using` and
+ * `await using` (which carries the `const` flag too), a loop's own variable, a `catch` name.
  */
-function constValue(node: VariableDeclaration) {
+function keptValue(node: VariableDeclaration, names: Set<string>, assigned: Set<string>) {
   const { flags } = node.parent;
-  const fixed = (flags & NodeFlags.Const) !== 0 && (flags & NodeFlags.Using) === 0;
-  return fixed ? node.initializer : undefined;
+  if (flags & NodeFlags.Using) return undefined;
+  const again = !(flags & NodeFlags.Const) && [...names].some((name) => assigned.has(name));
+  return again ? undefined : node.initializer;
 }
 
 /** A declaration of an owner: the names it binds, whether it is state, the names it is made of. */
 type Source = { names: Set<string>; state: boolean; reads: Set<string> };
 
 /** A variable's source. A function's value is made of its body: its parameters do not count. */
-function variableSource(node: VariableDeclaration): Source {
+function variableSource(node: VariableDeclaration, assigned: Set<string>): Source {
   const names = new Set<string>();
   bindingNames(node.name, names);
 
-  const value = constValue(node);
+  const value = keptValue(node, names, assigned);
   if (!value || makes(value)) return { names, state: true, reads: new Set() };
   const reads =
     isArrowFunction(value) || isFunctionExpression(value)
-      ? readNames(value.body, innerNames(value))
+      ? readNames(value.body, ownNames(value))
       : readNames(value, new Set());
   return { names, state: false, reads };
 }
@@ -152,12 +340,13 @@ function sourcesOf(owner: Fn) {
     return { names, state: true, reads: new Set<string>() };
   });
 
+  const assigned = assignedNames(owner);
   const visit = (node: Node) => {
-    if (isVariableDeclaration(node)) sources.push(variableSource(node));
+    if (isVariableDeclaration(node)) sources.push(variableSource(node, assigned));
     if (isFunctionDeclaration(node) && node.name && node.body) {
       const names = new Set<string>();
       names.add(node.name.text);
-      sources.push({ names, state: false, reads: readNames(node.body, innerNames(node)) });
+      sources.push({ names, state: false, reads: readNames(node.body, ownNames(node)) });
     }
     if (!isFn(node)) node.forEachChild(visit);
   };
@@ -223,15 +412,16 @@ function stateIn(name: string, from: Fn | undefined, scopes: Closure.Scopes): bo
 
 /**
  * A closure: its body reads and uses state of a function around it, or `this` (ADR 0205). A
- * name it declares itself does not count; nor does a default parameter, since only the body is
- * read. A top-level name is no state. Syntax only, as ADR 0149: a read that throws its value
- * away later, or multiplies it by zero, still counts.
+ * name it declares itself does not count, nor one that a function inside it declares, where it
+ * does; nor does a default parameter, since only the body is read. A top-level name is no state.
+ * Syntax only, as ADR 0149: a read that throws its value away later, or multiplies it by zero,
+ * still counts.
  */
 export function holds(fn: Fn, scopes: Closure.Scopes) {
   const owner = enclosingFn(fn);
   if (!owner || !fn.body) return false;
 
-  for (const name of readNames(fn.body, innerNames(fn))) {
+  for (const name of readNames(fn.body, ownNames(fn))) {
     if (stateIn(name, owner, scopes)) return true;
   }
   return false;

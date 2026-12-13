@@ -126,6 +126,7 @@ test("each kind of state makes a closure: a parameter, a local that is not a con
     ],
     "src/locals.ts": inRun([
       `let count = 0;`,
+      `count += 1;`,
       `const list: string[] = [];`,
       `const box = { n: 0 };`,
       `const map = new Map<string, number>();`,
@@ -198,7 +199,7 @@ test("a const of a constant is no state: a literal, literals joined by operators
   ]);
 });
 
-test("a read counts only when the body uses the value: not alone as a statement, under void, in a type, as a key, in a default, or its own name", () => {
+test("a read counts only when the body uses the value: not alone as a statement (in parens or a cast too), under void, in a type, as a key, in a default, or its own name", () => {
   const hits = plainIn({
     "src/a.ts": inRun([
       `const stated = (a: number) => {`,
@@ -209,7 +210,7 @@ test("a read counts only when the body uses the value: not alone as a statement,
       `  void input;`,
       `  return a;`,
       `};`,
-      `const typed = (value: typeof input) => value;`,
+      `const typed = () => { const v: typeof input = "a"; return v; };`,
       `const keyed = () => ({ input: 1 });`,
       `const defaulted = (a: number, b = input.length) => a + b;`,
       `const own = (input: string) => input.length;`,
@@ -224,6 +225,29 @@ test("a read counts only when the body uses the value: not alone as a statement,
       `const viaDefault = () => defaulted(1);`,
       `[1].map(handedStated).map(handedVoided);`,
       `return [stated(1), voided(1), typed("a"), keyed(), defaulted(1), own(input), handedStated(1), handedVoided(1), viaDefault(), items].length;`,
+    ]),
+    "src/wrapped.ts": inRun([
+      `const parens = (a: number) => {`,
+      `  (input);`,
+      `  return a;`,
+      `};`,
+      `const bang = (a: number) => {`,
+      `  input!;`,
+      `  return a;`,
+      `};`,
+      `const cast = (a: number) => {`,
+      `  input as never;`,
+      `  return a;`,
+      `};`,
+      `const fits = (a: number) => {`,
+      `  input satisfies string;`,
+      `  return a;`,
+      `};`,
+      `const voided = (a: number) => {`,
+      `  void (input);`,
+      `  return a;`,
+      `};`,
+      `return [parens(1), bang(1), cast(1), fits(1), voided(1), items].length;`,
     ]),
     "src/self.ts": [
       `import { resource } from "@tinkered/core";`,
@@ -251,6 +275,11 @@ test("a read counts only when the body uses the value: not alone as a statement,
     "src/a.ts:27 a plain function",
     "src/a.ts:7 a plain function",
     "src/self.ts:5 a plain function",
+    "src/wrapped.ts:11 a plain function",
+    "src/wrapped.ts:15 a plain function",
+    "src/wrapped.ts:19 a plain function",
+    "src/wrapped.ts:23 a plain function",
+    "src/wrapped.ts:7 a plain function",
   ]);
 });
 
@@ -332,7 +361,7 @@ test("the check lets through what syntax cannot see: a read into a local nothing
   expect(hits).toEqual([]);
 });
 
-test("a loop's variable, a catch name, a var, a using and an await using are locals that are not a const: state", () => {
+test("a loop's variable, a catch name, a var assigned again, a using and an await using are state", () => {
   const hits = plainIn({
     "src/a.ts": [
       `import { operation } from "@tinkered/core";`,
@@ -356,6 +385,7 @@ test("a loop's variable, a catch name, a var, a using and an await using are loc
       `      out.push(why());`,
       `    }`,
       `    var seed = 1;`,
+      `    seed *= 2;`,
       `    const grow = () => seed * 2;`,
       `    using held = stack;`,
       `    const holding = () => held.disposed;`,
@@ -437,4 +467,162 @@ test("a class method inside a run holds state when it reads this; one that reads
   });
 
   expect(hits).toEqual(["src/a.ts:13 a plain function"]);
+});
+
+test("a name that reads no value is no read: a label, a break or continue label, a lowercase JSX tag, a declaration's own name, new.target", () => {
+  const hits = plainIn({
+    "src/field.tsx": [
+      `import { useState } from "react";`,
+      `export function Field() {`,
+      `  const [input, setInput] = useState("");`,
+      `  const field = () => <input />;`,
+      `  return <p onClick={() => setInput("a")}>{field()}</p>;`,
+      `}`,
+    ],
+    "src/a.ts": inRun([
+      `const target = items.get();`,
+      `const labeled = (a: number) => {`,
+      `  input: for (;;) break input;`,
+      `  return a;`,
+      `};`,
+      `const looped = (a: number) => {`,
+      `  input: for (;;) {`,
+      `    continue input;`,
+      `  }`,
+      `};`,
+      `const fielded = () => new (class { input = 1; })().input;`,
+      `const accessed = () => new (class { get input() { return 1; } })().input;`,
+      `const classed = () => { class input {} return 1; };`,
+      `const named = () => [1].map(function input(n: number) { return n; }).length;`,
+      `const enumed = () => { enum input { a } return 1; };`,
+      `const membered = () => { enum Kind { input } return Kind.input; };`,
+      `const made = function () { return new.target; };`,
+      `return [target, labeled(1), looped(1), fielded(), accessed(), classed(), named(), enumed(), membered(), made(), input].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual([
+    "src/a.ts:12 a plain function",
+    "src/a.ts:17 a plain function",
+    "src/a.ts:18 a plain function",
+    "src/a.ts:18 a plain function",
+    "src/a.ts:19 a plain function",
+    "src/a.ts:20 a plain function",
+    "src/a.ts:21 a plain function",
+    "src/a.ts:22 a plain function",
+    "src/a.ts:23 a plain function",
+    "src/a.ts:8 a plain function",
+    "src/field.tsx:4 a plain function",
+  ]);
+});
+
+test("inside a callback, the nearest function that declares a name decides whether it is state", () => {
+  const hits = plainIn({
+    "src/a.ts": inRun([
+      `const made = [1].map(() => {`,
+      `  const n = input.length;`,
+      `  const g = () => n;`,
+      `  return g() + g();`,
+      `});`,
+      `const shadowed = [1].map(() => {`,
+      `  const input = "x";`,
+      `  const n = input;`,
+      `  const g = () => n;`,
+      `  return g() + g();`,
+      `});`,
+      `const K = 2;`,
+      `const keyed = [1].map((K) => {`,
+      `  const g = () => K;`,
+      `  return g() + g();`,
+      `});`,
+      `return [made, shadowed, keyed, items].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual(["src/a.ts:15 a plain function"]);
+});
+
+test("a name an inner callback declares hides the outer one only inside that callback", () => {
+  const hits = plainIn({
+    "src/a.ts": inRun([
+      `const live = () => items.get().filter((items) => items.on);`,
+      `const sizes = () => ["a"].map((input) => input.length);`,
+      `return live().length + sizes().length + input.length;`,
+    ]),
+  });
+
+  expect(hits).toEqual(["src/a.ts:8 a plain function"]);
+});
+
+test("a let or var that nothing assigns again is read as a const of its value (ESLint prefer-const)", () => {
+  const hits = plainIn({
+    "src/a.ts": inRun([
+      `let K = 2;`,
+      `const twice = (n: number) => n * K;`,
+      `let step = 1;`,
+      `const bump = () => {`,
+      `  step += 1;`,
+      `};`,
+      `const stepped = (n: number) => n + step;`,
+      `let size = input.length;`,
+      `const sized = () => size;`,
+      `let M = 3;`,
+      `const other = () => {`,
+      `  let M = 0;`,
+      `  M += 1;`,
+      `  return M;`,
+      `};`,
+      `const scaled = (n: number) => n * M;`,
+      `return [twice(1), bump(), stepped(1), sized(), other(), scaled(1), items].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual([
+    "src/a.ts:17 a plain function",
+    "src/a.ts:22 a plain function",
+    "src/a.ts:8 a plain function",
+  ]);
+});
+
+test("each way to assign again makes a let state: =, a compound form, ++ and --, a destructuring target, a for in or for of variable", () => {
+  const hits = plainIn({
+    "src/a.ts": inRun([
+      `let a = 1;`,
+      `a = 2;`,
+      `let b = 1;`,
+      `b ??= 2;`,
+      `let c = 1;`,
+      `c++;`,
+      `let d = 1;`,
+      `--d;`,
+      `let e = 1;`,
+      `[e] = [2];`,
+      `let f = 1;`,
+      `({ f } = { f: 2 });`,
+      `let g = 1;`,
+      `({ x: g } = { x: 2 });`,
+      `let h = 1;`,
+      `[h = 3] = [];`,
+      `let i = 1;`,
+      `[...i] = [];`,
+      `let j = 1;`,
+      `for (j of [2]);`,
+      `let k = "a";`,
+      `for (k in {});`,
+      `const ra = () => a;`,
+      `const rb = () => b;`,
+      `const rc = () => c;`,
+      `const rd = () => d;`,
+      `const re = () => e;`,
+      `const rf = () => f;`,
+      `const rg = () => g;`,
+      `const rh = () => h;`,
+      `const ri = () => i;`,
+      `const rj = () => j;`,
+      `const rk = () => k;`,
+      `return [ra(), rb(), rc(), rd(), re(), rf(), rg(), rh(), ri(), rj(), rk(), input, items].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual([]);
 });
