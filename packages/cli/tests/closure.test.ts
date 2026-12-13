@@ -476,7 +476,10 @@ test("a name that reads no value is no read: a label, a break or continue label,
       `export function Field() {`,
       `  const [input, setInput] = useState("");`,
       `  const field = () => <input />;`,
-      `  return <p onClick={() => setInput("a")}>{field()}</p>;`,
+      `  const closed = () => <input></input>;`,
+      `  const Tag = input ? "b" : "i";`,
+      `  const shown = () => <Tag />;`,
+      `  return <p onClick={() => setInput("a")}>{field()}{closed()}{shown()}</p>;`,
       `}`,
     ],
     "src/a.ts": inRun([
@@ -513,6 +516,7 @@ test("a name that reads no value is no read: a label, a break or continue label,
     "src/a.ts:23 a plain function",
     "src/a.ts:8 a plain function",
     "src/field.tsx:4 a plain function",
+    "src/field.tsx:5 a plain function",
   ]);
 });
 
@@ -530,16 +534,21 @@ test("inside a callback, the nearest function that declares a name decides wheth
       `  const g = () => n;`,
       `  return g() + g();`,
       `});`,
+      `const direct = [1].map(() => {`,
+      `  const input = "x";`,
+      `  const g = () => input;`,
+      `  return g() + g();`,
+      `});`,
       `const K = 2;`,
       `const keyed = [1].map((K) => {`,
       `  const g = () => K;`,
       `  return g() + g();`,
       `});`,
-      `return [made, shadowed, keyed, items].length;`,
+      `return [made, shadowed, direct, keyed, items].length;`,
     ]),
   });
 
-  expect(hits).toEqual(["src/a.ts:15 a plain function"]);
+  expect(hits).toEqual(["src/a.ts:15 a plain function", "src/a.ts:20 a plain function"]);
 });
 
 test("a name an inner callback declares hides the outer one only inside that callback", () => {
@@ -573,13 +582,20 @@ test("a let or var that nothing assigns again is read as a const of its value (E
       `  return M;`,
       `};`,
       `const scaled = (n: number) => n * M;`,
-      `return [twice(1), bump(), stepped(1), sized(), other(), scaled(1), items].length;`,
+      `let L = 2;`,
+      `const timesL = (n: number) => L * n;`,
+      `const inL = (o: object) => L in o;`,
+      `const minusL = () => -L;`,
+      `return [twice(1), bump(), stepped(1), sized(), other(), scaled(1), timesL(1), inL({}), minusL(), items].length;`,
     ]),
   });
 
   expect(hits).toEqual([
     "src/a.ts:17 a plain function",
     "src/a.ts:22 a plain function",
+    "src/a.ts:24 a plain function",
+    "src/a.ts:25 a plain function",
+    "src/a.ts:26 a plain function",
     "src/a.ts:8 a plain function",
   ]);
 });
@@ -609,6 +625,12 @@ test("each way to assign again makes a let state: =, a compound form, ++ and --,
       `for (j of [2]);`,
       `let k = "a";`,
       `for (k in {});`,
+      `let l = 1;`,
+      `l ^= 2;`,
+      `let m = 1;`,
+      `({ ...m } = {});`,
+      `let p = 1;`,
+      `(p) = 2;`,
       `const ra = () => a;`,
       `const rb = () => b;`,
       `const rc = () => c;`,
@@ -620,7 +642,10 @@ test("each way to assign again makes a let state: =, a compound form, ++ and --,
       `const ri = () => i;`,
       `const rj = () => j;`,
       `const rk = () => k;`,
-      `return [ra(), rb(), rc(), rd(), re(), rf(), rg(), rh(), ri(), rj(), rk(), input, items].length;`,
+      `const rl = () => l;`,
+      `const rm = () => m;`,
+      `const rp = () => p;`,
+      `return [ra(), rb(), rc(), rd(), re(), rf(), rg(), rh(), ri(), rj(), rk(), rl(), rm(), rp(), input, items].length;`,
     ]),
   });
 
@@ -654,5 +679,85 @@ test("this counts only as the this of a function around: an arrow in a method pa
     "src/a.ts:7 a plain function in an object, `{ key: fn }`",
     "src/a.ts:8 a plain function",
     "src/tally.ts:8 a plain function",
+  ]);
+});
+
+test("a type, an interface, a type parameter, a class or an enum that a body declares is not a read of the outer name", () => {
+  const hits = plainIn({
+    "src/a.ts": inRun([
+      `const aliased = (n: number) => { type input = number; return n * 2; };`,
+      `const declared = (n: number) => { interface input { a: number } return n * 2; };`,
+      `const generic = (n: number) => [n].map(<input,>(x: input) => x)[0] * 2;`,
+      `const classed = (n: number) => { class input {} return [new input(), n * 2][1]; };`,
+      `const enumed = (n: number) => { enum input { a } return n * input.a; };`,
+      `return [aliased(1), declared(1), generic(1), classed(1), enumed(1), input, items].length;`,
+    ]),
+  });
+
+  expect(hits).toEqual([
+    "src/a.ts:10 a plain function",
+    "src/a.ts:11 a plain function",
+    "src/a.ts:7 a plain function",
+    "src/a.ts:8 a plain function",
+    "src/a.ts:9 a plain function",
+  ]);
+});
+
+test("this, place by place: an arrow in a method, an arrow in it, a constructor, and a const made from this give it; an arrow run, a class field and an object method's own this do not", () => {
+  const hits = plainIn({
+    "src/counter.ts": [
+      `import { resource } from "@tinkered/core";`,
+      `export const counter = resource({`,
+      `  label: "p.counter",`,
+      `  factory: () => ({`,
+      `    n: 0,`,
+      `    count() {`,
+      `      const add = () => {`,
+      `        const one = () => this.n;`,
+      `        return one() + 1;`,
+      `      };`,
+      `      const self = this;`,
+      `      const viaSelf = () => self.n;`,
+      `      const get = () => this.n;`,
+      `      const viaGet = () => get() + 1;`,
+      `      return add() + viaSelf() + viaGet();`,
+      `    },`,
+      `  }),`,
+      `});`,
+    ],
+    "src/box.ts": [
+      `import { operation } from "@tinkered/core";`,
+      `export const op = operation({`,
+      `  label: "p.box",`,
+      `  run(_deps, { input }: { input: string }) {`,
+      `    class Box {`,
+      `      n = input.length;`,
+      `      read = () => this.n;`,
+      `      constructor() {`,
+      `        const twice = () => this.n * 2;`,
+      `        this.n = twice();`,
+      `      }`,
+      `    }`,
+      `    return new Box().read();`,
+      `  },`,
+      `});`,
+    ],
+    "src/tally.ts": [
+      `import { resource } from "@tinkered/core";`,
+      `export const tally = resource({`,
+      `  label: "p.tally",`,
+      `  factory: function () {`,
+      `    const box = { n: 1, own() { return this.n; } };`,
+      `    return box.own();`,
+      `  },`,
+      `});`,
+    ],
+    "src/a.ts": inRun([`const me = () => this;`, `return [me(), input, items].length;`]),
+  });
+
+  expect(hits).toEqual([
+    "src/a.ts:7 a plain function",
+    "src/box.ts:7 a plain function",
+    "src/tally.ts:5 a plain function in an object, `{ key: fn }`",
   ]);
 });

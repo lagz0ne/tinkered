@@ -94,7 +94,9 @@ export function declares(node: Node, into: Set<string>) {
 
 /**
  * The names a function declares for the code inside it: its parameters, its locals, its inner
- * functions, and a function expression's own name. Not the names of the functions inside it.
+ * functions, classes and enums, and a function expression's own name. Not the names of the
+ * functions inside it. Classes and enums are added here, not in `declares`, which `where.ts`
+ * shares.
  */
 function ownNames(fn: Fn) {
   const names = new Set<string>();
@@ -103,6 +105,9 @@ function ownNames(fn: Fn) {
 
   const visit = (node: Node) => {
     declares(node, names);
+    if ((isClassDeclaration(node) || isEnumDeclaration(node)) && node.name) {
+      names.add(node.name.text);
+    }
     if (!isFn(node)) node.forEachChild(visit);
   };
   if (fn.body) visit(fn.body);
@@ -220,21 +225,32 @@ function ownsThis(node: Node) {
   );
 }
 
-/**
- * The names the code under a node reads and uses, each but where a function around the read,
- * up to the node, declares it: `hidden` holds those at the node. A name in a type does not
- * count. `this` counts as the name "this" (no identifier has that text) when `outerThis` says
- * a function around gives it, and only outside a function or class with its own (ADR 0205 d2).
- */
 /** A `this` that counts: a function around gives it (`outer`), and its value is used. */
 function readsThis(at: Node, outer: boolean) {
   return outer && at.kind === SyntaxKind.ThisKeyword && used(at);
 }
 
+/** Code that names only types: a type, a type alias, an interface, a type parameter. */
+function typeOnly(node: Node) {
+  return (
+    isTypeNode(node) ||
+    node.kind === SyntaxKind.TypeAliasDeclaration ||
+    node.kind === SyntaxKind.InterfaceDeclaration ||
+    node.kind === SyntaxKind.TypeParameter
+  );
+}
+
+/**
+ * The names the code under a node reads and uses, each but where a function around the read,
+ * up to the node, declares it: `hidden` holds those at the node. A name in a type, or in a
+ * type's own declaration, does not count. `this` counts as the name "this" (no identifier has
+ * that text) when `outerThis` says a function around gives it, and only outside a function or
+ * class with its own (ADR 0205 d2).
+ */
 function readNames(node: Node, hidden: Set<string>, outerThis: boolean) {
   const names = new Set<string>();
   const visit = (at: Node, own: Set<string>, outer: boolean) => {
-    if (isTypeNode(at)) return;
+    if (typeOnly(at)) return;
     if (readsThis(at, outer)) names.add("this");
     if (reads(at) && used(at) && !own.has(at.text)) names.add(at.text);
 
@@ -283,10 +299,13 @@ function counted(at: Node) {
   return step ? at.operand : undefined;
 }
 
-/** The variable of a `for in` or `for of` written without a declaration. */
+/**
+ * The head of a `for in` or `for of`. A declaration there (`for (const x of …)`) names no
+ * target, so only a variable written without one counts.
+ */
 function loopTarget(at: Node) {
   if (!isForInStatement(at) && !isForOfStatement(at)) return undefined;
-  return at.initializer.kind === SyntaxKind.VariableDeclarationList ? undefined : at.initializer;
+  return at.initializer;
 }
 
 /**
