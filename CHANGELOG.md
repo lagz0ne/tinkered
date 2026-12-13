@@ -21,7 +21,8 @@ passes `tinker/plain` (#134, ADR 0205).
   input), a local that is not a `const`, a
   `const` of a list, an object, a `new`, a
   call or an `await`, what is made from
-  those, or `this`.
+  those, or the `this` of a function around
+  it.
 - A `let` or `var` that nothing assigns again
   is read as a `const` of its value.
 - A `const` of a constant is no state. A name
@@ -42,6 +43,11 @@ passes `tinker/plain` (#134, ADR 0205).
   return twice(3);
   ```
 
+- Stricter too: only an arrow reads `this` as
+  state, the `this` of a function around it.
+  A method that reads only its own `this`,
+  called by name, is now "a helper, called by
+  name".
 - Each `tinker/plain` finding prints the fix
   of its own skill section. Before, "a plain
   function" and "a helper, called by name"

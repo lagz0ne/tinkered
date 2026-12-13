@@ -180,7 +180,8 @@ These functions pass with no change:
 - **A closure:** named inside a passing
   function, and it uses that function's state:
   a dep, `ctx`, the input, a `let` that is
-  assigned again, or a value the body made
+  assigned again, a value the body made, or
+  the `this` of a function around it
   (ADR 0205).
 - **A React component:** a capitalized function
   in a `.tsx` file that returns JSX.

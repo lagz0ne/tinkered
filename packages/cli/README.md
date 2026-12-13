@@ -1609,7 +1609,10 @@ State is, of a function around it:
   runs: a list, an object, a `new`, a call,
   an `await`;
 - a `const` or a function made from those;
-- `this`.
+- the `this` of a function around it: an
+  arrow's `this`, from a method or a
+  `function` around the arrow. A method's own
+  `this` is not state.
 
 A `const` of a constant is no state: `2`,
 `60 * 1000`, a template or a regex of

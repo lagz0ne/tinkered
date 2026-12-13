@@ -232,11 +232,11 @@ return live().length + live().length;
 
 A closure sits in a `run`, a factory or a component
 and uses its state: a dep, `ctx`, the input, a `let`,
-`this`, or a value it made. A `let` that nothing
-assigns again is read as a `const`. A constant is no
-state, nor a name alone as a statement or under
-`void`. Use a closure for a small read of the unit's
-state, an operation for a step worth a trace.
+a value it made, or the `this` of a function around
+it. A `let` nothing assigns again is read as a `const`.
+A constant is no state, nor a name alone as a
+statement or under `void`. Use a closure for a small
+read of the unit's state, an operation for a step worth a trace.
 
 Check: `tinker check` prints the helper and its call.
 A callback takes a dep's `run`: `setTimeout(flip.run)`.
