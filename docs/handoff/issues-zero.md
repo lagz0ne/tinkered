@@ -139,9 +139,11 @@ In the ledger:
   It stays out of the template.
 - #131: Duke picked C on 2026-12-12 (ADR
   0203). On a file, `db` becomes a read-only
-  reader. Card `bun/sqlite-reader` is in
-  Doing. The writer works in
-  `../tinkered-sqlite-reader`. Then 0.46.0.
+  reader. The fix is on main (`4975b055`). Card
+  `bun/sqlite-reader` is in Review. Then
+  0.46.0. Not checked: macOS, where Bun
+  uses the system SQLite and may read a URI
+  name as an in-memory database.
   Then words in the template (v0.29.2): that
   push needs Duke's yes.
 - The proof and the trials of #131 are three
