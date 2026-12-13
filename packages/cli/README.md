@@ -1517,7 +1517,8 @@ src/ops/sink.server.ts:379 tinker/unit-spread
 - `tinker/plain` — a named function in `src/`,
   `cmds/` or `tinker/` is an operation.
   A function that passes is not called by name,
-  and a flow function passes: see below.
+  unless it is a closure. A flow function
+  passes: see below.
 - `tinker/one-wire` — a page file calls no
   `fetch`, `WebSocket`, `EventSource`,
   `XMLHttpRequest` or `sendBeacon`.
@@ -1592,10 +1593,41 @@ by name at src/page.tsx:5
 App code may call by name:
 
 - an operation, through the scope;
-- a closure: a function that reads a name of a
-  function around it, so it holds that unit's
-  state;
+- a closure: a function inside a passing
+  function that uses state of a function
+  around it (ADR 0205);
 - an entry in `tinker.json`.
+
+State is, of a function around it:
+
+- a parameter: a dep, `ctx`, the input;
+- a local that is not a `const`: a `let`, a
+  `var`, a loop's variable, a `catch` name;
+- a `const` of a value made when the code
+  runs: a list, an object, a `new`, a call,
+  an `await`;
+- a `const` or a function made from those;
+- `this`.
+
+A `const` of a constant is no state: `2`,
+`60 * 1000`, a template or a regex of
+literals, another name for a top-level name.
+
+A read counts when the body uses the value.
+A name alone as a statement does not count.
+Nor does a name under `void`, in a type, as a
+key, or in a default parameter.
+
+```ts
+run: ({ items }, { input }) => {
+  const live = () =>
+    items.get().filter((one) => one.id === input);
+  return live().length + live().length;
+},
+```
+
+`live` reads a dep and the input, so it is a
+closure. It passes, called by name.
 
 ```ts
 factory: () => {
@@ -1606,6 +1638,19 @@ factory: () => {
 ```
 
 `bump` reads `n`, so it is a closure. It passes.
+
+A function handed to a call is read the same
+way. Called by name, it must hold state too:
+
+```ts
+const K = 2;
+const twice = (n: number) => n * K;
+[1].map(twice);
+return twice(3);
+```
+
+`twice` reads only a constant, so it is "a
+helper, called by name".
 
 `Object.freeze(v)` is `v`, as parens are
 (ADR 0186). So a function frozen in a `run` is
@@ -1618,7 +1663,9 @@ return f(2);
 
 The check reads syntax only. It does not see a
 function that comes through `depends`, or one a
-library hands back. Review looks at those.
+library hands back. Nor does it see a value
+that is read and then not used. Review looks
+at those.
 
 ## Flow files: the Workflow SDK
 

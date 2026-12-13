@@ -11,6 +11,39 @@ They move to one version together.
 
 ## Unreleased
 
+In `@tinkered/cli`, a closure that holds state
+passes `tinker/plain` (#134, ADR 0205).
+
+- A named function inside a passing function
+  passes when it uses state of a function
+  around it. It may be called by name.
+- State is a parameter (a dep, `ctx`, the
+  input), a local that is not a `const`, a
+  `const` of a list, an object, a `new`, a
+  call or an `await`, what is made from
+  those, or `this`.
+- A `const` of a constant is no state. A name
+  alone as a statement, under `void`, in a
+  type, as a key or in a default parameter is
+  no read.
+- Stricter: the guard for a call by name
+  (ADR 0149) reads a closure the same way. A
+  function handed to a call and then called
+  by name that reads only a constant is now
+  "a helper, called by name":
+
+  ```ts
+  const K = 2;
+  const twice = (n: number) => n * K;
+  [1].map(twice);
+  return twice(3);
+  ```
+
+- Each `tinker/plain` finding prints the fix
+  of its own skill section. Before, "a plain
+  function" and "a helper, called by name"
+  printed the adapter's fix.
+
 The site's telemetry retries as OTLP/HTTP
 says (#124). App code only: no package
 changes.

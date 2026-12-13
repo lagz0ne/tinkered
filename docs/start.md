@@ -177,6 +177,10 @@ These functions pass with no change:
   handler in `Bun.serve({ ... })`.
 - **Owned:** named inside a passing function, and
   returned or handed to a call.
+- **A closure:** named inside a passing
+  function, and it uses that function's state:
+  a dep, `ctx`, the input, a `let`, or a value
+  the body made (ADR 0205).
 - **A React component:** a capitalized function
   in a `.tsx` file that returns JSX.
 - **An entry:** each function the app lists in
@@ -184,8 +188,7 @@ These functions pass with no change:
   shadcn's `cn`.
 
 A function that passes is not called by name.
-Only a closure may be: a function that reads a
-name of a function around it. A pure function in
+Only a closure may be. A pure function in
 `useCallback`, called as `add(1, 2)`, is a
 finding (ADR 0149).
 

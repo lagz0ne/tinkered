@@ -204,7 +204,9 @@ function nextHue(seed: number) {
 ```
 
 Right: make it an operation and name it in
-`depends`, as `double` above.
+`depends`, as `double` above. A function
+that uses its `run`'s state is a closure: see
+"a helper, called by name".
 
 Check: `tinker check` prints the file and
 the line of each plain function.
@@ -212,7 +214,7 @@ the line of each plain function.
 ### HIGH: a helper, called by name [tinker/plain]
 
 A function passes the check when Core, a library
-or React calls it. When your code calls it by
+or React calls it. If your code also calls it by
 name, it is a helper again.
 
 Wrong:
@@ -226,13 +228,18 @@ add(1, 2);
 ```
 
 Right: make `add` an operation. Or keep a
-closure: a function that reads a name of the
-function around it, such as a counter of its
-resource.
+closure: a function inside a `run`, a factory
+or a component that uses its state: a dep,
+`ctx`, the input, a `let`, `this`, or a value
+the body made. A closure may be called by name.
+Use one for a small read of the unit's state;
+use an operation for a step worth a trace.
 
 Check: `tinker check` prints the helper
-and the line that calls it. A callback takes a
-dep's `run` by name: `setTimeout(flip.run)`.
+and the line that calls it. A constant, such as
+`const K = 2`, is no state; nor is a name alone
+as a statement or under `void`. A callback
+takes a dep's `run` by name: `setTimeout(flip.run)`.
 
 ### HIGH: `name` in place of `label`
 
