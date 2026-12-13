@@ -185,7 +185,7 @@ taking a new version on a stale answer
 all passed the same checks.
 Those checks could not prove the design.
 
-[Proposed ADR 0203](../../decisions/0203-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+[ADR 0204](../../decisions/0204-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 adds a deadline and separates the fault kinds.
 The UI server owns the version check and write.
 The app supplies the team guard.
@@ -232,9 +232,49 @@ These checks cover the model.
 The package tests must still cover the same exits.
 The reviewer cleared all nine findings at `86ea9291`.
 
+## Package plan
+
+Duke accepted ADR 0204 on 2026-12-13.
+Keep one package and one entry for each part.
+The notes entries are a probe.
+The first component edits an issue title.
+
+- `@tinkered/ui/issue-editor` holds the capsule.
+  Use `issueEditor.browser({ via: ws.client })`
+  in the tab and `...issueEditor.services`
+  on the socket.
+  The capsule has no React or server import.
+- `@tinkered/ui/issue-editor/server` checks the
+  guard and writes the title.
+  Use `issueEditorServer({ guard: [teamMember] })`.
+  The app can also supply its issue cell.
+- `@tinkered/ui/issue-editor/view` draws the
+  whole edit dialog or its parts with Base UI.
+  The root shows the save result so a custom
+  layout cannot forget the warning by mistake.
+  The parts bind the existing React hooks.
+  A second view uses only public exports.
+- `@tinkered/ui/issue-editor/testing` is for
+  tests only.
+  Give each view the same checks for a save,
+  a refusal, a stale title and a lost reply.
+  Each view tells the test how to use its controls.
+  Check focus and keys for the controls it has.
+  No test runner belongs on a page.
+- Import `@tinkered/ui/style.css` once.
+  Both views must work with the host theme.
+- Ship the skill with the package.
+  It must teach an agent to build another component.
+
+The assignee example showed why both layers matter.
+The server refused the guest in both views.
+Hiding the warning with CSS still left the
+right owner in the cell.
+Only the browser check caught the missing warning.
+
 ## Issue editor writer brief
 
-After Duke accepts ADR 0203, use the
+Use ADR 0204, the
 [fixed brief](../contributor-brief.md) and
 [the checked paths](../../states/issue-editor/README.md).
 Start with `packages/ui/tests/issue-editor.test.ts`.

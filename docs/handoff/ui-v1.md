@@ -1,7 +1,7 @@
 # Handoff: ui-v1
 
 Written 2026-12-09 by paseo-b47849a.
-Updated 2026-12-12.
+Updated 2026-12-13.
 Repo: `/home/lagz0ne/dev/tinkered`.
 Mission page: `docs/missions/ui-v1.md`.
 Current lead: `mission status tinkered/ui-v1`.
@@ -72,7 +72,7 @@ mission road tinkered/ui-v1
    The template can move an issue.
    It has no title update yet.
    Do not edit the template without Duke.
-   Read proposed ADR 0203 and
+   Read ADR 0204 and
    `docs/states/issue-editor/README.md`.
    The first model missed a silent retry,
    a hung save and a stale write.
@@ -89,8 +89,12 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-The road asks Duke to accept ADR 0203.
-Wait for his answer before editor code.
+Duke accepted ADR 0204 on 2026-12-13.
+The view uses compound parts.
+Run the same browser checks on both views.
+See the package plan in
+`docs/roadmap/ui-v1/PROGRESS.md`.
+The template and first publish still need Duke.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
 

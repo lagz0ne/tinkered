@@ -1,6 +1,7 @@
-# 0203 The issue editor keeps the draft until save is confirmed
+# 0204 The issue editor keeps the draft until save is confirmed
 
-Date: 2026-12-12. Status: proposed.
+Date: 2026-12-12. Status: accepted.
+Duke accepted it on 2026-12-13 at 01:47 UTC.
 Builds on ADR 0200 decisions 3 to 6.
 Applies to the first component in `@tinkered/ui`.
 
@@ -34,7 +35,7 @@ from one that may have reached the server.
 ADR 0034 gives an op a clock and a way to
 stop waiting.
 
-## Proposed decisions
+## Decisions
 
 1. **One editor per tab.**
    Open takes the reason `edit` and the issue.

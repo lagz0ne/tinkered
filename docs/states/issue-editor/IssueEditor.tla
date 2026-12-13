@@ -2,7 +2,7 @@
 EXTENDS Naturals
 
 (* The issue title editor: the first ui component. One editor in one tab.
-   It models proposed ADR 0203 (the issue editor) on ADR 0200 d4 and d5:
+   It models ADR 0204 (the issue editor) on ADR 0200 d4 and d5:
    the cells, the ops, the editor's call to the save rpc, and the server
    half's answers.
    Abstract values:
@@ -272,60 +272,60 @@ Spec ==
   /\ WF_vars(Tick) /\ WF_vars(Deadline) /\ WF_vars(Send) /\ WF_vars(Deliver)
 
 ----------------------------------------------------------------------------
-(* Rules. Each one is a decision of an ADR. 0203 is proposed. *)
+(* Rules. Each one is a decision of an ADR. *)
 
-(* ADR 0200 d5, 0203 d1: to open is an op, and its input names the issue. *)
+(* ADR 0200 d5, 0204 d1: to open is an op, and its input names the issue. *)
 OpenNamesTarget == editor # "closed" => target = "issue"
 
-(* ADR 0200 d5, 0203 d1: a refusal is an exit. It changes no cell. *)
+(* ADR 0200 d5, 0204 d1: a refusal is an exit. It changes no cell. *)
 RefusalChangesNothing == [][Refused => UNCHANGED cells]_vars
 
-(* 0203 d1: only a confirmed save or an idle close clears the draft. *)
+(* 0204 d1: only a confirmed save or an idle close clears the draft. *)
 ClearsOnlySavedOrClose ==
   [][(draft # "none" /\ draft' = "none") =>
        (Close \/ (Deliver /\ ans["now"] = "saved"))]_vars
 
-(* 0203 d2: one pending call, and only while pending. *)
+(* 0204 d2: one pending call, and only while pending. *)
 OneCall == (cli # "idle") <=> (editor = "pending")
 
-(* 0203 d2: a pending save owns the draft and the target. *)
+(* 0204 d2: a pending save owns the draft and the target. *)
 PendingOwnsEdit == editor = "pending" => (target = "issue" /\ draft = sent)
 
-(* 0203 d2: only a trimmed title of 1 to 200 characters goes out. *)
+(* 0204 d2: only a trimmed title of 1 to 200 characters goes out. *)
 SentTitleValid == cli # "idle" => sent = "ok"
 
-(* 0203 d2 and ADR 0141 (nothing asks again by itself): each explicit
+(* 0204 d2 and ADR 0141 (nothing asks again by itself): each explicit
    submit calls the save rpc at most once, even while it is pending. *)
 OneSendPerSubmit == sends <= 1
 
-(* 0203 d2: the editor's base changes only at open. *)
+(* 0204 d2: the editor's base changes only at open. *)
 BaseOnlyAtOpen == [][(behind["now"] /\ ~behind'["now"]) => Open]_vars
 
-(* 0203 d2: after stale, no later submit before the next open can save. *)
+(* 0204 d2: after stale, no later submit before the next open can save. *)
 StaleSeen == staleSeen => behind["now"]
 
-(* ADR 0200 d4, 0203 d3: the app's guard runs before the op reads. *)
+(* ADR 0200 d4, 0204 d3: the app's guard runs before the op reads. *)
 GuardBeforeAccess == \A s \in Slots: rd[s] => grd[s]
 
-(* 0203 d3: a write lands only on its own base, on an issue that is
+(* 0204 d3: a write lands only on its own base, on an issue that is
    there. *)
 NoOverwrite == ~stomped
 
-(* 0203 d4: every fault keeps the draft and the target. *)
+(* 0204 d4: every fault keeps the draft and the target. *)
 FaultKeepsDraft ==
   [][(editor = "pending" /\ editor' = "editing") =>
        (draft' = draft /\ target' = target /\ fault' \in Faults)]_vars
 
-(* 0203 d4: a fault never claims more than is true. Each fault but
+(* 0204 d4: a fault never claims more than is true. Each fault but
    unconfirmed means this save wrote nothing; unsent means nothing left. *)
 HonestFault ==
   /\ fault \in NotWritten => ~wrote
   /\ fault = "unsent" => ~left
 
-(* 0203 d5: a pending save always ends, even if the server never answers. *)
+(* 0204 d5: a pending save always ends, even if the server never answers. *)
 PendingEnds == editor = "pending" ~> editor # "pending"
 
-(* 0203 d5: a late reply changes no cell, also in a newer session. *)
+(* 0204 d5: a late reply changes no cell, also in a newer session. *)
 LateReplyIgnored ==
   [][(ph["late"] = "done" /\ ph'["late"] = "idle") => UNCHANGED cells]_vars
 

@@ -126,6 +126,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/issue-form** — Mission `ui-v1`, ADR 0200.
+  The `ui-v1` lead owns this card.
+  The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
+  The model passed review at `86ea9291`.
+  Duke accepted ADR 0204 on 2026-12-13.
+  Next, test the editor through the public entries before writing the ops.
+  Keep a failed draft and refuse a second submit during a save.
+  Verify the form and edit dialog through both public entries.
+  A test with no DOM must reach every exit.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -151,15 +161,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
-
-- **ui/issue-form** — Mission `ui-v1`, ADR 0200.
-  The `ui-v1` lead owns this card.
-  The [draft check](docs/roadmap/ui-v1/PROGRESS.md#draft-check) led to one write per key.
-  The model passed review at `86ea9291`.
-  Next, wait for Duke on ADR 0203 before the first editor test.
-  Keep a failed draft and refuse a second submit during a save.
-  Verify the form and edit dialog through both public entries.
-  A test with no DOM must reach every exit.
 
 ## Parked
 
