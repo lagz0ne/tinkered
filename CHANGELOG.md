@@ -63,8 +63,9 @@ no package changes.
 - R is the 56 rightmost bits of the id. A
   span is kept when R is at least
   `(1 - sampleRatio) * 2 ** 56`.
-- So each span of a trace gets the same
-  choice, in the tab and on the server.
+- With the same ratio in the tab and on the
+  server, each span of a trace gets the same
+  choice on both.
 - A trace kept at a low ratio is kept at a
   higher one too.
 - A span that failed is always kept.
