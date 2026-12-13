@@ -42,10 +42,9 @@ export const delivery = resource({
     const owned = {
       /**
        * Reads one response by the OTLP/HTTP rule. A `Retry-After` date counts from the scope's
-       * clock; one in the past waits nothing, and one that does not parse leaves the wait to the
-       * queue.
+       * clock; the queue waits at least its backoff step, whatever the header says.
        */
-      answer(response: Response): Telemetry.Answer {
+      readAnswer(response: Response): Telemetry.Answer {
         if (response.ok) return accepted;
         if (!retryable.includes(response.status)) return refused;
 
@@ -121,7 +120,7 @@ export const delivery = resource({
                 ...(browser ? { credentials: "same-origin", keepalive: true } : {}),
               });
               await response.body?.cancel();
-              return owned.answer(response);
+              return owned.readAnswer(response);
             } catch {
               return unanswered;
             }

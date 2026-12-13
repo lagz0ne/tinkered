@@ -259,8 +259,10 @@ export const queue = resource({
         return failed && ctx.clock.currentTimeMillis() < retryAt;
       },
       /**
-       * Sets the wait after a retry answer: the longest any kind asks, its `Retry-After` or else
-       * the step with jitter (half the step to all of it), at most 60 s. No retry answer resets it.
+       * Sets the wait after a retry answer: the step with jitter (half the step to all of it), or
+       * the longest `Retry-After` when that is longer; at most 60 s. A floor of the step keeps a
+       * `Retry-After` of 0 or a past date from sending back to back, as OTel's Go exporter does
+       * ("the greater of the backoff or throttle delay"). No retry answer resets the step.
        */
       backoff(result: Telemetry.Delivery) {
         const answers = [result.traces, result.logs];
@@ -272,7 +274,8 @@ export const queue = resource({
 
         const jittered = step / 2 + (ctx.random.next() * step) / 2;
         const wait = Math.max(
-          ...answers.map((answer) => (answer.kind === "retry" ? (answer.wait ?? jittered) : 0)),
+          jittered,
+          ...answers.map((answer) => (answer.kind === "retry" ? (answer.wait ?? 0) : 0)),
         );
         retryAt = ctx.clock.currentTimeMillis() + Math.min(wait, 60_000);
         step = Math.min(step * 2, 60_000);

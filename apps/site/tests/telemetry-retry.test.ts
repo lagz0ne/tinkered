@@ -134,6 +134,77 @@ for (const [form, value] of [
   });
 }
 
+test("503 with Retry-After: 0 still waits the step: new records send nothing before half of it (#124)", async () => {
+  reply = () => new Response(null, { status: 503, headers: { "retry-after": "0" } });
+  const clock = makeTestClock();
+  const app = await open(clock);
+  const health = app.controller(exportHealth);
+  await spans(app, 32);
+  await expect.poll(() => health.get().kind).toBe("failed");
+
+  clock.advance(499);
+  await spans(app, 1);
+
+  expect(health.get().kind).toBe("failed");
+  expect(posts).toHaveLength(2);
+  await app.close();
+});
+
+test("429 with Retry-After: 3600 waits 60 s at most: no send before, one try at 60 s (#124)", async () => {
+  reply = () => new Response(null, { status: 429, headers: { "retry-after": "3600" } });
+  const clock = makeTestClock();
+  const app = await open(clock);
+  const health = app.controller(exportHealth);
+  await spans(app, 32);
+  await expect.poll(() => health.get().kind).toBe("failed");
+
+  clock.advance(59_999);
+  await spans(app, 1);
+  const early = health.get().kind;
+  clock.advance(1);
+  await spans(app, 1);
+
+  expect(early).toBe("failed");
+  await expect.poll(() => posts.length).toBe(4);
+  await app.close();
+});
+
+for (const status of [408, 502, 504]) {
+  test(`${status}: the batch waits for a retry, not dropped (#124)`, async () => {
+    reply = () => new Response(null, { status });
+    const app = await open(makeTestClock());
+    const health = app.controller(exportHealth);
+
+    await spans(app, 32);
+
+    await expect
+      .poll(() => health.get())
+      .toEqual({ kind: "failed", failure, pending: 64, dropped: 0 });
+    await app.close();
+  });
+}
+
+test("the timer's 1 s tick inside a longer wait sends nothing (#124)", async () => {
+  reply = () => new Response(null, { status: 429, headers: { "retry-after": "7" } });
+  const clock = makeTestClock();
+  const app = await open(clock);
+  const health = app.controller(exportHealth);
+  let tries = 0;
+  const unwatch = health.watch((next, previous) => {
+    if (next.kind === "sending" && previous.kind !== "sending") tries++;
+  });
+  await spans(app, 32);
+  await expect.poll(() => health.get().kind).toBe("failed");
+
+  clock.advance(1000);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  expect(tries).toBe(1);
+  expect(posts).toHaveLength(2);
+  unwatch();
+  await app.close();
+});
+
 test("400: the refused batch is sent once, counts in dropped, and the spans after it arrive (#124)", async () => {
   reply = (path, body) =>
     new Response(null, {

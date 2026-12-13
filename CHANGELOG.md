@@ -27,18 +27,20 @@ changes.
 - Any 2xx is accepted.
 - 408, 429, 502, 503, 504, or no answer, is
   retried.
-- Any other status is refused. The batch is
-  dropped, counted in `dropped`, and never
-  sent twice.
+- Any other answered status is refused. The
+  batch is dropped, counted in `dropped`,
+  and never sent twice.
+- A redirect is not followed: it counts as no
+  answer, so it is retried.
 - After a retry answer, no send starts until
   the wait ends: not at 64 records, and not
   from the timer.
-- The wait is the answer's `Retry-After`,
-  up to 60 s.
-- With no `Retry-After`, the step is 1 s,
-  then twice as long each time, up to 60 s.
-  Each wait is a random time from half the
-  step to all of it.
+- The step is 1 s, then twice as long each
+  time, up to 60 s. Each wait is a random
+  time from half the step to all of it.
+- With a `Retry-After`, the wait is the
+  greater of it and the step's wait, up to
+  60 s. So `Retry-After: 0` still waits.
 - A send with no retry answer puts the step
   back to 1 s.
 - Close does not wait: it makes one last try
