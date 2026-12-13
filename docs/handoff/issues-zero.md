@@ -166,20 +166,25 @@ In the ledger:
   code.
 - #124: Duke picked B on 2026-12-13: fix the
   send loop and add `sampleRatio`. Three
-  steps. One: the send loop, with a writer
-  (card `site/telemetry-retry`, tree
-  `../tinkered-telemetry-retry`, brief
-  `brief-124.md`). Two: sampling (ADR 0204,
-  Ready card `site/telemetry-sample`). Three:
-  both in the template as v0.30.1. That push
-  needs a yes from Duke.
+  steps. One is done: the send loop is on
+  main (`be4cf852`, card
+  `site/telemetry-retry`). Two: sampling, with
+  a writer (ADR 0204, card
+  `site/telemetry-sample`, tree
+  `../tinkered-telemetry-sample`, brief
+  `brief-124b.md`). Three: both in the
+  template as v0.30.1. That push needs a yes
+  from Duke.
 - #134, seen on 0.46.0 (`probe-134.log`): a
   closure in a `run` that is only called by
   name is a `tinker/plain` finding. The same
   closure handed to a call once passes.
   The wrong fix text is a bug: Ready card
   `cli/plain-fix-text`. The rule is a question
-  for Duke, after `ask124`.
+  with Duke (ask leg `ask134`). A trial of a
+  closure pass is in `trial-134-widened.patch`;
+  its logs are `trial-134-today.log` and
+  `trial-134-widened.log`.
 - One question to Duke at a time.
 
 ## Next steps

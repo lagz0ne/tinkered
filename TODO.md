@@ -128,11 +128,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **site/telemetry-retry** — GitHub #124. The telemetry queue retries as OTLP says. After a send that can be retried (408, 429, 502, 503, 504, or no answer) it waits 1 s, then twice as long each time, up to 60 s, with jitter; a longer `Retry-After` is honoured. A batch refused with any other status is dropped and counted.
-  Owner: issues-zero lead (Claude). The reviewer said NOT READY once: `Retry-After: 0` brought the storm back. The one fix round closed its three findings (a floor of the step, as OpenTelemetry's Go exporter has; tests for 408, 502, 504, the 60 s cap and a timer tick inside a wait).
-  Proof so far: the lead's gate on `e5a2c750` ended with fail=0, with 17 of 17 in `tests/telemetry-retry.test.ts`. 12 of those fail on the old queue; for the other 5 the writer showed the mutant that each kills.
-  Next: the `ci` and `mutation` runs on main; then `site/telemetry-sample`, and both in the template.
-
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
   Owner: Core review lead, Astra 6.3 high.
   The reviewer cleared the held reader fix.
@@ -206,6 +201,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **site/telemetry-retry** — done 2026-12-13. GitHub #124, still open: sampling is next.
+  The telemetry queue retries as OTLP says: it waits after a failed send, and drops a refused batch.
+  Saved as `73548dbf` and `856bc439`. The reviewer said NOT READY once; the one fix round closed its three findings.
+  Proof: 12 of the 17 new site tests failed on the old queue. For the other 5, the writer showed the mutant each one kills.
+  The lead's `gate-land.sh` ended with fail=0 on `e5a2c750`.
+  `ci` run 49056355834 and `mutation` run 49056355896 passed on `be4cf852`.
+  No npm release: the fix is app code. The template gets it with the sampling, as v0.30.1.
 
 - **bun/sqlite-reader** — done 2026-12-13. GitHub #131, closed. ADR 0203.
   On a file, `bunSqlite.connection` opens a writer and a read-only reader. `db` is the reader.
