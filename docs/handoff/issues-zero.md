@@ -131,23 +131,30 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   (ADR 0203, Duke picked C). Postgres needed
   no change: the same cases passed on Bun.sql
   and PGlite.
+- #124 closed, 2026-12-13 (Duke picked B).
+  The telemetry queue retries as OTLP says
+  (`be4cf852`), and the telemetry capsules
+  take `sampleRatio` (`31e7c7ba`, ADR 0204).
+  No npm release: both are app code. The
+  template has both since v0.30.1.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- Two issues are open: #124 and #134.
+- One issue is open: #134.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
-- The template is on Tinker 0.46 since
-  v0.30.0 (`e793105`, 2026-12-13; its `gates`
-  run 49050600487 passed). Duke said yes to
-  that push. It has the words about `db` and
-  the test `tests/drizzle-db.test.ts`.
+- The template is on Tinker 0.46. Its last
+  release is v0.30.1 (`c4a031a`, 2026-12-13;
+  its `gates` run 49062570275 passed). It
+  holds the #124 changes. Duke said yes to
+  each push, v0.30.0 and v0.30.1. A new push
+  needs a new yes.
 - Not checked for #131: macOS, where Bun
   uses the system SQLite and may read a URI
   name as an in-memory database.
@@ -164,16 +171,6 @@ In the ledger:
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
-- #124: Duke picked B on 2026-12-13: fix the
-  send loop and add `sampleRatio`. Three
-  steps. One and two are done: the send loop
-  (`be4cf852`) and sampling (`31e7c7ba`, ADR 0204) are on main. Three: both in the
-  template as v0.30.1. It is a local commit,
-  `c4a031a` on branch `land-0301` in
-  `tpl-046`; its gates passed
-  (`trial-0301b.log`). The push needs a yes
-  from Duke (ask leg `asktpl2`). Then close
-  #124 with a comment.
 - #134: Duke picked A on 2026-12-13: "A, but
   don't let that be abused". ADR 0205 holds
   the rule and its guards. One card in Doing,
@@ -249,7 +246,7 @@ See the ask legs: `mission road tinkered/issues-zero`.
   the next push. It expects `ECONNREFUSED` in
   the text.
 - The template `lagz0ne/tinker-app` is on Tinker
-  0.46 (v0.30.0). A clone is in the hub folder
+  0.46 (v0.30.1). A clone is in the hub folder
   under `tinker-app/`.
 - A push from that clone needs the owner's
   name in the URL, as the main checkout's
