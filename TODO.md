@@ -36,6 +36,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/g110-wall-clock** — found on `core/rpc-contracts-value`. `build/private-fields.test.ts` G110 asserts a guard flags within 2,000 ms of wall clock. On this shared box (load 20-30) it took 2,027-6,567 ms and failed `ticket.sh` and `pnpm validate` with no code change (seen in two trees, one without the card's change). A test must not depend on the box's speed.
   Verify: G110 checks what the guard does, not how fast; it passes under load (for example 20 runs while a mutation lane runs).
 
+- **cli/closure-pass** — GitHub #134, ADR 0205 (accepted 2026-12-13). A named function inside a passing function passes `tinker/plain` when it holds state of a function around it, and may be called by name. The guard of ADR 0149 reads a closure the same way. The `core/operation` skill and the cli README say the new rule.
+  Owner: issues-zero lead (Claude); Opus writer.
+  Next: after `site/telemetry-sample` leaves Doing. The trial is `trial-134-one.patch` in the hub folder, with its 21 shapes.
+  Verify: one test per ADR 0205 decision 1 to 6, red without its code: the 5 honest closures pass; the 13 tries are findings; the 3 the check cannot see are in a test that says so. The 56 tests of the rule pass with no edit. The site's and the template's `tinker check` say OK. `vp check`, `vp run skills` and the cli tests green; the `mutation` run green.
+
 - **cli/plain-fix-text** — GitHub #134. Each `tinker/plain` finding prints the fix of its own skill section. Today `a plain function` and `a helper, called by name` print the adapter's fix: `core/capsule` comes first in the skill list, and its section is the first with the rule's id. Seen on 0.46.0, in the template.
   Owner: issues-zero lead (Claude); Opus writer.
   Next: after `site/telemetry-retry` leaves Doing.

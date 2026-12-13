@@ -478,7 +478,7 @@ New sections are lists, one term per item (vertical layout,
 ## Strict forms (ADR 0099)
 
 - **plain function** — A function that is not a tag, data, resource, operation, or extension.
-- **closure** — A function that reads a name of a function around it, so it holds state of the unit it lives in. App code may call one by name (ADR 0149).
+- **closure** — A function inside a passing function that holds state of a function around it: its body uses a parameter, a local that can change, or a value made from those. App code may call one by name (ADR 0149, ADR 0205).
 - **plain-function list** — The checked list of allowed plain functions, with params and call sites; it only shrinks.
 - **protocol layer** — The framework code at a service's edge: a Hono handler or a framework route.
   It owns route, params, headers, and wire body in; status, headers, and wire body out.

@@ -175,16 +175,15 @@ In the ledger:
   `brief-124b.md`). Three: both in the
   template as v0.30.1. That push needs a yes
   from Duke.
-- #134, seen on 0.46.0 (`probe-134.log`): a
-  closure in a `run` that is only called by
-  name is a `tinker/plain` finding. The same
-  closure handed to a call once passes.
-  The wrong fix text is a bug: Ready card
-  `cli/plain-fix-text`. The rule is a question
-  with Duke (ask leg `ask134`). A trial of a
-  closure pass is in `trial-134-widened.patch`;
-  its logs are `trial-134-today.log` and
-  `trial-134-widened.log`.
+- #134: Duke picked A on 2026-12-13: "A, but
+  don't let that be abused". ADR 0205 holds
+  the rule and its guards. Two Ready cards:
+  `cli/closure-pass`, then
+  `cli/plain-fix-text` (the wrong fix text).
+  The trial is `trial-134-one.patch`; its
+  shapes are in `wt-134` under
+  `packages/cli/tests/`; its log is
+  `trial-134-one.log`. Then a minor release.
 - One question to Duke at a time.
 
 ## Next steps
