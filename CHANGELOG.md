@@ -9,6 +9,42 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.47.2
+
+Nine lifetime fixes in `@tinkered/core` and
+`@tinkered/react` (Duke asked for them on
+2026-12-14). The public types and the size
+caps stay the same.
+
+- `@tinkered/core`: the old value is dropped
+  when the last watch stops. It stays while
+  another watch still needs it.
+- Every empty filter and window uses one
+  empty list.
+- A session has one leave for each active
+  remote part. Stop or close takes it once.
+- A late build is skipped when its key no
+  longer owns the entry. A reader can watch
+  again after it leaves.
+- One listener is kept for the current
+  stream or wait. A stream that opens after
+  its reader left is stopped.
+- One overdue poll is kept, on the latest
+  load. A new load can take its place. A
+  reader can poll while its stream opens.
+- A poll delay is a whole number from 1 to
+  2147483647 ms. Zero or no delay turns
+  polling off.
+- `@tinkered/react`: a pending promise has
+  one pair of callbacks. Each owner is
+  dropped when its view leaves.
+- The raw store is detached when its last
+  view leaves. A mounted view keeps its last
+  value across a close.
+
+The nine cases, and how to run them:
+`docs/roadmap/lifetime-fixes/PROGRESS.md`.
+
 ## 0.47.1
 
 In `@tinkered/cli`, `tinker/plain` tells a
