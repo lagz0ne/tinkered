@@ -2303,7 +2303,9 @@ function addWatcher(
   markWatched(layer);
   const w: Watcher = { fn };
   (rec.watch ??= new Set()).add(w);
-  return () => void rec.watch?.delete(w);
+  return () => {
+    if (rec.watch?.delete(w) && !rec.watch.size) rec.prev = undefined;
+  };
 }
 
 /** Mark the layer and its ancestors watched. The walk stops at the first marked layer, since its
@@ -8661,6 +8663,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
             .filter((slot) => this.spec.holds(slot, key))
             .map((slot) => slot.member);
     return this.reader("where", key, window, text, (value) => {
+      if (!value.length) return NO_ITEMS;
       const index = this.spec.indexOf(value);
       const kept = index.where?.get(text);
       if (kept !== undefined) return kept;
@@ -8812,7 +8815,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       this.stop = this.watch(() => this.wake());
     }
 
-    if (first) entry.leave = this.spec.listeners.get(this.root)?.(read, part, window);
+    if (first) entry.leave = this.hold(this.spec.listeners.get(this.root)?.(read, part, window));
 
     const joined = entry;
     return () => {
@@ -8826,12 +8829,33 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     };
   }
 
+  /** The root already stops its streams on close. A session owes one leave per active part.
+   * A stop removes its hook while open. Once sealed, close owns the hook and drains it once. */
+  private hold(leave: KeyedRead["leave"]): KeyedRead["leave"] {
+    const { layer } = this;
+    if (!leave || !layer.up) return leave;
+    /** The first status notification can close the session before the listener returns. */
+    if (layer.closed) {
+      leave();
+      return;
+    }
+
+    const hook = { fn: leave, owned: undefined };
+    addDefer(layer, hook);
+    return () => {
+      if (layer.closed) return;
+      layer.hooks.splice(layer.hooks.indexOf(hook), 1);
+      leave();
+    };
+  }
+
   /** One write visits the 2^d parts of its key and reads no other member. It reads the value
    * now, not the value it was called with: a watcher that writes during a write calls this again
    * first, and the late call then finds nothing new. When the value is more than one write past
    * the last one seen, every part is visited. A value read from a list has `base` 0, which no
    * value has as its id. */
   private wake(): void {
+    if (this.layer.closed) return;
     const parts = this.parts as Map<string, KeyedRead>;
     const value = this.get();
     const index = this.spec.indexOf(value);
@@ -9249,9 +9273,9 @@ class BuiltEntry implements Data.Reader<unknown> {
     if (first !== undefined) throw first.error;
   }
 
-  /** A source still builds: the entry waits for it, then reads it again. A source that settles
-   * after the scope closed wakes nothing: the build's end could never run, and the read would
-   * raise `Disposed` into the parked promise, where no one may catch it (ADR 0157 d5). */
+  /** Only the key's current entry wakes, including a read before its first watch. The last stop
+   * drops the entry, but a held reader can still await the promise and read again. After close,
+   * a read would raise `Disposed` into the parked promise where no one may catch it (ADR 0157 d5). */
   private park(build: Promise<unknown>): void {
     const wait: Promise<void> = build
       .then(undefined, (error: unknown) => {
@@ -9261,7 +9285,9 @@ class BuiltEntry implements Data.Reader<unknown> {
         if (this.wait !== wait) return;
 
         this.wait = undefined;
-        if (!this.layer.closed) tell(this.def.label, () => this.wake());
+        if (!this.layer.closed && this.own.get(this.text) === this) {
+          tell(this.def.label, () => this.wake());
+        }
       });
     this.wait = wait;
   }

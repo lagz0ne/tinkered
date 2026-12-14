@@ -55,13 +55,30 @@ function throwingEnds(ends: number[], cause: unknown) {
   });
 }
 
+function waitingBuild() {
+  const gate = Promise.withResolvers<number>();
+  const steps: string[] = [];
+  const slow = resource({ label: "life.source", factory: () => gate.promise });
+  const item = resource({
+    label: "life.waiting",
+    config: {},
+    depends: { slow },
+    factory: ({ slow }, { defer }) => {
+      steps.push("build");
+      defer(() => void steps.push("end"));
+      return slow;
+    },
+  });
+  return { gate, steps, item };
+}
+
 function thrownBy(call: () => void): unknown {
   try {
     call();
   } catch (error) {
     return error;
   }
-  expect.unreachable("expected a cleanup error");
+  expect.unreachable("expected a thrown value");
 }
 
 test("a resource with config is keyed, follows its source, ends, and is a span an op can read", async () => {
@@ -403,37 +420,68 @@ test("a held reader whose watch went to its key's live entry reads that entry an
 });
 
 test("a source that settles after the scope closed builds nothing and wakes the parked read with no error", async () => {
-  const steps: string[] = [];
-  let settle!: (value: number) => void;
-  const slow = resource({
-    label: "life.slow",
-    factory: () => new Promise<number>((done) => (settle = done)),
-  });
-  const late = resource({
-    label: "life.late",
-    config: {},
-    depends: { slow },
-    factory: ({ slow }, { defer }) => {
-      steps.push(`build ${slow}`);
-      defer(() => void steps.push(`end ${slow}`));
-      return slow;
-    },
-  });
+  const { gate, steps, item } = waitingBuild();
   const scope = createScope();
-  const reader = scope.resolve(late);
+  const reader = scope.resolve(item);
   reader.watch(() => undefined);
-  const parked = (() => {
-    try {
-      return reader.get();
-    } catch (wait) {
-      return wait;
-    }
-  })();
-  const closed = scope.close();
+  const parked = thrownBy(() => reader.get());
 
-  settle(1);
+  const closed = scope.close();
+  gate.resolve(1);
   await parked;
   await closed;
 
   expect(steps).toEqual([]);
+});
+
+test("a source that settles after the last stop skips the build until the held reader reads again", async () => {
+  const { gate, steps, item } = waitingBuild();
+  const scope = createScope();
+  const held = scope.resolve(item);
+  const stop = held.watch(() => undefined);
+  const parked = thrownBy(() => held.get());
+
+  stop();
+  gate.resolve(1);
+  await parked;
+  const before = steps.slice();
+  const value = held.get();
+  held.watch(() => undefined)();
+  await scope.close();
+
+  expect(before).toEqual([]);
+  expect(value).toBe(1);
+  expect(steps).toEqual(["build", "end"]);
+});
+
+test("a new watcher builds once when the old reader left while waiting", async () => {
+  const { gate, steps, item } = waitingBuild();
+  const scope = createScope();
+  const held = scope.resolve(item);
+  held.watch(() => undefined)();
+  const live = scope.resolve(item);
+  const heard: number[] = [];
+  live.watch((value) => heard.push(value));
+  const parked = thrownBy(() => live.get());
+
+  gate.resolve(2);
+  await parked;
+  const value = held.get();
+  await scope.close();
+
+  expect(heard).toEqual([2]);
+  expect(value).toBe(2);
+  expect(steps).toEqual(["build", "end"]);
+});
+
+test("a read without a watch still builds when its source settles", async () => {
+  const { gate, steps, item } = waitingBuild();
+  const scope = createScope();
+  const parked = thrownBy(() => scope.resolve(item).get());
+
+  gate.resolve(3);
+  await parked;
+  await scope.close();
+
+  expect(steps).toEqual(["build", "end"]);
 });
