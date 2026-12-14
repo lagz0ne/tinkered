@@ -35,7 +35,11 @@ const until = async (ok: () => boolean) => {
   }
 };
 
-async function boot(refetchInterval?: { tasks?: number }, onStart?: RpcHooks["onStart"]) {
+async function boot(
+  refetchInterval?: { tasks?: number },
+  onStart?: RpcHooks["onStart"],
+  seeded = false,
+) {
   const rows = new Map<string, Task>([["p1/a", { project: "p1", id: "a", title: "a" }]]);
   const asked: unknown[] = [];
   let refuse = false;
@@ -86,7 +90,18 @@ async function boot(refetchInterval?: { tasks?: number }, onStart?: RpcHooks["on
     },
     capsules: [
       memory.client({ peer: server }),
-      board({ read: memory.client, onStart, ...(refetchInterval && { refetchInterval }) }),
+      board({
+        read: memory.client,
+        onStart,
+        ...(refetchInterval && { refetchInterval }),
+        ...(seeded && {
+          initial: {
+            tasks: [
+              { read: "where" as const, part: { project: "p1" }, members: [...rows.values()] },
+            ],
+          },
+        }),
+      }),
     ],
   }).ready;
   closers.push(() => tab.close());
@@ -194,6 +209,7 @@ test("a slow first read and slow polls each show their answer before one overdue
   const app = await boot({ tasks: 1000 });
   let release = app.hold();
   const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await until(() => app.asked.length === 1);
 
   const seen = [];
   for (const title of ["b", "c"]) {
@@ -307,7 +323,7 @@ test("a new reader polls before a stopped reader's slow load finishes", async ()
   expect(titles(second.get())).toEqual(["quiet"]);
 });
 
-test("after invalidate answers, polling continues while the stream opens", async () => {
+test.each([true, false])("poll while the stream opens, seeded = %s", async (seeded) => {
   const opening = Promise.withResolvers<void>();
   const held = Promise.withResolvers<void>();
   const guard = operation({
@@ -319,16 +335,30 @@ test("after invalidate answers, polling continues while the stream opens", async
       await opening.promise;
     },
   });
-  const app = await boot({ tasks: 1000 }, [guard]);
+  const app = await boot({ tasks: 1000 }, [guard], seeded);
   closers.push(opening.resolve);
   const part = watch(app.tab, board.tasks.where({ project: "p1" }));
   await held.promise;
-  await app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
+  if (!seeded) await app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
   const before = titles(part.get());
 
   app.rows.set("p1/a", { project: "p1", id: "a", title: "quiet" });
   await app.pass(1000);
 
   expect(before).toEqual(["a"]);
+  expect(titles(part.get())).toEqual(["quiet"]);
+});
+
+test("a new answer frees the next poll even when an older load is still running", async () => {
+  const app = await boot({ tasks: 1000 });
+  app.hold();
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await until(() => app.asked.length === 1);
+  await app.pass(1000);
+  await app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
+
+  app.rows.set("p1/a", { project: "p1", id: "a", title: "quiet" });
+  await app.pass(1000);
+
   expect(titles(part.get())).toEqual(["quiet"]);
 });

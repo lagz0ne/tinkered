@@ -1,7 +1,7 @@
 import { isError, makeError, raise } from "./errors";
 import { causesOf, closeOrigin, failureKind, originOf, raiseFrom, stampOrigin } from "./errors";
 import type { Origin, RunResult } from "./errors";
-import { keyText } from "./key-text";
+import { keyText, readTexts } from "./key-text";
 import type { presetSym } from "./preset-symbol";
 import { refusedBrand } from "./refused-symbol";
 import { streamKeys } from "./stream-keys";
@@ -8550,20 +8550,6 @@ class KeyedSpec {
     return keyText(this.label, key);
   }
 
-  /** The read texts a write at `key` can change: the key's own `of`, and a `where` for each
-   * subset of its fields, 2^d in all. */
-  textsOf(key: Data.Key): string[] {
-    const texts = [`o${this.text(key)}`];
-    if (typeof key === "string") return texts;
-
-    const fields = Object.keys(key).sort();
-    for (let mask = 0; mask < 1 << fields.length; mask++) {
-      const pairs = fields.filter((_, at) => (mask >> at) & 1).map((f) => [f, key[f]]);
-      texts.push(`w${JSON.stringify(pairs)}`);
-    }
-    return texts;
-  }
-
   indexOf(value: readonly unknown[]): KeyedIndex {
     return KeyedSpec.indexes.get(value) as KeyedIndex;
   }
@@ -8863,7 +8849,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
     this.seen = index.id;
     if (step) {
-      for (const text of this.spec.textsOf(index.changed as Data.Key)) {
+      for (const text of readTexts(this.spec.label, index.changed as Data.Key)) {
         this.visit(parts.get(text), value);
       }
       return;

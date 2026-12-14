@@ -19,3 +19,17 @@ export function keyText(label: string, key: Data.Key): string {
   }
   return JSON.stringify(fields.map((field) => [field, key[field]]));
 }
+
+/** The reads a write can change, with the cell prefix on the wire. Reuse the sorted field order
+ * for each subset (ADR 0135, 0137). */
+export function readTexts(label: string, key: Data.Key, prefix = ""): string[] {
+  const texts = [`${prefix}o${keyText(label, key)}`];
+  if (typeof key === "string") return texts;
+
+  const fields = Object.keys(key).sort();
+  for (let mask = 0; mask < 1 << fields.length; mask++) {
+    const pairs = fields.filter((_, at) => (mask >> at) & 1).map((f) => [f, key[f]]);
+    texts.push(`${prefix}w${JSON.stringify(pairs)}`);
+  }
+  return texts;
+}

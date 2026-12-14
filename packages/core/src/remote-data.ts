@@ -1,7 +1,7 @@
 import { isError, raise } from "./errors";
 import { capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
-import { keyText } from "./key-text";
+import { keyText, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
 import type { RpcFault } from "./rpc";
 import * as z from "./rpc-shape";
@@ -123,7 +123,8 @@ type Joined = {
   readonly ask: Ask;
   readonly stop: AbortController;
   rides?: Joined;
-  opening?: boolean;
+  /** This part's last load, including an explicit refresh while its stream opens. */
+  load?: Asking;
   /** Set while the part waits on a fault that is an answer: a trigger calls it (ADR 0139 4). An
    * `invalidate` passes its own resolve: the reopened stream's first ask or fault settles it. */
   wake?: (heard?: Heard) => void;
@@ -140,6 +141,7 @@ type Asking = {
   readonly later: Asking[];
   /** Set when a server signal asked for it: the meta the signal came with. */
   readonly signalled?: { readonly meta?: Record<string, string> };
+  due?: boolean;
   done?: Promise<void>;
 };
 
@@ -162,15 +164,7 @@ type Contract = {
   readonly output: Data.Schema<unknown>;
 };
 
-/** A key or a part as text: fields sorted, then JSON, as Core names a member. */
-const textOf = (part: Data.Key): string =>
-  typeof part === "string"
-    ? JSON.stringify(part)
-    : JSON.stringify(
-        Object.keys(part)
-          .sort()
-          .map((field) => [field, part[field]]),
-      );
+const textOf = (part: Data.Key): string => keyText(name, part);
 
 /** The slot of one part: the key, then `o` or `w` and the part's text. */
 const partSlot = (key: string, ask: Ask): string =>
@@ -190,11 +184,7 @@ const isKey = (part: unknown): part is Data.Key =>
     part !== null &&
     !Array.isArray(part) &&
     Object.values(part).every(
-      (v) =>
-        v === null ||
-        typeof v === "string" ||
-        typeof v === "boolean" ||
-        (typeof v === "number" && Number.isFinite(v)),
+      (v) => v === null || typeof v === "string" || typeof v === "boolean" || Number.isFinite(v),
     ));
 
 /** An ask from the wire: `of` or `where`, and a key or a part. */
@@ -217,7 +207,7 @@ const askShape = z.make<Ask>((value) => {
 const narrowed = (reader: Ask, dirty: Data.Key): Ask | undefined => {
   const was = reader.part;
   if (typeof dirty === "string" || typeof was === "string") {
-    return textOf(was) === textOf(dirty) ? reader : undefined;
+    return was === dirty ? reader : undefined;
   }
   const part = { ...was, ...dirty };
 
@@ -233,26 +223,6 @@ const narrowed = (reader: Ask, dirty: Data.Key): Ask | undefined => {
  * store knows which members are in it (ADR 0139 2). */
 const shares = (a: Ask, b: Ask): boolean =>
   a.window || b.window ? partSlot("", a) === partSlot("", b) : !!narrowed(a, b.part);
-
-/** The key function of a keyed cell: it reads a member's key. */
-const memberKey = (cell: Cell) => cell.keyed!.key;
-
-/** The slots of the readers that hold one member: the member's own, and each part of its key
- * (2^d parts for d fields). */
-const slotsOf = (key: string, member: Data.Key): string[] => {
-  const slots = [partSlot(key, { read: "of", part: member })];
-  if (typeof member === "string") return slots;
-
-  const flat = member;
-  const fields = Object.keys(flat);
-  for (let mask = 0; mask < 1 << fields.length; mask++) {
-    const part = Object.fromEntries(
-      fields.filter((_, i) => mask & (1 << i)).map((f) => [f, flat[f]]),
-    );
-    slots.push(partSlot(key, { read: "where", part }));
-  }
-  return slots;
-};
 
 /** A fault of a definition: rpc's own, branded by the definition's wire. */
 export type RemoteFault = RpcFault;
@@ -387,9 +357,8 @@ const steps = resource({
       value: unknown,
     ): { ok: true; value: unknown } | { ok: false; why: string } => {
       const check = def.cells[key]!.parse;
-      if (!check) return { ok: true, value };
       try {
-        return { ok: true, value: parse(check, value) };
+        return { ok: true, value: check ? parse(check, value) : value };
       } catch (error) {
         return { ok: false, why: String(Object(error).kind ?? error) };
       }
@@ -490,7 +459,7 @@ const steps = resource({
         signal,
       );
       if (loaded) {
-        const keyOf = memberKey(def.cells[key]!);
+        const keyOf = def.cells[key]!.keyed!.key;
         return loaded.then((members) =>
           (members as readonly unknown[]).filter((m) => holds(ask, keyOf(m))),
         );
@@ -537,7 +506,7 @@ const steps = resource({
       const slots =
         member === undefined
           ? [...own.parts.keys()].filter((at) => at.startsWith(`${key}\u0000`))
-          : slotsOf(key, member);
+          : readTexts(name, member, `${key}\u0000`);
       for (const at of slots) {
         const whole = own.parts.get(at);
         for (const push of own.watchers.get(at)?.keys() ?? []) {
@@ -584,50 +553,34 @@ const steps = resource({
         faults.set(next);
       };
 
-      /** A value that does not fit the cell's parse is `invalid` (side "client"), not a skip. */
-      const set = (key: string, value: unknown, traceId?: string) => {
+      /** Check given and streamed values once. A bad initial value waits for the stream
+       * (ADR 0184). A bad push sets the key's fault. */
+      const set = (key: string, value: unknown, initial: boolean, traceId?: string) => {
         const checked = fits(def, key, value);
-        if (!checked.ok) {
-          log.error("remoteData value refused", { address: key, why: checked.why });
-          return mark(key, def.wire.fault.make(key, "invalid", { side: "client" }, traceId));
+        if (checked.ok) {
+          load(def.made[key]!, meta).set(checked.value);
+          if (!initial) mark(key, null);
+          return true;
         }
-        load(def.made[key]!, meta).set(checked.value);
-        mark(key, null);
-      };
 
-      /** A given value (ADR 0184): set when it fits the cell's parse. A misfit is left out, with
-       * a log line: the key then waits for its stream, as with no value given. */
-      const seed = (key: string, value: unknown) => {
-        const checked = fits(def, key, value);
-        if (!checked.ok) {
-          log.warn("remoteData initial value refused", { address: key, why: checked.why });
-          return false;
+        const detail = { address: key, why: checked.why };
+        if (initial) log.warn("remoteData initial value refused", detail);
+        else {
+          log.error("remoteData value refused", detail);
+          mark(key, def.wire.fault.make(key, "invalid", { side: "client" }, traceId));
         }
-        load(def.made[key]!, meta).set(checked.value);
-        return true;
+        return false;
       };
 
       /** One round of a key's stream, until it ends: the fault it ended with, or null. */
       const round = async (key: string, first: () => void): Promise<RemoteFault | null> => {
-        const done = new AbortController();
         try {
+          // The stream follows the caller's signal for this round (ADR 0169).
           const values = (await run(
             def.wire[key] as never,
-            { input: null } as never,
+            { input: null, signal } as never,
             streaming as never,
-          )) as AsyncIterable<unknown> & {
-            readonly meta?: Record<string, string>;
-            stop(reason?: unknown): void;
-          };
-
-          // The loop's signal stops the stream; the listener goes with the round, so rounds do
-          // not pile listeners on the signal. (Before ADR 0169, the run's own signal ended the
-          // stream when the call returned.)
-          signal.addEventListener("abort", () => values.stop(signal.reason), {
-            once: true,
-            signal: done.signal,
-          });
-          if (signal.aborted) values.stop(signal.reason);
+          )) as AsyncIterable<unknown> & { readonly meta?: Record<string, string> };
 
           for await (const value of values) {
             // One process span per push (OTel messaging), linked to the writer's send span.
@@ -636,14 +589,12 @@ const steps = resource({
               { input: { key, meta: values.meta } } as never,
               reading as never,
             )) as string | undefined;
-            set(key, value, traceId);
+            set(key, value, false, traceId);
             first();
           }
           return null;
         } catch (error) {
           return faultOf(def, key, error, log);
-        } finally {
-          done.abort();
         }
       };
 
@@ -689,7 +640,7 @@ const steps = resource({
         callAll(asked);
       };
 
-      return { mark, set, seed, round, loop };
+      return { mark, set, loop };
     };
 
     /** Starts every key's loop; resolves once each has its first value or fault. A key with a
@@ -701,7 +652,7 @@ const steps = resource({
           .map(
             (key) =>
               new Promise<void>((done) => {
-                const seeded = Object.hasOwn(given, key) && keys.seed(key, given[key]);
+                const seeded = Object.hasOwn(given, key) && keys.set(key, given[key], true);
                 void keys.loop(key, done);
                 if (seeded) done();
               }),
@@ -759,10 +710,7 @@ const steps = resource({
         [...seeded.values()].some((s) => holds(s, member));
 
       const pending = new Set<Asking>();
-      const inUse = (asked: Ask) =>
-        !signal.aborted && [...joined.values()].some((j) => narrowed(j.ask, asked.part));
-
-      const keyOf = memberKey(def.made[key]!);
+      const keyOf = def.made[key]!.keyed!.key;
 
       /** One ask (ADR 0137 3). A later ask that shares members with it is fresher for them: this
        * answer leaves them to that one, and this ask resolves after it. Never rejects: a fault
@@ -775,7 +723,18 @@ const steps = resource({
         return entry.done;
       };
 
+      /** A replacement load owns the next poll. A late answer cannot start it again. */
+      const finish = (owner: Joined | undefined, entry: Asking) => {
+        if (owner?.load !== entry) return;
+
+        owner.load = undefined;
+        if (entry.due && !owner.stop.signal.aborted) void ask(entry.ask);
+      };
+
       const settle = async (entry: Asking): Promise<void> => {
+        const owner = every ? joined.get(partSlot(key, entry.ask)) : undefined;
+        if (owner) owner.load = entry;
+
         const { read, part } = entry.ask;
         const newer = (k: Data.Key) => entry.later.some((l) => holds(l.ask, k));
         // A signal's ask runs under the reader's process span, which links the pass's send span.
@@ -798,8 +757,12 @@ const steps = resource({
             (error: unknown) => ({ error }),
           );
         pending.delete(entry);
-        if (!newer(part) && inUse(entry.ask)) apply(entry.ask, got);
+        if (!signal.aborted && !newer(part)) {
+          const parts = [...joined.values()].filter((j) => narrowed(j.ask, part));
+          if (parts.length) apply(entry.ask, got, parts);
+        }
 
+        finish(owner, entry);
         await Promise.all(entry.later.map((l) => l.done));
       };
 
@@ -811,8 +774,7 @@ const steps = resource({
        * it wakes them and their streams open again. Any other answer leaves them waiting (ADR 0139
        * 4, 0141).
        */
-      const apply = (asked: Ask, got: (() => void) | { error: unknown }) => {
-        const parts = [...joined.values()].filter((j) => narrowed(j.ask, asked.part));
+      const apply = (asked: Ask, got: (() => void) | { error: unknown }, parts: Joined[]) => {
         const parked = parts.every((j) => j.rides || j.wake);
         try {
           if ("error" in got) throw got.error;
@@ -854,42 +816,45 @@ const steps = resource({
        * stream opens again. */
       const parked = (part: Joined) =>
         new Promise<Heard>((woken) => {
-          const { signal } = part.stop;
-          const stop = () => part.wake?.();
           part.wake = (heard = () => {}) => {
-            signal.removeEventListener("abort", stop);
             part.wake = undefined;
             woken(heard);
           };
-          if (signal.aborted) stop();
-          else signal.addEventListener("abort", stop);
+          if (part.stop.signal.aborted) part.wake();
         });
 
       const follow = async (part: Joined) => {
         const { signal } = part.stop;
+        // A single leave stops the current stream or wakes the current wait.
+        type Signals = AsyncIterable<Ask> & {
+          readonly meta?: Record<string, string>;
+          stop(): void;
+        };
+        let signals: Signals | undefined;
+        signal.addEventListener(
+          "abort",
+          () => {
+            signals?.stop();
+            part.wake?.();
+          },
+          { once: true },
+        );
+
         let heard: Heard = () => {};
         for (let wait = 50; !signal.aborted;) {
           try {
-            part.opening = true;
-            const signals = (await run(
+            signals = (await run(
               def.wire[key] as never,
               { input: part.ask } as never,
               streaming as never,
-            )) as AsyncIterable<Ask> & {
-              readonly meta?: Record<string, string>;
-              stop(reason?: unknown): void;
-            };
-
-            const stop = () => signals.stop();
-            if (signal.aborted) stop();
-            else signal.addEventListener("abort", stop);
+            )) as Signals;
+            if (signal.aborted) signals.stop();
             try {
               for await (const dirty of signals) {
-                part.opening = false;
                 heard(ask(dirty, { meta: signals.meta }));
               }
             } finally {
-              signal.removeEventListener("abort", stop);
+              signals = undefined;
             }
             wait = 50;
           } catch (error) {
@@ -924,11 +889,9 @@ const steps = resource({
       const tick = async (part: Joined, ms: number) => {
         for (;;) {
           await clock.sleep(ms, part.stop.signal);
-          for (const p of pending) if (shares(p.ask, part.ask)) await p.done;
-          if (part.stop.signal.aborted) return;
-
           if (part.wake) part.wake();
-          else if (!part.opening) void ask(part.ask);
+          else if (part.load) part.load.due = true;
+          else void ask(part.ask);
         }
       };
 
@@ -1069,13 +1032,10 @@ export function remoteData<const D extends Cells>(cells: D) {
   const readKey = tag<Read>({ label: `${name}.read` });
   const refetchKey = tag<Readonly<Record<string, number | undefined>>>({
     label: `${name}.refetchInterval`,
+    // A timer delay must fit a signed 32-bit integer. Zero keeps polling off.
     parse: z.record(
       z.string(),
-      z
-        .custom<number>(
-          (ms) => typeof ms === "number" && Number.isInteger(ms) && ms >= 0 && ms <= 2_147_483_647,
-        )
-        .optional(),
+      z.custom<number>((ms) => typeof ms === "number" && ms >= 0 && (ms | 0) === ms).optional(),
     ),
   });
   const initialKey = tag<Given>({ label: `${name}.initial` });
