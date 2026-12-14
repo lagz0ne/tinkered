@@ -15,7 +15,7 @@ Report the failure and rebuild on the next watch.
 
 ## Not in
 
-Keep React and the other review items on separate cards.
+Keep unrelated review items on separate cards.
 
 ## Must not
 
@@ -24,4 +24,12 @@ Coordinate the board and push with the UI lead.
 
 ## Verify
 
-Read [the checks](../roadmap/keyed-cleanup/PROGRESS.md).
+Read [the cleanup checks](../roadmap/keyed-cleanup/PROGRESS.md).
+Run [the lifetime checks](../roadmap/lifetime-fixes/PROGRESS.md).
+
+## Lifetime fixes
+
+Duke asked to fix all nine findings on 2026-12-14.
+Use [the card](../roadmap/lifetime-fixes/TODO.md).
+Keep the public types, close rules and size limits.
+Check the public cases before and after each fix.
