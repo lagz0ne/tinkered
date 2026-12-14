@@ -123,6 +123,7 @@ type Joined = {
   readonly ask: Ask;
   readonly stop: AbortController;
   rides?: Joined;
+  opening?: boolean;
   /** Set while the part waits on a fault that is an answer: a trigger calls it (ADR 0139 4). An
    * `invalidate` passes its own resolve: the reopened stream's first ask or fault settles it. */
   wake?: (heard?: Heard) => void;
@@ -853,17 +854,23 @@ const steps = resource({
        * stream opens again. */
       const parked = (part: Joined) =>
         new Promise<Heard>((woken) => {
+          const { signal } = part.stop;
+          const stop = () => part.wake?.();
           part.wake = (heard = () => {}) => {
+            signal.removeEventListener("abort", stop);
             part.wake = undefined;
             woken(heard);
           };
-          part.stop.signal.addEventListener("abort", () => part.wake?.(), { once: true });
+          if (signal.aborted) stop();
+          else signal.addEventListener("abort", stop);
         });
 
       const follow = async (part: Joined) => {
+        const { signal } = part.stop;
         let heard: Heard = () => {};
-        for (let wait = 50; !part.stop.signal.aborted;) {
+        for (let wait = 50; !signal.aborted;) {
           try {
+            part.opening = true;
             const signals = (await run(
               def.wire[key] as never,
               { input: part.ask } as never,
@@ -872,12 +879,21 @@ const steps = resource({
               readonly meta?: Record<string, string>;
               stop(reason?: unknown): void;
             };
-            part.stop.signal.addEventListener("abort", () => signals.stop(), { once: true });
-            if (part.stop.signal.aborted) signals.stop();
-            for await (const dirty of signals) heard(ask(dirty, { meta: signals.meta }));
+
+            const stop = () => signals.stop();
+            if (signal.aborted) stop();
+            else signal.addEventListener("abort", stop);
+            try {
+              for await (const dirty of signals) {
+                part.opening = false;
+                heard(ask(dirty, { meta: signals.meta }));
+              }
+            } finally {
+              signal.removeEventListener("abort", stop);
+            }
             wait = 50;
           } catch (error) {
-            if (part.stop.signal.aborted) break;
+            if (signal.aborted) break;
             const fault = faultOf(def, key, error, log);
             mark(key, fault);
             stand(part.ask, { status: "fault", fault });
@@ -892,7 +908,7 @@ const steps = resource({
             }
             wait = Math.min(wait * 2, 5000);
           }
-          await clock.sleep(wait, part.stop.signal).catch(() => undefined);
+          await clock.sleep(wait, signal).catch(() => undefined);
         }
         heard();
       };
@@ -903,12 +919,16 @@ const steps = resource({
           (j) => j.ask !== asked && !j.ask.window && !asked.window && holds(j.ask, asked.part),
         );
 
-      /** A part asks again each `ms` while it is in use, as TanStack's `refetchInterval`. A part
-       * that waits on a fault wakes: the time is a trigger (ADR 0139 3, 4). */
+      /** Keep one overdue tick. A poll must let the first answer and each slow poll land
+       * before asking again. Writes and explicit invalidations still ask at once. */
       const tick = async (part: Joined, ms: number) => {
         for (;;) {
           await clock.sleep(ms, part.stop.signal);
-          void (part.wake ? part.wake() : ask(part.ask));
+          for (const p of pending) if (shares(p.ask, part.ask)) await p.done;
+          if (part.stop.signal.aborted) return;
+
+          if (part.wake) part.wake();
+          else if (!part.opening) void ask(part.ask);
         }
       };
 
@@ -1049,6 +1069,14 @@ export function remoteData<const D extends Cells>(cells: D) {
   const readKey = tag<Read>({ label: `${name}.read` });
   const refetchKey = tag<Readonly<Record<string, number | undefined>>>({
     label: `${name}.refetchInterval`,
+    parse: z.record(
+      z.string(),
+      z
+        .custom<number>(
+          (ms) => typeof ms === "number" && Number.isInteger(ms) && ms >= 0 && ms <= 2_147_483_647,
+        )
+        .optional(),
+    ),
   });
   const initialKey = tag<Given>({ label: `${name}.initial` });
 

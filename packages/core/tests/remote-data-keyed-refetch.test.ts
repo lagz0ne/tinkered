@@ -1,8 +1,11 @@
+import { getEventListeners } from "node:events";
+import { setImmediate as settle } from "node:timers/promises";
+
 import { makeTestClock, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { createScope, data, isError, operation, remoteData, transport } from "@/main";
 import type { Data, Scope } from "@/main";
 
 const { hook } = transport;
@@ -28,22 +31,32 @@ afterEach(async () => {
 const until = async (ok: () => boolean) => {
   for (let tries = 0; !ok(); tries++) {
     if (tries > 300) throw new Error("timed out");
-    await new Promise((done) => setTimeout(done, 10));
+    await settle();
   }
 };
-
-const settle = () => new Promise((done) => setTimeout(done, 30));
 
 async function boot(refetchInterval?: { tasks?: number }) {
   const rows = new Map<string, Task>([["p1/a", { project: "p1", id: "a", title: "a" }]]);
   const asked: unknown[] = [];
   let refuse = false;
+  let held: Promise<void> | undefined;
+  const hold = () => {
+    const gate = Promise.withResolvers<void>();
+    held = gate.promise;
+    closers.push(gate.resolve);
+    return gate.resolve;
+  };
   const loadTasks = operation({
     label: "refetch.load",
     input: z.object({ project: z.string(), id: z.string().optional() }),
-    run: (_, { input }) => {
+    run: async (_, { input }) => {
       asked.push(input);
-      return [...rows.values()].filter((t) => t.project === input.project);
+      const result = [...rows.values()].filter((t) => t.project === input.project);
+
+      const wait = held;
+      held = undefined;
+      await wait;
+      return result;
     },
   });
   const guard = operation({
@@ -61,8 +74,16 @@ async function boot(refetchInterval?: { tasks?: number }) {
   closers.push(() => server.close());
 
   const clock = makeTestClock();
+  let lifetime: AbortSignal | undefined;
+  const listeners = () => getEventListeners(lifetime!, "abort").length;
   const tab = await createScope({
-    clock,
+    clock: {
+      ...clock,
+      sleep: (ms, signal) => {
+        if (ms === refetchInterval?.tasks) lifetime = signal;
+        return clock.sleep(ms, signal);
+      },
+    },
     capsules: [
       memory.client({ peer: server }),
       board({ read: memory.client, ...(refetchInterval && { refetchInterval }) }),
@@ -78,7 +99,7 @@ async function boot(refetchInterval?: { tasks?: number }) {
   const closeGate = (on: boolean) => {
     refuse = on;
   };
-  return { tab, rows, asked, pass, closeGate };
+  return { tab, server, rows, asked, pass, closeGate, hold, listeners };
 }
 
 /** A reader kept in use until `stop`. */
@@ -107,8 +128,8 @@ test("a part in use asks again each interval, and sees a write no one signalled"
   expect(app.asked).toHaveLength(3);
 });
 
-test("with no interval, a part never asks again by time", async () => {
-  const app = await boot();
+test.each([undefined, { tasks: 0 }])("polling stays off with %j", async (interval) => {
+  const app = await boot(interval);
   const p1 = watch(app.tab, board.tasks.where({ project: "p1" }));
   await until(() => p1.get().length > 0);
 
@@ -154,4 +175,118 @@ test("a refused part waits for its clock, then asks again", async () => {
   await until(() => state.get()?.status === "ready");
 
   expect(titles(p1.get())).toEqual(["a"]);
+});
+
+test.each([-1, 0.5, NaN, Infinity, 2 ** 31])(
+  "rejects an invalid interval of %s at setup",
+  async (tasks) => {
+    try {
+      await boot({ tasks });
+      expect.unreachable();
+    } catch (error) {
+      if (!isError(error, "DataValidationFailed")) throw error;
+      expect(error.payload).toMatchObject({ label: "remoteData.refetchInterval" });
+    }
+  },
+);
+
+test("a slow first read and slow polls each show their answer before one overdue poll", async () => {
+  const app = await boot({ tasks: 1000 });
+  let release = app.hold();
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+
+  const seen = [];
+  for (const title of ["b", "c"]) {
+    await app.pass(1000);
+    await app.pass(1000);
+    seen.push(app.asked.length);
+
+    app.rows.set("p1/a", { project: "p1", id: "a", title });
+    release();
+    release = app.hold();
+    await settle();
+    seen.push(titles(part.get()));
+  }
+  await app.pass(1000);
+  part.stop();
+  release();
+  await settle();
+
+  expect(seen).toEqual([1, ["a"], 2, ["b"]]);
+  expect(app.asked).toHaveLength(3);
+});
+
+test("invalidate and a write still ask while a poll waits", async () => {
+  const app = await boot({ tasks: 1000 });
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await settle();
+  const release = app.hold();
+  await app.pass(1000);
+
+  const task = { project: "p1", id: "a", title: "new" };
+  await app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
+  app.rows.set("p1/a", task);
+  app.server.controller(tasks).set(task);
+  await settle();
+  const seen = titles(part.get());
+  release();
+  await settle();
+
+  expect(seen).toEqual(["new"]);
+  expect(titles(part.get())).toEqual(["new"]);
+  expect(app.asked).toHaveLength(4);
+});
+
+test("reconnects release each old stream's abort listener", async () => {
+  const app = await boot({ tasks: 1000 });
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await settle();
+  const start = app.listeners();
+
+  for (let i = 0; i < 3; i++) {
+    app.server.run(board.drop);
+    await settle();
+    await app.pass(100);
+  }
+
+  const live = app.listeners();
+  part.stop();
+  await settle();
+
+  expect(app.asked).toHaveLength(4);
+  expect(live).toBe(start);
+  expect(app.listeners()).toBe(0);
+});
+
+test("waking a refused part releases the old wait's abort listener", async () => {
+  const app = await boot({ tasks: 1000 });
+  app.closeGate(true);
+  const read = board.tasks.where({ project: "p1" });
+  watch(app.tab, read);
+  await settle();
+  const start = app.listeners();
+
+  await app.pass(1000);
+  await app.pass(1000);
+
+  expect(app.tab.resolve(board.status(read)).get()?.status).toBe("fault");
+  expect(app.listeners()).toBe(start);
+});
+
+test("a slow read after reconnect finishes before the next poll", async () => {
+  const app = await boot({ tasks: 1000 });
+  watch(app.tab, board.tasks.where({ project: "p1" }));
+  await settle();
+  app.server.run(board.drop);
+  await settle();
+  const release = app.hold();
+  await app.pass(100);
+
+  await app.pass(900);
+  const before = app.asked.length;
+  release();
+  await settle();
+
+  expect(before).toBe(2);
+  expect(app.asked).toHaveLength(3);
 });
