@@ -33,6 +33,8 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        /** Load the heap test driver before any browser test starts, so Vite does not reload it. */
+        optimizeDeps: { include: ["vite-plus/test/browser"] },
         test: {
           name: "browser",
           exclude: [
