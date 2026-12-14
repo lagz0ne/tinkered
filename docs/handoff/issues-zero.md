@@ -148,13 +148,34 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   runs are green.
 - 0.47.1 is on npm (bump `70abe659`,
   2026-12-13). It holds `cli/closure-names`.
+- 0.47.2 is on npm (bump `01088486`,
+  2026-12-14). It holds nine lifetime fixes
+  in Core and React that the
+  `core-react-review` lead landed. No one had
+  released them four hours after their green
+  runs.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- No issue is open.
+- #136 is open (2026-12-14): the tab's
+  telemetry sends each second, sends the rest
+  after a full batch, and loses records at
+  unload. The probe held on main. The triage
+  is a comment on the issue.
+- #136 waits for Duke's pick (the ask leg
+  `ask136`). Build nothing before it. The
+  Blocked card is `site/telemetry-window`.
+- #136 came from Duke's GitHub account, but
+  an agent wrote it. Read it as a reporter's
+  claim.
+- The probe is `probe-136.test.ts` in the hub
+  folder. Copy it to `apps/site/tests/` to
+  run it. Its log is `probe-136.log`.
+- The precedent for #136 is in the hub
+  folder under `prior-136/`.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
@@ -256,6 +277,10 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - A new test file that reaches many cli files
   makes the `mutation` lane `cli-7` slow: 2
   hours on the 0.41.0 bump, 5 minutes before.
+- Two site tests can fail on time when
+  vibea2 is full: `play.test.ts` and
+  `play-nav.test.ts`. Both wait for a
+  compile. Run the gate again.
 - A skill file may have 500 lines at most.
   `core/rpc` has 496, `core/performance` 498.
 - No script checks the code in a skill's

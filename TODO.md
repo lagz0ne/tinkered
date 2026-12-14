@@ -156,6 +156,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
+- **site/telemetry-window** — #136. The tab's telemetry queue sends every second, and after a full batch it sends the rest at once. It also loses records at unload: close waits for each answer, so only the first batch leaves. The probe ran on main (`2941fb0b`) and all three hold. The fix follows OpenTelemetry's browser batch processor: a window of 5 s in the tab, full batches only, and a flush when the page is hidden. It adds one setting name, `hide`, to `telemetry.browser`. This is app code in the site and the template: no package changes.
+  Owner: issues-zero lead.
+  Missing: Duke's pick on what a tab sends for each span (the ask leg `ask136`).
+  Next: after the pick, a brief for an Opus writer. The issue's eight test cases are the red tests.
+  Verify: the probe's three cases as tests, red on main. `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
+
 ## Parked
 
 - **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module. The report of ADR 0199 says which units use a package, so this waits.
