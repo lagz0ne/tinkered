@@ -471,15 +471,18 @@ type SelectingStore<T, S> = DataStore<T, S> & {
 /** The raw store rides on its controller: a property read, not a hash lookup. */
 const RAW = Symbol("raw store");
 
-type RawHolder<T> = { [RAW]?: DataStore<T, T> };
+type RawHolder<T> = { [RAW]?: DataStore<T, T> | undefined };
 
-/** Only a cache miss creates these closures. Core keeps each controller stable, and the
- * store goes with its controller when the scope no longer retains it. */
+/** StrictMode can subscribe again without rendering. A replacement view can also read this
+ * store before the last cleanup. Detach the idle store without erasing the snapshot that
+ * either view needs if the scope closes before it subscribes. */
 function createRawStore<T>(
   scope: Scope.Handle,
   cell: Source<T>,
   controller: Readable<T>,
 ): DataStore<T, T> {
+  const holder = controller as RawHolder<T>;
+  let subscribers = 0;
   const store: SelectingStore<T, T> = {
     controller,
     select: identity,
@@ -503,18 +506,24 @@ function createRawStore<T>(
       try {
         stop = controller.watch(notify);
         readableOf(scope, cell);
-        return stop;
       } catch (error) {
         stop();
         if (!isError(error, "Disposed")) throw error;
         store.closed = true;
         return noop;
       }
+
+      holder[RAW] ??= store;
+      subscribers++;
+      return () => {
+        stop();
+        if (--subscribers === 0 && holder[RAW] === store) holder[RAW] = undefined;
+      };
     },
     read: () => (store.closed ? store.last : (store.last = controller.get())),
     set: (value) => controller.set?.(value),
   };
-  (controller as RawHolder<T>)[RAW] = store;
+  holder[RAW] = store;
   return store;
 }
 
@@ -614,8 +623,15 @@ export declare namespace Query {
 
 const QUERY_OPTIONS: Query.Options = {};
 
+type QueryGroup<T> = {
+  owners: Set<ResourceOwner<T>>;
+  settled: Query.State<Awaited<T>> | undefined;
+  work: Promise<void> | undefined;
+};
+
 /** Query snapshots belong to one resource owner and stay unchanged until their visible state changes. */
 class ResourceOwner<T> {
+  private static groups: WeakMap<Promise<unknown>, QueryGroup<unknown>> | undefined;
   scope: Scope.Handle;
   handle: Resource.Handle<T>;
   ns: Namespace | undefined;
@@ -650,25 +666,40 @@ class ResourceOwner<T> {
   effect = (): (() => void) | undefined => {
     const pending = this.pending;
     if (pending === undefined) return;
-    const observer: { live: boolean; work: Promise<void> | undefined } = {
-      live: true,
-      work: undefined,
-    };
-    observer.work = pending.then(
-      (data) => {
-        observer.work = undefined;
-        if (observer.live) this.publish(pending, { status: "success", data, error: undefined });
-      },
-      (error: unknown) => {
-        observer.work = undefined;
-        if (observer.live) this.publish(pending, { status: "error", data: undefined, error });
-      },
-    );
+
+    const group = ResourceOwner.observe<T>(pending);
+    if (group.settled !== undefined) {
+      this.publish(pending, group.settled);
+      return;
+    }
+
+    group.owners.add(this);
     return () => {
-      observer.live = false;
-      observer.work = undefined;
+      group.owners.delete(this);
     };
   };
+
+  /** The promise can outlive every view. Its callbacks must never capture the first owner. */
+  private static observe<T>(pending: Promise<Awaited<T>>): QueryGroup<T> {
+    ResourceOwner.groups ??= new WeakMap();
+    const existing = ResourceOwner.groups.get(pending) as QueryGroup<T> | undefined;
+    if (existing !== undefined) return existing;
+
+    const group: QueryGroup<T> = { owners: new Set(), settled: undefined, work: undefined };
+    ResourceOwner.groups.set(pending, group);
+    function finish(result: Query.State<Awaited<T>>): void {
+      group.work = undefined;
+      group.settled = result;
+      for (const owner of group.owners) owner.publish(pending, result);
+      group.owners.clear();
+    }
+
+    group.work = pending.then(
+      (data) => finish({ status: "success", data, error: undefined }),
+      (error: unknown) => finish({ status: "error", data: undefined, error }),
+    );
+    return group;
+  }
 
   private publish(key: Promise<Awaited<T>>, state: Query.State<Awaited<T>>): void {
     this.settledKey = key;

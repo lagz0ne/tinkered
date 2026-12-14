@@ -1,6 +1,6 @@
 import { createScope, data, resource, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
-import { useLayoutEffect } from "react";
+import { StrictMode, useLayoutEffect } from "react";
 import { expect, test } from "vite-plus/test";
 import { render } from "vitest-browser-react";
 
@@ -114,6 +114,32 @@ test("useData keeps each written value when the scope closes before it subscribe
   }
 
   expect(page.errors).toEqual([]);
+  expect((await closing[0])?.status).toBe("success");
+});
+
+test("a replacement reader keeps the written value when the last reader leaves during close", async () => {
+  const scope = createScope();
+  scope.controller(count).set(2);
+  const closing: Promise<Scope.Result>[] = [];
+  const Closer = closerOf(scope, closing);
+  const screen = await render(
+    <StrictMode>
+      <ScopeProvider scope={scope}>
+        <Count key="first" />
+      </ScopeProvider>
+    </StrictMode>,
+  );
+
+  await screen.rerender(
+    <StrictMode>
+      <ScopeProvider scope={scope}>
+        <Count key="next" />
+        <Closer />
+      </ScopeProvider>
+    </StrictMode>,
+  );
+
+  await expect.element(screen.getByText("count:2")).toBeVisible();
   expect((await closing[0])?.status).toBe("success");
 });
 

@@ -1,6 +1,6 @@
 import type { Resource } from "@tinkered/core";
 import { createScope, resource } from "@tinkered/core";
-import { useState } from "react";
+import { Activity, StrictMode, useState } from "react";
 import { expect, test } from "vite-plus/test";
 import { render } from "vitest-browser-react";
 
@@ -292,6 +292,32 @@ test("an async query with no value leaves pending when it succeeds", async () =>
 function Marker({ handle }: { handle: Resource.Handle<Promise<number>> }): React.ReactElement {
   return <p>marker:{useResource(handle, { suspense: false }).status}</p>;
 }
+
+test("a hidden query and a late reader both see the shared failure", async () => {
+  const scope = createScope();
+  const gate = deferred<number>();
+  const slow = resource({ label: "shared-query", factory: () => gate.promise });
+  const view = <Local handle={slow} />;
+  const tree = (mode: "visible" | "hidden", joined: boolean) => (
+    <StrictMode>
+      <ScopeProvider scope={scope}>
+        <Activity mode={mode}>{view}</Activity>
+        <Flags label="live" handle={slow} />
+        {joined && <Marker handle={slow} />}
+      </ScopeProvider>
+    </StrictMode>
+  );
+  const screen = await render(tree("visible", false));
+  await screen.rerender(tree("hidden", true));
+
+  gate.reject(new Error("offline"));
+  await expect.element(screen.getByText("live:001")).toBeVisible();
+  await expect.element(screen.getByText("marker:error")).toBeVisible();
+  await screen.rerender(tree("visible", true));
+
+  await expect.element(screen.getByText("error:Error: offline")).toBeVisible();
+  await scope.close();
+});
 
 test("builds dropped by refetch that settle after the newest one never replace its result", async () => {
   const scope = createScope();
