@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
 import { createScope, data, isError, operation, remoteData, transport } from "@/main";
-import type { Data, Scope } from "@/main";
+import type { Data, RpcHooks, Scope } from "@/main";
 
 const { hook } = transport;
 
@@ -35,7 +35,7 @@ const until = async (ok: () => boolean) => {
   }
 };
 
-async function boot(refetchInterval?: { tasks?: number }) {
+async function boot(refetchInterval?: { tasks?: number }, onStart?: RpcHooks["onStart"]) {
   const rows = new Map<string, Task>([["p1/a", { project: "p1", id: "a", title: "a" }]]);
   const asked: unknown[] = [];
   let refuse = false;
@@ -86,7 +86,7 @@ async function boot(refetchInterval?: { tasks?: number }) {
     },
     capsules: [
       memory.client({ peer: server }),
-      board({ read: memory.client, ...(refetchInterval && { refetchInterval }) }),
+      board({ read: memory.client, onStart, ...(refetchInterval && { refetchInterval }) }),
     ],
   }).ready;
   closers.push(() => tab.close());
@@ -289,4 +289,46 @@ test("a slow read after reconnect finishes before the next poll", async () => {
 
   expect(before).toBe(2);
   expect(app.asked).toHaveLength(3);
+});
+
+test("a new reader polls before a stopped reader's slow load finishes", async () => {
+  const app = await boot({ tasks: 1000 });
+  const read = board.tasks.where({ project: "p1" });
+  app.hold();
+  const first = watch(app.tab, read);
+  await until(() => app.asked.length === 1);
+  first.stop();
+  const second = watch(app.tab, read);
+  await until(() => second.get().length > 0);
+
+  app.rows.set("p1/a", { project: "p1", id: "a", title: "quiet" });
+  await app.pass(1000);
+
+  expect(titles(second.get())).toEqual(["quiet"]);
+});
+
+test("after invalidate answers, polling continues while the stream opens", async () => {
+  const opening = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const guard = operation({
+    label: "refetch.open",
+    input: hook.start,
+    run: async (_, { input }) => {
+      if (input.key !== "tasks") return;
+      held.resolve();
+      await opening.promise;
+    },
+  });
+  const app = await boot({ tasks: 1000 }, [guard]);
+  closers.push(opening.resolve);
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await held.promise;
+  await app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
+  const before = titles(part.get());
+
+  app.rows.set("p1/a", { project: "p1", id: "a", title: "quiet" });
+  await app.pass(1000);
+
+  expect(before).toEqual(["a"]);
+  expect(titles(part.get())).toEqual(["quiet"]);
 });
