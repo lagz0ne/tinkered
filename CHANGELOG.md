@@ -9,6 +9,50 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.48.1
+
+`@tinkered/react` frees a closed provider's
+handle at once, and one provider alone is a
+smaller import. From the core-react review.
+The public types stay the same. The checks:
+`docs/roadmap/idle/PROGRESS.md` and
+`docs/roadmap/split/PROGRESS.md`.
+
+- Before, a `ScopeProvider` or a
+  `SessionProvider` that unmounted kept its
+  handle until the next render. 512 closed
+  siblings kept 512 handles.
+- Now the handle is cleared before it is
+  closed. Both 512-handle tests keep none, on
+  React 19.0 to 19.3.
+- The full React build fell from 8,213 to
+  7,623 gzip bytes.
+- `ScopeProvider` alone is 701 bytes.
+  `SessionProvider` alone is 638.
+
+Also fixes in `@tinkered/core` and
+`@tinkered/react` from the same review. The
+checks: `docs/roadmap/sweep/PROGRESS.md`.
+
+- `@tinkered/core`: a keyed window that
+  moves keeps only the rows it shows. After
+  500 moves it kept 502 rows; now two.
+- A late answer for a stopped reader leaves
+  no row.
+- A watcher that leaves and joins again hears
+  a write once, not once for each join.
+- A load keeps no reader of a session that
+  closed.
+- A read of shared inputs 12 levels deep
+  makes 49 visits, not 16,381.
+- A stream's worker stops when the finish
+  hook throws before the caller has a reader.
+- `@tinkered/react`: a view that leaves
+  before it subscribes frees its value.
+- 512 keys of one load share one promise.
+- A view on screen keeps its updates while
+  the next view waits.
+
 ## 0.48.0
 
 The site's tab sends its telemetry by
