@@ -123,6 +123,7 @@ test("a write in the part asks the window again: a new member comes in, the olde
   await until(() => ids(top.get())[0] === "e");
 
   expect(ids(top.get())).toEqual(["e", "c"]);
+  expect(ids(tab.resolve(board.tasks).get()).sort()).toEqual(["c", "e"]);
   expect(app.asked.at(-1)).toEqual({ project: "p1", order: "-created", limit: 2 });
 });
 
@@ -160,6 +161,18 @@ test("two windows of one part keep two lists", async () => {
 
   expect(ids(two.get())).toEqual(["c", "b"]);
   expect(ids(one.get())).toEqual(["c"]);
+});
+
+test("stopping the larger window drops only the rows the smaller window does not hold", async () => {
+  const app = await boot();
+  const tab = await app.client();
+  const two = watch(tab, board.tasks.where({ project: "p1" }, newest));
+  const one = watch(tab, board.tasks.where({ project: "p1" }, { order: "-created", limit: 1 }));
+  await until(() => two.get().length === 2 && one.get().length === 1);
+
+  two.stop();
+
+  expect(ids(tab.resolve(board.tasks).get())).toEqual(["c"]);
 });
 
 test("an invalidate of the part asks each window of it again", async () => {

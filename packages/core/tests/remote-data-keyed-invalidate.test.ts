@@ -189,6 +189,24 @@ test("a delete on the server takes the member from each reader", async () => {
   expect(tab.resolve(board.tasks).get()).toEqual([]);
 });
 
+test("a late project answer cannot leave rows behind after its key reader stops", async () => {
+  const app = await boot();
+  const tab = await app.client();
+  const project = app.hold();
+  const stop = tab.resolve(board.tasks.where({ project: "p3" })).watch(() => undefined);
+  await until(() => project.reached);
+  const row = tab.resolve(board.tasks.of({ project: "p3", id: "c" }));
+  const stopRow = row.watch(() => undefined);
+
+  stop();
+  await until(() => row.get() !== undefined);
+  project.release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  stopRow();
+
+  expect(tab.resolve(board.tasks).get()).toEqual([]);
+});
+
 test("an answer that arrives after a later ask started is dropped", async () => {
   const app = await boot();
   const tab = await app.client();

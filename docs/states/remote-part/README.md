@@ -521,6 +521,43 @@ with back-off.
    The path test sees 3 opens in 400 ms.
    ADR 0140 wants 1.
 
+## Rows
+
+[The chart](chart-rows.mmd) follows one project.
+It leaves out faults and unread initial parts (ADR 0184).
+Two rules come from ADR 0136 d3, 0138 d16 and 0139 d2.
+
+- **OnlyHeldRows** — drop each row when its last reader leaves.
+- **HeldRowsStay** — keep each row another reader still needs.
+
+Three paths broke the first rule in Core at `699718ad`.
+
+- A window slides from B and C to C and D.
+  B stays in the cell.
+- Two windows share C.
+  Stop the larger window.
+  B stays with C.
+- Read one key while the project loads.
+  Stop the project reader.
+  Its late answer adds a row outside the key.
+  That row stays after the key reader stops.
+
+The window tests live in
+`packages/core/tests/remote-data-keyed-window.test.ts`.
+The late answer test lives in
+`packages/core/tests/remote-data-keyed-invalidate.test.ts`.
+
+Run both checks in `docs/states/remote-part`.
+`rows-before.cfg` breaks `OnlyHeldRows`.
+`rows.cfg` keeps both rules in 13 states.
+
+```sh
+statechart Rows.tla --config rows-before.cfg \
+  --view rows-view.ts --out "$(mktemp -d)"
+statechart Rows.tla --config rows.cfg \
+  --view rows-view.ts --out "$(mktemp -d)"
+```
+
 ## Path tests
 
 `paths/` goes to `packages/core/tests/statechart/`.

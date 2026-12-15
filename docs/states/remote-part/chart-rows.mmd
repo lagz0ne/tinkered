@@ -1,0 +1,71 @@
+---
+title: "Rows held by readers of one project"
+---
+stateDiagram-v2
+  direction TB
+  state "At the same time" as all {
+    state "Project" as r0 {
+      s0: off
+      s1: loading
+      s2: left
+      [*] --> s0
+      s0 --> s1: ReadProject [when Key is off and Two is off and One is off and Cell is empty]
+      s1 --> s2: LeaveProject
+      s2 --> s0: LateAnswer [when Cell is C]
+    }
+    --
+    state "Key" as r1 {
+      s3: off
+      s4: C
+      [*] --> s3
+      s3 --> s4: ReadProject [when Two is off and One is off and Cell is empty]
+      s4 --> s3: StopLast [when Project is off and Cell is C]
+    }
+    --
+    state "Two" as r2 {
+      s5: off
+      s6: C, B
+      s7: C, D
+      [*] --> s5
+      s5 --> s6: ReadTwo [when Project is off and Key is off and One is off and Cell is empty]
+      s6 --> s5: StopLast
+      s6 --> s7: Slide
+      s6 --> s5: StopTwo [when One is not off]
+      s7 --> s5: StopLast
+      s7 --> s5: StopTwo [when One is not off]
+    }
+    --
+    state "One" as r3 {
+      s8: off
+      s9: B
+      s10: C
+      [*] --> s8
+      s8 --> s9: ReadOne [when Project is off and Key is off and Two is C, B and Cell is C, B]
+      s8 --> s10: ReadOne [when Project is off and Key is off and Two is C, B and Cell is C, B]
+      s9 --> s8: StopLast
+      s10 --> s8: StopLast
+    }
+    --
+    state "Cell" as r4 {
+      s11: empty
+      s12: C, B
+      s13: C, D
+      s14: C, B, D
+      s15: C
+      s16: B
+      [*] --> s11
+      s11 --> s12: ReadTwo [when Project is off and Key is off]
+      s12 --> s11: StopLast
+      s12 --> s13: Slide [when One is not B]
+      s12 --> s14: Slide [when One is B]
+      s12 --> s16: StopTwo [when One is B]
+      s12 --> s15: StopTwo [when One is C]
+      s13 --> s11: StopLast
+      s11 --> s15: ReadKey [when Project is left and Key is C]
+      s14 --> s11: StopLast
+      s14 --> s16: StopTwo
+      s13 --> s15: StopTwo [when One is C]
+      s16 --> s11: StopLast
+      s15 --> s11: StopLast [when Project is off]
+    }
+  }
