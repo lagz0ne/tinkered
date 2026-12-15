@@ -99,8 +99,8 @@ do not fit a socket that is not a board.
     member (ADR 0158). Core gets no
     `setMany`.
 11. The depth limit and the errors of ADR
-    0152 hold: `UpdateDepth`, `WriteInRead`
-    and `WriteInDerived`.
+    0152 hold: `UpdateDepth` and
+    `WriteInRead` (once `WriteInDerived`).
 12. The size cap of Core with rpc goes up by
     what `batch` costs, and no more. The
     spike read +35 B: 35,547 B against a cap
@@ -153,3 +153,55 @@ batch(() => {
   on main (`3007265d`): 10 sets and 1 delete
   gave 1 build and 1 call of the watcher.
 - The mission app can drop its tick cell.
+
+## Chart
+
+The round check holds the rules above:
+13 rules, 7,260 states, 0 breaks
+(`docs/states/round`).
+The chart shows one call.
+
+```mermaid
+---
+title: "A write in a round waits for the round (ADR 0152), and so does a batch's (ADR 0207): cells A and B"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: rest
+    lg1: work
+    lg2: round
+  }
+  class lg0 blue
+  class lg1 teal
+  class lg2 yellow
+  s0: Nothing runs
+  s1: A write's round: its watchers hear it
+  s2: A batch's work runs: its writes wait
+  s3: A batch in a reader's build: its work runs
+  s4: Waiting rounds run, an error is held
+  s5: Waiting rounds run
+  s6: A write's round: its watchers hear it, an error is held
+  [*] --> s0
+  s0 --> s1: you write a cell
+  s0 --> s2: you call batch
+  s0 --> s3: you call batch in a reader's build
+  s1 --> s6: the cell's eq throws: the error is held or a watcher throws
+  s2 --> s5: the work returns
+  s2 --> s4: the work throws: the error is held
+  s3 --> s4: the work writes a cell: WriteInRead is held or the work throws: the error is held
+  s3 --> s5: the work returns
+  s4 --> s0: the last round ends: the call throws the first error or a round past the limit: UpdateDepth
+  s5 --> s0: the last round ends: the call returns or a round past the limit: UpdateDepth
+  s6 --> s0: the last round ends: the call throws the first error
+  s5 --> s4: the cell's eq throws: the error is held or a watcher throws
+  s1 --> s0: the last round ends: the call returns
+  s1 --> s5: the next waiting round runs
+  s6 --> s4: the next waiting round runs
+  class s0 blue
+  class s1 yellow
+  class s2 teal
+  class s3 teal
+  class s4 yellow
+  class s5 yellow
+  class s6 yellow
+```
