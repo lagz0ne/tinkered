@@ -68,6 +68,10 @@ The remaining limit is a message with no dismiss button.
 Duke wants the UI to help an agent work faster.
 See the [screen read](../roadmap/ui-v1/screen/README.md).
 The caller chooses the view. Public names are still open.
+The same page records the marker trial.
+The CLI writes the facts today.
+The extra field checks ran only in a scratch copy.
+Check the screen decision before the second view.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 

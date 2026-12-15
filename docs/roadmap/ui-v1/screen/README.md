@@ -42,3 +42,52 @@ The trial repeats some view rules in the read.
 A shared read could supply both the agent and the view.
 The app still owns the current screen and permissions.
 No public API has changed.
+
+## Check a correction
+
+On 2026-12-15 Duke asked about static and runtime checks.
+A scratch copy tried a marker from ADR 0177.
+It put three facts on the purchase operation.
+This marker names the possible fields.
+
+```ts
+const accepts = tag<
+  { action: string; fields: string[] },
+  "operation"
+>({ label: "ui.accepts", on: ["operation"] });
+```
+
+One entry in the tags list of `purchases.apply`
+looks like this.
+
+```ts
+accepts({
+  action: "create",
+  fields: ["item", "amount", "quote"],
+});
+```
+
+Write the call inside the operation's tags list.
+The graph reads calls written there (ADR 0178).
+A named fact outside the list gives no mark line.
+
+Two errors tell the checks apart.
+
+- A new purchase asked for the reviewer's note.
+  The current CLI passed the steps before tests.
+  The trial read the graph and the return in the code.
+  It found that note belonged to the return action.
+- A purchase for 100 dollars asked for a quote.
+  The field belongs to the form.
+  Only the test scope saw that the field was hidden.
+  The scope read the marker by identity and checked
+  the active form without React or a browser.
+
+The trial used CLI 0.48.0.
+The extra check read only literal fields and simple
+action branches in this one operation.
+It ran outside the CLI.
+A tool must leave unknown paths open.
+Keep permission checks in the app.
+The marker names possible fields.
+It grants no rights.
