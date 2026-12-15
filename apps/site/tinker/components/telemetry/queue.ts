@@ -164,11 +164,7 @@ export const queue = resource({
           healthDue = true;
           queueMicrotask(publishHealth);
         }
-        if (
-          state === "open" &&
-          (browser ? owned.full() : records.length >= 64 || queueBytes >= batchLimit) &&
-          !owned.waiting()
-        ) {
+        if (state === "open" && owned.full() && !owned.waiting()) {
           draining = true;
           pending ??= owned.flush();
         }
@@ -212,11 +208,16 @@ export const queue = resource({
           taken.add(record);
           takenBytes += record.bytes;
         }
+
         owed = Math.max(owed - retained.length, 0);
         return retained;
       },
-      /** A full batch waits beside the records in a request: 64 records, or the byte limit. */
+      /**
+       * A full batch waits: 64 records, or the byte limit. In a tab the records a request holds
+       * do not count (ADR 0206 d2); a server side counts them, as before (d9).
+       */
       full() {
+        if (!browser) return records.length >= 64 || queueBytes >= batchLimit;
         return records.length - taken.size >= 64 || queueBytes - takenBytes >= batchLimit;
       },
       /** Sends nothing while a retry's wait runs; a close still makes its last try. */
