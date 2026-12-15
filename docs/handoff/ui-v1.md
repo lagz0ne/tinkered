@@ -79,10 +79,12 @@ fixes this with a row id and an action.
 Use that copy for the next view.
 The three apps share one package.
 Only the cloud app draws its own view.
-Proposed ADR 0210 decisions 6 to 8 record the rules.
+Duke accepted ADR 0210 on 2026-12-15.
+Keep the package private and the public API open.
 Review the disconnect and read timeout limits before release.
-Keep the split proof receipt 65417df4 for the next shared push.
-The screen and form address decisions stay open.
+The UI branch includes the split proof.
+Check the built package with both tasks.
+The screen check still needs a second view.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
@@ -124,7 +126,6 @@ mission road tinkered/ui-v1
 
 ADR 0209 describes only the example.
 Duke approved the two tasks.
-ADR 0210 stays proposed.
 The trial does not settle the public API.
 Keep field and action inside the trial for now.
 Duke wants more discovery on classes.

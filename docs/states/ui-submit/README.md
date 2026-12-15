@@ -1,6 +1,6 @@
 # One submission
 
-See proposed ADR 0210.
+See ADR 0210.
 Decision 1 gives Single and Pending.
 Decision 2 gives KeepsDraft.
 Decision 3 gives RetryKey.

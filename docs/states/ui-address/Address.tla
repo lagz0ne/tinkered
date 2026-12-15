@@ -1,6 +1,6 @@
 ----------------------------- MODULE Address -----------------------------
 EXTENDS Naturals, FiniteSets
-\* Proposed ADR 0210 d6. A and B collide if the parts are joined by "/".
+\* ADR 0210 d6. A and B collide if the parts are joined by "/".
 A == <<"todo", "a/move">>
 B == <<"todo/a", "move">>
 C == <<"todo/a", "edit">>

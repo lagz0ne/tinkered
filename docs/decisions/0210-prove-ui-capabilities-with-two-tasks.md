@@ -1,7 +1,7 @@
 # 0210 Prove UI capabilities with two tasks
 
-Date: 2026-12-15. Status: proposed.
-Duke accepted the scope of the proof.
+Date: 2026-12-15. Status: accepted.
+Duke accepted all eight decisions for the private package.
 This does not settle a public API.
 
 ## Why
@@ -23,7 +23,7 @@ ADR 0200 gives each component a view and two installs.
 Here the app joins the units in its feature capsule.
 The shared package owns no business records.
 
-## Proposed decisions
+## Decisions
 
 1. **One call at a time per form.**
    Mark the form pending before the call.

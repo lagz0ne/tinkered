@@ -1,5 +1,14 @@
 # UI v1 progress
 
+## Private worklist
+
+Duke accepted [ADR 0210](../../decisions/0210-prove-ui-capabilities-with-two-tasks.md)
+on 2026-12-15 for the private package.
+All eight decisions apply.
+The names of the exports stay open.
+The [trial](nested/README.md) supplies the tests and three apps.
+The package keeps the notes entries and one stylesheet.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

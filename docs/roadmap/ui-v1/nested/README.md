@@ -1,6 +1,6 @@
 # Worklist with nested tasks
 
-This is a private trial of proposed ADR 0210.
+This is a private trial of ADR 0210.
 The patch adds the cloud app to the screen trial.
 It also moves all three apps to the same local UI package.
 

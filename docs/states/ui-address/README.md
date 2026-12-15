@@ -1,6 +1,6 @@
 # One write per row
 
-Proposed ADR 0210 decisions 6 to 8.
+ADR 0210 decisions 6 to 8.
 The model has two row ids, three row actions and two lists.
 Two pairs give the same string when joined with a slash.
 

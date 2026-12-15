@@ -135,28 +135,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/worklist**. Owner is the ui-v1 lead.
+  Duke accepted ADR 0210 for the private package.
+  Next, build the worklist and its views in `packages/ui`.
+  Keep the public names open.
+  Verify with both models, package tests and the CLI.
+  Run requests and repair against the built entries.
+  Check both tasks in a browser and check the mutation run.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
-
-- **ui/view-parts**. The ui-v1 lead owns this private trial.
-  The [nested worklist](docs/roadmap/ui-v1/nested/README.md)
-  uses one kit for purchases, repair and the canvas.
-  A fresh copy passed 82 tests and all four CLI checks.
-  Two tabs passed on both hosts, including a lost reply.
-  The address check reached 1,072 states with no breaks.
-  Next, Duke reviews proposed ADR 0210 before package work.
-
-- **ui/retry-view**. The [retry trial](docs/roadmap/ui-v1/retry/README.md)
-  keeps Retry and the answer after the row closes.
-  All 42 tests and six browser cases passed.
-  An unavailable action has no way to clear the answer.
-  The page reads every form on each edit.
-  Next, check both views with the same trial.
-  The original proof stays unchanged.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -223,6 +215,22 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Before: the gate's tests part was red three times on a box at load 44 on 8 cores. `play-nav` and the 413 test ran out of the 5 s, and the close test failed with `wait: link`.
   Proof: the gate in four runs, each exit 0. An Opus reviewer said READY. `ci` 49502479965 and `mutation` 49502479945 are green on `16566301`, the release on top of it.
   Not shown: a green run on a box that busy. Left: the 30 ms sleep after `app.close` in the same test.
+
+- **ui/view-parts**. The ui-v1 lead owns this private trial.
+  The [nested worklist](docs/roadmap/ui-v1/nested/README.md)
+  uses one kit for purchases, repair and the canvas.
+  A fresh copy passed 82 tests and all four CLI checks.
+  Two tabs passed on both hosts, including a lost reply.
+  The address check reached 1,072 states with no breaks.
+  Duke accepted ADR 0210 for the private package.
+
+- **ui/retry-view**. The [retry trial](docs/roadmap/ui-v1/retry/README.md)
+  keeps Retry and the answer after the row closes.
+  All 42 tests and six browser cases passed.
+  An unavailable action has no way to clear the answer.
+  The page reads every form on each edit.
+  Both views kept one Retry in the nested trial.
+  The original proof stays unchanged.
 
 - **ui/parts-trial**. [Three browser runs](docs/roadmap/ui-v1/parts/README.md).
   Tailwind changed one action with the components layer.
