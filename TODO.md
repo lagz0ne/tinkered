@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
+  Owner: none yet.
+  Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
+  Verify: the test passes, and fails when `batch` runs its work with no round; `vp check` and the React tests green.
+
 - **site/telemetry-loop-error** — from the review of `site/telemetry-window` (#136, ADR 0206). The reviewer read these four points in the code. No run has shown one.
   One: nothing handles an error a send loop throws. Main had the same shape before. Only a browser with no `AbortSignal.any` can throw there. After such a throw the queue still counts the batch as held.
   Two: a tab that closes with `pagehide` alone can start both hide requests from the close.
@@ -137,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/batch-writes** — #137, ADR 0207. `batch(work)`, exported from `@tinkered/core`: the writes made in `work` are told when it ends, by the queue of ADR 0152. Duke picked option B on 2026-12-15. On main each `set` on a keyed cell builds every reader of its part: 10 sets, 10 builds. The writer's work is saved as `feef8c88`, `d32a82ec` and `67cb2e6a` on the branch `core/batch-writes`: 23 new tests red on main, the round check at 13 rules, 7,260 states, 0 breaks, and the whole gate passed. Core with rpc is 35,531 B; its cap goes from 35,513 to 35,531 B.
-  Owner: issues-zero lead; an Opus reviewer reads the diff.
-  Next: the review, one fix round, every gate again, then land. Then a release, and close #137.
-  Verify: the round check: rules, states, 0 breaks. The repro as a test, red on main. `vp check`, the Core tests, `vp run skills` and `scripts/ticket.sh` green. The new size cap is named. The card names the green `ci` and `mutation` runs.
-
 - **core-react/five**. Owner is core-react-review.
   Five fixes for stopped builds, empty filters, wide keys,
   overlapping reads and suspended React views.
@@ -217,6 +217,12 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/batch-writes** — done 2026-12-15. GitHub #137, ADR 0207. On main as `de4abcd9`. It goes out in 0.48.0.
+  `batch(work)`, exported from `@tinkered/core`: the readers of the writes made in `work` hear once, when it ends, by the queue of ADR 0152. 10 sets of one part in a batch build its keyed resource once; on the old code they built it 10 times.
+  Saved as `8192fcbf` to `de4abcd9`. The round spec came first: it was brought up to the code, then `batch` was added. 23 new tests failed on the old code. The reviewer said READY with one question and seven small points. The one fix round closed the six in the branch; the lead added the glossary row, the word fix in ADR 0207 d11 and the chart.
+  Proof: the lead's round check on `de4abcd9`: 13 rules, 7,260 states, 0 breaks. The lead's `gate-land.sh` ended with fail=0 there. The writer's `scripts/ticket.sh --no-mutation --check-only` exited 0 on the head before the last rebase.
+  Size, gzip: Core with rpc is 35,531 B, and its cap went from 35,513 to 35,531 B. Core alone is 24,673 B under its cap of 24,684 B.
+  `ci` run 49444788487 and `mutation` run 49444788379 passed on `de4abcd9`.
 - **site/telemetry-window** — done 2026-12-15. GitHub #136, ADR 0206. On main as `9d8f19bb`. The site has no release.
   In a tab the telemetry queue sends on a 5 s timer, at once while a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record.
   Saved as `11d912f4` to `9d8f19bb`. The reviewer said NOT READY for two findings: a hide could go on sending past what the tab held, and the full-batch trigger counted records a request already held. The one fix round closed both. It also closed a third: an older request's accept ended a newer retry wait. The reviewer then said READY.

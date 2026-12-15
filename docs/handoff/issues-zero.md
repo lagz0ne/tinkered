@@ -160,76 +160,49 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #136: the site part is on main as
-  `9d8f19bb` (2026-12-15, ADR 0206). Its
-  `ci` run 49439938578 and `mutation` run
-  49439938568 passed. The card is Done.
-- #136 stays open: it is about the template.
-  The same change is commit `0d8750c` on the
-  local branch `land-0302` of `tpl-046`, as
-  0.30.2. It is not pushed.
-- Its gates passed in a job slot
-  (`trial-0302b.log`): 36 files, 243 tests.
-- The template differs in one point: a tab
-  shows a span on its console only with
-  `spans` on. So its test sets `spans`.
-- Next: Duke's yes for that push. Then push,
-  `watch-tpl.sh`, and close #136 with the
-  tag. The stream is `w136`.
-- The review's leftovers are the Ready card
-  `site/telemetry-loop-error`.
-- #136 came from Duke's GitHub account, but
-  an agent wrote it. Read it as a reporter's
-  claim. The same holds for #137.
-- The probe is `probe-136.test.ts` in the hub
-  folder. Its log is `probe-136.log`. The
-  precedent is under `prior-136/`.
-- #137 is open (2026-12-14): a batch for cell
-  writes. The repro held on main. The triage
-  is a comment on the issue.
-- Duke picked option B on 2026-12-15: ADR
-  0207, `batch(work)`. The card is
-  `core/batch-writes`, in Review. Its branch
-  is `core/batch-writes`, in
-  `../tinkered-batch-writes`, head
-  `67cb2e6a`. The stream is `w137`.
-- The writer's report is
-  `writer-137-report.md`. An Opus reviewer
-  reads the diff: its brief is
-  `review-brief-137.md`, its report goes to
-  `review-137-report.md`.
-- After the review: one fix round, every
-  gate again, push, a release, close #137.
-- The writer found a stale name in ADR 0207
-  d11: `WriteInDerived` is `WriteInRead`
-  now. The lead fixes that word.
-- `batch` has no glossary row yet.
+- #136 is closed (2026-12-15). ADR 0206. The
+  site got it in `9d8f19bb`. The template
+  got it in v0.30.2 (`0d8750c`); its `gates`
+  run 49444775728 passed. Duke said yes to
+  that push.
+- The review's leftovers for #136 are the
+  Ready card `site/telemetry-loop-error`.
+- #137 is on main as `de4abcd9`
+  (2026-12-15). ADR 0207, `batch(work)`. Its
+  `ci` run 49444788487 and `mutation` run
+  49444788379 passed. The card is Done.
+- #137 stays open until 0.48.0 is on npm.
+  Then close it with a comment. The stream
+  is `w137`.
+- 0.48.0 also carries fixes of another lead
+  (the card `core-react/five` and later
+  commits). Their notes are in
+  `docs/roadmap/five-fixes/PROGRESS.md`.
+- That lead pushes to main often. A push on
+  top of a bump stops the bump's `ci` run.
+  Check the release after each bump.
+- A React test for one render after a batch
+  is the Ready card `react/batch-render`.
 - The round spec check runs in a job slot:
-  `statechart.sh` in the hub folder. On main
-  it shows 2 breaks: the spec is older than
-  the fix `0ebef947`. The branch brings it
-  to 0 breaks.
-- #137 needs a release when it lands.
-- The spikes for #137 are the worktrees
-  `triage/wt-137a` (`batch`, +35 B) and
-  `triage/wt-137b` (`setMany`, +26 B). Their
-  logs are `spike-137a.log` and
-  `spike-137b.log`. The precedent is under
-  `prior-137/`.
+  `statechart.sh` in the hub folder. A third
+  argument names another config.
+- Issues came from Duke's GitHub account,
+  but agents wrote them. Read each as a
+  reporter's claim.
 - The app that found #136 and #137 is the
   mission app on this box. Its workaround is
-  in its `app/src/paseo/feed.ts`.
+  in its `app/src/paseo/feed.ts`. It can
+  drop that with 0.48.0.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
   It stays out of the template.
 - The template is on Tinker 0.46. Its last
-  release is v0.30.1 (`c4a031a`, 2026-12-13;
-  its `gates` run 49062570275 passed). It
-  holds the #124 changes. Duke said yes to
-  each push, v0.30.0 and v0.30.1. A new push
-  needs a new yes.
+  release is v0.30.2 (`0d8750c`, 2026-12-15).
+  It holds the #124 and #136 changes. Duke
+  said yes to each push: v0.30.0, v0.30.1
+  and v0.30.2. A new push needs a new yes.
 - Not checked for #131: macOS, where Bun
   uses the system SQLite and may read a URI
   name as an in-memory database.
@@ -241,10 +214,9 @@ In the ledger:
 - The Postgres run needs a server:
   `tpl-131/issue131-pg.sh` starts one in a
   rootless podman container and removes it.
-- The rpc entry of Core is near its cap:
-  35,501 of 35,513 B on `e61783fb`. Core
-  alone is 24,644 of 24,684 B. With `batch`
-  the rpc entry is 35,531 B, at its new cap.
+- The rpc entry of Core is at its cap:
+  35,531 of 35,531 B on `de4abcd9`. Core
+  alone is 24,673 of 24,684 B.
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
