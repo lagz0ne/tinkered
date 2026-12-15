@@ -53,3 +53,19 @@ Duke asked to fix both cases and continue.
 Follow the [idle card](../roadmap/idle/TODO.md).
 Check both provider types before another render.
 Keep the public API and compare timings on the queue.
+
+## Provider imports
+
+Duke asked to continue after the idle fix.
+Compare [single provider imports](../roadmap/split/TODO.md)
+with 4505e592 and the build before the idle fix.
+Keep the same behavior and public types.
+
+## Playground benchmark
+
+Duke asked for versions and fair work across all candidates.
+Read the [results](../roadmap/split/PROGRESS.md).
+Build the site after the packages.
+Check the installed versions before a run and in the sorted results.
+Use a test clock for page checks.
+Use the queue for speed claims.
