@@ -157,11 +157,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 - **ui/capsules**. The ui-v1 lead owns this card.
-  The [review queue trial](docs/roadmap/ui-v1/PROGRESS.md#whole-capsule-trial)
-  passed eight tests and the browser check.
-  Next, Duke decides if v1 can cover Form and DataTable together.
+  The [checked app](docs/roadmap/ui-v1/PROGRESS.md#capsule-scope-with-fable)
+  passed `tinker check`, eight tests and the browser check.
+  Next, Duke decides on requests and a second proof with repairs.
   Hold the public bindings in ADR 0208.
-  Verify each capsule alone and both in one task.
+  Verify both tasks with one package and no plain functions.
 
 ## Parked
 

@@ -289,14 +289,103 @@ This checks one review queue.
 It does not yet show that the form and table
 can each work alone.
 
-My pick for the next proof needs Duke.
-Try Form and DataTable as two whole capsules.
-Use the form for intake with no review.
-Use the table to read records with no form.
-Then join them in the review queue.
-Keep the review rules in the example.
-This changes the one component limit on the mission page.
-No package API changed.
+The first trial missed the plain function rule.
+Use the checked app below for the next discussion.
+
+## Capsule scope with Fable
+
+Proposal from the UI lead and Fable 5.2 on Paseo,
+2026-12-15. Duke still decides the scope.
+
+Start with what a person can finish.
+A buyer sends a request.
+The right person decides once.
+The buyer sees the result and the reason.
+
+We considered two public APIs first.
+We also considered shipping only a review queue.
+The first would fix the API before we saw reuse.
+The second would leave each app to rebuild intake and lists.
+
+### What should come ready
+
+Ship working screens and the Tinker units behind them.
+An app supplies business rules once.
+It can keep the default view, replace one part
+or swap a view using the same public reads and ops.
+
+- A form keeps the draft and shows required fields.
+  Its preview drops late replies.
+  Submit checks the rule again.
+  A second press while pending sends no call.
+  Failure keeps the draft.
+- A live list keeps selection as rows change.
+  A table is one way to draw it.
+  Filters can only narrow the rows a user may read.
+  The server tells the view which actions to show.
+  Each action checks permission again.
+- Both understand the same answers.
+  On `done`, show the result.
+  On `needs(field)`, show and focus the field.
+  On `refused(reason)`, show why.
+  On `stale`, refresh the facts and keep the draft.
+  A lost reply means the outcome is unknown.
+  A retry needs the same request id and a server
+  that can recognise a repeat.
+- Ship tests an app can run on its own capsule.
+  A replacement view must pass the same tests.
+
+The app feature capsule joins the parts.
+It owns the schema, contract, ops and allowed reads.
+The app supplies identity and access rules.
+There is no default that lets a user read every row.
+A field description adds a label, control and order.
+The schema stays the source of validation.
+The app's store commits each decision once.
+A command installs the feature.
+A page places its views.
+
+Use a second task without approval to find the boundary.
+Report broken equipment, assign a repair and close it.
+Try it with the same package and default views.
+Only the app's records, rules, storage and labels change.
+If the package needs a repair branch, revisit its design.
+Keep the public names open until this works.
+
+### Plain function check
+
+The first demo ran JavaScript outside the app paths.
+Copying all six modules to `src` as `.mts` files gave
+28 `tinker/plain` findings.
+They include the rule callbacks and install helpers.
+Checking the two current notes sources as app files
+also flagged both install helpers.
+See `packages/ui/src/notes.ts` line 41 and
+`packages/ui/src/notes.server.ts` line 31.
+Check the package source and the app.
+Do not hide a plain function in a package.
+Revisit the install example in ADR 0200 d3 and d10
+before changing that contract.
+
+The replacement app uses one server operation.
+A guarded preview calls `team.route`.
+The submit op declares it in `depends` and calls it again.
+Each row keeps the reviewer and field facts at submit.
+The browser kept two $750 requests side by side.
+The old request stayed with Finance.
+The second went to a line manager after the limit rose.
+The browser also checked a return and a leave request.
+
+Both CLIs passed `tinker check` on the app.
+Seven files, six ops, three views and eight tests.
+No plain entries or gaps.
+The app passed `vp check` and the style census.
+
+This is a local example with a server scope in the page.
+It shares one list among test users.
+It does not prove real sign-in, row access by user,
+lasting storage, safe retries or the repair case.
+No package code or accepted ADR changed.
 
 ## Binding trial
 

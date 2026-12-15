@@ -78,8 +78,9 @@ mission road tinkered/ui-v1
    Later that day Duke asked for whole capsules.
    Start with a business task.
    Give it a default view and a server half.
-   Read "Whole capsule trial" in the package plan.
-   The demo used one review queue twice.
+   Read "Capsule scope with Fable" in the package plan.
+   The checked app replaces the first demo.
+   The first demo missed the plain function rule.
    It did not prove two separate package APIs.
    Hold proposed ADR 0208.
    Keep the editor model as an example only.
@@ -91,7 +92,8 @@ mission road tinkered/ui-v1
 ## Waiting on the human
 
 ADR 0209 describes only the example.
-Should v1 prove a Form and a DataTable together?
+Should v1 prove one full task and then try its
+form and list on equipment repair before naming the API?
 The mission page limits v1 to one component.
 Wait for Duke before changing that scope.
 Keep field and action inside the trial for now.
@@ -189,5 +191,5 @@ Keep the card in Review until the run passes.
 
 1. `mission road tinkered/ui-v1`.
 2. `docs/roadmap/ui-v1/PROGRESS.md`, the part
-   "Whole capsule trial".
+   "Capsule scope with Fable".
 3. Check the mission page before package work.
