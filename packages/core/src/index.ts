@@ -8643,14 +8643,19 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
           }
           return members;
         };
+    let missed: number | undefined;
     return this.reader("where", key, window, text, (value) => {
       if (!value.length) return NO_ITEMS;
       const index = this.spec.indexOf(value);
+      if (missed === index.id) return NO_ITEMS;
       const kept = index.where?.get(text);
       if (kept) return kept;
 
       const found = find(index);
-      if (!found.length) return NO_ITEMS;
+      if (!found.length) {
+        if (!window) missed = index.id;
+        return NO_ITEMS;
+      }
       (index.where ??= new Map()).set(text, found);
       return found;
     }) as Data.Reader<readonly unknown[]>;

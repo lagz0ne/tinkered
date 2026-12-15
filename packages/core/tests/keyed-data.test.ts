@@ -95,6 +95,40 @@ test("where shares the empty result across missing parts even when the cell has 
   expect(missing).toBe(empty);
 });
 
+test("only the held where reader skips a second scan for a missing key", () => {
+  const rows = data({ mode: "keyed", key: (row: { id: number }) => row });
+  const items = createScope().controller(rows);
+  let reads = 0;
+  items.set({
+    get id() {
+      reads++;
+      return 1;
+    },
+  });
+  const held = items.where({ id: 2 });
+  held.get();
+
+  reads = 0;
+  held.get();
+  const repeated = reads;
+  items.where({ id: 2 }).get();
+
+  expect(repeated).toBe(0);
+  expect(reads).toBeGreaterThan(0);
+});
+
+test("an empty where reader sees a match arrive and leave", () => {
+  const items = seeded();
+  const held = items.where({ project: "p3" });
+  const seen: number[] = [];
+  held.watch((list) => seen.push(list.length));
+
+  items.set(task("p3", "e"));
+  items.delete({ project: "p3", id: "e" });
+
+  expect(seen).toEqual([1, 0]);
+});
+
 test("set replaces one member by its key, and delete removes one", () => {
   const items = seeded();
 
