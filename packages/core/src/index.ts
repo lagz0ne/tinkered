@@ -9407,7 +9407,8 @@ function openRound(run: () => void): void {
  * from before the batch and the last one; a cell that ends where it began tells no one. A batch
  * inside a batch, or inside a watcher, is part of the outer one. When `work` throws, its writes
  * stay, their readers are told, then the error goes on. Only the writes made before `work`
- * returns wait: a write after an `await` in it is told at once.
+ * returns wait: a write after an `await` in it is told at once. Give it a sync function: the
+ * promise of an async one goes nowhere, so its rejection reaches no one.
  *
  * @example
  * ```ts

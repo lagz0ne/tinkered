@@ -63,6 +63,9 @@ What it promises:
   there is no `setMany`.
 - Only the writes before the work returns wait.
   A write after an `await` in it is told at once.
+- Give it a sync function. The promise of an
+  `async` one goes nowhere, so its rejection
+  reaches no one.
 - A batch is not a transaction: when the work
   throws, the writes it made stay, and their
   readers are told.
