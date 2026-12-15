@@ -117,11 +117,11 @@ export const observer = resource({
       };
       const encoded = queue.add("log", side, record);
       if (side !== "browser") queue.writeConsole(encoded, record);
-      else if (!show) {
-        /* No console binding on this owner. */
-      } else if (record.level >= LEVELS.error) show.error(record);
-      else if (record.level >= LEVELS.warn) show.warn(record);
-      else show.info(record);
+      else if (show) {
+        if (record.level >= LEVELS.error) show.error(record);
+        else if (record.level >= LEVELS.warn) show.warn(record);
+        else show.info(record);
+      }
       queue.publishQueued();
     },
   }),
