@@ -154,33 +154,35 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   `core-react-review` lead landed. No one had
   released them four hours after their green
   runs.
+- #136 closed 2026-12-15 (ADR 0206): a tab
+  sends telemetry by timer, full batch and
+  hide. Site `9d8f19bb`; template v0.30.2
+  (`0d8750c`, its `gates` run 49444775728
+  passed). Duke said yes to that push.
+- #137 closed 2026-12-15 (ADR 0207):
+  `batch(work)` in Core, landed as
+  `de4abcd9`.
+- 0.48.0 is on npm (bump `7e2ce9fd`,
+  2026-12-15; `ci` 49460070221, `mutation`
+  49460070132). It holds `batch` and the
+  fixes of the `core-react-review` lead up
+  to `5f68446e`.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #136 is closed (2026-12-15). ADR 0206. The
-  site got it in `9d8f19bb`. The template
-  got it in v0.30.2 (`0d8750c`); its `gates`
-  run 49444775728 passed. Duke said yes to
-  that push.
+- No issue is open (2026-12-15 04:16 UTC).
 - The review's leftovers for #136 are the
   Ready card `site/telemetry-loop-error`.
-- #137 is on main as `de4abcd9`
-  (2026-12-15). ADR 0207, `batch(work)`. Its
-  `ci` run 49444788487 and `mutation` run
-  49444788379 passed. The card is Done.
-- #137 stays open until 0.48.0 is on npm.
-  Then close it with a comment. The stream
-  is `w137`.
-- 0.48.0 also carries fixes of another lead
-  (the card `core-react/five` and later
-  commits). Their notes are in
-  `docs/roadmap/five-fixes/PROGRESS.md`.
-- That lead pushes to main often. A push on
-  top of a bump stops the bump's `ci` run.
-  Check the release after each bump.
+- Another lead (`core-react-review`) pushes
+  Core and React fixes to main often, with
+  no changelog entry. A fix of theirs that
+  lands after 0.48.0 waits for a release.
+- A push on top of a bump stops the bump's
+  `ci` run. Check the release after each
+  bump.
 - A React test for one render after a batch
   is the Ready card `react/batch-render`.
 - The round spec check runs in a job slot:
