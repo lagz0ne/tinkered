@@ -386,40 +386,32 @@ function useDataStore<T, S>(
   selector: ((value: T) => S) | undefined,
   isEqual: ((a: T, b: T) => boolean) | ((a: S, b: S) => boolean) | undefined,
 ): DataStore<T, T | S> {
-  const held = useHeld<T, S>();
-  const controller = readableOf(held.bound.scope, cell);
+  const { scope } = useHeld();
+  const controller = readableOf(scope, cell);
+  const source = selector || isEqual ? controller : undefined;
 
-  if (selector === undefined && isEqual === undefined) {
-    return rawStoreOf(held.bound.scope, cell, controller);
-  }
+  /** Different views can share a controller. A raw render can suspend, so only a committed
+   * switch away from that controller may discard its slice. */
+  const store = useMemo(() => source && createDataStore<T, S>(scope, cell, source), [source]);
 
-  const kept = held.store;
-  const store =
-    kept !== undefined && kept.controller === controller
-      ? kept
-      : (held.store = createDataStore<T, S>(held.bound.scope, cell, controller));
-
+  if (!store) return rawStoreOf(scope, cell, controller);
   store.select = selector ?? (identity as (value: T) => S);
   store.equal = (isEqual ?? Object.is) as (a: S, b: S) => boolean;
   return store;
 }
 
-/** What one `useData` call holds for its component: the Bound from its first render, and its
- * selecting store. */
-type Held<T, S> = { readonly bound: Bound; store: SelectingStore<T, S> | undefined };
-
 /** The Bound of one `useData` call. The context is read in the first render only: a later render
  * that read it would cost a context item for this component and a check for each sibling
  * (ADR 0144). It is safe because a provider keys its subtree with its Bound. `use` is the context
  * read that React allows inside a condition. */
-function useHeld<T, S>(): Held<T, S> {
-  const own = useRef<Held<T, S> | undefined>(undefined);
+function useHeld(): Bound {
+  const own = useRef<Bound | undefined>(undefined);
   const held = own.current;
   if (held !== undefined) return held;
 
   const bound = use(ScopeContext);
   if (!bound) raise("NoProvider", { hook: "useScope" });
-  return (own.current = { bound, store: undefined });
+  return (own.current = bound);
 }
 
 /** What `useData` reads: a cell, or a read edge (a capsule's cell export, ADR 0123; a keyed read,
@@ -457,7 +449,6 @@ type DataStore<T, S> = {
 /** Raw and selected stores keep the same fields in the same order at the hook's read sites.
  * A selector's cached slice belongs to its component; raw stores are shared per controller. */
 type SelectingStore<T, S> = DataStore<T, S> & {
-  controller: Readable<T>;
   select: (value: T) => S;
   equal: (a: S, b: S) => boolean;
   /** Set once `subscribe` meets the closed scope. From then on `read` gives {@link last}: Core's
@@ -486,7 +477,6 @@ function rawStoreOf<T>(
   if (kept !== undefined) return kept;
 
   const store: SelectingStore<T, T> = {
-    controller,
     select: identity,
     equal: Object.is,
     closed: false,
@@ -532,7 +522,6 @@ function createDataStore<T, S>(
     | { raw: T; slice: S; select: (value: T) => S; equal: (a: S, b: S) => boolean }
     | undefined = undefined;
   const store: SelectingStore<T, S> = {
-    controller,
     select: identity as (value: T) => S,
     equal: Object.is,
     closed: false,

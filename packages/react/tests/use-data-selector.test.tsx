@@ -1,9 +1,11 @@
-import { createScope, data } from "@tinkered/core";
-import { useState } from "react";
+import { capsule, createScope, data } from "@tinkered/core";
+import { Suspense, useState } from "react";
 import { expect, test } from "vite-plus/test";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useData } from "@/index";
+
+import { deferred } from "./support/deferred";
 
 const box = data({ label: "box", initial: { a: 1, b: 1 } });
 
@@ -123,6 +125,58 @@ test("useData with only isEqual reads the raw value", async () => {
   scope.controller(count).set(9);
   await expect.element(screen.getByText("raw:9")).toBeVisible();
 
+  await scope.close();
+});
+
+test("a selector starts fresh after a raw read and follows later changes", async () => {
+  const scope = createScope();
+  const sameParity = (x: { a: number }, y: { a: number }) => x.a % 2 === y.a % 2;
+  function View({ raw }: { raw: boolean }): React.ReactElement {
+    const value = raw ? useData(box).b : useData(box, pickA, sameParity).a;
+    return <p>value:{value}</p>;
+  }
+  const view = (raw: boolean) => (
+    <ScopeProvider scope={scope}>
+      <View raw={raw} />
+    </ScopeProvider>
+  );
+  const screen = await render(view(false));
+
+  await screen.rerender(view(true));
+  scope.controller(box).set({ a: 3, b: 9 });
+  await expect.element(screen.getByText("value:9")).toBeVisible();
+  await screen.rerender(view(false));
+
+  await expect.element(screen.getByText("value:3")).toBeVisible();
+  scope.controller(box).set({ a: 4, b: 9 });
+  await expect.element(screen.getByText("value:4")).toBeVisible();
+  await scope.close();
+});
+
+test("a suspended raw read leaves the current selector's slice intact", async () => {
+  const scope = createScope();
+  const gate = deferred<void>();
+  function View({ raw }: { raw: boolean }): React.ReactElement {
+    const value = raw ? useData(box) : useData(box, pickA, alwaysTrue);
+    if (raw) throw gate.promise;
+    return <p>kept:{value.a}</p>;
+  }
+  const view = (raw: boolean) => (
+    <ScopeProvider scope={scope}>
+      <Suspense fallback="waiting">
+        <View raw={raw} />
+      </Suspense>
+    </ScopeProvider>
+  );
+  const screen = await render(view(false));
+
+  scope.controller(box).set({ a: 2, b: 1 });
+  await screen.rerender(view(true));
+  await expect.element(screen.getByText("waiting")).toBeVisible();
+  await screen.rerender(view(false));
+
+  await expect.element(screen.getByText("kept:1")).toBeVisible();
+  gate.resolve();
   await scope.close();
 });
 
@@ -329,6 +383,30 @@ test("a custom isEqual suppresses re-render for a new slice it treats as equal",
   await expect.element(screen.getByText("b:3")).toBeVisible();
   expect(renders).toBe(afterMount);
 
+  await scope.close();
+});
+
+test("two views of the same keyed cell keep the selected slice", async () => {
+  const rows = data({ label: "rows", mode: "keyed", key: (row: string) => row });
+  const list = capsule({ label: "list", exports: { rows, alias: rows } });
+  const scope = createScope({ capsules: [list] });
+  const pick = (values: readonly string[]) => ({ count: values.length });
+  const seen: object[] = [];
+  function View({ source }: { source: typeof list.rows }): null {
+    seen.push(useData(source, pick));
+    return null;
+  }
+  const view = (source: typeof list.rows) => (
+    <ScopeProvider scope={scope}>
+      <View source={source} />
+    </ScopeProvider>
+  );
+  const screen = await render(view(list.rows));
+  const first = seen.at(-1);
+
+  await screen.rerender(view(list.alias));
+
+  expect(seen.at(-1)).toBe(first);
   await scope.close();
 });
 
