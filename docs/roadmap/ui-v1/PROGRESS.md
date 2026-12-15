@@ -458,6 +458,28 @@ before trying a second view.
 The apps still carry the common tests.
 The trial sets no public names.
 
+## Read the screen without a browser
+
+The [agent trial](screen/README.md) ran on 2026-12-15.
+It uses the real purchase operations with test identities.
+An agent found the missing quote by its field key.
+It supplied a test value and submitted again.
+The submit button was disabled while pending.
+
+The server offered two actions to Finance.
+The closed row showed neither.
+Both appeared after opening the row.
+Search hid both again.
+A different requester saw no row.
+
+The first run used no renderer.
+A second compared these facts with the React markup.
+Breaking the invalid flag on the quote control
+failed the comparison and left the first run green.
+Use the read for diagnosis and the comparison to catch drift.
+The trial still needs the caller to name the current view.
+It cannot see an arbitrary tab or check layout.
+
 ## Retry after closing a row
 
 On 2026-12-15 the original purchase page lost Retry

@@ -65,6 +65,9 @@ The [retry trial](../roadmap/ui-v1/retry/README.md)
 keeps the result after the user closes a row.
 Run it on a fresh copy before testing another view.
 The remaining limit is a message with no dismiss button.
+Duke wants the UI to help an agent work faster.
+See the [screen read](../roadmap/ui-v1/screen/README.md).
+The caller chooses the view. Public names are still open.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
@@ -143,6 +146,13 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Read the sample app with no browser.
+
+```sh
+cd docs/roadmap/ui-v1/screen
+bash read.sh > /tmp/ui-screens.json
+```
 
 Run the retry proof on a fresh copy.
 

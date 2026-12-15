@@ -136,6 +136,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Doing
 
 - **ui/view-parts**. The ui-v1 lead owns this private trial.
+  Check what an agent can see without a browser.
+  Compare the scope with the default view on both sides of a failure.
   Try the intake and the list on separate screens.
   Verify both use the same state and the same submit part name.
   Keep retry feedback visible and the public API open.

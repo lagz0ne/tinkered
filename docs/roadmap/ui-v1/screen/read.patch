@@ -1,0 +1,705 @@
+--- /dev/null
++++ b/apps/requests/src/inspect.ts
+@@ -0,0 +1,94 @@
++import { operation } from "@tinkered/core";
++import { z } from "zod/mini";
++import { desk } from "@tinkered/ui";
++
++/** A read of the trial's intake and list. No values, row titles, server messages or ids. */
++export const inspect = operation({
++  label: "trial.inspect",
++  input: z.enum(["desk", "intake", "inbox"]),
++  depends: {
++    screen: desk.screen,
++    forms: desk.forms,
++    selected: desk.selected,
++    query: desk.query,
++    failed: desk.readFailed,
++  },
++  run: (read, { input }) => {
++    const screen = read.screen.get();
++    const failed = read.failed.get();
++    const forms = read.forms.get();
++    const selected = read.selected.get();
++    const query = read.query.get();
++    if (!screen) return { kind: failed ? ("unavailable" as const) : ("loading" as const) };
++    const draft = forms.create;
++    const word = query.trim().toLowerCase();
++    const rows = screen.rows.filter((row) =>
++      [row.title, row.detail, row.status].join(" ").toLowerCase().includes(word),
++    );
++    const row = rows.find((item) => item.id === selected.id);
++    const selectedRow = screen.rows.find((item) => item.id === selected.id);
++    const picked = forms[selected.id + "/" + selected.action];
++    const action = selectedRow?.actions.find((a) => a.key === selected.action);
++    const rowForm =
++      input !== "intake" && selectedRow && picked
++        ? {
++            name: picked.label,
++            state: picked.state,
++            fields: (action?.fields ?? picked.fields ?? []).map((f) => ({
++              key: f.key,
++              label: f.label,
++              required: f.required,
++              invalid: picked.state === "needs" && picked.field === f.key,
++            })),
++            submit: {
++              label: picked.state === "unknown" ? "Retry" : picked.label,
++              disabled: picked.state === "pending" || (!action && picked.state !== "unknown"),
++            },
++          }
++        : null;
++    const intake =
++      input !== "inbox" && draft && screen.submit
++        ? {
++            name: screen.formTitle,
++            state: draft.state,
++            fields: (draft.fields ?? screen.fields).map((field) => ({
++              key: field.key,
++              label: field.label,
++              required: field.required,
++              invalid: draft.state === "needs" && draft.field === field.key,
++            })),
++            submit: {
++              label: draft.state === "unknown" ? "Retry" : screen.submit,
++              disabled: draft.state === "pending",
++            },
++          }
++        : null;
++    return {
++      kind: "ready" as const,
++      refreshFailed: failed,
++      intake,
++      view: input,
++      rowForm,
++      offscreen: Object.values(forms)
++        .filter((form) => {
++          const drawn =
++            form.key === "create"
++              ? !!intake
++              : input !== "intake" &&
++                !!selectedRow &&
++                form.key === selected.id + "/" + selected.action;
++          return !drawn && form.state !== "idle" && form.state !== "done";
++        })
++        .map((form) => ({ state: form.state, retry: form.state === "unknown" })),
++      list:
++        input === "intake"
++          ? null
++          : {
++              name: screen.listTitle,
++              count: rows.length,
++              expanded: !!row,
++              actions: row?.actions.map((a) => ({ key: a.key, label: a.label })) ?? [],
++            },
++    };
++  },
++});
+--- /dev/null
++++ b/apps/requests/tests/compare.ts
+@@ -0,0 +1,53 @@
++import type { Scope } from "@tinkered/core";
++import { ScopeProvider } from "@tinkered/react";
++import { Desk, Intake, Inbox } from "@tinkered/ui/view";
++import { createElement } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { expect } from "vite-plus/test";
++import { inspect } from "../src/inspect";
++
++/** Read the same scope twice. Compare the predicted controls with the default markup. */
++export function compare(scope: Scope.Handle, input: "desk" | "intake" | "inbox" = "desk") {
++  const read = scope.run(inspect, { input });
++  const View = { desk: Desk, intake: Intake, inbox: Inbox }[input];
++  const html = renderToStaticMarkup(
++    createElement(ScopeProvider, { scope, children: createElement(View) }),
++  );
++  if (read.kind !== "ready")
++    return expect(html).toContain(read.kind === "loading" ? "Loading" : "Try again");
++  expect(html.includes('data-tk="intake"')).toBe(!!read.intake);
++  expect(html.includes('data-tk="list"')).toBe(!!read.list);
++  expect(html.split('data-tk="row"').length - 1).toBe(read.list?.count ?? 0);
++  expect(html.split('data-tk="outstanding"').length - 1).toBe(read.offscreen.length);
++  expect(html.split("aria-pressed=").length - 1).toBe(read.list?.actions.length ?? 0);
++  for (const a of read.list?.actions ?? []) expect(html).toContain(">" + a.label + "</button>");
++  const main = html.split('data-tk="intake"')[1]?.split("</section>")[0];
++  const list = html.split('data-tk="list"')[1]?.split("</section>")[0];
++  if (read.intake) compareForm(main ?? "", read.intake, "intake-submit");
++  expect(!!list?.includes('data-tk="row-submit"')).toBe(!!read.rowForm);
++  if (read.rowForm) compareForm(list ?? "", read.rowForm, "row-submit");
++}
++
++/** Only compare schema labels, field identifiers, validation and pending state. */
++function compareForm(
++  html: string,
++  intake: {
++    fields: { key: string; label: string; invalid: boolean; required: boolean }[];
++    submit: { disabled: boolean; label: string };
++  },
++  hook: string,
++) {
++  const controls = html.match(/<input [^>]*name="[^"]+"[^>]*>/g) ?? [];
++  expect(controls.length).toBe(intake.fields.length);
++  for (const f of intake.fields) {
++    const control = controls.find((s) => s.includes('name="' + f.key + '"'));
++    expect(control).toContain('aria-invalid="' + f.invalid + '"');
++    expect(control).toContain('aria-required="' + f.required + '"');
++    expect(html).toContain(f.label);
++  }
++  const submit = html
++    .match(/<button [^>]*>[^<]*<\/button>/g)
++    ?.find((tag) => tag.includes('data-tk="' + hook + '"'));
++  expect(submit).toContain(">" + intake.submit.label + "</button>");
++  expect(submit?.includes("disabled")).toBe(intake.submit.disabled);
++}
+--- /dev/null
++++ b/apps/requests/tests/screen.test.ts
+@@ -0,0 +1,148 @@
++import { createScope } from "@tinkered/core";
++import { memory } from "@tinkered/core/testing";
++import { exits } from "@tinkered/cli/test";
++import { desk } from "@tinkered/ui";
++import { DatabaseSync } from "node:sqlite";
++import { writeFileSync } from "node:fs";
++import { expect, test } from "vite-plus/test";
++import { directory, store, prepare } from "../src/access.server";
++import { api, changes, identify, session } from "../src/team";
++import { installs } from "../src/serve.server";
++import { inspect } from "../src/inspect";
++
++test.each([false, true])(
++  "View comparison %s. An agent finds a missing quote, fixes it, and distinguishes offered and visible actions",
++  async (render) => {
++    const pair = render ? await import("./compare") : undefined;
++    expect(typeof document).toBe("undefined");
++    const db = new DatabaseSync(":memory:");
++    const server = await createScope({
++      tags: [
++        store(db),
++        directory(
++          new Map([
++            ["one", "Mia"],
++            ["two", "Ivy"],
++            ["three", "Ash"],
++          ]),
++        ),
++      ],
++      capsules: [...installs, memory.server({ services: [api, changes] })],
++    }).ready;
++    server.run(prepare);
++    const team = desk({
++      read: api["team.read"],
++      preview: api["team.preview"],
++      submit: api["team.submit"],
++    });
++    const capsules = [
++      exits({ file: process.env.TINKER_EXITS }),
++      memory.client({ peer: server, meta: identify }),
++      api({ remote: memory.client }),
++      changes({ read: memory.client }),
++      team,
++    ] as const;
++    const buyer = await createScope({ tags: [session("one")], capsules }).ready;
++    const finance = await createScope({ tags: [session("two")], capsules }).ready;
++    const outside = await createScope({ tags: [session("three")], capsules }).ready;
++    const guest = await createScope({ tags: [session("invalid")], capsules }).ready;
++    const page = { input: "desk" } as const;
++    try {
++      await guest.run(desk.refresh);
++      expect(guest.run(inspect, page)).toEqual({ kind: "unavailable" });
++      expect(buyer.run(inspect, page)).toEqual({ kind: "loading" });
++      pair?.compare(guest);
++      pair?.compare(buyer);
++      await buyer.run(desk.refresh);
++      const start = buyer.run(inspect, page);
++      pair?.compare(buyer);
++      if (start.kind !== "ready") return expect.fail("No intake");
++      expect(start.intake?.fields.map((f) => f.key)).toEqual(["item", "amount"]);
++      await buyer.run(desk.edit, {
++        input: { form: "create", key: "item", value: "Private monitor" },
++      });
++      await buyer.run(desk.edit, { input: { form: "create", key: "amount", value: "750" } });
++      const before = buyer.run(inspect, page);
++      pair?.compare(buyer);
++      if (before.kind !== "ready") return expect.fail("Missing preview");
++      expect(before.intake?.fields.map((f) => f.key)).toEqual(["item", "amount", "quote"]);
++      expect(before.intake?.fields.every((f) => !f.invalid)).toBe(true);
++      await buyer.run(desk.send, { input: "create" });
++      const needs = buyer.run(inspect, page);
++      pair?.compare(buyer);
++      if (needs.kind !== "ready") return expect.fail("No diagnosis");
++      const missing = needs.intake?.fields.find((f) => f.invalid);
++      if (!missing) return expect.fail("No field identified");
++      expect(missing.key).toBe("quote");
++      expect(needs.list?.count).toBe(0);
++      expect(JSON.stringify(needs)).not.toContain("Private monitor");
++
++      const inbox = buyer.run(inspect, { input: "inbox" });
++      pair?.compare(buyer, "inbox");
++      expect(inbox).toMatchObject({ intake: null, offscreen: [{ state: "needs", retry: false }] });
++      const intake = buyer.run(inspect, { input: "intake" });
++      pair?.compare(buyer, "intake");
++      expect(intake).toMatchObject({ intake: { state: "needs" }, list: null });
++      await buyer.run(desk.edit, { input: { form: "create", key: missing.key, value: "Q-217" } });
++      const inFlight = buyer.run(desk.send, { input: "create" });
++      const pending = buyer.run(inspect, page);
++      pair?.compare(buyer);
++      expect(await inFlight).toMatchObject({ kind: "done" });
++      expect(pending).toMatchObject({ intake: { state: "pending", submit: { disabled: true } } });
++      const done = buyer.run(inspect, page);
++      pair?.compare(buyer);
++      expect(done).toMatchObject({ intake: { state: "done" }, list: { count: 1 } });
++      await finance.run(desk.refresh);
++      await outside.run(desk.refresh);
++      const closed = finance.run(inspect, page);
++      pair?.compare(finance);
++      if (closed.kind !== "ready") return expect.fail("No list");
++      const row = finance.resolve(desk.screen).get()?.rows[0];
++      if (!row) return expect.fail("No request");
++      expect(row.actions).toHaveLength(2);
++      expect(closed.list?.actions).toEqual([]);
++      finance.run(desk.pick, { input: { id: row.id, action: "" } });
++      const open = finance.run(inspect, page);
++      pair?.compare(finance);
++      if (open.kind !== "ready") return expect.fail("No row");
++      expect(open.list?.actions.map((a) => a.label)).toEqual(["Approve", "Send back"]);
++      expect(buyer.run(inspect, page)).toMatchObject({ list: { actions: [] } });
++      const other = outside.run(inspect, page);
++      pair?.compare(outside);
++      expect(other).toMatchObject({ list: { count: 0, actions: [] } });
++      finance.run(desk.pick, { input: { id: row.id, action: "return" } });
++      await finance.run(desk.send, { input: row.id + "/return" });
++      const reason = finance.run(inspect, page);
++      pair?.compare(finance);
++      expect(reason).toMatchObject({
++        rowForm: { state: "needs", fields: [{ key: "note", invalid: true }] },
++      });
++      finance.run(desk.search, { input: "no such match" });
++      const filtered = finance.run(inspect, page);
++      pair?.compare(finance);
++      expect(filtered).toMatchObject({ list: { count: 0, actions: [] } });
++      const state = {
++        intake,
++        inbox,
++        start,
++        before,
++        needs,
++        pending,
++        done,
++        closed,
++        open,
++        reason,
++        filtered,
++        other,
++      };
++      const json = JSON.stringify(state, null, 2);
++      for (const raw of ["Private monitor", "750", "Q-217", row.id, "Ivy", "Mia", "no such match"])
++        expect(json).not.toContain(raw);
++      if (!render && process.env.TRIAL_JSON) writeFileSync(process.env.TRIAL_JSON, json + "\n");
++    } finally {
++      await Promise.all([buyer.close(), finance.close(), outside.close(), guest.close()]);
++      await server.close();
++      db.close();
++    }
++  },
++);
+--- a/apps/requests/tinker.effects
++++ b/apps/requests/tinker.effects
+@@ -19,0 +20,3 @@
++trial.inspect loading writes{}
++trial.inspect ready writes{}
++trial.inspect unavailable writes{}
+--- a/apps/requests/tinker.graph
++++ b/apps/requests/tinker.graph
+@@ -11,0 +12 @@
++trial.inspect exits{loading,ready,unavailable} faults{} reads{desk.forms.get,desk.query.get,desk.readFailed.get,desk.screen.get,desk.selected.get} writes{} calls{} uses{} tree{if(?:) .filter .find .find .find && ?:(?? .map(&&) ?: || &&) && ?:(?? .map(&&) ?:) .filter(?:(&&) &&) .map ?:(??(.map))} own{20} depth{2} reach{0} weight{20}
+@@ -15 +16 @@
+-outside tests files{3} lines{246}
++outside tests files{5} lines{441}
+--- a/packages/ui/src/view.tsx
++++ b/packages/ui/src/view.tsx
+@@ -2 +2 @@
+-import { useId } from "react";
++import { useId, type ReactNode } from "react";
+@@ -72,0 +73,2 @@
++  /** The submit button's part name: `intake-submit` or `row-submit`, the same on every screen. */
++  hook: string;
+@@ -74 +76 @@
+-  const { form, fields, label, title, offered } = props;
++  const { form, fields, label, title, offered, hook } = props;
+@@ -130 +132,6 @@
+-      <button className="tk-button" type="submit" disabled={pending || (!offered && !unknown)}>
++      <button
++        className="tk-button"
++        type="submit"
++        data-tk={hook}
++        disabled={pending || (!offered && !unknown)}
++      >
+@@ -148,0 +156 @@
++      hook="row-submit"
+@@ -291,13 +299,2 @@
+-/**
+- * The desk page. The app installs `desk` and runs `refresh` before the first render and after
+- * each server update. An empty `submit` label hides the intake: a read-only viewer. Each
+- * form the page does not draw, with a request out or an answer to show, gets one status
+- * line above the cards. Done needs none: the refreshed row shows its new status.
+- */
+-export function Desk() {
+-  const screen = useData(desk.screen);
+-  const failed = useData(desk.readFailed);
+-  const intake = useData(desk.forms, (all) => all.create);
+-  const pick = useData(desk.selected);
+-  const picked = useData(desk.forms, (all) => all[`${pick.id}/${pick.action}`]);
+-  const all = useData(desk.forms);
++/** The "Try again" link: one more read of the screen. */
++function Again() {
+@@ -305 +302 @@
+-  const retry = (
++  return (
+@@ -310,13 +307,36 @@
+-  if (!screen) {
+-    return (
+-      <main className="tk-desk" data-tk="desk">
+-        <p className="tk-note" role="status">
+-          {failed ? "Could not load. " : "Loading…"}
+-          {failed ? retry : null}
+-        </p>
+-      </main>
+-    );
+-  }
+-
+-  const shown = screen.submit === "" || !intake ? "" : "create";
+-  const open = screen.rows.some((row) => row.id === pick.id) ? picked?.key : undefined;
++}
++
++/** What a screen shows before its first read lands, or when that read failed. */
++function Loading(props: { part: string }) {
++  const failed = useData(desk.readFailed);
++  return (
++    <main className="tk-desk" data-tk={props.part}>
++      <p className="tk-note" role="status">
++        {failed ? "Could not load. " : "Loading…"}
++        {failed ? <Again /> : null}
++      </p>
++    </main>
++  );
++}
++
++/**
++ * One screen of the desk. `intake` and `inbox` say which parts the screen draws. Every form
++ * the screen does not draw, with a request out or an answer to show, gets one status line, so
++ * an answer or a Retry follows the person to any screen. A screen that draws both parts, as
++ * Desk does, shows each form once.
++ */
++function Frame(props: {
++  part: string;
++  screen: Ui.Screen;
++  intake: boolean;
++  inbox: boolean;
++  head?: ReactNode;
++  children: ReactNode;
++}) {
++  const { part, screen, intake, inbox, head, children } = props;
++  const failed = useData(desk.readFailed);
++  const all = useData(desk.forms);
++  const pick = useData(desk.selected);
++  const picked = `${pick.id}/${pick.action}`;
++  const create = intake && screen.submit !== "" ? "create" : "";
++  const open = inbox && screen.rows.some((row) => row.id === pick.id) ? picked : "";
+@@ -324,8 +344,5 @@
+-    (one) => one.key !== shown && one.key !== open && one.state !== "idle" && one.state !== "done",
+-  );
+-  return (
+-    <main className="tk-desk" data-tk="desk">
+-      <header className="tk-head">
+-        <h1 className="tk-h1">{screen.title}</h1>
+-        <p className="tk-caption">{screen.caption}</p>
+-      </header>
++    (one) => one.key !== create && one.key !== open && one.state !== "idle" && one.state !== "done",
++  );
++  return (
++    <main className="tk-desk" data-tk={part}>
++      {head}
+@@ -334 +351 @@
+-          Could not refresh. Showing the last list. {retry}
++          Could not refresh. Showing the last list. <Again />
+@@ -339,0 +357,44 @@
++      {children}
++    </main>
++  );
++}
++
++/** The intake card. An empty `submit` label hides it: a read-only viewer. */
++function IntakeCard(props: { screen: Ui.Screen }) {
++  const { screen } = props;
++  const intake = useData(desk.forms, (all) => all.create);
++  if (screen.submit === "" || !intake) return null;
++
++  return (
++    <section className="tk-card" data-tk="intake" aria-label={screen.formTitle}>
++      <h2 className="tk-title">{screen.formTitle}</h2>
++      <Sheet
++        form={intake}
++        fields={intake.fields ?? screen.fields}
++        label={screen.submit}
++        title={screen.formTitle}
++        offered
++        hook="intake-submit"
++      />
++    </section>
++  );
++}
++
++/**
++ * The desk page: the intake and the inbox side by side. The app installs `desk` and runs
++ * `refresh` before the first render and after each server update. An empty `submit` label
++ * hides the intake: a read-only viewer. Done needs no status line: the refreshed row shows
++ * its new status.
++ */
++export function Desk() {
++  const screen = useData(desk.screen);
++  if (!screen) return <Loading part="desk" />;
++
++  const head = (
++    <header className="tk-head">
++      <h1 className="tk-h1">{screen.title}</h1>
++      <p className="tk-caption">{screen.caption}</p>
++    </header>
++  );
++  return (
++    <Frame part="desk" screen={screen} intake inbox head={head}>
+@@ -341,12 +402 @@
+-        {screen.submit === "" || !intake ? null : (
+-          <section className="tk-card" data-tk="intake" aria-label={screen.formTitle}>
+-            <h2 className="tk-title">{screen.formTitle}</h2>
+-            <Sheet
+-              form={intake}
+-              fields={intake.fields ?? screen.fields}
+-              label={screen.submit}
+-              title={screen.formTitle}
+-              offered
+-            />
+-          </section>
+-        )}
++        <IntakeCard screen={screen} />
+@@ -355,3 +405,38 @@
+-    </main>
+-  );
+-}
++    </Frame>
++  );
++}
++
++/**
++ * The intake alone, for a screen of its own. It reads the same desk as Desk and Inbox, so a
++ * draft, a selection and an answer survive a move between screens. Row answers and Retry
++ * show here as status lines.
++ */
++export function Intake() {
++  const screen = useData(desk.screen);
++  if (!screen) return <Loading part="desk-intake" />;
++
++  return (
++    <Frame part="desk-intake" screen={screen} intake inbox={false}>
++      <div className="tk-layout" data-solo>
++        <IntakeCard screen={screen} />
++      </div>
++    </Frame>
++  );
++}
++
++/**
++ * The inbox alone, for a screen of its own: search, rows, the selected action and its form.
++ * An answer or Retry of the intake shows here as a status line.
++ */
++export function Inbox() {
++  const screen = useData(desk.screen);
++  if (!screen) return <Loading part="desk-inbox" />;
++
++  return (
++    <Frame part="desk-inbox" screen={screen} intake={false} inbox>
++      <div className="tk-layout" data-solo>
++        <List screen={screen} />
++      </div>
++    </Frame>
++  );
++}
+--- /dev/null
++++ b/packages/ui/tests/parts.test.ts
+@@ -0,0 +1,161 @@
++import { createScope, operation, type Scope } from "@tinkered/core";
++import { ScopeProvider } from "@tinkered/react";
++import { createElement, type FunctionComponent } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { expect, test } from "vite-plus/test";
++import { z } from "zod/mini";
++
++import { desk } from "@tinkered/ui";
++import { command, type Ui } from "@tinkered/ui/contract";
++import { Desk, Inbox, Intake } from "@tinkered/ui/view";
++
++const note: Ui.Action = {
++  key: "note",
++  label: "Add note",
++  fields: [{ key: "text", label: "Note", type: "text", required: true }],
++};
++const pump: Ui.Row = {
++  id: "pump-7",
++  version: 1,
++  title: "Pump",
++  detail: "",
++  status: "open",
++  actions: [note],
++};
++const other: Ui.Row = { ...pump, id: "other-9", title: "Other", actions: [] };
++
++const server: {
++  rows: Ui.Row[];
++  read: () => Promise<Ui.Row[]>;
++  answer: () => Promise<Ui.Outcome>;
++} = {
++  rows: [],
++  read: async () => server.rows,
++  answer: async () => ({ kind: "done", message: "Saved" }),
++};
++
++const read = operation({
++  label: "parts.read",
++  input: z.null(),
++  run: async () => ({
++    title: "Purchases",
++    caption: "",
++    formTitle: "New request",
++    submit: "Send request",
++    listTitle: "Review",
++    fields: [{ key: "title", label: "Item", type: "text" as const, required: true }],
++    rows: await server.read(),
++  }),
++});
++
++const preview = operation({
++  label: "parts.preview",
++  input: z.record(z.string(), z.string()),
++  run: async () => [{ key: "title", label: "Item", type: "text" as const, required: true }],
++});
++
++const submit = operation({
++  label: "parts.submit",
++  input: command,
++  run: () => server.answer(),
++});
++
++/** One desk on one real scope, with a draft in the intake and a note open on the pump row. */
++async function open() {
++  server.rows = [pump, other];
++  server.read = async () => server.rows;
++  server.answer = async () => ({ kind: "done", message: "Saved" });
++  const team = desk({ read, preview, submit });
++  const scope = await createScope({ capsules: [team] }).ready;
++  await scope.run(team.refresh);
++  await scope.run(team.edit, { input: { form: "create", key: "title", value: "Desk lamp" } });
++  scope.run(team.pick, { input: { id: "pump-7", action: "note" } });
++  await scope.run(team.edit, { input: { form: "pump-7/note", key: "text", value: "Seal worn" } });
++  return { team, scope };
++}
++
++/** One screen, drawn from the scope. */
++function page(scope: Scope.Handle, screen: FunctionComponent) {
++  return renderToStaticMarkup(
++    createElement(ScopeProvider, { scope, children: createElement(screen) }),
++  );
++}
++
++/** How many times a piece of text is on the page. */
++function count(html: string, text: string) {
++  return html.split(text).length - 1;
++}
++
++test("the intake and the inbox draw on separate screens from one desk, keeping draft and selection", async () => {
++  const { scope } = await open();
++
++  const first = page(scope, Intake);
++  const inbox = page(scope, Inbox);
++  const again = page(scope, Intake);
++  const both = page(scope, Desk);
++
++  expect(count(first, 'value="Desk lamp"')).toBe(1);
++  expect(count(first, "Seal worn")).toBe(0);
++  expect(count(inbox, 'value="Seal worn"')).toBe(1);
++  expect(count(inbox, 'aria-pressed="true"')).toBe(1);
++  expect(count(inbox, "Desk lamp")).toBe(0);
++  expect(again).toBe(first);
++  expect(count(both, 'value="Desk lamp"')).toBe(1);
++  expect(count(both, 'value="Seal worn"')).toBe(1);
++  await scope.close();
++});
++
++test("the intake's named control and submit hook are the same on both screens", async () => {
++  const { team, scope } = await open();
++
++  await scope.run(team.edit, { input: { form: "create", key: "title", value: "Chair" } });
++  const alone = page(scope, Intake);
++  const both = page(scope, Desk);
++
++  const control = 'name="title" value="Chair"';
++  for (const html of [alone, both]) {
++    expect(count(html, control)).toBe(1);
++    expect(count(html, 'data-tk="intake-submit">Send request</button>')).toBe(1);
++  }
++  expect(count(both, 'data-tk="row-submit"')).toBe(1);
++  expect(count(alone, 'data-tk="row-submit"')).toBe(0);
++  await scope.close();
++});
++
++test("a needs answer and a lost row reply follow the person to each screen once", async () => {
++  const { team, scope } = await open();
++  server.answer = async () => ({ kind: "needs", field: "title", message: "Name the item" });
++  await scope.run(team.send, { input: "create" });
++  server.answer = () => Promise.reject(new Error("reply lost"));
++  await scope.run(team.send, { input: "pump-7/note" });
++
++  const screens = [page(scope, Intake), page(scope, Inbox), page(scope, Desk)];
++
++  for (const html of screens) {
++    expect(count(html, "Name the item")).toBe(1);
++    expect(count(html, ">Retry</button>")).toBe(1);
++  }
++  expect(count(screens[0] ?? "", 'aria-invalid="true"')).toBe(1);
++  expect(count(screens[1] ?? "", "New request: Name the item")).toBe(1);
++  await scope.close();
++});
++
++test("a read failure and a row that left the screen stay private on each screen", async () => {
++  const { team, scope } = await open();
++  server.answer = () => Promise.reject(new Error("reply lost"));
++  await scope.run(team.send, { input: "pump-7/note" });
++  server.rows = [other];
++  await scope.run(team.refresh);
++  server.read = () => Promise.reject(new Error("offline"));
++  await scope.run(team.refresh);
++
++  const screens = [page(scope, Intake), page(scope, Inbox), page(scope, Desk)];
++
++  for (const html of screens) {
++    expect(count(html, "Could not refresh.")).toBe(1);
++    expect(count(html, ">Retry</button>")).toBe(1);
++    expect(count(html, "Seal worn")).toBe(0);
++    expect(count(html, "Pump")).toBe(0);
++  }
++  await scope.close();
++});
+--- a/packages/ui/tinker.graph
++++ b/packages/ui/tinker.graph
+@@ -8,0 +9 @@
++view src/view.tsx#Again reads{} runs{desk.refresh}
+@@ -10 +11,5 @@
+-view src/view.tsx#Desk reads{desk.forms.get,desk.readFailed.get,desk.screen.get,desk.selected.get} runs{desk.refresh}
++view src/view.tsx#Desk reads{desk.screen.get} runs{}
++view src/view.tsx#Frame reads{desk.forms.get,desk.readFailed.get,desk.selected.get} runs{}
++view src/view.tsx#Inbox reads{desk.screen.get} runs{}
++view src/view.tsx#Intake reads{desk.screen.get} runs{}
++view src/view.tsx#IntakeCard reads{desk.forms.get} runs{}
+@@ -11,0 +17 @@
++view src/view.tsx#Loading reads{desk.readFailed.get} runs{}
+@@ -17 +23 @@
+-outside tests files{2} lines{453}
++outside tests files{3} lines{590}
