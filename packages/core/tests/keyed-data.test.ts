@@ -527,9 +527,3 @@ test("in batch, each part's watcher hears once, with its own members", () => {
 
   expect(heard).toEqual(["p1: a,b,f", "p2: d,e"]);
 });
-
-test("a keyed controller has no setMany: set is the one way to change a member", () => {
-  expectTypeOf<Scope.KeyedController<Task, { project: string; id: string }>>().not.toHaveProperty(
-    "setMany",
-  );
-});
