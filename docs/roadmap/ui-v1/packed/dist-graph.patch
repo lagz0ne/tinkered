@@ -1,0 +1,21 @@
+--- a/apps/requests/tinker.graph
++++ b/apps/requests/tinker.graph
+@@ -12,3 +12,3 @@
+ capsule team.live exports{} governs{} config{} hooks{start}
+-hook team.live#start reads{?} writes{?} runs{worklist.refresh} wraps{} uses{}
++hook team.live#start reads{?} writes{?} runs{?} wraps{} uses{}
+ outside . files{1} lines{18}
+--- a/apps/repair/tinker.graph
++++ b/apps/repair/tinker.graph
+@@ -11,3 +11,3 @@
+ capsule team.live exports{} governs{} config{} hooks{start}
+-hook team.live#start reads{?} writes{?} runs{worklist.refresh} wraps{} uses{}
++hook team.live#start reads{?} writes{?} runs{?} wraps{} uses{}
+ outside . files{1} lines{18}
+--- a/apps/cloud/tinker.graph
++++ b/apps/cloud/tinker.graph
+@@ -9,3 +9,3 @@
+ tasks.receive exits{value} faults{} reads{} writes{} calls{tasks.apply} uses{} tree{catch if ?: if tasks.apply ?: ?:} own{6} depth{2} reach{1} weight{48}
+-view cmds/client.tsx#Board reads{?,worklist.forms.get} runs{}
++view cmds/client.tsx#Board reads{?} runs{}
+ outside . files{1} lines{18}

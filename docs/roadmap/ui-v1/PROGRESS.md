@@ -9,6 +9,20 @@ The names of the exports stay open.
 The [trial](nested/README.md) supplies the tests and three apps.
 The package keeps the notes entries and one stylesheet.
 
+The [package check](packed/README.md) gives each app
+the same local tarball.
+The two default views use React.
+The headless check installs only the UI package and Zod.
+It reads the kit, the inspector and the correction check
+without either React package.
+
+The CLI checks the worklist source with no plain entries.
+Only the two notes installs run before a scope exists.
+Their names and reasons are in `packages/ui/tinker.json`.
+The app graph sees less through built types.
+The packed test pins the three changed lines.
+The app tests still run the reads and the live update hook.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

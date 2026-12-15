@@ -76,14 +76,16 @@ See the clouds leg for the runnable archive.
 A slash in an action key exposed a wrong-target bug in the draft.
 The [worklist trial](../roadmap/ui-v1/nested/README.md)
 fixes this with a row id and an action.
-Use that copy for the next view.
+Use the [package check](../roadmap/ui-v1/packed/README.md)
+for the next view.
 The three apps share one package.
 Only the cloud app draws its own view.
 Duke accepted ADR 0210 on 2026-12-15.
 Keep the package private and the public API open.
 Review the disconnect and read timeout limits before release.
 The UI branch includes the split proof.
-Check the built package with both tasks.
+Use the private package for the view swap.
+Keep the same app rules and the same tests.
 The screen check still needs a second view.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
@@ -152,9 +154,12 @@ to the Core names on 2026-12-12 10:22 UTC.
   `git push origin HEAD:main`.
 - A push to main cancels a bump's `ci` run.
   Check `gh run list` first.
-- A ui component in `src/` fails
-  `tinker check` with `tinker/plain`.
-  It passes as a package.
+- Run the CLI on the UI package too.
+  Only the two old notes install functions have
+  entries for work before a scope exists.
+  The worklist has no exception.
+  A packed app loses two names in its graph.
+  The packed check pins those lines.
 - A rebase changes the branch's shas.
   Name a commit by its subject.
 - The two scratch proofs are in `~/work/tmp`,
@@ -162,6 +167,15 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Build and install the private package in the sample apps.
+Run the agent and browser checks.
+
+```sh
+bash docs/roadmap/ui-v1/packed/check.sh --browser
+cd packages/ui
+node ../cli/dist/cli.mjs check
+```
 
 Restore and check the nested trial.
 
@@ -268,5 +282,5 @@ Keep the card in Review until the run passes.
 
 1. `mission road tinkered/ui-v1`.
 2. `docs/roadmap/ui-v1/PROGRESS.md`, the part
-   "Capsule scope with Fable".
+   "Private worklist", then "Capsule scope with Fable".
 3. Check the mission page before package work.

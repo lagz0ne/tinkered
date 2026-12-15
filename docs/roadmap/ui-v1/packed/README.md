@@ -1,0 +1,53 @@
+# Check the private worklist
+
+Run this from the repo root after `vp install`.
+Use the [trial tools](../nested/README.md), pnpm
+and a Node version with SQLite.
+
+```sh
+cd docs/roadmap/ui-v1/packed
+bash check.sh --browser
+```
+
+The script builds the package and packs it locally.
+It never publishes.
+It restores the [three apps](../nested/README.md)
+and moves the old UI out of the workspace.
+Each app installs the same tarball.
+Requests and repair import the stylesheet once.
+The board draws its own view.
+
+A separate app installs just the tarball and Zod.
+It imports the worklist and screen checks.
+The test fails if the view can resolve React
+or the Tinker React package there.
+
+The check compares the paths of the three installs.
+It checks the files in `dist` after each app.
+It runs the CLI, the app tests and the Vite builds.
+See `logs/screens.json` in the printed folder
+for what an agent can read without a browser.
+Leave off `--browser` to skip browser tests.
+
+## What the CLI can see
+
+The UI package checks its own source graph.
+An app sees the package through its built types.
+There the CLI reports an unknown name for two uses.
+
+- Requests and repair call `worklist.refresh`
+  in the live update hook.
+- The board reads `worklist.forms`.
+
+[These three lines](dist-graph.patch) pin that difference.
+The check never writes a new graph from the app.
+The browser checks cover live changes.
+The board tests check the drafts.
+
+## The board in two tabs
+
+The browser run starts a local server and stops it at exit.
+It checks changes in two tabs with a shared worker,
+then with a WebSocket.
+Each check uses its own room.
+The sample keeps tasks in memory.
