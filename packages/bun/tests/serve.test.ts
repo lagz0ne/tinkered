@@ -211,8 +211,16 @@ const goingAway = 1001;
 
 test("close with a tab open: the call in flight gets its answer, a later call is refused, and the socket closes with 1001 (#64)", async () => {
   const done = Promise.withResolvers<string>();
+  const started = Promise.withResolvers<void>();
   const socket = ws.server({ path: "/rpc", services: [swapApi] });
-  const wait = operation({ label: "wait.here", input: z.null(), run: () => done.promise });
+  const wait = operation({
+    label: "wait.here",
+    input: z.null(),
+    run: () => {
+      started.resolve();
+      return done.promise;
+    },
+  });
   const ticks = operation({
     label: "ticks.here",
     input: z.null(),
@@ -257,7 +265,7 @@ test("close with a tab open: the call in flight gets its answer, a later call is
     (e: { fault?: string; sent?: boolean }) => ({ fault: e.fault, sent: e.sent }),
   );
   const inFlight = tab.run(swapApi.wait, { input: null });
-  await new Promise((r) => setTimeout(r, 30));
+  await started.promise;
 
   // As `run` closes a server root at SIGTERM (ADR 0085): gracefully.
   const closed = app.close({ graceful: true });

@@ -135,6 +135,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **repo/tests-under-load** — three tests ran out of time in the landing gate on a busy box (12-15, load 44 on 8 cores). The box's perf lead asked for tests that wait for a state, or a longer limit.
+  The site's `play-nav` test and bun's `serve` 413 test hit Vitest's 5 s default. The `serve` close test (#64) slept 30 ms, then took its call as started.
+  Owner: issues-zero lead; an Opus reviewer reads the diff.
+  Next: a 20 s limit for the site's server tests and for bun's tests. The close test waits until its call has started.
+  Verify: the bun and site tests green on a busy box, and `vp check` green. The proof names the three red logs.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.

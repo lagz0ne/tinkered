@@ -60,6 +60,8 @@ export default defineConfig({
           root: at("."),
           include: ["tests/**/*.test.ts"],
           exclude: ["tests/browser/**", "**/node_modules/**", "tests/.gen-*/**"],
+          /** A busy box runs a test many times slower, and Vitest's 5 s default then fails it. */
+          testTimeout: 20_000,
         },
       },
       {

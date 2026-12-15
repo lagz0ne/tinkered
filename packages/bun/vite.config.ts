@@ -25,5 +25,7 @@ export default defineConfig({
     /** Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours). */
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**"],
     server: { deps: { inline: ["vite-plus"] } },
+    /** A busy box runs a test many times slower, and Vitest's 5 s default then fails it. */
+    testTimeout: 20_000,
   },
 });
