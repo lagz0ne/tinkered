@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { createScope, operation, tag } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod/mini";
@@ -240,10 +242,11 @@ test("an answer that waits for the newest read answers closed when the scope clo
 
   const out = scope.run(team.send, { input: root });
   for (let tick = 0; tick < 50 && fake.reads < 2; tick += 1) await Promise.resolve();
+  expect(fake.reads).toBe(2);
   fake.read = newer.promise;
   const live = scope.run(team.refresh);
   older.open(screen);
-  for (let tick = 0; tick < 50; tick += 1) await Promise.resolve();
+  await setImmediate();
   const closing = scope.close();
   newer.open(screen);
   await closing;

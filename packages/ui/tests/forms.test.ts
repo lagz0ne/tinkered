@@ -357,7 +357,7 @@ test("a preview that lands while a request is out stays on the form after the an
   await scope.close();
 });
 
-test("a request out locks only the other actions of its own row", async () => {
+test("a request out leaves a nested create and other rows free", async () => {
   const slow = hold<Ui.Outcome>();
   const { team, scope } = await open({
     answer: (sent) => (sent.id === "r1" ? slow.promise : Promise.resolve(done)),
