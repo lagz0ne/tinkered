@@ -189,13 +189,24 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- No issue is open (2026-12-15, 10:43 UTC).
+- No issue is open (2026-12-15, 15:48 UTC).
+- No stream is open in the ledger, and no
+  background job runs.
+- The lead moves to Mission's daemon on
+  2026-12-15. The lead of `mission/embed`
+  passed on the human's yes. The move ends
+  the sweep heartbeat: make it again, as
+  "The sweep heartbeat" below says.
 - The review's leftovers for #136 are the
   Ready card `site/telemetry-loop-error`.
 - Another lead (`core-react-review`) pushes
   Core and React fixes to main often, with
   no changelog entry. A fix of theirs that
   lands after 0.48.1 waits for a release.
+  At 15:48 UTC on 2026-12-15, main held only
+  `packages/ui` work and docs after the
+  0.48.1 bump (`16566301`). That package
+  belongs to the mission `tinkered/ui-v1`.
 - A push on top of a bump stops the bump's
   `ci` run. Check the release after each
   bump.
@@ -212,6 +223,9 @@ In the ledger:
   in its `app/src/paseo/feed.ts`. It can
   drop that with 0.48.0.
 - The sweep heartbeat runs every 6 hours.
+- Old worktrees in the hub folder can go
+  (`git worktree list`). Keep `wt-docs`: the
+  board and handoff commits start there.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
   browser tests (`wtpl/browser-before.log`).
@@ -242,12 +256,14 @@ In the ledger:
 
 ## Next steps
 
+1. Make the sweep heartbeat again: "The sweep
+   heartbeat", under "How".
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
-2. The open issues, in the order of "In
+1. The open issues, in the order of "In
    flight".
-3. `core/async-dep-words` is Ready: the second
+1. `core/async-dep-words` is Ready: the second
    asker of a core feedback row.
 
 ## Waiting on the human
@@ -332,8 +348,16 @@ See the ask legs: `mission road tinkered/issues-zero`.
   the next push. It expects `ECONNREFUSED` in
   the text.
 - The template `lagz0ne/tinker-app` is on Tinker
-  0.46 (v0.30.1). A clone is in the hub folder
+  0.46 (v0.30.2). A clone is in the hub folder
   under `tinker-app/`.
+- `gh` holds two accounts here, and the active
+  one is not the repo owner's. Do not switch
+  it. Set `GH_TOKEN` inside each command, from
+  `gh auth token --user <owner>`. Never print
+  the token.
+- `gh run list --commit` needs the full sha.
+  A stream's check with a short sha never
+  passes.
 - A push from that clone needs the owner's
   name in the URL, as the main checkout's
   remote has it. Without it git takes another
@@ -370,6 +394,57 @@ One command with the tools on PATH:
 offload --timeout 40min -- \
   bash -c "$(cat $D/with-tools.sh)" _ \
   'vp check'
+```
+
+A push to main, from a worktree whose HEAD
+is the commit to land:
+
+```bash
+bash $D/push-land.sh <worktree> > push.log 2>&1
+```
+
+- It waits until no push run is in progress.
+- It stops when the last `ci` or `mutation`
+  run is red, or a "main is red" issue is open.
+- It pushes `HEAD:main` and watches the runs.
+- Exit 20 means main stayed busy for 50 min.
+  Run it again.
+
+A release:
+
+1. `node scripts/bump.mjs <version>`.
+1. A `## <version>` section in `CHANGELOG.md`.
+1. One commit, `release <version>`.
+1. The gate, then `push-land.sh`.
+1. `bash $D/watch-npm.sh <version>` waits for
+   all six packages on npm.
+
+### The sweep heartbeat
+
+A heartbeat belongs to its lead. It ends
+when the lead is archived, so each new lead
+makes it again (`create_heartbeat`).
+
+- Name: `tinkered/issues-zero · sweep`
+- Cron: `23 */6 * * *`
+- Timezone: UTC
+- Prompt: the text below, as one line. Join
+  the lines with one space.
+
+```text
+Heartbeat (not the human): the sweep of
+tinkered/issues-zero, as
+docs/missions/issues-zero.md says.
+1. `gh issue list --state open`: a new issue
+gets a leg and goes through
+docs/issue-triage.md.
+2. `mission ledger tinkered/issues-zero
+--verify`: close each stream whose check
+passes.
+3. A fix on main with no release: bump.
+4. A new comment on an open issue: answer it
+or act on it.
+Report only what changed.
 ```
 
 ## Start here
