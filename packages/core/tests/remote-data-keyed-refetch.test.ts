@@ -362,3 +362,32 @@ test("a new answer frees the next poll even when an older load is still running"
 
   expect(titles(part.get())).toEqual(["quiet"]);
 });
+
+test("a newer answer wins while invalidate waits for every overlapping load", async () => {
+  const app = await boot();
+  const part = watch(app.tab, board.tasks.where({ project: "p1" }));
+  await until(() => part.get().length > 0);
+  const refresh = () => app.tab.run(board.invalidate, { input: { tasks: { project: "p1" } } });
+
+  let done = false;
+  const first = app.hold();
+  const oldest = refresh().then(() => {
+    done = true;
+  });
+  await until(() => app.asked.length === 2);
+  const second = app.hold();
+  const middle = refresh();
+  await until(() => app.asked.length === 3);
+
+  app.rows.set("p1/a", { project: "p1", id: "a", title: "latest" });
+  await refresh();
+  first();
+  await app.pass(0);
+  expect(done).toBe(false);
+  expect(titles(part.get())).toEqual(["latest"]);
+
+  second();
+  await Promise.all([oldest, middle]);
+  expect(titles(part.get())).toEqual(["latest"]);
+  part.stop();
+});

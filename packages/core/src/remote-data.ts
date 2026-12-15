@@ -1,7 +1,7 @@
 import { isError, raise } from "./errors";
 import { capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
-import { keyText, readTexts } from "./key-text";
+import { keyText, matches, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
 import type { RpcFault } from "./rpc";
 import * as z from "./rpc-shape";
@@ -137,16 +137,15 @@ type Heard = (asked?: Promise<void>) => void;
 
 /** A client's ask in flight, and the asks that started after it and share members with it. */
 type Asking = {
+  readonly at: string;
   readonly ask: Ask;
-  readonly later: Asking[];
-  /** Set when a server signal asked for it: the meta the signal came with. */
-  readonly signalled?: { readonly meta?: Record<string, string> };
+  later: Asking[];
   due?: boolean;
-  done?: Promise<void>;
+  done?: Promise<void> | undefined;
 };
 
 /** What a server reader has to ask after one pass: one member, or its whole part. */
-type Pass = { readonly at: string; readonly dirty: Map<string, Ask> };
+type Pass = { readonly at: string; dirty: Ask };
 
 /** `invalidate`'s input: a part (or a key) for each keyed key named; `{}` for a plain key. */
 type Dirty<D> = {
@@ -172,9 +171,7 @@ const partSlot = (key: string, ask: Ask): string =>
 
 /** Whether a member's key is in an asked part. */
 const holds = (ask: Ask, key: Data.Key): boolean =>
-  ask.read === "of"
-    ? textOf(ask.part) === textOf(key)
-    : Object.keys(ask.part).every((f) => Object(key)[f] === Object(ask.part)[f]);
+  ask.read === "of" ? textOf(ask.part) === textOf(key) : matches(key, ask.part);
 
 /** Whether a value is a key or a part: a string, or a flat object whose fields hold a string,
  * a finite number, a boolean or `null` (ADR 0202). */
@@ -209,12 +206,10 @@ const narrowed = (reader: Ask, dirty: Data.Key): Ask | undefined => {
   if (typeof dirty === "string" || typeof was === "string") {
     return was === dirty ? reader : undefined;
   }
+  if (matches(was, dirty)) return reader;
   const part = { ...was, ...dirty };
+  if (reader.read === "of" || !matches(part, was)) return undefined;
 
-  if (textOf(part) === textOf(was)) return reader;
-  if (reader.read === "of" || Object.keys(was).some((f) => was[f] !== part[f])) {
-    return undefined;
-  }
   // A window asks again whole: only the store knows which members are in it (ADR 0139 2).
   return reader.window ? reader : { read: "where", part };
 };
@@ -285,8 +280,8 @@ type Push = (value: unknown, meta?: Record<string, string>) => void;
 
 /** What a serving root keeps: each cell's root controller, and who watches each slot. */
 type Served = {
-  roots: Map<string, Scope.DataController<unknown>>;
-  copies: Map<string, Scope.DataController<unknown>>;
+  roots: Record<string, Scope.DataController<unknown>>;
+  copies: Record<string, Scope.DataController<unknown>>;
   /** By slot: a plain key, or a keyed key's part. */
   watchers: Map<string, Map<Push, () => void>>;
   /** A keyed key's slots in use: the part each one reads. */
@@ -366,13 +361,15 @@ const steps = resource({
 
     /** Serve: the app writes the cells; this root holds them. */
     const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
-      const roots = new Map(def.keys.map((key) => [key, load(def.cells[key]!, meta)] as const));
-      const copies = new Map(def.keys.map((key) => [key, load(def.made[key]!, meta)] as const));
+      const controls = (cells: Cells) =>
+        Object.fromEntries(def.keys.map((key) => [key, load(cells[key]!, meta)] as const));
+      const roots = controls(def.cells);
+      const copies = controls(def.made);
       for (const key of def.keys) {
-        const now = roots.get(key)!.get();
+        const now = roots[key]!.get();
         if (def.keyed.has(key)) {
-          (copies.get(key) as unknown as Keyed).adopt(now as readonly unknown[]);
-        } else copies.get(key)!.set(now);
+          (copies[key] as unknown as Keyed).adopt(now as readonly unknown[]);
+        } else copies[key]!.set(now);
       }
 
       const loads = config.load.present ? config.load.value : {};
@@ -396,21 +393,24 @@ const steps = resource({
       return next();
     };
 
-    /** Joins one watcher to a slot until its `closed` aborts; `last` runs when the slot's last
-     * watcher leaves. Resolves when this watcher leaves. */
-    const joinAt = (
+    /** Join before the first push. A keyed stream signals at once. A plain stream
+     * sends the current value after the watch operation returns to rpc. */
+    const watch = async (
       own: Served,
-      at: string,
+      key: string,
       out: { send: Push; closed: AbortSignal },
-      last?: () => void,
+      ask: Ask | null,
     ) => {
+      const at = ask ? partSlot(key, ask) : key;
+      if (ask) own.parts.set(at, ask);
+
       const set = own.watchers.get(at) ?? new Map<Push, () => void>();
       own.watchers.set(at, set);
-      return new Promise<void>((done) => {
+      const ended = new Promise<void>((done) => {
         const end = () => {
           if (set.delete(out.send) && set.size === 0) {
             own.watchers.delete(at);
-            last?.();
+            own.parts.delete(at);
           }
           done();
         };
@@ -418,35 +418,7 @@ const steps = resource({
         if (out.closed.aborted) end();
         else out.closed.addEventListener("abort", end, { once: true });
       });
-    };
-
-    /** A plain key's value now: read at once, at the join, and handed back after an await. That
-     * await keeps the order the old `valueOf` gave: the stream's first push goes out after the
-     * watch op has returned to rpc, not inside its run. */
-    const valueNow = async (own: Served, key: string) => own.roots.get(key)!.get();
-
-    /** A plain key's stream, as rpc runs it: the value now, then each write. Join first, then
-     * read: a write that lands meanwhile is pushed, not lost. */
-    const watch = async (own: Served, key: string, out: { send: Push; closed: AbortSignal }) => {
-      const ended = joinAt(own, key, out);
-      out.send(await valueNow(own, key));
-      return ended;
-    };
-
-    /**
-     * A keyed key's stream, as rpc runs it: the reader joins its part, then the first signal asks
-     * for the part now. Join first, then signal: a write after the join signals again.
-     */
-    const watchPart = (
-      own: Served,
-      key: string,
-      ask: Ask,
-      out: { send: Push; closed: AbortSignal },
-    ) => {
-      const at = partSlot(key, ask);
-      own.parts.set(at, ask);
-      const ended = joinAt(own, at, out, () => own.parts.delete(at));
-      out.send(ask);
+      out.send(ask ?? (await own.roots[key]!.get()));
       return ended;
     };
 
@@ -467,7 +439,7 @@ const steps = resource({
 
       // Core does not sort: a window needs the store's load (ADR 0139 2).
       if (ask.window) raise("MissingConfig", { label: name, key: "load" });
-      const root = own.roots.get(key) as unknown as Keyed;
+      const root = own.roots[key] as unknown as Keyed;
       if (ask.read === "where") return root.where(ask.part as never).get();
 
       const member = root.of(ask.part).get();
@@ -477,41 +449,43 @@ const steps = resource({
     /** Sends each reader of this pass one signal: the one member it must ask for, or, when more
      * than one share of its part is dirty, its whole part (ADR 0138 11). */
     const flush = (own: Served) => {
-      const pass = [...own.pass];
+      const pass = own.pass;
       const sent = own.sent;
-      own.pass.clear();
+      own.pass = new Map();
       own.sent = undefined;
       for (const [push, { at, dirty }] of pass) {
         if (!own.watchers.get(at)?.has(push)) continue; // it left during the pass
 
-        push(dirty.size === 1 ? [...dirty.values()][0] : own.parts.get(at), sent);
+        push(dirty, sent);
       }
     };
 
     /** Marks a share of one reader's part dirty in this pass; the pass ends at the next
      * microtask, so the writes of one call make one pass. */
-    const mark = (own: Served, at: string, push: Push, dirty: Ask) => {
-      if (own.pass.size === 0) queueMicrotask(() => flush(own));
-      const pass = own.pass.get(push) ?? { at, dirty: new Map<string, Ask>() };
-      own.pass.set(push, pass);
-      pass.dirty.set(partSlot("", dirty), dirty);
+    const mark = (own: Served, at: string, dirty: Ask) => {
+      for (const push of own.watchers.get(at)!.keys()) {
+        if (!own.pass.size) queueMicrotask(() => flush(own));
+        const pass = own.pass.get(push);
+        if (!pass) own.pass.set(push, { at, dirty });
+        else if (partSlot("", pass.dirty) !== partSlot("", dirty)) pass.dirty = own.parts.get(at)!;
+      }
     };
 
     /**
      * A set on a served keyed cell marks its member dirty for each reader that holds it: a
-     * lookup of 2^d slots. A change that is not one set (a preset, a whole list) marks every
+     * lookup of matching slots. A change that is not one set (a preset, a whole list) marks every
      * part of the key dirty.
      */
     const changed = (own: Served, key: string, member: Data.Key | undefined) => {
       const slots =
         member === undefined
           ? [...own.parts.keys()].filter((at) => at.startsWith(`${key}\u0000`))
-          : readTexts(name, member, `${key}\u0000`);
+          : readTexts(name, member, own.parts, `${key}\u0000`);
+      const dirty: Ask | undefined =
+        member === undefined ? undefined : { read: "of", part: member };
       for (const at of slots) {
         const whole = own.parts.get(at);
-        for (const push of own.watchers.get(at)?.keys() ?? []) {
-          mark(own, at, push, member === undefined ? whole! : { read: "of", part: member });
-        }
+        if (whole) mark(own, at, dirty ?? whole);
       }
     };
 
@@ -520,9 +494,7 @@ const steps = resource({
     const dirtyOn = (own: Served, key: string, dirty: Data.Key) => {
       for (const [at, part] of own.parts) {
         const share = at.startsWith(`${key}\u0000`) ? narrowed(part, dirty) : undefined;
-        if (share === undefined) continue;
-
-        for (const push of own.watchers.get(at)!.keys()) mark(own, at, push, share);
+        if (share) mark(own, at, share);
       }
     };
 
@@ -696,9 +668,8 @@ const steps = resource({
        * does, keeps its fault until a trigger. */
       const stand = (asked: Ask, now: PartState, member?: boolean) => {
         if (signal.aborted) return;
-        for (const j of joined.values()) {
-          if ((j.rides ?? j).wake) continue;
-          if (reaches(asked, j.ask, member)) states.set({ ...now, at: partSlot(key, j.ask) });
+        for (const [at, j] of joined) {
+          if (!(j.rides ?? j).wake && reaches(asked, j.ask, member)) states.set({ ...now, at });
         }
       };
       /** Whether `stand` reaches a part in use. A window reaches only itself (ADR 0139 2). */
@@ -715,11 +686,11 @@ const steps = resource({
       /** One ask (ADR 0137 3). A later ask that shares members with it is fresher for them: this
        * answer leaves them to that one, and this ask resolves after it. Never rejects: a fault
        * goes to `board.faults`. */
-      const ask = (asked: Ask, signalled?: { meta?: Record<string, string> }): Promise<void> => {
-        const entry: Asking = { ask: asked, later: [], signalled };
+      const ask = (asked: Ask, taken?: Taken): Promise<void> => {
+        const entry: Asking = { at: partSlot(key, asked), ask: asked, later: [] };
         for (const p of pending) if (shares(p.ask, asked)) p.later.push(entry);
         pending.add(entry);
-        entry.done = settle(entry);
+        entry.done = settle(entry, taken);
         return entry.done;
       };
 
@@ -731,23 +702,20 @@ const steps = resource({
         if (entry.due && !owner.stop.signal.aborted) void ask(entry.ask);
       };
 
-      const settle = async (entry: Asking): Promise<void> => {
-        const owner = every ? joined.get(partSlot(key, entry.ask)) : undefined;
+      const settle = async (entry: Asking, taken?: Taken): Promise<void> => {
+        const owner = every ? joined.get(entry.at) : undefined;
         if (owner) owner.load = entry;
 
         const { read, part } = entry.ask;
         const newer = (k: Data.Key) => entry.later.some((l) => holds(l.ask, k));
         // A signal's ask runs under the reader's process span, which links the pass's send span.
-        const taken = entry.signalled && { ask: entry.ask, meta: entry.signalled.meta };
         const got = await Promise.resolve()
           .then(() =>
-            taken
-              ? run(def.takes[key]!, { input: taken }, reading as never)
-              : run(
-                  def.wire[`${key}.ask`] as never,
-                  { input: entry.ask } as never,
-                  reading as never,
-                ),
+            run(
+              (taken ? def.takes[key] : def.wire[`${key}.ask`]) as never,
+              { input: taken ?? entry.ask } as never,
+              reading as never,
+            ),
           )
           .then(
             (members) => () => {
@@ -763,7 +731,12 @@ const steps = resource({
         }
 
         finish(owner, entry);
-        await Promise.all(entry.later.map((l) => l.done));
+        await Promise.all(entry.later.splice(0).map((l) => l.done));
+        /** Keep each wait and one marker per finished part. */
+        for (const p of pending) {
+          if (p.later.includes(entry)) p.later = p.later.filter((l) => l.done || l.at !== entry.at);
+        }
+        entry.done = undefined;
       };
 
       /**
@@ -851,7 +824,7 @@ const steps = resource({
             if (signal.aborted) signals.stop();
             try {
               for await (const dirty of signals) {
-                heard(ask(dirty, { meta: signals.meta }));
+                heard(ask(dirty, { ask: dirty, meta: signals.meta }));
               }
             } finally {
               signals = undefined;
@@ -969,7 +942,6 @@ const steps = resource({
     return {
       serveStart,
       watch,
-      watchPart,
       answerPart,
       changed,
       /** `invalidate`: signal the readers on a serving root; ask again on a reading root. A
@@ -1009,19 +981,24 @@ export function remoteData<const D extends Cells>(cells: D) {
 
   // The wire: one rpc stream key per cell. Values cross as they are; the cell's parse checks them
   // on the client, where a misfit is a fault the key shows (`invalid`), not a broken stream.
-  const wire = rpc(
-    Object.fromEntries(
-      keys.flatMap((key): [string, Contract][] =>
-        keyed.has(key)
-          ? [
-              [key, { mode: "stream" as const, input: askShape, output: z.unknown() }],
-              [`${key}.ask`, { mode: "reply" as const, input: askShape, output: z.unknown() }],
-            ]
-          : [[key, { mode: "stream" as const, input: z.null(), output: z.unknown() }]],
-      ),
-    ),
-    { label: name },
-  ) as unknown as Wire &
+  const routes = <T>(
+    watch: (key: string, input: typeof askShape | ReturnType<typeof z.null>) => T,
+    ask: (key: string) => T,
+  ) =>
+    keys.flatMap((key): [string, T][] =>
+      keyed.has(key)
+        ? [
+            [key, watch(key, askShape)],
+            [key + ".ask", ask(key)],
+          ]
+        : [[key, watch(key, z.null())]],
+    );
+
+  const contracts = routes<Contract>(
+    (_, input) => ({ mode: "stream", input, output: z.unknown() }),
+    () => ({ mode: "reply", input: askShape, output: z.unknown() }),
+  );
+  const wire = rpc(Object.fromEntries(contracts), { label: name }) as unknown as Wire &
     ((values: unknown) => Capsule.Installable) & {
       readonly answer: Answer;
       readonly stream: Stream;
@@ -1092,39 +1069,21 @@ export function remoteData<const D extends Cells>(cells: D) {
 
   /** Each key's stream, as rpc runs it on the server: the value now, then each write. */
   const implement = Object.fromEntries(
-    keys.flatMap((key): [string, unknown][] =>
-      keyed.has(key)
-        ? [
-            [
-              key,
-              operation({
-                label: `${name}.watch`,
-                input: askShape,
-                depends: { out: channel, own: state, s: steps },
-                run: ({ out, own, s }, { input }) => s.watchPart(own!, key, input, out),
-              }),
-            ],
-            [
-              `${key}.ask`,
-              operation({
-                label: `${name}.ask`,
-                input: askShape,
-                depends: { own: state, s: steps },
-                run: ({ own, s }, { input, signal }) => s.answerPart(def, own!, key, input, signal),
-              }),
-            ],
-          ]
-        : [
-            [
-              key,
-              operation({
-                label: `${name}.watch`,
-                input: z.null(),
-                depends: { out: channel, own: state, s: steps },
-                run: ({ out, own, s }) => s.watch(own!, key, out),
-              }),
-            ],
-          ],
+    routes<unknown>(
+      (key, input) =>
+        operation({
+          label: `${name}.watch`,
+          input,
+          depends: { out: channel, own: state, s: steps },
+          run: ({ out, own, s }, { input }) => s.watch(own!, key, out, input),
+        }),
+      (key) =>
+        operation({
+          label: `${name}.ask`,
+          input: askShape,
+          depends: { own: state, s: steps },
+          run: ({ own, s }, { input, signal }) => s.answerPart(def, own!, key, input, signal),
+        }),
     ),
   );
 
@@ -1134,7 +1093,7 @@ export function remoteData<const D extends Cells>(cells: D) {
     depends: { own: state },
     run: ({ own }) => {
       for (const set of own?.watchers.values() ?? []) {
-        for (const end of Array.from(set.values())) end();
+        for (const end of set.values()) end();
       }
     },
   });
@@ -1208,7 +1167,7 @@ export function remoteData<const D extends Cells>(cells: D) {
     if (member === undefined) return;
     write.next();
     const now = mine.of(member).get();
-    const at = served.roots.get(key) as unknown as Keyed;
+    const at = served.roots[key] as unknown as Keyed;
     held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
     return true;
   };
@@ -1217,18 +1176,18 @@ export function remoteData<const D extends Cells>(cells: D) {
    * marks its member dirty for the readers that hold it. */
   const root = (served: Served, key: string, value: unknown, s: Steps) => {
     if (!keyed.has(key)) {
-      served.roots.get(key)!.set(value);
-      served.copies.get(key)!.set(value);
+      served.roots[key]!.set(value);
+      served.copies[key]!.set(value);
       return;
     }
 
     const list = value as readonly unknown[];
-    const control = served.roots.get(key) as unknown as Keyed;
+    const control = served.roots[key] as unknown as Keyed;
     // With a load the store is the truth: a set marks its member dirty, and nothing is kept.
     if (served.loads[key]) return s.changed(served, key, control.step(list));
 
     s.changed(served, key, control.adopt(list));
-    (served.copies.get(key) as unknown as Keyed).adopt(list);
+    (served.copies[key] as unknown as Keyed).adopt(list);
   };
 
   // Pushes follow OTel messaging: the server runs `remoteData.send` (a producer span) per write;
@@ -1373,7 +1332,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       const watched: StatusKey = { at: partSlot(key, read), [holding]: { key, read } };
       return states.of(watched);
     },
-    addresses: keys.flatMap((key) => (keyed.has(key) ? [key, `${key}.ask`] : [key])),
+    addresses: contracts.map(([address]) => address),
     // A cell with no label says nothing: the transport then names the board, "remoteData".
     names: (address: string) => cells[address.replace(/\.ask$/, "")]?.label.replace(/^anon$/, ""),
     answer: wire.answer,

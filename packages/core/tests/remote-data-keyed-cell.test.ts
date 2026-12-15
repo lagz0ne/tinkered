@@ -779,3 +779,15 @@ test("a clash names the cell by its label: an ask address finds its cell, no lab
     await clash([...plain.map((b) => b({ serve: true })), memory.server({ services: plain })]),
   ).toEqual({ address: "count", services: ["remoteData", "remoteData"] });
 });
+
+test("a plain address cannot hide a keyed ask on the same board", async () => {
+  const service = remoteData({ tasks, "tasks.ask": data({ initial: 0 }) });
+  const failed = await createScope({
+    capsules: [service({ serve: true }), memory.server({ services: [service] })],
+  }).ready.then(
+    (scope) => scope.close(),
+    (error: unknown) => error,
+  );
+
+  expect(failed).toMatchObject({ kind: "DuplicateAddress", payload: { address: "tasks.ask" } });
+});

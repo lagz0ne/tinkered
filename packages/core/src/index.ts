@@ -1,7 +1,7 @@
 import { isError, makeError, raise } from "./errors";
 import { causesOf, closeOrigin, failureKind, originOf, raiseFrom, stampOrigin } from "./errors";
 import type { Origin, RunResult } from "./errors";
-import { keyText, readTexts } from "./key-text";
+import { keyText, matches, readTexts } from "./key-text";
 import type { presetSym } from "./preset-symbol";
 import { refusedBrand } from "./refused-symbol";
 import { streamKeys } from "./stream-keys";
@@ -2955,6 +2955,11 @@ function addWork(layer: Layer, work: Promise<unknown>): void {
 function addDefer(layer: Layer, entry: DeferEntry): void {
   if (layer.hooks === NO_DEFERS) layer.hooks = [];
   layer.hooks.push(entry);
+}
+
+/** A live part or build owns its hook until the layer seals. */
+function removeDefer({ hooks }: Layer, entry: DeferEntry): void {
+  hooks.splice(hooks.indexOf(entry), 1);
 }
 
 /** Every abort reason we mint carries this brand, so a rejection can be recognized as one of OUR
@@ -8473,8 +8478,9 @@ type KeyedIndex = {
 /** One part in use under a keyed controller: how it reads a value, its watchers, and the answer
  * they last saw. */
 type KeyedRead = {
+  readonly part: Data.Key | undefined;
+  readonly window: KeyWindow | undefined;
   readonly at: (value: readonly unknown[]) => unknown;
-  readonly many: boolean;
   readonly reader: Data.Reader<unknown>;
   readonly watchers: Set<Watcher>;
   prev: unknown;
@@ -8492,11 +8498,11 @@ type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) 
 class KeyedSpec {
   static readonly indexes = new WeakMap<object, KeyedIndex>();
   static last = 0;
-  readonly label: string;
-  readonly key: (member: unknown) => Data.Key;
-  readonly parse: Data.Parse<unknown> | undefined;
-  readonly eq: (a: unknown, b: unknown) => boolean;
-  readonly empty: readonly unknown[];
+  declare readonly label: string;
+  declare readonly key: (member: unknown) => Data.Key;
+  declare readonly parse: Data.Parse<unknown> | undefined;
+  declare readonly eq: (a: unknown, b: unknown) => boolean;
+  declare readonly empty: readonly unknown[];
   constructor(
     label: string,
     key: (member: unknown) => Data.Key,
@@ -8540,12 +8546,6 @@ class KeyedSpec {
     return new KeyedControl(this, inner, layer);
   }
 
-  /** Whether a member's key is in a `where` part: each field of the part is equal. */
-  holds(slot: KeyedSlot, part: Data.Key): boolean {
-    const key = slot.key as Record<string, unknown>;
-    return Object.keys(part).every((f) => key[f] === (part as Record<string, unknown>)[f]);
-  }
-
   text(key: Data.Key): string {
     return keyText(this.label, key);
   }
@@ -8578,24 +8578,22 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       : control.where(read.part as never, read.window);
   }
 
-  private spec: KeyedSpec;
-  private inner: Scope.DataController<unknown>;
+  declare private spec: KeyedSpec;
+  declare private inner: Scope.DataController<unknown>;
   private parts: Map<string, KeyedRead> | undefined;
   private stop: (() => void) | undefined;
   /** The id of the value the parts last saw. */
-  private seen: number;
-  private root: object;
+  declare private seen: number;
+  declare private root: object;
   /** The controller's own layer, for the open check in {@link KeyedControl.join}. The plain
    * controller's closure holds it already, so this pins nothing more after close. */
-  private layer: Layer;
+  declare private layer: Layer;
   constructor(spec: KeyedSpec, inner: Scope.DataController<unknown>, layer: Layer) {
     this.spec = spec;
     this.inner = inner;
     this.root = rootOf(layer);
     this.layer = layer;
 
-    this.parts = undefined;
-    this.stop = undefined;
     this.seen = 0;
   }
 
@@ -8610,17 +8608,11 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   set(member: unknown): void {
     const next = admit(this.spec.label, this.spec.parse, member);
     const key = this.spec.key(next);
-    this.put(this.spec.text(key), key, next);
+    this.put(key, { key, member: next });
   }
 
   delete(key: Data.Key): void {
-    const text = this.spec.text(key);
-    const index = this.spec.indexOf(this.get());
-    if (!index.slots.has(text)) return;
-
-    const slots = new Map(index.slots);
-    slots.delete(text);
-    this.inner.set(this.spec.store(slots, index.id, key));
+    this.put(key);
   }
 
   of(key: Data.Key): Data.Reader<unknown> {
@@ -8644,15 +8636,18 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
             const slot = index.slots.get(t);
             return slot ? [slot.member] : [];
           })
-      : (index: KeyedIndex) =>
-          [...index.slots.values()]
-            .filter((slot) => this.spec.holds(slot, key))
-            .map((slot) => slot.member);
+      : (index: KeyedIndex) => {
+          const members: unknown[] = [];
+          for (const slot of index.slots.values()) {
+            if (matches(slot.key, key)) members.push(slot.member);
+          }
+          return members;
+        };
     return this.reader("where", key, window, text, (value) => {
       if (!value.length) return NO_ITEMS;
       const index = this.spec.indexOf(value);
       const kept = index.where?.get(text);
-      if (kept !== undefined) return kept;
+      if (kept) return kept;
 
       const found = find(index);
       if (!found.length) return NO_ITEMS;
@@ -8683,7 +8678,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     // A window's answer is its list. A member it leaves out may still be in the store, so it
     // goes only when the window is empty: then the part is empty too.
     if (window) this.list(this.windowText(part, window), [...given.keys()]);
-    if (!window || !given.size) this.drop(slots, index, read, part, given, keep);
+    if (!window || !given.size) this.drop(slots, read, part, given, keep);
 
     for (const [at, slot] of given) {
       const old = slots.get(at);
@@ -8707,20 +8702,22 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     return key;
   }
 
-  private put(text: string, key: Data.Key, member: unknown): void {
+  /** Set or delete one member. An unchanged slot keeps the old list. */
+  private put(key: Data.Key, slot?: KeyedSlot): void {
+    const text = this.spec.text(key);
     const index = this.spec.indexOf(this.get());
     const old = index.slots.get(text);
-    if (old !== undefined && this.spec.eq(old.member, member)) return;
+    if (slot ? old && this.spec.eq(old.member, slot.member) : !old) return;
 
     const slots = new Map(index.slots);
-    slots.set(text, { key, member });
+    if (slot) slots.set(text, slot);
+    else slots.delete(text);
     this.inner.set(this.spec.store(slots, index.id, key));
   }
 
   /** Drops each member of a part that an answer left out, unless `keep` holds its key. */
   private drop(
     slots: Map<string, KeyedSlot>,
-    index: KeyedIndex,
     read: "of" | "where",
     part: Data.Key,
     given: Map<string, KeyedSlot>,
@@ -8732,11 +8729,11 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     if (read === "of") {
       // An `of` part is one slot, found by its text: no pass over the members.
       const text = this.spec.text(part);
-      gone(text, index.slots.get(text));
+      gone(text, slots.get(text));
       return;
     }
 
-    for (const [at, slot] of index.slots) if (this.spec.holds(slot, part)) gone(at, slot);
+    for (const [at, slot] of slots) if (matches(slot.key, part)) gone(at, slot);
   }
 
   /** Keeps a window's member keys as text, or drops them when it has none. */
@@ -8762,7 +8759,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     at: (value: readonly unknown[]) => unknown,
   ): Data.Reader<unknown> {
     const joined = this.parts?.get(text);
-    if (joined !== undefined) return joined.reader;
+    if (joined) return joined.reader;
 
     const reader: Data.Reader<unknown> = {
       get: () => at(this.get()),
@@ -8788,16 +8785,24 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
     const parts = (this.parts ??= new Map());
     let entry = parts.get(text);
-    const first = entry === undefined;
-    if (entry === undefined) {
+    const first = !entry;
+    if (!entry) {
       const prev = at(this.get());
-      entry = { at, many: read === "where", reader, watchers: new Set(), prev, leave: undefined };
+      entry = {
+        part: read === "where" ? part : undefined,
+        window,
+        at,
+        reader,
+        watchers: new Set(),
+        prev,
+        leave: undefined,
+      };
       parts.set(text, entry);
     }
 
     const watcher: Watcher = { fn };
     entry.watchers.add(watcher);
-    if (this.stop === undefined) {
+    if (!this.stop) {
       this.seen = this.spec.indexOf(this.get()).id;
       this.stop = this.watch(() => this.wake());
     }
@@ -8831,12 +8836,12 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     addDefer(layer, hook);
     return () => {
       if (layer.closed) return;
-      layer.hooks.splice(layer.hooks.indexOf(hook), 1);
+      removeDefer(layer, hook);
       leave();
     };
   }
 
-  /** One write visits the 2^d parts of its key and reads no other member. It reads the value
+  /** One write visits matching parts of its key and reads no other member. It reads the value
    * now, not the value it was called with: a watcher that writes during a write calls this again
    * first, and the late call then finds nothing new. When the value is more than one write past
    * the last one seen, every part is visited. A value read from a list has `base` 0, which no
@@ -8850,7 +8855,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
     this.seen = index.id;
     if (step) {
-      for (const text of readTexts(this.spec.label, index.changed as Data.Key)) {
+      for (const text of readTexts(this.spec.label, index.changed as Data.Key, parts)) {
         this.visit(parts.get(text), value);
       }
       return;
@@ -8859,24 +8864,19 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   }
 
   private visit(entry: KeyedRead | undefined, value: readonly unknown[]): void {
-    if (entry === undefined) return;
+    if (!entry) return;
 
     const next = entry.at(value);
     const prev = entry.prev;
-    if (this.same(entry.many, prev, next)) return;
+    if (prev === next) return;
+    if (entry.part) {
+      const x = prev as readonly unknown[],
+        y = next as readonly unknown[];
+      if (x.length === y.length && x.every((m, i) => m === y[i])) return;
+    }
 
     entry.prev = next;
     for (const watcher of entry.watchers) watcher.fn(next, prev);
-  }
-
-  /** A member keeps its identity until a write that `eq` lets through, so `of` compares by
-   * identity; a part's list is new for each value, so `where` compares its members. */
-  private same(many: boolean, a: unknown, b: unknown): boolean {
-    if (!many) return a === b;
-
-    const x = a as readonly unknown[];
-    const y = b as readonly unknown[];
-    return x.length === y.length && x.every((member, at) => member === y[at]);
   }
 }
 
@@ -9094,31 +9094,31 @@ function partOf(label: string, field: string, value: unknown): unknown {
  * its sources; the last one leaves, and it goes, as a keyed part does (ADR 0136). It reads its
  * slots and owns none of them. */
 class BuiltEntry implements Data.Reader<unknown> {
-  private own: Map<string, BuiltEntry>;
-  private text: string;
-  private def: BuiltDef;
-  private sources: BuiltSource[];
+  declare private own: Map<string, BuiltEntry>;
+  declare private text: string;
+  declare private def: BuiltDef;
+  declare private sources: BuiltSource[];
   /** Where a compute's span opens: the layer of the first reader, and its namespace chain. */
-  private layer: Layer;
-  private chain: readonly Namespace[] | undefined;
-  private watchers: Set<{ readonly fn: (next: unknown, prev: unknown) => void }>;
+  declare private layer: Layer;
+  declare private chain: readonly Namespace[] | undefined;
+  private watchers = new Set<Watcher>();
   /** The ends the last compute registered, and the one context every compute gets. */
-  private ends: (() => void)[];
-  private ctx: Resource.KeyedCtx<Scope.Config>;
+  private ends: (() => void)[] = [];
+  declare private ctx: Resource.KeyedCtx<Scope.Config>;
   /** The last stop removes this hook unless close is already draining the layer. */
-  private hook: DeferEntry | undefined;
-  private stops: (() => void)[];
+  declare private hook: DeferEntry | undefined;
+  private stops: (() => void)[] = [];
   /** Null while ends run: a read must not rebuild from a source that just stopped (ADR 0157 d5). */
-  private inputs: unknown[] | null | undefined;
-  private value: unknown;
-  private fault: { readonly error: unknown } | undefined;
+  declare private inputs: unknown[] | null | undefined;
+  declare private value: unknown;
+  declare private fault: { readonly error: unknown } | undefined;
   /** A pending build of a source: `get` throws it, so React suspends (ADR 0032, 0044). */
-  private wait: Promise<void> | undefined;
+  declare private wait: Promise<void> | undefined;
   /** A failed build of a source: the entry's fault for as long as it lives. */
-  private failed: { readonly error: unknown } | undefined;
+  private failed = false;
   /** The value and the fault the watchers last heard of. */
-  private told: unknown;
-  private toldFault: { readonly error: unknown } | undefined;
+  declare private told: unknown;
+  declare private toldFault: { readonly error: unknown } | undefined;
   constructor(
     own: Map<string, BuiltEntry>,
     text: string,
@@ -9134,9 +9134,6 @@ class BuiltEntry implements Data.Reader<unknown> {
     this.text = text;
     own.set(text, this);
     this.def = def;
-    this.watchers = new Set();
-    this.ends = [];
-    this.hook = undefined;
     this.ctx = {
       config: config as Capsule.ConfigOf<Scope.Config>,
       defer: (end) => {
@@ -9148,14 +9145,6 @@ class BuiltEntry implements Data.Reader<unknown> {
         this.ends.push(end);
       },
     };
-    this.stops = [];
-    this.inputs = undefined;
-    this.value = undefined;
-    this.fault = undefined;
-    this.wait = undefined;
-    this.failed = undefined;
-    this.told = undefined;
-    this.toldFault = undefined;
 
     const depends = typeof def.depends === "function" ? def.depends(config) : def.depends;
     this.sources = Object.entries(depends ?? NO_VALUES).map(([key, dep]) =>
@@ -9184,13 +9173,12 @@ class BuiltEntry implements Data.Reader<unknown> {
    * watch does: the dropped one would build again with no change (ADR 0157 d4). */
   get(): unknown {
     ensureOpen(this.layer);
-    const live = this.own.get(this.text) ?? this;
-    if (live !== this) return live.get();
+    const live = this.own.get(this.text);
+    if (live && live !== this) return live.get();
 
-    if (this.wait === undefined && this.failed === undefined) this.fresh();
-    if (this.wait !== undefined) throw this.wait;
-    const fault = this.failed ?? this.fault;
-    if (fault !== undefined) throw fault.error;
+    this.fresh(this.def.label);
+    if (this.wait) throw this.wait;
+    if (this.fault) throw this.fault.error;
     return this.value;
   }
 
@@ -9207,15 +9195,15 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** Add a watcher to this entry, which is its key's entry or takes the key's empty place. The
    * first watcher watches the sources. */
   private join(fn: (next: unknown, prev: unknown) => void): () => void {
-    if (this.watchers.size === 0) {
+    if (!this.watchers.size) {
       this.own.set(this.text, this);
 
-      if (this.wait === undefined && this.failed === undefined) this.fresh();
+      this.fresh(this.def.label);
       this.told = this.value;
-      this.toldFault = this.failed ?? this.fault;
+      this.toldFault = this.fault;
 
       for (const source of this.sources) {
-        if (source.watch !== undefined) this.stops.push(source.watch(() => this.wake()));
+        if (source.watch) this.stops.push(source.watch(() => this.wake()));
       }
     }
 
@@ -9225,8 +9213,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       if (!this.watchers.delete(watcher) || this.watchers.size !== 0) return;
       this.own.delete(this.text);
       if (this.hook && !this.layer.closed) {
-        const { hooks } = this.layer;
-        hooks.splice(hooks.indexOf(this.hook), 1);
+        removeDefer(this.layer, this.hook);
         this.hook = undefined;
       }
       this.end("last stop");
@@ -9235,12 +9222,11 @@ class BuiltEntry implements Data.Reader<unknown> {
 
   private end(reason: "last stop" | "rebuild" | "close"): void {
     const leaving = reason === "last stop";
-    if (!leaving && this.ends.length === 0) return;
+    if (!leaving && !this.ends.length) return;
 
-    const after = leaving && this.ends.length !== 0 ? undefined : this.inputs;
+    const after = leaving && this.ends.length ? undefined : this.inputs;
     const steps = leaving ? this.stops.splice(0) : [];
-    for (let i = this.ends.length - 1; i >= 0; i--) steps.push(this.ends[i]);
-    this.ends.length = 0;
+    while (this.ends.length) steps.push(this.ends.pop()!);
 
     this.inputs = null;
     try {
@@ -9262,7 +9248,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       }
     }
 
-    if (first !== undefined) throw first.error;
+    if (first) throw first.error;
   }
 
   /** Only the key's current entry wakes, including a read before its first watch. The last stop
@@ -9270,8 +9256,9 @@ class BuiltEntry implements Data.Reader<unknown> {
    * a read would raise `Disposed` into the parked promise where no one may catch it (ADR 0157 d5). */
   private park(build: Promise<unknown>): void {
     const wait: Promise<void> = build
-      .then(undefined, (error: unknown) => {
-        this.failed = { error };
+      .catch((error: unknown) => {
+        this.failed = true;
+        this.fault = { error };
       })
       .then(() => {
         if (this.wait !== wait) return;
@@ -9286,15 +9273,14 @@ class BuiltEntry implements Data.Reader<unknown> {
 
   /** Compute again when an input changed: a failed compute is the entry's fault until the next.
    * An input that still builds parks the entry instead. */
-  private fresh(woken = false): void {
-    if (this.inputs === null) return;
-
+  private fresh(label: string | undefined): void {
+    if (this.inputs === null || this.wait || this.failed) return;
     const inputs = this.sources.map((source) => source.read());
     const pending = inputs.find((input) => input instanceof Promise);
-    if (pending !== undefined) return this.park(pending as Promise<unknown>);
+    if (pending) return this.park(pending as Promise<unknown>);
 
     const last = this.inputs;
-    if (last !== undefined && inputs.every((input, at) => Object.is(input, last[at]))) return;
+    if (last?.every((input, at) => Object.is(input, inputs[at]))) return;
 
     const deps: Record<string, unknown> = {};
     this.sources.forEach((source, at) => {
@@ -9302,7 +9288,7 @@ class BuiltEntry implements Data.Reader<unknown> {
     });
     this.inputs = inputs;
     const outer = computing;
-    if (!woken) computing = this.def.label;
+    computing = label;
     const obs = this.layer.obs;
     const span = openSpan(obs, this.layer, undefined, this.def.label, "resource", this.chain);
     try {
@@ -9322,11 +9308,11 @@ class BuiltEntry implements Data.Reader<unknown> {
    * the fault is not what it last heard. Another reader may have computed first, so it compares
    * with what the watchers heard, not with what this entry held. */
   private wake(): void {
-    if (this.wait === undefined && this.failed === undefined) this.fresh(true);
-    if (this.wait !== undefined) return;
+    this.fresh(computing);
+    if (this.wait) return;
 
     const prev = this.told;
-    const fault = this.failed ?? this.fault;
+    const fault = this.fault;
     if (fault === this.toldFault && Object.is(prev, this.value)) return;
 
     this.told = this.value;

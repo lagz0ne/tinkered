@@ -7,29 +7,65 @@ import type { Data } from "./index";
  * writes `undefined` in a list, `NaN` and `Infinity` as `null`, so each raises rather than
  * name the member of `null` (ADR 0202). */
 export function keyText(label: string, key: Data.Key): string {
-  if (typeof key === "string") return JSON.stringify(key);
-  if (typeof key !== "object" || key === null) raise("InvalidKey", { label, field: "" });
-
-  const fields = Object.keys(key).sort();
-  for (const field of fields) {
-    const value: unknown = key[field];
-    if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
-      raise("InvalidKey", { label, field });
-    }
-  }
-  return JSON.stringify(fields.map((field) => [field, key[field]]));
+  return JSON.stringify(pairsOf(label, key));
 }
 
-/** The reads a write can change, with the cell prefix on the wire. Reuse the sorted field order
- * for each subset (ADR 0135, 0137). */
-export function readTexts(label: string, key: Data.Key, prefix = ""): string[] {
-  const texts = [`${prefix}o${keyText(label, key)}`];
-  if (typeof key === "string") return texts;
+function pairsOf(label: string, key: Data.Key) {
+  if (typeof key === "string") return key;
+  if (typeof key !== "object" || key === null) raise("InvalidKey", { label, field: "" });
 
-  const fields = Object.keys(key).sort();
-  for (let mask = 0; mask < 1 << fields.length; mask++) {
-    const pairs = fields.filter((_, at) => (mask >> at) & 1).map((f) => [f, key[f]]);
-    texts.push(`${prefix}w${JSON.stringify(pairs)}`);
+  return Object.keys(key)
+    .sort()
+    .map((field) => {
+      const value = key[field];
+      if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
+        raise("InvalidKey", { label, field });
+      }
+      return [field, value] as const;
+    });
+}
+
+/** Visit the exact reader first, then the active filters in subset order (ADR 0135, 0137).
+ * The last differing field decides which subset comes first, without a bit limit. */
+export function readTexts(
+  label: string,
+  key: Data.Key,
+  parts: ReadonlyMap<string, { part: Data.Key | undefined; window?: Data.Key | undefined }>,
+  prefix = "",
+): string[] {
+  const pairs = pairsOf(label, key);
+  const exact = prefix + "o" + JSON.stringify(pairs);
+  if (typeof pairs === "string") return [exact];
+  const where = prefix + "w";
+
+  /** Probe small keys directly when that costs fewer lookups than visiting all readers. */
+  const found: string[] = [];
+  const count = 2 ** pairs.length;
+  if (count < parts.size) {
+    for (let i = 0; i < count; i++) {
+      found.push(where + JSON.stringify(pairs.filter((_, j) => (i >> j) & 1)));
+    }
+  } else {
+    pairs.reverse();
+    parts.forEach(({ part, window }, at) => {
+      if (!window && part && at.startsWith(where) && matches(key, part)) found.push(at);
+    });
+    found.sort((a, b) => {
+      const x = parts.get(a)!.part as object,
+        y = parts.get(b)!.part as object;
+      for (const [f] of pairs) {
+        const diff = +Object.hasOwn(x, f) - +Object.hasOwn(y, f);
+        if (diff) return diff;
+      }
+      return 0;
+    });
   }
-  return texts;
+  found.unshift(exact);
+  return found;
+}
+
+export function matches(key: Data.Key, part: Data.Key): boolean {
+  const row = key as Record<string, unknown>;
+  const filter = part as Record<string, unknown>;
+  return Object.keys(filter).every((f) => Object.hasOwn(row, f) && row[f] === filter[f]);
 }
