@@ -126,6 +126,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
+- **site/telemetry-window** — #136, ADR 0206. In a tab the telemetry queue sends on a 5 s timer, at once when a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record: no `core.span` line leaves the tab. Duke picked option A on 2026-12-14. This is app code in the site, then the template: no package changes.
+  Owner: issues-zero lead; Opus writer in `../tinkered-telemetry-window`.
+  Next: the writer's red tests, then the change. Then an Opus reviewer and one fix round.
+  Verify: one test for each decision of ADR 0206, red on main (`3007265d`). `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
+
 ## Review
 
 - **core/keyed-cleanup** — ADR 0157 d5. Run every end after a throw.
@@ -155,12 +160,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
-
-- **site/telemetry-window** — #136. The tab's telemetry queue sends every second, and after a full batch it sends the rest at once. It also loses records at unload: close waits for each answer, so only the first batch leaves. The probe ran on main (`2941fb0b`) and all three hold. The fix follows OpenTelemetry's browser batch processor: a window of 5 s in the tab, full batches only, and a flush when the page is hidden. It adds one setting name, `hide`, to `telemetry.browser`. This is app code in the site and the template: no package changes.
-  Owner: issues-zero lead.
-  Missing: Duke's pick on what a tab sends for each span (the ask leg `ask136`).
-  Next: after the pick, a brief for an Opus writer. The issue's eight test cases are the red tests.
-  Verify: the probe's three cases as tests, red on main. `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
 
 ## Parked
 
