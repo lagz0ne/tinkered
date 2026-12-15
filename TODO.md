@@ -142,12 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core-react/five**. Owner is core-react-review.
-  Five fixes for stopped builds, empty filters, wide keys,
-  overlapping reads and suspended React views.
-  Next, check the final build and the hosted runs.
-  Verify with [the five checks](docs/roadmap/five-fixes/PROGRESS.md).
-
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
@@ -229,6 +223,15 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Proof: the lead's `gate-land.sh` ended with fail=0 on `9d8f19bb`, on its second run. The first run failed on three `packages/cli` tests that timed out at 60 s. The branch touches only `apps/site`. The site ran 205 tests; it ran 186 before.
   `ci` run 49439938578 and `mutation` run 49439938568 passed on `9d8f19bb`.
   #136 stays open until the template has the same change. That push needs Duke's yes.
+
+- **core-react/five**. Done on 2026-12-15 at `e61783fb`.
+  All five cases failed on `ee420ebf` and passed on the built packages.
+  The Core ticket, seven state checks and 22 budget checks passed.
+  [CI](https://github.com/lagz0ne/tinkered/actions/runs/49432483483)
+  and all 22 [mutation jobs](https://github.com/lagz0ne/tinkered/actions/runs/49432483474)
+  passed on the pushed commit.
+  See [the five fixes](docs/roadmap/five-fixes/PROGRESS.md).
+
 - **cli/closure-names** — done 2026-12-13. From the second review of `cli/closure-pass` (GitHub #134, ADR 0205). Released in 0.47.1 (bump `70abe659`).
   A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
   Saved as `b7f02aee` to `8e4ba06f`. The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round (`d4f5da13`) closed it.
