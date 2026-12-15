@@ -135,6 +135,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/worklist-tests**. Owner is the ui-v1 lead.
+  On `c9c29753`, 228 changes survived the UI tests.
+  [The run](https://github.com/lagz0ne/tinkered/actions/runs/49506485620)
+  scored 74 percent.
+  Next, test the public contract, drafts, locks and screen reads.
+  Verify the UI score reaches 85 with the same files and rules.
+  The workspace tests and both hosted checks must pass.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
