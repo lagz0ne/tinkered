@@ -142,6 +142,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **ui/wiring**. Owner: ui-v1 lead.
+  The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught a missing service in 17 tests.
+  Next: Duke picks the template rule on the road.
+  Verify: the same omission passes with separate lists.
+
+- **ui/base**. Owner: ui-v1 lead.
+  `5fc7b128` keeps the same agent read with Base UI Input.
+  Next: wait for the swap checks, then land.
+  Verify: the same browser tasks and a separate install without React.
+
 - **ui/swap**. Owner: ui-v1 lead.
   The [register](docs/roadmap/ui-v1/swap/README.md) uses only public reads and ops.
   The agent sees both ways to recover a draft on `269ffb7c`.

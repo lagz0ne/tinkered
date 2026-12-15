@@ -1,5 +1,38 @@
 # UI v1 progress
 
+## One list of services
+
+The [purchase app check](wiring/README.md) on CLI 0.48.1
+still passed after the socket lost its purchase service.
+The tests gave their own server a separate list.
+A real tab could not load the page.
+
+One shared list passed with the same graph.
+Removing the service from that list failed all 17 tests.
+The types still passed.
+The test log named read, preview and submit as missing.
+The trial needs no new rule for plain functions.
+Duke decides the next step before the template.
+
+## Base UI in the worklist
+
+[ADR 0200](../../decisions/0200-a-ui-component-is-a-capsule-a-server-half-and-a-view.md)
+picks Base UI for bundled controls.
+On `5fc7b128` the text and number fields use Base UI Input.
+The technician picker still uses a native select.
+The register keeps its native inputs.
+
+The reads, writes, graph and stylesheet did not change.
+The [packed apps](packed/README.md) use one copy of Base UI 1.9.0.
+The agent install loaded the inspector without any view package.
+Vite warned about the client directive in Base UI.
+The client builds passed.
+
+The [same task checks](swap/README.md) passed with each layout.
+The quote field kept focus and held `Q-217`.
+Both layouts kept the typed reason and chosen technician
+after another write changed the row version.
+
 ## Two views of the same worklist
 
 On 2026-12-15 Duke asked for a read of each bundled view

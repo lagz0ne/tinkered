@@ -102,8 +102,10 @@ Duke requires a read of the controls without a browser
 for each bundled view (2026-12-15).
 The agent read includes Open and the choice to keep a draft
 on a newer version. Both views check each button.
-The current views use native controls in React.
-They have yet to prove a Base UI control.
+The bundled view uses Base UI Input for text and numbers.
+The register keeps native inputs. Both use a native select.
+An app using the bundled view installs `@base-ui/react`.
+An agent using just the reads needs no view packages.
 Keep the package private while checking the next view.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
@@ -143,6 +145,12 @@ mission road tinkered/ui-v1
    Duke approved one for the names.
 
 ## Waiting on the human
+
+The [service check](../roadmap/ui-v1/wiring/README.md)
+uses one list in the socket and tests.
+Duke decides whether that is enough with the browser check
+or whether to ask for a CLI change.
+Keep the template repo untouched until Duke approves it.
 
 ADR 0209 describes only the example.
 Duke approved the two tasks.
@@ -200,6 +208,7 @@ From the root, check the same actions without a view.
 
 ```sh
 bash docs/roadmap/ui-v1/discovery/check.sh "$run"
+bash docs/roadmap/ui-v1/wiring/check.sh "$run"
 bash docs/roadmap/ui-v1/swap/check.sh "$run" --browser
 ```
 

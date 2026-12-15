@@ -26,6 +26,10 @@ sed -i -E "s|(\"@tinkered/[a-z]+\": \")0[.]48[.]0\"|\\1$version\"|" apps/*/packa
 if [ "$version" != 0.48.0 ]; then
   sed -i "/@tinkered.*@0[.]48[.]0'/ { p; s/@0[.]48[.]0'/@$version'/; }" pnpm-workspace.yaml
 fi
+# Keep one UI install for the three apps. The fourth has no view peers.
+base=$(node -p 'require("./logs/ui.json").devDependencies["@base-ui/react"]')
+[[ $base =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+sed -i "/^  \"dependencies\": {/a\    \"@base-ui/react\": \"$base\"," apps/*/package.json
 # Install a fourth consumer with no React peers.
 headless="$run/logs/headless"
 mkdir "$headless"
@@ -53,7 +57,7 @@ import { worklist } from "@tinkered/ui";
 import { inspect } from "@tinkered/ui/inspect";
 import { checkCorrection } from "@tinkered/ui/testing";
 const fromView = createRequire(import.meta.resolve("@tinkered/ui/view"));
-for (const name of ["react", "@tinkered/react"]) {
+for (const name of ["react", "@tinkered/react", "@base-ui/react/input"]) {
   assert.throws(() => fromView.resolve(name), { code: "MODULE_NOT_FOUND" });
 }
 assert.ok(worklist.send && inspect && checkCorrection);
@@ -69,6 +73,7 @@ const dirs = ["requests", "repair", "cloud"].map(app => {
   assert.equal(require("@tinkered/ui/package.json").private, true);
   const fromUi = createRequire(require.resolve("@tinkered/ui"));
   assert.equal(fromUi.resolve("@tinkered/core"), require.resolve("@tinkered/core"));
+  assert.equal(fromUi.resolve("@base-ui/react/input"), require.resolve("@base-ui/react/input"));
   for (const entry of ["", "/view", "/contract", "/inspect", "/testing", "/style.css"]) {
     assert.ok(require.resolve("@tinkered/ui" + entry).startsWith(dir + "/dist/"));
   }
@@ -76,6 +81,7 @@ const dirs = ["requests", "repair", "cloud"].map(app => {
 });
 assert.equal(new Set(dirs).size, 1);
 JS
+grep -q '@base-ui/react/input' apps/requests/node_modules/@tinkered/ui/dist/view.mjs
 find -L apps/requests/node_modules/@tinkered/ui/dist -type f -print0 |
   sort -z | xargs -0 sha256sum > logs/dist.sha256
 # Pin the two result names that changed since the trial.

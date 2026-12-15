@@ -19,11 +19,17 @@ The check fails if the app and UI load different copies of Core.
 Run it after that release reaches npm.
 Requests and repair import the stylesheet once.
 The board draws its own view.
+The test pins Base UI to the same version in all three apps
+so the package manager gives them one copy of the worklist.
+Only requests and repair use the bundled view.
+The board does not need Base UI on its own.
 
 A separate app installs just the tarball and Zod.
 It imports the worklist and screen checks.
-The test fails if the view can resolve React
-or the Tinker React package there.
+The check fails if the package can load React,
+Tinker React or Base UI there.
+The [view swap](../swap/README.md) tests focus, typing
+and recovery on the bundled and native controls.
 
 The check compares the paths of the three installs.
 It checks the files in `dist` after each app.
