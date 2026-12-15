@@ -58,8 +58,11 @@ The issue editor stays an app example.
 ## In flight
 
 Use `../tinkered-ui-v1` for the UI branch.
-The Core lead released the hold after both idle checks.
-The UI branch includes the three Core Done cards.
+Both private proofs and the three Core cards are on main.
+The UI and Core leads released their push holds.
+Carry the UI Done cards with the next UI push.
+The next trial checks Retry after a row closes.
+Use a fresh copy of the proof for this trial.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 

@@ -135,24 +135,18 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **ui/retry-view**. The ui-v1 lead owns this private trial.
+  Keep Retry in reach after the user closes a row.
+  Verify a lost answer, a withdrawn action and one retry.
+  Prove the request id stays the same and no row data leaks.
+  Keep the shipped proof and public API unchanged.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
-
-- **ui/parts-trial**. [Three browser runs](docs/roadmap/ui-v1/parts/README.md).
-  Tailwind changed one action with the components layer.
-  An app rule matched it without changing the package.
-  Next, check the hosted runs with ui/capsules.
-
-- **ui/capsules**. Private [two-task proof](docs/roadmap/ui-v1/PROGRESS.md#two-tasks-with-one-ui).
-  The same UI passed requests and repair, digest `eb274f19`.
-  All 38 tests, both browser restarts and both CLIs passed.
-  The submit model reached 14 states with no broken rule.
-  Next, check CI and mutation on the UI push.
-  Keep the API open.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -219,6 +213,20 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Before: the gate's tests part was red three times on a box at load 44 on 8 cores. `play-nav` and the 413 test ran out of the 5 s, and the close test failed with `wait: link`.
   Proof: the gate in four runs, each exit 0. An Opus reviewer said READY. `ci` 49502479965 and `mutation` 49502479945 are green on `16566301`, the release on top of it.
   Not shown: a green run on a box that busy. Left: the 30 ms sleep after `app.close` in the same test.
+
+- **ui/parts-trial**. [Three browser runs](docs/roadmap/ui-v1/parts/README.md).
+  Tailwind changed one action with the components layer.
+  An app rule matched it without changing the package.
+  Done on main in `c6b19d84` with the checks below.
+
+- **ui/capsules**. Private [two-task proof](docs/roadmap/ui-v1/PROGRESS.md#two-tasks-with-one-ui).
+  The same UI passed requests and repair, digest `eb274f19`.
+  All 38 tests, both browser restarts and both CLIs passed.
+  The submit model reached 14 states with no broken rule.
+  Done on main in `c6b19d84`.
+  [CI](https://github.com/lagz0ne/tinkered/actions/runs/49468813183) passed all 3 jobs.
+  [Mutation](https://github.com/lagz0ne/tinkered/actions/runs/49468813024) passed all 22 jobs.
+  Keep the API open.
 
 - **core/batch-writes** — done 2026-12-15. GitHub #137, ADR 0207. On main as `de4abcd9`. It goes out in 0.48.0.
   `batch(work)`, exported from `@tinkered/core`: the readers of the writes made in `work` hear once, when it ends, by the queue of ADR 0152. 10 sets of one part in a batch build its keyed resource once; on the old code they built it 10 times.
