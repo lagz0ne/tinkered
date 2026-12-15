@@ -9,7 +9,7 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.48.0
 
 The site's tab sends its telemetry by
 timer, full batch and page hide (#136, ADR
@@ -49,6 +49,27 @@ in `work` hear once, when it ends.
   35,531 B; its cap goes from 35,513 to
   35,531 B. Core alone 24,644 to 24,673 B,
   under its cap of 24,684 B.
+
+Also fixes in `@tinkered/core` and
+`@tinkered/react` from the core-react review.
+The public types stay the same. The checks:
+`docs/roadmap/five-fixes/PROGRESS.md`.
+
+- `@tinkered/core`: a stopped keyed build is
+  released, and empty `where` results share
+  one list.
+- Later reads are bounded, and wide keys
+  match in update order.
+- A member field is checked before it is
+  read. Filter fields are compared with no
+  list made for each row.
+- A held `where` reader skips repeated empty
+  scans. Covered row reads are released.
+- `@tinkered/react`: raw snapshots are
+  released when the first render suspends.
+- The selected slice is released when
+  `useData` switches to raw reads.
+  Subscriptions are shared.
 
 ## 0.47.2
 
