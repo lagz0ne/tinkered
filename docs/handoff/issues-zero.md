@@ -190,6 +190,17 @@ In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
 - No issue is open (2026-12-15, 15:48 UTC).
+- `mission/bugee` sent two Core findings on
+  2026-12-15. Card `core/export-out-of-read`
+  is Doing: writer `c9895008` in
+  `../tinkered-export-read`, brief
+  `brief-wir.md`. Card `core/set-many`
+  (ADR 0211, Duke picked B) is Ready, for the
+  next writer. Both go out in one release.
+  The probes and spikes: `wt-exp`,
+  `wt-exp-fix`, `wt-put`, `wt-putb` in the
+  hub folder; `wir-check.sh` is the check of
+  the stream `wir`.
 - No stream is open in the ledger, and no
   background job runs.
 - The lead runs on Mission's daemon since
@@ -282,10 +293,14 @@ See the ask legs: `mission road tinkered/issues-zero`.
   whole test suite on vibea. So run `fmt.sh`
   through `offload`, never straight here.
   The undo: `git config --unset core.hooksPath`.
-- Do not pin the gate to a host (the box's
-  perf lead, 2026-12-15). `offload` takes
-  the first free slot. Keep each run under
-  10 min.
+- Pin each install and build run to vibea2:
+  `offload --host vibea2` (the box's perf
+  lead, 2026-12-15 16:52 UTC: such a run on
+  vibea stalls the live apps' disks). That
+  holds for `with-tools.sh` and the gate;
+  `gate-split.sh` pins it. `fmt.sh` and
+  `statechart.sh` stay unpinned. Keep each
+  run under 10 min.
 - A new code line in the site's
   `vite.config.ts` changes its `tinker.graph`
   (`outside . lines`). Run
