@@ -84,10 +84,10 @@ export const inspect = operation({
     listControls,
   },
   run: (
-    { screen: shown, parts, failed: lost, rowControls, intakeControls, listControls },
+    { screen: seen, parts, failed: lost, rowControls, intakeControls, listControls },
     { input },
   ) => {
-    const screen = shown.get();
+    const screen = seen.get();
     const failed = lost.get();
     if (!screen) return { kind: failed ? ("unavailable" as const) : ("loading" as const) };
 

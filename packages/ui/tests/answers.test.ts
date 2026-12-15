@@ -144,7 +144,7 @@ test("create sends strings with action create, and done clears the draft and ref
   await scope.close();
 });
 
-test("a second press while a send is pending answers busy and sends once", async () => {
+test("a second press while a send is pending answers alreadyPending and sends once", async () => {
   const slow = hold<Ui.Outcome>();
   const { fake, team, scope } = await open({ answer: () => slow.promise });
 
@@ -152,7 +152,7 @@ test("a second press while a send is pending answers busy and sends once", async
   const second = await scope.run(team.send, { input: root });
   slow.open({ kind: "done", message: "Saved" });
 
-  expect(second).toEqual({ kind: "busy" });
+  expect(second).toEqual({ kind: "alreadyPending" });
   expect(await first).toEqual({ kind: "done" });
   expect(fake.sent).toHaveLength(1);
   await scope.close();

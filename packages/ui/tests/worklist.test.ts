@@ -145,8 +145,8 @@ test("a target with extra fields still finds its form while a request is out", a
   await first;
 
   expect(outcomes).toEqual([
-    { kind: "busy" },
-    { kind: "busy" },
+    { kind: "alreadyPending" },
+    { kind: "alreadyPending" },
     { kind: "blocked" },
     { kind: "locked" },
     { kind: "locked" },
@@ -243,7 +243,7 @@ test("a row with a request out locks its other actions, and other rows stay free
   slow.open({ kind: "done", message: "Closed" });
 
   expect([again, other, free, await first]).toEqual([
-    { kind: "busy" },
+    { kind: "alreadyPending" },
     { kind: "locked" },
     { kind: "done" },
     { kind: "done" },
@@ -316,7 +316,7 @@ test("retry sends nothing for a form with no unknown request", async () => {
   expect([idle, missing, pending, done]).toEqual([
     { kind: "nothing" },
     { kind: "nothing" },
-    { kind: "busy" },
+    { kind: "alreadyPending" },
     { kind: "nothing" },
   ]);
   expect(fake.sent).toHaveLength(1);

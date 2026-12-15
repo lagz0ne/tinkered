@@ -21,6 +21,6 @@ export const checkCorrection = operation({
     const fields = form.fields.filter((field) => field.invalid);
     const [only] = fields;
     if (!only || fields.length !== 1) return { kind: "missing" as const };
-    return { kind: "shown" as const, field: only.key };
+    return { kind: "fieldShown" as const, field: only.key };
   },
 });

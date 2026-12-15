@@ -96,7 +96,11 @@ test("a lost row request retries once, with its id and values, after its action 
   const again = await scope.run(team.retry, { input: note7 });
   const done = await retry;
 
-  expect([lost, again, done]).toEqual([{ kind: "unknown" }, { kind: "busy" }, { kind: "done" }]);
+  expect([lost, again, done]).toEqual([
+    { kind: "unknown" },
+    { kind: "alreadyPending" },
+    { kind: "done" },
+  ]);
   expect(server.sent).toHaveLength(2);
   expect(server.sent[1]).toEqual(server.sent[0]);
   expect(server.sent[1]).toMatchObject({ id: "pump-7", version: 1, values: { text: "Seal worn" } });

@@ -290,7 +290,7 @@ const check = operation({
     const now = forms.of(target).get();
     if (!now || now.seq !== input.seq) return { kind: "late" as const };
     forms.set({ ...now, fields });
-    return { kind: "shown" as const };
+    return { kind: "previewed" as const };
   },
 });
 
@@ -509,7 +509,8 @@ const deliver = operation({
 });
 
 /**
- * Sends one form. One call at a time per form: a press while pending answers `busy`. A form
+ * Sends one form. One call at a time per form: a press while pending answers
+ * `alreadyPending`. A form
  * whose request is unknown answers `locked`: only `retry` sends it again. A row action
  * answers `locked` while another action of the same row has a request out or unknown. A row
  * action the screen no longer offers answers `withdrawn` and sends nothing. A create needs no
@@ -523,7 +524,7 @@ const send = operation({
     const target = key.run({ input });
     const now = current.run({ input: target });
     if (!now) return { kind: "unopened" as const };
-    if (now.state === "pending") return { kind: "busy" as const };
+    if (now.state === "pending") return { kind: "alreadyPending" as const };
 
     const row = forms.where({ id: target.id }).get();
     if (now.state === "unknown" || locked.run({ input: { forms: row, target } })) {
@@ -541,7 +542,7 @@ const send = operation({
 
 /**
  * Sends an unknown request again: the same command, even when its row or action is gone. A
- * form with no unknown request sends nothing: `busy` while pending, else `nothing`.
+ * form with no unknown request sends nothing: `alreadyPending` while pending, else `nothing`.
  */
 const retry = operation({
   label: "worklist.retry",
@@ -549,7 +550,7 @@ const retry = operation({
   depends: { forms: forms.controller, deliver, key },
   run: async ({ forms, deliver, key }, { input }) => {
     const now = forms.of(key.run({ input })).get();
-    if (now?.state === "pending") return { kind: "busy" as const };
+    if (now?.state === "pending") return { kind: "alreadyPending" as const };
     if (now?.state !== "unknown" || !now.command) return { kind: "nothing" as const };
 
     const form = { ...now, state: "pending" as const, message: "" };

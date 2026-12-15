@@ -193,7 +193,7 @@ test("checkCorrection names the one control a needs answer marks, or why it cann
   ];
 
   expect(outcomes).toEqual([
-    { kind: "shown", field: "title" },
+    { kind: "fieldShown", field: "title" },
     { kind: "hidden" },
     { kind: "noCorrection" },
     { kind: "missing" },
