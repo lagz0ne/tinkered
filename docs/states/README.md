@@ -105,7 +105,8 @@ so main stays green.
   Card: `react/strict-session-suspense`.
 - **usedata-scope** — rules hold.
 - **round** — 0 rules break
-  (fix `0ebef947`); the spec models the fix.
+  (fix `0ebef947`); the spec models the fix,
+  and `batch` (ADR 0207).
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
 - **resource-life** — 0 rules break now

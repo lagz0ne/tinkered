@@ -16,35 +16,53 @@ function restLabel(v: V): string {
 const firstRound = (v: V) => v.depth === 0 && !(v.phase === "next" && v.waiting.length > 0);
 
 function roundLabel(v: V): string {
-  const base = firstRound(v) ? "A write's round: its watchers hear it" : "Waiting rounds run";
+  const base =
+    firstRound(v) && !v.inBatch ? "A write's round: its watchers hear it" : "Waiting rounds run";
   return v.failed === "none" ? base : `${base}, an error is held`;
 }
 
-export const state = (v: V) => (v.phase === "rest" ? restLabel(v) : roundLabel(v));
+function workLabel(v: V): string {
+  return v.reading
+    ? "A batch in a reader's build: its work runs"
+    : "A batch's work runs: its writes wait";
+}
+
+export const state = (v: V) => {
+  if (v.phase === "rest") return restLabel(v);
+  return v.phase === "work" ? workLabel(v) : roundLabel(v);
+};
 
 export const group = (v: V) => {
+  if (v.phase === "work") return "work";
   if (v.phase !== "rest") return "round";
   return v.inRound ? "stuck" : "rest";
 };
 
-export const colors = { rest: "blue", round: "yellow", stuck: "tan" };
+export const colors = { rest: "blue", work: "teal", round: "yellow", stuck: "tan" };
 
-export const title = "A write in a round waits for the round (ADR 0152): cells A and B";
+export const title =
+  "A write in a round waits for the round (ADR 0152), and so does a batch's (ADR 0207): cells A and B";
 
 function ends(_from: V, to: V): string {
   return to.outcome === "ok"
-    ? "the last round ends: the write returns"
-    : "the last round ends: the write throws the first error";
+    ? "the last round ends: the call returns"
+    : "the last round ends: the call throws the first error";
 }
 
 const SAID: Record<string, (from: V, to: V) => string> = {
   RoundsEnd: ends,
+  YouBatch: (_from, to) => (to.reading ? "you call batch in a reader's build" : "you call batch"),
 };
 
 const LABEL: Record<string, string | null> = {
   YouWrite: "you write a cell",
   YouRelease: "you release a cell",
   ReaderBuildWrites: "a reader's build writes a cell: WriteInRead",
+  WorkWrites: "the work writes a cell: its round waits",
+  WorkBatches: "a batch inside the work writes a cell: its round waits",
+  WorkWriteInRead: "the work writes a cell: WriteInRead is held",
+  WorkThrows: "the work throws: the error is held",
+  WorkEnds: "the work returns",
   EqSame: "no change since the last telling",
   EqDiffers: "the value changed: the round tells",
   EqThrows: "the cell's eq throws: the error is held",

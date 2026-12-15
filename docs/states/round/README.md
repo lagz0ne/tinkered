@@ -5,6 +5,8 @@ A write in a round waits for the round
 A build a reader starts must not write a cell
 ([ADR 0157](../../decisions/0157-a-resource-with-config-is-keyed.md)
 d7).
+`batch` tells readers once, when its work ends
+([ADR 0207](../../decisions/0207-batch-tells-readers-once-when-its-work-ends.md)).
 
 The spec: one scope, cells A and B.
 Watchers a1 and a2 hear A; b1 hears B.
@@ -12,15 +14,26 @@ a1 may write B; b1 may write A, so a chain grows.
 Any watcher may throw. The cell's eq may throw.
 `LIMIT = 1` stands for the code's 100.
 The app makes at most 2 calls.
+A call may be `batch`:
+it opens a round, as a release does,
+and its work makes at most 2 writes.
+Each write waits, as a watcher's does.
+The work may throw,
+or run inside a reader's build.
+A batch inside the work,
+or inside a watcher,
+runs its work at once,
+so its writes are the work's or the watcher's.
 
 It describes main at `fbbac877`,
 the round in `packages/core/src/index.ts`,
-after the fix `0ebef947`.
+after the fix `0ebef947`,
+with `batch` next to `tell`.
 
 ## Rules
 
-TLC reached 526 states.
-0 rules break.
+TLC reached 7,260 states.
+13 rules, 0 break.
 
 - **RoundEndsAtRest** — holds, since `0ebef947`
   (card `core/round-stuck-after-eq-throw`;
@@ -48,7 +61,42 @@ TLC reached 526 states.
   The spec copies the code's check,
   so this check cannot fail;
   `rounds.test.ts` pins it.
+- **NoTellInWork** — holds.
+  ADR 0207 d3, d7.
+  No watcher hears while the work runs,
+  nor at the end of a batch inside it.
+  Each hears before `batch` returns:
+  EveryWatcherTold, at rest.
+- **BatchTellsOnce** — holds. ADR 0207 d4, d5.
+  In the batch's own rounds
+  a watcher hears its cell once at most.
+- **BatchTellsLastOnly** — holds. ADR 0207 d4.
+  A watcher hears once when its cell
+  ends the work on a value
+  other than the one last told,
+  and not at all when it ends where it began.
+  Checked where no watcher wrote.
+- **BatchOrder** — holds. ADR 0207 d6.
+  Two cells are told
+  in the order of their first write.
+- **WorkErrorToCaller** — holds.
+  ADR 0207 d8, with ADR 0152 d8.
+  The work's error is the first,
+  so it goes to the caller,
+  after the rounds that wait.
+  Checked where ADR 0152 d6 does not also apply.
+- **BatchWriteInRead** — holds.
+  ADR 0207 d11, ADR 0157 d7.
+  A batch in a reader's build
+  still raises WriteInRead.
 - **NoDeadlock** — holds. From the tool.
+
+A run with each batch rule turned around
+reached each of them:
+two cells told, a watcher told once,
+a cell set away and back,
+the work's error, and WriteInRead.
+So no batch rule holds for want of a path.
 
 ## Chart
 
@@ -56,47 +104,60 @@ TLC reached 526 states.
 the chart budget of 500 states,
 so the chart is drawn from `Round-chart.cfg`:
 the same spec, with one call.
-TLC reached 63 states there.
+TLC reached 380 states there.
 A release needs a write before it,
 so the chart shows no release.
 
 ```mermaid
 ---
-title: "A write in a round waits for the round (ADR 0152): cells A and B"
+title: "A write in a round waits for the round (ADR 0152), and so does a batch's (ADR 0207): cells A and B"
 ---
 stateDiagram-v2
   state "Legend" as legend {
     lg0: rest
-    lg1: round
+    lg1: work
+    lg2: round
   }
   class lg0 blue
-  class lg1 yellow
+  class lg1 teal
+  class lg2 yellow
   s0: Nothing runs
   s1: A write's round: its watchers hear it
-  s2: A write's round: its watchers hear it, an error is held
-  s3: Waiting rounds run
+  s2: A batch's work runs: its writes wait
+  s3: A batch in a reader's build: its work runs
   s4: Waiting rounds run, an error is held
+  s5: Waiting rounds run
+  s6: A write's round: its watchers hear it, an error is held
   [*] --> s0
   s0 --> s1: you write a cell
-  s1 --> s2: the cell's eq throws: the error is held or a watcher throws
-  s2 --> s0: the last round ends: the write throws the first error
-  s1 --> s0: the last round ends: the write returns
-  s1 --> s3: the next waiting round runs
-  s2 --> s4: the next waiting round runs
-  s3 --> s4: the cell's eq throws: the error is held or a watcher throws
-  s4 --> s0: the last round ends: the write throws the first error or a round past the limit: UpdateDepth
-  s3 --> s0: a round past the limit: UpdateDepth or the last round ends: the write returns
+  s0 --> s2: you call batch
+  s0 --> s3: you call batch in a reader's build
+  s1 --> s6: the cell's eq throws: the error is held or a watcher throws
+  s2 --> s5: the work returns
+  s2 --> s4: the work throws: the error is held
+  s3 --> s4: the work writes a cell: WriteInRead is held or the work throws: the error is held
+  s3 --> s5: the work returns
+  s4 --> s0: the last round ends: the call throws the first error or a round past the limit: UpdateDepth
+  s5 --> s0: the last round ends: the call returns or a round past the limit: UpdateDepth
+  s6 --> s0: the last round ends: the call throws the first error
+  s5 --> s4: the cell's eq throws: the error is held or a watcher throws
+  s1 --> s0: the last round ends: the call returns
+  s1 --> s5: the next waiting round runs
+  s6 --> s4: the next waiting round runs
   class s0 blue
   class s1 yellow
-  class s2 yellow
-  class s3 yellow
+  class s2 teal
+  class s3 teal
   class s4 yellow
+  class s5 yellow
+  class s6 yellow
 ```
 
 The chart hides `Done`: a step that changes nothing,
 true only in the end states.
 Steps inside one chart state are not drawn,
-such as "a watcher hears the write".
+such as "a watcher hears the write"
+or "the work writes a cell".
 
 ## The bug (bug 5)
 
@@ -175,6 +236,17 @@ cd packages/core
 vp test tests/statechart/
 ```
 
+## A batch's chain is one write shorter
+
+A batch's writes wait in its round,
+so each is a round of depth 1.
+A plain write's own round is depth 0.
+So a chain of watcher writes
+set off by a batch
+raises UpdateDepth one write sooner:
+99 watcher writes deep, not 100.
+ADR 0207 d11 says only that the limit holds.
+
 ## No rule yet
 
 Two cases where no ADR names a winner.
@@ -204,6 +276,16 @@ So the watcher's error is lost.
 
 Test: `round-no-rule-yet.test.ts.txt`,
 the first test. It passes today.
+
+It holds for a batch too.
+The work throws,
+then a watcher's chain passes the limit.
+The call gets UpdateDepth;
+the work's error is lost.
+ADR 0207 d8 sends the work's error
+to the caller; d11 keeps UpdateDepth.
+WorkErrorToCaller is checked
+only where UpdateDepth is not raised.
 
 ### 2. An equal write in a reader's build
 
@@ -240,6 +322,15 @@ the second test. It passes today.
 - A release from inside a watcher.
 - The eq call in `writeCell` before the round:
   a throw there only fails that write.
+- Keyed cells, their parts,
+  and the keyed resources that read them
+  (ADR 0207 d5): Core's tests pin them.
+- An `async` work (ADR 0207 d9):
+  a write after its first `await`
+  is a plain write.
+- A batch's work that writes the same cell
+  in a chain the watchers set off:
+  BatchTellsLastOnly skips those calls.
 
 ## Rerun
 
@@ -251,5 +342,7 @@ statechart Round.tla \
 ```
 
 Exit 0: every rule holds.
+The batch rules' tests sit in
+`packages/core/tests/rounds.test.ts`.
 For the chart, run it again
 with `--config Round-chart.cfg`.
