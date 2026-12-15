@@ -113,6 +113,63 @@ function hold<T>() {
   return { promise, open: box.open, fail: box.fail };
 }
 
+test("a send given the whole form sends that form's draft", async () => {
+  const { fake, team, scope, form } = await open();
+  await scope.run(team.edit, { input: { target: root, key: "title", value: "Monitor" } });
+  const whole = form(root);
+  if (!whole) return expect.unreachable("no draft");
+
+  const out = await scope.run(team.send, { input: whole });
+
+  expect(out).toEqual({ kind: "done" });
+  expect(fake.sent.map((one) => one.values)).toEqual([{ title: "Monitor" }]);
+  await scope.close();
+});
+
+test("a target with extra fields still finds its form while a request is out", async () => {
+  const slow = hold<Ui.Outcome>();
+  const { fake, team, scope, form } = await open({ answer: () => slow.promise });
+  await scope.run(team.edit, { input: { target: root, key: "title", value: "Lamp" } });
+  const first = scope.run(team.send, { input: root });
+  const whole = form(root);
+  if (!whole) return expect.unreachable("no draft");
+
+  const outcomes = [
+    await scope.run(team.send, { input: whole }),
+    await scope.run(team.retry, { input: whole }),
+    await scope.run(team.edit, { input: { target: whole, key: "title", value: "X" } }),
+    scope.run(team.open, { input: { target: whole, values: {} } }),
+    scope.run(team.discard, { input: whole }),
+  ];
+  slow.open({ kind: "done", message: "Saved" });
+  await first;
+
+  expect(outcomes).toEqual([
+    { kind: "busy" },
+    { kind: "busy" },
+    { kind: "blocked" },
+    { kind: "locked" },
+    { kind: "locked" },
+  ]);
+  expect(fake.sent).toHaveLength(1);
+  await scope.close();
+});
+
+test("a target with extra fields edits, previews and picks the one form it names", async () => {
+  const { team, scope, form } = await open();
+  await scope.run(team.edit, { input: { target: root, key: "title", value: "L" } });
+  const whole = form(root);
+  if (!whole) return expect.unreachable("no draft");
+
+  await scope.run(team.edit, { input: { target: whole, key: "count", value: "2" } });
+  scope.run(team.pick, { input: { ...whole, id: "r1", action: "close" } });
+
+  expect(form(root)).toMatchObject({ values: { title: "L", count: "2" }, fields: [title, count] });
+  expect(scope.resolve(team.selected).get()).toEqual({ id: "r1", action: "close" });
+  expect(scope.resolve(team.forms).get()).toHaveLength(2);
+  await scope.close();
+});
+
 test("row ids and actions that share a slash keep separate drafts", async () => {
   const { team, scope, form } = await open();
 

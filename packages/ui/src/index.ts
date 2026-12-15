@@ -155,6 +155,15 @@ const stamp = operation({
   },
 });
 
+/**
+ * A target's key alone. A caller may pass a whole form as a target: Core skips the input parse
+ * of a typed call, so its other fields would name no member.
+ */
+const key = operation({
+  label: "worklist.key",
+  run: (_, { input }: Operation.Ctx<Worklist.Target>) => ({ id: input.id, action: input.action }),
+});
+
 /** Whether a form has a request out or unknown: nothing may replace, edit or drop it then. */
 const held = operation({
   label: "worklist.held",
@@ -177,9 +186,14 @@ const blank = operation({
 /** The form of a target. A create needs no open: it starts blank. A row action needs one. */
 const current = operation({
   label: "worklist.current",
-  depends: { forms: forms.controller, blank },
-  run: ({ forms, blank }, { input }: Operation.Ctx<Worklist.Target>) =>
-    forms.of(input).get() ?? (input.action === "create" ? blank.run({ input }) : undefined),
+  depends: { forms: forms.controller, blank, key },
+  run: ({ forms, blank, key }, { input }: Operation.Ctx<Worklist.Target>) => {
+    const target = key.run({ input });
+    return (
+      forms.of(target).get() ??
+      (target.action === "create" ? blank.run({ input: target }) : undefined)
+    );
+  },
 });
 
 /** Whether the screen offers a target now. A create is always offered. */
@@ -223,17 +237,16 @@ const place = operation({
 const open = operation({
   label: "worklist.open",
   input: z.object({ target, values }),
-  depends: { forms: forms.controller, held, blank, place },
-  run: ({ forms, held, blank, place }, { input }) => {
-    const now = forms.of(input.target).get();
+  depends: { forms: forms.controller, held, blank, place, key },
+  run: ({ forms, held, blank, place, key }, { input }) => {
+    const target = key.run({ input: input.target });
+    const now = forms.of(target).get();
     if (held.run({ input: now })) return { kind: "locked" as const };
 
     const base =
-      now && now.state !== "done"
-        ? now
-        : { ...blank.run({ input: input.target }), values: input.values };
+      now && now.state !== "done" ? now : { ...blank.run({ input: target }), values: input.values };
     const form = { ...base, state: "idle" as const, message: "", field: "" };
-    if (input.target.action !== "create") return place.run({ input: form });
+    if (target.action !== "create") return place.run({ input: form });
 
     forms.set(form);
     return { kind: "opened" as const };
@@ -247,13 +260,14 @@ const open = operation({
 const pick = operation({
   label: "worklist.pick",
   input: target,
-  depends: { selected: selected.controller, forms: forms.controller, open },
-  run: ({ selected, forms, open }, { input }) => {
-    selected.set(input);
-    if (input.action === "") return;
+  depends: { selected: selected.controller, forms: forms.controller, open, key },
+  run: ({ selected, forms, open, key }, { input }) => {
+    const target = key.run({ input });
+    selected.set(target);
+    if (target.action === "") return;
 
-    const now = forms.of(input).get();
-    if (!now || now.state === "done") open.run({ input: { target: input, values: {} } });
+    const now = forms.of(target).get();
+    if (!now || now.state === "done") open.run({ input: { target, values: {} } });
   },
 });
 
@@ -261,18 +275,19 @@ const pick = operation({
 const check = operation({
   label: "worklist.check",
   input: z.object({ target, seq: z.number(), values }),
-  depends: { preview: previewSlot, forms: forms.controller },
-  run: async ({ preview, forms }, { input, signal }) => {
+  depends: { preview: previewSlot, forms: forms.controller, key },
+  run: async ({ preview, forms, key }, { input, signal }) => {
+    const target = key.run({ input: input.target });
     let fields: Ui.Field[];
     try {
-      fields = await preview.run({ input: { id: input.target.id, values: input.values } });
+      fields = await preview.run({ input: { id: target.id, values: input.values } });
     } catch {
       if (signal.aborted) return { kind: "closed" as const };
       return { kind: "skipped" as const };
     }
 
     if (signal.aborted) return { kind: "closed" as const };
-    const now = forms.of(input.target).get();
+    const now = forms.of(target).get();
     if (!now || now.seq !== input.seq) return { kind: "late" as const };
     forms.set({ ...now, fields });
     return { kind: "shown" as const };
@@ -287,17 +302,18 @@ const check = operation({
 const edit = operation({
   label: "worklist.edit",
   input: z.object({ target, key: z.string(), value: z.string() }),
-  depends: { forms: forms.controller, current, held, stamp, check },
-  run: async ({ forms, current, held, stamp, check }, { input }) => {
-    const now = current.run({ input: input.target });
+  depends: { forms: forms.controller, current, held, stamp, check, key },
+  run: async ({ forms, current, held, stamp, check, key }, { input }) => {
+    const target = key.run({ input: input.target });
+    const now = current.run({ input: target });
     if (!now || held.run({ input: now })) return { kind: "blocked" as const };
 
     const seq = stamp.run();
     const draft = { ...now.values, [input.key]: input.value };
     forms.set({ ...now, values: draft, seq, state: "idle", message: "" });
-    if (input.target.action !== "create") return { kind: "edited" as const };
+    if (target.action !== "create") return { kind: "edited" as const };
 
-    await check.run({ input: { target: input.target, seq, values: draft } });
+    await check.run({ input: { target, seq, values: draft } });
     return { kind: "edited" as const };
   },
 });
@@ -306,12 +322,13 @@ const edit = operation({
 const discard = operation({
   label: "worklist.discard",
   input: target,
-  depends: { forms: forms.controller, held },
-  run: ({ forms, held }, { input }) => {
-    const now = forms.of(input).get();
+  depends: { forms: forms.controller, held, key },
+  run: ({ forms, held, key }, { input }) => {
+    const target = key.run({ input });
+    const now = forms.of(target).get();
     if (held.run({ input: now })) return { kind: "locked" as const };
 
-    if (now) forms.delete(input);
+    if (now) forms.delete(target);
     return { kind: "discarded" as const };
   },
 });
@@ -501,17 +518,18 @@ const deliver = operation({
 const send = operation({
   label: "worklist.send",
   input: target,
-  depends: { forms: forms.controller, current, locked, offered, deliver },
-  run: async ({ forms, current, locked, offered, deliver }, { input, random }) => {
-    const now = current.run({ input });
+  depends: { forms: forms.controller, current, locked, offered, deliver, key },
+  run: async ({ forms, current, locked, offered, deliver, key }, { input, random }) => {
+    const target = key.run({ input });
+    const now = current.run({ input: target });
     if (!now) return { kind: "unopened" as const };
     if (now.state === "pending") return { kind: "busy" as const };
 
-    const row = forms.where({ id: input.id }).get();
-    if (now.state === "unknown" || locked.run({ input: { forms: row, target: input } })) {
+    const row = forms.where({ id: target.id }).get();
+    if (now.state === "unknown" || locked.run({ input: { forms: row, target } })) {
       return { kind: "locked" as const };
     }
-    if (!offered.run({ input })) return { kind: "withdrawn" as const };
+    if (!offered.run({ input: target })) return { kind: "withdrawn" as const };
 
     const { action, id, version, values } = now;
     const command = { requestId: random.uuid(), action, id, version, values };
@@ -528,9 +546,9 @@ const send = operation({
 const retry = operation({
   label: "worklist.retry",
   input: target,
-  depends: { forms: forms.controller, deliver },
-  run: async ({ forms, deliver }, { input }) => {
-    const now = forms.of(input).get();
+  depends: { forms: forms.controller, deliver, key },
+  run: async ({ forms, deliver, key }, { input }) => {
+    const now = forms.of(key.run({ input })).get();
     if (now?.state === "pending") return { kind: "busy" as const };
     if (now?.state !== "unknown" || !now.command) return { kind: "nothing" as const };
 

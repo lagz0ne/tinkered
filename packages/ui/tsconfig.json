@@ -17,7 +17,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@tinkered/ui/view": ["./src/view.tsx"]
     }
   }
 }
