@@ -23,6 +23,35 @@ The app graph sees less through built types.
 The packed test pins the three changed lines.
 The app tests still run the reads and the live update hook.
 
+### Checks on the private package
+
+On 2026-12-15 the Opus reviewer cleared the port.
+Using a whole form as a target first sent an empty draft.
+A typed call kept all the keys on the form.
+The new key operation takes only the id and action.
+The same installed call then sent the item name intact.
+Three tests caught this bug before the fix.
+
+The Core build reserves two of the trial names.
+The package answers `alreadyPending` on a second press.
+The correction check answers `fieldShown` for one visible field.
+The app tests use those names.
+No Core code changed.
+
+The submit model reached 14 states.
+The address model reached 1,072 states.
+Neither broke a rule.
+The CLI checked 34 operations and 14 views in the package.
+All 61 UI tests and 43 installed app tests passed.
+Requests and repair passed in a browser and after a restart.
+The board passed all three two-tab checks on both hosts.
+The app with no React could load the kit and inspector.
+
+The existing mutation lane checks TypeScript files ending
+in `.ts`.
+It skips the React view in `.tsx`.
+The view has markup tests and the two browser tasks.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

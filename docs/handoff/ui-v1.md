@@ -59,8 +59,10 @@ The issue editor stays an app example.
 
 Use `../tinkered-ui-v1` for the UI branch.
 Both private proofs and the three Core cards are on main.
-The UI and Core leads released their push holds.
-Carry the UI Done cards with the next UI push.
+The private worklist is in Review on the UI branch.
+The Core lead holds the next push through both hosted checks.
+See the view ledger before landing.
+The UI branch carries the Done cards.
 The [retry trial](../roadmap/ui-v1/retry/README.md)
 keeps the result after the user closes a row.
 Run it on a fresh copy before testing another view.
@@ -76,8 +78,11 @@ See the clouds leg for the runnable archive.
 A slash in an action key exposed a wrong-target bug in the draft.
 The [worklist trial](../roadmap/ui-v1/nested/README.md)
 fixes this with a row id and an action.
-Use the [package check](../roadmap/ui-v1/packed/README.md)
-for the next view.
+The [package check](../roadmap/ui-v1/packed/README.md)
+installs a local tarball.
+Only the names of two results differ from the trial.
+Use `alreadyPending` on a second press.
+Use `fieldShown` for a visible correction.
 The three apps share one package.
 Only the cloud app draws its own view.
 Duke accepted ADR 0210 on 2026-12-15.
