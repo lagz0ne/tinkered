@@ -190,6 +190,42 @@ test("a scope close runs the ends of a build that still has a reader, last first
   expect(ends).toEqual(["second", "first"]);
 });
 
+test("a reader that watches again closes in the order of its new build", async () => {
+  const ends: string[] = [];
+  const item = resource({
+    label: "life.rejoin",
+    config: {},
+    factory: (_, { defer }) => defer(() => void ends.push("end")),
+  });
+  const scope = createScope();
+  const reader = scope.resolve(item);
+  reader.watch(() => undefined)();
+
+  scope.onClose(() => void ends.push("between"));
+  reader.watch(() => undefined);
+  await scope.close();
+
+  expect(ends).toEqual(["end", "end", "between"]);
+});
+
+test("a last stop during close does not repeat the close hook", async () => {
+  const { gate, steps, item } = waitingBuild();
+  const scope = createScope();
+  const reader = scope.resolve(item);
+  const stop = reader.watch(() => undefined);
+  const parked = thrownBy(() => reader.get());
+  gate.resolve(1);
+  await parked;
+
+  scope.onClose(() => {
+    steps.push("stop");
+    stop();
+  });
+  await scope.close();
+
+  expect(steps).toEqual(["build", "stop", "end"]);
+});
+
 test("the last stop runs every end and throws the first error, even undefined", async () => {
   const ends: number[] = [];
   const scope = createScope();

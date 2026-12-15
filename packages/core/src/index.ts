@@ -8655,6 +8655,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       if (kept !== undefined) return kept;
 
       const found = find(index);
+      if (!found.length) return NO_ITEMS;
       (index.where ??= new Map()).set(text, found);
       return found;
     }) as Data.Reader<readonly unknown[]>;
@@ -9104,8 +9105,8 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** The ends the last compute registered, and the one context every compute gets. */
   private ends: (() => void)[];
   private ctx: Resource.KeyedCtx<Scope.Config>;
-  /** Whether the layer's close already knows this entry's ends. */
-  private hooked: boolean;
+  /** The last stop removes this hook unless close is already draining the layer. */
+  private hook: DeferEntry | undefined;
   private stops: (() => void)[];
   /** Null while ends run: a read must not rebuild from a source that just stopped (ADR 0157 d5). */
   private inputs: unknown[] | null | undefined;
@@ -9135,13 +9136,13 @@ class BuiltEntry implements Data.Reader<unknown> {
     this.def = def;
     this.watchers = new Set();
     this.ends = [];
-    this.hooked = false;
+    this.hook = undefined;
     this.ctx = {
       config: config as Capsule.ConfigOf<Scope.Config>,
       defer: (end) => {
-        if (!this.hooked) {
-          this.hooked = true;
-          addDefer(layer, { fn: () => this.end("close"), owned: undefined });
+        if (!this.hook) {
+          this.hook = { fn: () => this.end("close"), owned: undefined };
+          addDefer(layer, this.hook);
         }
 
         this.ends.push(end);
@@ -9223,6 +9224,11 @@ class BuiltEntry implements Data.Reader<unknown> {
     return () => {
       if (!this.watchers.delete(watcher) || this.watchers.size !== 0) return;
       this.own.delete(this.text);
+      if (this.hook && !this.layer.closed) {
+        const { hooks } = this.layer;
+        hooks.splice(hooks.indexOf(this.hook), 1);
+        this.hook = undefined;
+      }
       this.end("last stop");
     };
   }

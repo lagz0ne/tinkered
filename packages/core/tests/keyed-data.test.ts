@@ -85,6 +85,16 @@ test("of reads one member and where reads the members of a part", () => {
   expect(none).toBe(undefined);
 });
 
+test("where shares the empty result across missing parts even when the cell has members", () => {
+  const items = createScope().controller(tasks);
+  const empty = items.where({ project: "p1" }).get();
+
+  items.set(task("p2", "a"));
+  const missing = items.where({ project: "p3" }).get();
+
+  expect(missing).toBe(empty);
+});
+
 test("set replaces one member by its key, and delete removes one", () => {
   const items = seeded();
 
