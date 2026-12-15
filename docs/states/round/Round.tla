@@ -11,7 +11,7 @@
    grow deep. LIMIT stands for the code's 100. Each cell value flips
    on a write, so every write differs (an equal write is dropped
    before any round, writeCell 2126).
-   A batch (ADR 0207) opens a round by tell, as a release does, and
+   A batch (ADR 0207) opens a round by openRound, as a release's tell does, and
    runs its work in it: each write the work makes waits, as a
    watcher's does. The work makes at most MaxWork writes. A batch
    inside the work, or inside a watcher, runs its work inline, so its
