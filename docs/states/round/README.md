@@ -25,7 +25,7 @@ or inside a watcher,
 runs its work at once,
 so its writes are the work's or the watcher's.
 
-It describes main at `fbbac877`,
+It describes main at `e61783fb`,
 the round in `packages/core/src/index.ts`,
 after the fix `0ebef947`,
 with `batch` next to `tell`.

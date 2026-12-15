@@ -1039,6 +1039,22 @@ items.delete({ project, id });
 - A key that is no string and no object raises `InvalidKey` with
   `field: ""`.
 
+Members that arrive together go in one `batch` (ADR 0207).
+Its readers hear once, when the work ends:
+
+```ts
+batch(() => {
+  for (const gone of shown) items.delete(gone);
+  for (const row of page) items.set(row);
+});
+```
+
+- A read inside the work sees each write made before it.
+- Each reader of a part hears once, and a keyed resource
+  that reads it builds once.
+- `set` stays the one way to change a member: there is
+  no `setMany` (ADR 0158).
+
 On a `remoteData` board, a keyed cell is served by part: the first reader
 of a part asks for it, and the guard runs at each ask. `board.invalidate`
 marks parts dirty on either side. With `load`, the server reads each part
@@ -1465,6 +1481,25 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - One watcher that writes many cells is one write deep, not a chain.
 - A watcher that throws ends its own telling only; the first error goes
   to the first writer.
+- `batch(work)` runs `work` before it returns and gives nothing back.
+  A read inside sees each write made before it (ADR 0207).
+- No watcher hears a write in a batch until its work ends, and each hears
+  before `batch` returns: once for each cell, with the value from before
+  the batch and the last one. A cell set away and back tells no one.
+- Two cells written in a batch are told in the order of their first write.
+- A batch inside a batch tells no one at its own end. A batch inside a
+  watcher is part of its round: a read sees the writes, and their
+  watchers hear them after it.
+- When the work of a batch throws, its writes stay, their watchers are
+  told, and the caller gets that error: it came first, so it wins over a
+  watcher's. A watcher that throws after a batch lets the other cells
+  hear, and the first error goes to the caller.
+- A write after an `await` in the work of a batch is told at once.
+- In a batch a chain of watcher writes still raises `UpdateDepth`, and
+  a write in a reader's build still raises `WriteInRead`; the next write
+  tells at once.
+- A namespaced write and a session's cell write in a batch wait for its
+  work to end too.
 
 ### Keyed data
 
@@ -1472,6 +1507,12 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - `of` reads one member and `where` reads the members of a part.
 - `set` replaces one member by its key, and `delete` removes one.
 - A write wakes the watchers of its member and of its parts, and no other.
+- In a batch, a read sees each member written before it (`get`, `of` and
+  `where`). A keyed cell's watcher, an `of` watcher and each part's
+  watcher hear once, with the last members.
+- Ten sets in a batch on the server give each client's part its members,
+  in the messages ten plain sets take: one signal and one ask for each
+  reader of a part.
 - Two keys with the same fields in another order name one member.
 - `true`, `false`, `null`, `0` and `1` are each their own key, apart
   from their text.
@@ -1526,6 +1567,9 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
   old one.
 - A source write computes again and wakes the watcher; a write elsewhere
   does not.
+- Ten sets of a part in a batch, with a delete among them, build its
+  keyed resource once and call its watcher once (#137). A keyed resource
+  that reads one built from the part builds once too.
 - Config fields in another order name the same entry.
 - A keyed resource with no required key reads bare, as its defaults; a missing
   required key raises `MissingConfig`.

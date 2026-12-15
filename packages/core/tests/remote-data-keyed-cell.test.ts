@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { createScope, data, isError, operation, remoteData, rpc, transport } from "@/main";
+import { batch, createScope, data, isError, operation, remoteData, rpc, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -790,4 +790,67 @@ test("a plain address cannot hide a keyed ask on the same board", async () => {
   );
 
   expect(failed).toMatchObject({ kind: "DuplicateAddress", payload: { address: "tasks.ask" } });
+});
+
+test("ten sets in a batch on the server give each client's part its members, in the messages ten plain sets take", async () => {
+  const taken: Observe.Span[] = [];
+  const asks: unknown[] = [];
+  const guard = operation({
+    label: "guard",
+    input: hook.start,
+    run: (_, { input }) => void (input.key === "tasks.ask" && asks.push(input.input)),
+  });
+  const page = (label: string, held: boolean) =>
+    operation({
+      label,
+      input: z.array(Task),
+      depends: { items: tasks.controller },
+      run: ({ items }, { input }) => {
+        const work = () => {
+          for (const row of input) items.set(row);
+        };
+        if (held) batch(work);
+        else work();
+      },
+    });
+  const rows = (prefix: string) =>
+    Array.from({ length: 10 }, (_, at) => task(at % 2 ? "p2" : "p1", `${prefix}${at}`));
+  const server = await createScope({
+    capsules: [board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })],
+  }).ready;
+  closers.push(() => server.close());
+  const client = async () => {
+    const scope = await createScope({
+      observe: { export: (x) => void taken.push(x) },
+      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    }).ready;
+    closers.push(() => scope.close());
+    return scope;
+  };
+  const [a, b] = await Promise.all([client(), client()]);
+  const p1 = watchPart(a, "p1");
+  const p2 = watchPart(b, "p2");
+  const ready = (n: number) => p1.read().length === n && p2.read().length === n;
+  const count = () => ({
+    signals: taken.filter((x) => x.name === "remoteData.receive").length,
+    asks: asks.length,
+  });
+  const pass = async (label: string, held: boolean, n: number) => {
+    const before = count();
+    server.run(page(label, held), { input: rows(label) });
+    await until(() => ready(n));
+    const after = count();
+    return { signals: after.signals - before.signals, asks: after.asks - before.asks };
+  };
+  const status = (scope: Scope.Handle, project: string) =>
+    scope.resolve(board.status(board.tasks.where({ project }))).get()?.status;
+  await until(() => status(a, "p1") === "ready" && status(b, "p2") === "ready");
+
+  const plain = await pass("plain", false, 5);
+  const held = await pass("held", true, 10);
+
+  expect(held).toEqual(plain);
+  expect(plain).toEqual({ signals: 2, asks: 2 });
+  expect(all(a).map((t) => t.project)).toEqual(Array(10).fill("p1"));
+  expect(all(b).map((t) => t.project)).toEqual(Array(10).fill("p2"));
 });

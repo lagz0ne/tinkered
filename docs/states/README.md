@@ -39,7 +39,7 @@ resource-life, session-life, run-life,
 remote-part, rpc-stream and react-run-resource
 describe `c9c8817`;
 its Core and React lines match `3ff6778`.
-round describes `fbbac877`.
+round describes `e61783fb`.
 
 ## Run the check
 

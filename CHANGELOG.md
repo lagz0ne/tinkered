@@ -37,6 +37,19 @@ timer, full batch and page hide (#136, ADR
   Its `core.span` line shows only in the
   tab's console.
 
+`@tinkered/core` gains `batch(work)` (#137,
+ADR 0207): the readers of the writes made
+in `work` hear once, when it ends.
+
+- 10 sets of one part in a batch build its
+  keyed resource once, not 10 times.
+- A watcher hears each cell once: the value
+  from before the batch, and the last one.
+- Size, gzip: Core with rpc 35,501 to
+  35,531 B; its cap goes from 35,513 to
+  35,531 B. Core alone 24,644 to 24,673 B,
+  under its cap of 24,684 B.
+
 ## 0.47.2
 
 Nine lifetime fixes in `@tinkered/core` and

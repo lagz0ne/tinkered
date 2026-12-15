@@ -33,6 +33,7 @@ The page and a cmd pay for each library at
 start. A server pays once and then serves.
 So the page and a cmd load a library when an
 action needs it; a server loads it at start.
+Rows that arrive together: [batch](../data/references/batch.md).
 
 ## Load a heavy library on first use
 

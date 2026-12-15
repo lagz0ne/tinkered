@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vite-plus/test";
 
-import { createScope, data, isError, operation, type Data, type Scope } from "@/index";
+import { batch, createScope, data, isError, operation, type Data, type Scope } from "@/index";
 
 type Task = { project: string; id: string; title: string };
 
@@ -472,4 +472,64 @@ test("a keyed watch on a closed scope raises Disposed while another part is in u
   }
 
   if (!isError(thrown, "Disposed")) throw thrown;
+});
+
+test("a read inside batch sees each member written before it: get, of and where", () => {
+  const items = seeded();
+  let seen: unknown[] = [];
+
+  batch(() => {
+    items.set(task("p1", "a", "renamed"));
+    items.delete({ project: "p2", id: "c" });
+    items.set(task("p3", "e"));
+    seen = [
+      items.get().length,
+      items.of({ project: "p1", id: "a" }).get(),
+      items.where({ project: "p2" }).get(),
+      items.where({ project: "p3" }).get(),
+    ];
+  });
+
+  expect(seen).toEqual([4, task("p1", "a", "renamed"), [task("p2", "d")], [task("p3", "e")]]);
+});
+
+test("in batch, a keyed cell's watcher and an `of` watcher each hear once, with the last member", () => {
+  const items = seeded();
+  const whole: [number, number][] = [];
+  const one: [unknown, unknown][] = [];
+  items.watch((next, prev) => whole.push([prev.length, next.length]));
+  items.of({ project: "p1", id: "a" }).watch((next, prev) => one.push([prev, next]));
+
+  batch(() => {
+    items.set(task("p1", "a", "first"));
+    items.set(task("p3", "e"));
+    items.set(task("p1", "a", "last"));
+  });
+
+  expect(whole).toEqual([[4, 5]]);
+  expect(one).toEqual([[task("p1", "a"), task("p1", "a", "last")]]);
+});
+
+test("in batch, each part's watcher hears once, with its own members", () => {
+  const items = seeded();
+  const heard: string[] = [];
+  for (const project of ["p1", "p2", "p3"]) {
+    items
+      .where({ project })
+      .watch((next) => heard.push(`${project}: ${next.map((t) => t.id).join()}`));
+  }
+
+  batch(() => {
+    items.set(task("p2", "e"));
+    items.set(task("p1", "f"));
+    items.delete({ project: "p2", id: "c" });
+  });
+
+  expect(heard).toEqual(["p1: a,b,f", "p2: d,e"]);
+});
+
+test("a keyed controller has no setMany: set is the one way to change a member", () => {
+  expectTypeOf<Scope.KeyedController<Task, { project: string; id: string }>>().not.toHaveProperty(
+    "setMany",
+  );
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { createScope, data, isError, namespace, operation, resource } from "@/main";
+import { batch, createScope, data, isError, namespace, operation, resource } from "@/main";
 
 /** The error `fn` raised, so a test reads it the way a caller does. */
 const caught = (fn: () => unknown): unknown => {
@@ -444,4 +444,340 @@ test("a watcher that throws inside a waiting round: the rounds after it still ru
 
   expect(error).toEqual(new Error("second failed"));
   expect(heard).toEqual(["second 1", "third 1"]);
+});
+
+test("batch runs its work before it returns and gives nothing back", () => {
+  const cell = data({ label: "batch.runs", initial: 0 });
+  const count = createScope().controller(cell);
+  const work = () => {
+    count.set(1);
+    return 7;
+  };
+
+  const given = batch(work);
+
+  expect(given).toBeUndefined();
+  expect(count.get()).toBe(1);
+});
+
+test("a read inside batch sees each write made before it", () => {
+  const cell = data({ label: "batch.read", initial: 0 });
+  const count = createScope().controller(cell);
+  const reads: number[] = [];
+
+  batch(() => {
+    count.set(1);
+    reads.push(count.get());
+    count.set(2);
+    reads.push(count.get());
+  });
+
+  expect(reads).toEqual([1, 2]);
+});
+
+test("no watcher hears a write in batch until its work ends, and each hears before batch returns", () => {
+  const cell = data({ label: "batch.wait", initial: 0 });
+  const count = createScope().controller(cell);
+  const heard: number[] = [];
+  count.watch((next) => heard.push(next));
+  let inside: number[] = [];
+
+  batch(() => {
+    count.set(1);
+    inside = [...heard];
+  });
+
+  expect(inside).toEqual([]);
+  expect(heard).toEqual([1]);
+});
+
+test("three sets of a cell in batch make one call, with the value before it and the last one", () => {
+  const cell = data({ label: "batch.once", initial: 0 });
+  const count = createScope().controller(cell);
+  const heard: [number, number][] = [];
+  count.watch((next, prev) => heard.push([prev, next]));
+
+  batch(() => {
+    count.set(1);
+    count.set(2);
+    count.set(3);
+  });
+
+  expect(heard).toEqual([[0, 3]]);
+});
+
+test("a cell set away and back in batch tells no one", () => {
+  const cell = data({ label: "batch.back", initial: 3 });
+  const count = createScope().controller(cell);
+  const heard: number[] = [];
+  count.watch((next) => heard.push(next));
+
+  batch(() => {
+    count.set(9);
+    count.set(3);
+  });
+
+  expect(heard).toEqual([]);
+  expect(count.get()).toBe(3);
+});
+
+test("two cells written in batch are told in the order of their first write", () => {
+  const scope = createScope();
+  const a = scope.controller(data({ label: "batch.order.a", initial: 0 }));
+  const b = scope.controller(data({ label: "batch.order.b", initial: 0 }));
+  const heard: string[] = [];
+  a.watch((next) => heard.push(`a ${next}`));
+  b.watch((next) => heard.push(`b ${next}`));
+
+  batch(() => {
+    a.set(1);
+    b.set(1);
+    a.set(2);
+  });
+
+  expect(heard).toEqual(["a 2", "b 1"]);
+});
+
+test("a batch inside a batch tells no one at its own end; the outer end tells once", () => {
+  const cell = data({ label: "batch.nested", initial: 0 });
+  const count = createScope().controller(cell);
+  const heard: [number, number][] = [];
+  count.watch((next, prev) => heard.push([prev, next]));
+  let inside: [number, number][] = [];
+
+  batch(() => {
+    count.set(1);
+    batch(() => count.set(2));
+    inside = [...heard];
+  });
+
+  expect(inside).toEqual([]);
+  expect(heard).toEqual([[0, 2]]);
+});
+
+test("a batch inside a watcher is part of its round: a read sees the writes, and their watchers hear them after it", () => {
+  const scope = createScope();
+  const trigger = scope.controller(data({ label: "batch.watcher.trigger", initial: 0 }));
+  const target = scope.controller(data({ label: "batch.watcher.target", initial: 0 }));
+  const heard: number[] = [];
+  let read = -1;
+  let inside: number[] = [];
+  trigger.watch(() => {
+    batch(() => {
+      target.set(1);
+      target.set(2);
+    });
+    read = target.get();
+    inside = [...heard];
+  });
+  target.watch((next) => heard.push(next));
+
+  trigger.set(1);
+
+  expect(read).toBe(2);
+  expect(inside).toEqual([]);
+  expect(heard).toEqual([2]);
+});
+
+test("when the work of batch throws, its writes stay, their watchers are told, and the caller gets the error", () => {
+  const scope = createScope();
+  const a = scope.controller(data({ label: "batch.throw.a", initial: 0 }));
+  const b = scope.controller(data({ label: "batch.throw.b", initial: 0 }));
+  const heard: string[] = [];
+  a.watch((next) => heard.push(`a ${next}`));
+  b.watch((next) => heard.push(`b ${next}`));
+  const boom = new Error("work failed");
+
+  const error = caught(() =>
+    batch(() => {
+      a.set(1);
+      b.set(1);
+      throw boom;
+    }),
+  );
+
+  expect(error).toBe(boom);
+  expect([a.get(), b.get()]).toEqual([1, 1]);
+  expect(heard).toEqual(["a 1", "b 1"]);
+});
+
+test("a watcher that throws after batch: the other cells are still told, and the first error goes to the caller", () => {
+  const scope = createScope();
+  const a = scope.controller(data({ label: "batch.watcher.throw.a", initial: 0 }));
+  const b = scope.controller(data({ label: "batch.watcher.throw.b", initial: 0 }));
+  const c = scope.controller(data({ label: "batch.watcher.throw.c", initial: 0 }));
+  const heard: number[] = [];
+  a.watch(() => {
+    throw new Error("a failed");
+  });
+  b.watch(() => {
+    throw new Error("b failed");
+  });
+  c.watch((next) => heard.push(next));
+
+  const error = caught(() =>
+    batch(() => {
+      a.set(1);
+      b.set(1);
+      c.set(1);
+    }),
+  );
+
+  expect(error).toEqual(new Error("a failed"));
+  expect(heard).toEqual([1]);
+});
+
+test("when the work of batch and a watcher both throw, the work's error goes to the caller: it came first", () => {
+  const cell = data({ label: "batch.both", initial: 0 });
+  const count = createScope().controller(cell);
+  const heard: number[] = [];
+  count.watch((next) => {
+    heard.push(next);
+    throw new Error("watcher failed");
+  });
+  const boom = new Error("work failed");
+
+  const error = caught(() =>
+    batch(() => {
+      count.set(1);
+      throw boom;
+    }),
+  );
+
+  expect(error).toBe(boom);
+  expect(heard).toEqual([1]);
+});
+
+test("a write after an await in the work of batch is told at once", async () => {
+  const cell = data({ label: "batch.await", initial: 0 });
+  const count = createScope().controller(cell);
+  const heard: number[] = [];
+  count.watch((next) => heard.push(next));
+  let late: number[] = [];
+  let done = Promise.resolve();
+
+  batch(() => {
+    done = (async () => {
+      count.set(1);
+      await Promise.resolve();
+      count.set(2);
+      late = [...heard];
+    })();
+  });
+  await done;
+
+  expect(late).toEqual([1, 2]);
+});
+
+test("a chain of watcher writes set off by batch still raises UpdateDepth, and the next write tells at once", () => {
+  const scope = createScope();
+  const count = scope.controller(data({ label: "batch.depth", initial: 0 }));
+  const other = scope.controller(data({ label: "batch.depth.other", initial: 0 }));
+  let loop = true;
+  count.watch((next) => {
+    if (loop) count.set(next + 1);
+  });
+  const heard: number[] = [];
+  other.watch((next) => heard.push(next));
+
+  const error = caught(() => batch(() => count.set(1)));
+  loop = false;
+  other.set(1);
+
+  if (!isError(error, "UpdateDepth")) throw error;
+  expect(error.payload.depth).toBe(101);
+  expect(heard).toEqual([1]);
+});
+
+test("a batch inside a keyed resource's build still raises WriteInRead, and the next write tells at once", () => {
+  const rows = data({ label: "batch.read.rows", initial: 0 });
+  const other = data({ label: "batch.read.other", initial: 0 });
+  const bump = operation({
+    label: "batch.read.bump",
+    depends: { rows: rows.controller },
+    run: ({ rows }) => rows.set(rows.get() + 1),
+  });
+  const loop = resource({
+    label: "batch.read.loop",
+    config: {},
+    depends: { rows, bump },
+    factory: ({ rows, bump }) => {
+      batch(() => bump.run());
+      return rows;
+    },
+  });
+  const scope = createScope();
+  const heard: number[] = [];
+  scope.controller(other).watch((next) => heard.push(next));
+
+  const error = caught(() => scope.resolve(loop).get());
+  scope.controller(other).set(1);
+
+  if (!isError(error, "WriteInRead")) throw error;
+  expect(error.payload).toEqual({ resource: "batch.read.loop", cell: "batch.read.rows" });
+  expect(heard).toEqual([1]);
+});
+
+test("a keyed resource read in batch whose factory writes a cell still raises WriteInRead, and the next write tells at once", () => {
+  const rows = data({ label: "batch.inner.rows", initial: 0 });
+  const other = data({ label: "batch.inner.other", initial: 0 });
+  const bump = operation({
+    label: "batch.inner.bump",
+    depends: { rows: rows.controller },
+    run: ({ rows }) => rows.set(rows.get() + 1),
+  });
+  const loop = resource({
+    label: "batch.inner.loop",
+    config: {},
+    depends: { rows, bump },
+    factory: ({ rows, bump }) => {
+      bump.run();
+      return rows;
+    },
+  });
+  const scope = createScope();
+  const heard: number[] = [];
+  scope.controller(other).watch((next) => heard.push(next));
+
+  const error = caught(() => batch(() => scope.resolve(loop).get()));
+  scope.controller(other).set(1);
+
+  if (!isError(error, "WriteInRead")) throw error;
+  expect(error.payload.cell).toBe("batch.inner.rows");
+  expect(heard).toEqual([1]);
+});
+
+test("a namespaced write in batch waits for the work to end too", () => {
+  const ns = namespace();
+  const count = createScope().controller(data({ label: "batch.ns", initial: 0 }), { ns });
+  const heard: [number, number][] = [];
+  count.watch((next, prev) => heard.push([prev, next]));
+  let inside: [number, number][] = [];
+
+  batch(() => {
+    count.set(1);
+    count.set(2);
+    inside = [...heard];
+  });
+
+  expect(inside).toEqual([]);
+  expect(heard).toEqual([[0, 2]]);
+});
+
+test("a session's cell write in batch waits for the work to end too", async () => {
+  const session = createScope().createSession();
+  const count = session.controller(data({ label: "batch.session", initial: 0 }));
+  const heard: [number, number][] = [];
+  count.watch((next, prev) => heard.push([prev, next]));
+  let inside: [number, number][] = [];
+
+  batch(() => {
+    count.set(1);
+    count.set(2);
+    inside = [...heard];
+  });
+
+  expect(inside).toEqual([]);
+  expect(heard).toEqual([[0, 2]]);
+  await session.close();
 });

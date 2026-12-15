@@ -1,6 +1,7 @@
 import { expect, expectTypeOf, test } from "vite-plus/test";
 
 import {
+  batch,
   capsule,
   createScope,
   data,
@@ -722,4 +723,49 @@ test("a keyed read in a tag slot reaches the operation as its reader, and types 
   const app = await createScope({ capsules: [feature({ count: total({ viewer: "ada" }) })] }).ready;
 
   expect(await app.run(feature.show)).toBe(0);
+});
+
+test("10 sets of a part in batch, with a delete among them, build its keyed resource once and call its watcher once (#137)", () => {
+  const scope = seeded();
+  const { runs, total } = counted();
+  const reader = scope.resolve(total({ viewer: "a" }));
+  const heard: [unknown, unknown][] = [];
+  reader.watch((next, prev) => heard.push([prev, next]));
+  reader.get();
+  const items = scope.controller(prs);
+
+  batch(() => {
+    items.delete({ viewer: "a", id: "1" });
+    for (let at = 0; at < 10; at++) items.set({ viewer: "a", id: `n${at}`, amount: 1 });
+  });
+
+  expect(runs.count).toBe(2);
+  expect(heard).toEqual([[5, 13]]);
+});
+
+test("after a batch, a keyed resource that reads one built from the part builds once too", () => {
+  const scope = seeded();
+  const { total } = counted();
+  let builds = 0;
+  const label = resource({
+    label: "keyed.batch.label",
+    config: { viewer: viewer.required },
+    depends: (c) => ({ sum: total({ viewer: c.viewer }) }),
+    factory: ({ sum }, { config: c }) => {
+      builds++;
+      return `${c.viewer}: ${sum.get()}`;
+    },
+  });
+  const reader = scope.resolve(label({ viewer: "a" }));
+  const heard: unknown[] = [];
+  reader.watch((next) => heard.push(next));
+  reader.get();
+  const items = scope.controller(prs);
+
+  batch(() => {
+    for (let at = 0; at < 10; at++) items.set({ viewer: "a", id: `n${at}`, amount: 1 });
+  });
+
+  expect(builds).toBe(2);
+  expect(heard).toEqual(["a: 15"]);
 });

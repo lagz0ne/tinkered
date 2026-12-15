@@ -1,10 +1,10 @@
 ------------------------------ MODULE Round ------------------------------
 (* The round of ADR 0152: how a cell write tells its watchers.
-   Code: packages/core/src/index.ts on origin/main fbbac877:
+   Code: packages/core/src/index.ts on origin/main e61783fb, with batch:
    writeCell 2114, flushCell 2068, flushOne 2089, notifyLayer 2101,
-   flushNsWatchers 2156, guardedEq 8927, tellWrite 9358,
-   watcherThrew 9373, tell 9394, drainRounds 9410; batch (ADR 0207),
-   next to tell.
+   flushNsWatchers 2156, guardedEq 8928, tellWrite 9350,
+   watcherThrew 9365, tell 9386, openRound 9393, batch 9420 (ADR 0207),
+   drainRounds 9428.
    The round lives in 3 module globals: inRound, roundDepth, waiting.
    One scope, two cells A and B. Watchers a1, a2 hear A (a1 first);
    b1 hears B. a1 may write B and b1 may write A, so a chain can
@@ -94,7 +94,7 @@ Count(w) ==
                   THEN [batchHeard EXCEPT ![w] = @ + 1]
                   ELSE batchHeard
 
-(* A round starts now: tellWrite 9361 (hot) or tell 9397 (cold). *)
+(* A round starts now: tellWrite 9353 (hot) or openRound 9394 (cold). *)
 Start(c, v, cold) ==
   /\ inRound' = TRUE /\ depth' = 0
   /\ cur' = [c |-> c, d |-> 0, cold |-> cold, left |-> <<>>, v |-> v]
@@ -103,7 +103,7 @@ Start(c, v, cold) ==
   /\ UNCHANGED waiting
 
 (* The app writes a cell (set). In a round the write keeps its value and its
-   round waits (tellWrite 9359, waitRound 9352). *)
+   round waits (tellWrite 9351, waitRound 9344). *)
 YouWrite(c) ==
   /\ phase = "rest" /\ calls < MaxCalls
   /\ calls' = calls + 1
@@ -117,7 +117,7 @@ YouWrite(c) ==
   /\ UNCHANGED <<prev, heard, excused, readerWrote>>
 
 (* The app releases a cell it wrote: the value goes back to 0, and a cold
-   round tells the watchers (releaseNode 5978, tell 9394). ADR 0152 d4. *)
+   round tells the watchers (releaseNode 5983, tell 9386). ADR 0152 d4. *)
 YouRelease(c) ==
   /\ phase = "rest" /\ calls < MaxCalls /\ val[c] = 1
   /\ calls' = calls + 1
@@ -140,8 +140,8 @@ ReaderBuildWrites(c) ==
   /\ UNCHANGED <<val, prev, heard, inRound, depth, waiting, cur, phase, failed,
                  excused, readerWrote>>
 
-(* The app calls batch (ADR 0207 d1). No round runs at rest, so batch opens
-   one by tell, as a release does (tell 9397), and runs the work in it. In a
+(* The app calls batch (ADR 0207 d1). No round runs at rest, so batch 9422 opens
+   one by openRound, as a release does (openRound 9394), and runs the work in it. In a
    reader's build (r) the work's write raises WriteInRead. *)
 YouBatch(r) ==
   /\ phase = "rest" /\ calls < MaxCalls
@@ -156,7 +156,7 @@ YouBatch(r) ==
   /\ UNCHANGED <<val, prev, heard, waiting, excused, readerWrote, workVal>>
 
 (* A write the work makes keeps its value now (d2); a round runs, so its own
-   round waits, one deeper (tellWrite 9359, waitRound 9352). *)
+   round waits, one deeper (tellWrite 9351, waitRound 9344). *)
 WorkWrite(c) ==
   /\ Flip(c)
   /\ waiting' = Append(waiting, [c |-> c, d |-> depth + 1])
@@ -170,7 +170,7 @@ WorkWrites(c) ==
                  excused, firstThrown, hitDepth, outcome, readerWrote, inBatch,
                  startPrev, heardAtStart, workVal, batchHeard, toldOrder, chained>>
 
-(* A batch inside the work (d7): a round runs, so batch runs its work inline.
+(* A batch inside the work (d7): a round runs, so batch 9421 runs its work inline.
    Its write waits as the work's own does, and its end tells no one. *)
 WorkBatches(c) ==
   /\ phase = "work" /\ left > 0 /\ ~reading
@@ -180,7 +180,7 @@ WorkBatches(c) ==
                  startPrev, heardAtStart, workVal, batchHeard, toldOrder, chained>>
 
 (* In a reader's build the work's write raises WriteInRead (writeCell 2128,
-   ADR 0157 d7, ADR 0207 d11): the value stays; tell 9401 holds the error. *)
+   ADR 0157 d7, ADR 0207 d11): the value stays; openRound 9398 holds the error. *)
 WorkWriteInRead ==
   /\ phase = "work" /\ left > 0 /\ reading
   /\ failed' = First(failed, "WriteInRead")
@@ -190,7 +190,7 @@ WorkWriteInRead ==
                  excused, hitDepth, outcome, readerWrote, inBatch, startPrev,
                  heardAtStart, batchHeard, firstOrder, toldOrder, chained>>
 
-(* The work throws (d8): the writes it made stay, tell 9401 holds the error,
+(* The work throws (d8): the writes it made stay, openRound 9398 holds the error,
    and the rounds that wait still run. *)
 WorkThrows ==
   /\ phase = "work"
@@ -229,10 +229,10 @@ EqDiffers ==
                  firstOrder, chained>>
 
 (* The user's eq throws in the telling. Since fix 0ebef947 the telling calls
-   it through guardedEq 8927, so the throw goes to watcherThrew 9373 as a
+   it through guardedEq 8928, so the throw goes to watcherThrew 9365 as a
    watcher's does: in the first round of a hot write it drains the rounds
-   that wait and turns the flag off; in a waiting round drainRounds 9420
-   catches it, and on the cold path tell 9401. Each way the error is held. *)
+   that wait and turns the flag off; in a waiting round drainRounds 9438
+   catches it, and on the cold path openRound 9398. Each way the error is held. *)
 EqThrows ==
   /\ phase = "compare"
   /\ firstThrown' = First(firstThrown, "eq")
@@ -276,7 +276,7 @@ WatcherWrites ==
                  firstOrder, toldOrder>>
 
 (* The watcher throws: the later watchers of this round are skipped
-   (notifyLayer 2105, watcherThrew 9373, drainRounds 9420). *)
+   (notifyLayer 2105, watcherThrew 9365, drainRounds 9438). *)
 WatcherThrows ==
   /\ phase = "tell" /\ cur.left # <<>>
   /\ heard' = [heard EXCEPT ![Head(cur.left)] = cur.v]
@@ -296,7 +296,7 @@ RoundTold ==
                  excused, firstThrown, hitDepth, outcome, readerWrote>>
   /\ UNCHANGED batchVars
 
-(* drainRounds 9413-9422: the next round that waited runs. *)
+(* drainRounds 9431-9440: the next round that waited runs. *)
 NextRound ==
   /\ phase = "next" /\ waiting # <<>> /\ Head(waiting).d <= LIMIT
   /\ cur' = [c |-> Head(waiting).c, d |-> Head(waiting).d, cold |-> FALSE,
@@ -308,7 +308,7 @@ NextRound ==
                  excused, firstThrown, hitDepth, outcome, readerWrote>>
   /\ UNCHANGED batchVars
 
-(* tooDeep 9415: past the limit, UpdateDepth; the finally clears the queue. *)
+(* tooDeep 9433: past the limit, UpdateDepth; the finally clears the queue. *)
 TooDeep ==
   /\ phase = "next" /\ waiting # <<>> /\ Head(waiting).d > LIMIT
   /\ excused' = excused \cup WatchersIn(waiting)

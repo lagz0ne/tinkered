@@ -135,7 +135,9 @@ const coreCap = 24684;
 // The removal of `op`, `cell` and `is` (ADR 0187) read 29 B less: 35645 to 35616.
 // One defer drain at close in place of two read 78 B less: 35616 to 35538.
 // readStart lost a guard that could not fire (triage three, 2026-12-03): 35538 to 35513.
-const runtimeCap = 35513;
+// `batch` (ADR 0207 d12: the writes of its work are told when it ends) raised it by what it
+// costs, measured on main e61783fb (Duke 2026-12-15: option B): 35513 to 35531.
+const runtimeCap = 35531;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

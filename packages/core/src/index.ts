@@ -9385,7 +9385,12 @@ function waitFlush(layer: Layer, target: Data.Cell<unknown>, key: Namespace | un
  * inline, so V8 keeps their flush inlined. */
 function tell(label: string, run: () => void): void {
   if (inRound) return waitRound(label, run);
+  openRound(run);
+}
 
+/** Run `run` as the first round: each write it makes waits, then the rounds that wait run. A
+ * throw from `run` is held, so those rounds still run before it goes on. */
+function openRound(run: () => void): void {
   inRound = true;
   let failed: { readonly error: unknown } | undefined;
   try {
@@ -9394,6 +9399,27 @@ function tell(label: string, run: () => void): void {
     failed = { error };
   }
   drainRounds(failed);
+}
+
+/**
+ * Run `work` now, and tell the readers of its writes once, when it ends (ADR 0207). A read
+ * inside `work` sees each write made before it. A watcher hears each cell once, with the value
+ * from before the batch and the last one; a cell that ends where it began tells no one. A batch
+ * inside a batch, or inside a watcher, is part of the outer one. When `work` throws, its writes
+ * stay, their readers are told, then the error goes on. Only the writes made before `work`
+ * returns wait: a write after an `await` in it is told at once.
+ *
+ * @example
+ * ```ts
+ * batch(() => {
+ *   for (const gone of shown) lines.delete(gone);
+ *   for (const row of page) lines.set(row);
+ * });
+ * ```
+ */
+export function batch(work: () => void): void {
+  if (inRound) work();
+  else openRound(work);
 }
 
 /** Run the rounds that waited, then close. A chain deeper than the limit raises `UpdateDepth`.
