@@ -1,0 +1,14 @@
+---
+title: "One session or created scope"
+---
+stateDiagram-v2
+  s0: new
+  s1: shown
+  s2: idle
+  s3: released
+  [*] --> s0
+  s0 --> s1: Render
+  s0 --> s2: Close
+  s1 --> s3: Cleanup
+  s3 --> s1: Replay
+  s3 --> s2: Close

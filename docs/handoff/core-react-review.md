@@ -46,3 +46,10 @@ Duke asked to fix the three measured cases on 2026-12-15.
 Read [the card](../roadmap/three-fixes/TODO.md).
 Keep the public API and both size limits.
 Check lines in the built files before and after the change.
+
+## Closed React views
+
+Duke asked to fix both cases and continue.
+Follow the [idle card](../roadmap/idle/TODO.md).
+Check both provider types before another render.
+Keep the public API and compare timings on the queue.

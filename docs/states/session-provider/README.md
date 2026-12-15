@@ -220,3 +220,25 @@ Exit 1 with StrictMode on:
 the spec still shows commit `3ff6778`,
 so 1 rule breaks there.
 Exit 0 with StrictMode off.
+
+## Release after cleanup
+
+The [release chart](release.mmd) follows one handle.
+ADR 0031 covers created scopes and sessions.
+A handle that no child used closes at once.
+A replay can take a rendered handle back before it closes.
+
+The model stops before the next render.
+It checks that the handle closes once.
+It also checks that a queued update keeps no closed handle.
+The old update held the handle in React state.
+Set `QueuesHandle` to `TRUE` to see that path.
+The new update carries only a number.
+The browser tests also check nested sessions and Activity.
+
+```sh
+cd docs/states/session-provider
+statechart ProviderRelease.tla \
+  --config ProviderRelease.cfg \
+  --view release.ts --out "$(mktemp -d)"
+```

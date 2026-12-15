@@ -60,12 +60,6 @@ const bind = (scope: Scope.Handle, ns?: Namespace): Bound => ({ scope, ns, key: 
 const provide = (bound: Bound, children: ReactNode): ReactNode =>
   createElement(ScopeContext.Provider, { key: bound.key, value: bound, children });
 
-/** Start a scope's teardown without awaiting; a scope owns its own shutdown and never throws
- * (ADR 0027), so the unmounting subtree does not wait on the result. */
-function closeScope(scope: Scope.Handle | Scope.Starting): void {
-  return void scope.close();
-}
-
 /** The stable no-selector fallback for {@link useData}: a module constant so the selector handed to
  * the store keeps a stable identity across renders (a fresh closure would defeat its memoization). */
 const identity = <V>(value: V): V => value;
@@ -96,92 +90,122 @@ function StartedScopeProvider(props: {
   return provide(value, props.children);
 }
 
-/** Where {@link OwnedScopeProvider}'s scope is in its life: waiting for start, started, or
- * failed to start. */
-type Owned =
-  | { readonly kind: "waiting" }
-  | { readonly kind: "started"; readonly bound: Bound }
-  | { readonly kind: "failed"; readonly error: unknown };
+/** A reducer shared by all views cannot capture a provider in React's update queue. */
+function bump(n: number): number {
+  return n + 1;
+}
 
-const WAITING: Owned = { kind: "waiting" };
+type CreateScope = () => Scope.Handle | Scope.Starting;
+type Owned = Bound | { error: unknown } | undefined;
 
-/** The scope one effect made, and the state it settled to (`undefined` while a root starts), so a
- * cleanup can tell whether the children rendered with it. */
-type Made = { readonly scope: Scope.Handle | Scope.Starting; owned: Owned | undefined };
+/** The provider owns the snapshot. React only queues a revision number. A queued
+ * handle would stay alive after unmount until the next render. */
+class Provider {
+  private readonly notify: () => void;
+  source: CreateScope | Scope.Options | undefined;
+  parent: Bound | undefined;
+  rendered: Owned;
+  value: Owned;
+  private scope: Scope.Handle | Scope.Starting | undefined;
+  private starting: Promise<void> | undefined;
+  private released = false;
 
-/** Own a created scope for a subtree: create it in an effect (never during render, so a discarded
- * or StrictMode-replayed render leaks nothing), publish it to children only once it exists, and
- * close exactly that scope on unmount. StrictMode's first mount closes its scope, which no render
- * used yet, and the next live mount makes a fresh one; it never leaves a closed scope on context
- * for a consumer to touch (ADR 0031).
- * A starting root (ADR 0128) is published once `ready` gives its started handle: nothing renders
- * until then, and a failed start throws to the nearest error boundary. It does not suspend: the
- * scope is made in an effect, and a render that suspends commits no effect to make it.
- *
- * A scope its children never rendered with closes in the cleanup. A rendered one closes one
- * microtask later: StrictMode replays the effect each time a `<Suspense>` shows this provider again,
- * and that replay takes the same scope back, so a {@link SessionProvider} under it keeps its
- * session and the children do not suspend in a loop. A real unmount has no replay, so the scope
- * still closes. */
-function OwnedScopeProvider(props: {
-  readonly create: () => Scope.Handle | Scope.Starting;
-  readonly children: ReactNode;
-}): ReactNode {
-  const createRef = useRef(props.create);
-  createRef.current = props.create;
-
-  const [owned, setOwned] = useState<Owned>(WAITING);
-  const renderedRef = useRef(owned);
-  renderedRef.current = owned;
-  const releasedRef = useRef<Made | undefined>(undefined);
-
-  useEffect(() => {
-    const released = releasedRef.current;
-    releasedRef.current = undefined;
-    if (released !== undefined) return () => release(released);
-
-    const made: Made = { scope: createRef.current(), owned: undefined };
-    let mounted = true;
-    const settle = (next: Owned): void => {
-      made.owned = next;
-      if (mounted) setOwned(next);
-    };
-    if (isStarting(made.scope)) {
-      void made.scope.ready.then(
-        (scope) => settle({ kind: "started", bound: bind(scope) }),
-        (error: unknown) => settle({ kind: "failed", error }),
-      );
-    } else {
-      settle({ kind: "started", bound: bind(made.scope) });
-    }
-    return () => {
-      mounted = false;
-      release(made);
-    };
-  }, []);
-
-  /** Let go of the effect's scope: close it now if no render used it, else hold it for the replay
-   * and close it in a microtask the replay did not cancel. That microtask also clears `owned`: an
-   * `<Activity>` that hides the provider runs this cleanup and keeps it mounted, so the hidden
-   * children must not keep the closed scope; it shows a fresh one when the effect runs again. */
-  function release(made: Made): void {
-    if (renderedRef.current !== made.owned) {
-      setOwned(WAITING);
-      return closeScope(made.scope);
-    }
-
-    releasedRef.current = made;
-    queueMicrotask(() => {
-      if (releasedRef.current !== made) return;
-      releasedRef.current = undefined;
-      setOwned(WAITING);
-      closeScope(made.scope);
-    });
+  constructor(notify: () => void) {
+    this.notify = notify;
   }
 
-  if (owned.kind === "failed") throw owned.error;
-  if (owned.kind === "waiting") return null;
-  return provide(owned.bound, props.children);
+  open = (): (() => void) => {
+    if (this.released) this.released = false;
+    else this.start();
+    return this.release;
+  };
+
+  private start(): void {
+    const source = this.source;
+    if (typeof source === "function") {
+      const scope = source();
+      this.scope = scope;
+      if (isStarting(scope)) {
+        const work: Promise<void> = scope.ready.then(
+          (started) => this.settle(work, bind(started)),
+          (error: unknown) => this.settle(work, { error }),
+        );
+        this.starting = work;
+        return;
+      }
+      this.value = bind(scope);
+    } else {
+      const parent = this.parent!;
+      const session = parent.scope.createSession(source);
+      this.scope = session;
+
+      const ns = source?.ns;
+      let head: Namespace | undefined;
+      if (ns === undefined) head = parent.ns;
+      else if ("tags" in ns) head = ns;
+      else [head] = ns;
+      this.value = bind(session, head);
+    }
+
+    this.notify();
+  }
+
+  private settle(work: Promise<void>, value: Owned): void {
+    if (this.starting !== work) return;
+    this.starting = undefined;
+    this.value = value;
+    this.notify();
+  }
+
+  /** A StrictMode replay after a Suspense reveal takes the rendered handle
+   * back before the microtask. An unused handle closes immediately (ADR 0031). */
+  private release = (): void => {
+    if (!this.value || this.rendered !== this.value) return this.close();
+    this.released = true;
+    queueMicrotask(() => {
+      if (this.released) this.close();
+    });
+  };
+
+  /** A hidden Activity keeps the provider. Drop its snapshot before closing
+   * so that a later render waits for a fresh handle. Close owns its errors (ADR 0027). */
+  private close(): void {
+    const scope = this.scope!;
+    this.released = false;
+    this.scope = undefined;
+    this.starting = undefined;
+    this.value = this.rendered = undefined;
+
+    this.notify();
+    return void scope.close();
+  }
+}
+
+function useOwned(
+  children: ReactNode,
+  source: CreateScope | Scope.Options | undefined,
+  parent?: Bound,
+): ReactNode {
+  const [, notify] = useReducer(bump, 0);
+  const [owner] = useState(() => new Provider(notify));
+  owner.source = source;
+  owner.parent = parent;
+
+  useEffect(owner.open, [owner]);
+
+  const owned = owner.value;
+  owner.rendered = owned;
+
+  if (owned === undefined) return null;
+  if ("error" in owned) throw owned.error;
+  return provide(owned, children);
+}
+
+function OwnedScopeProvider(props: {
+  readonly create: CreateScope;
+  readonly children: ReactNode;
+}): ReactNode {
+  return useOwned(props.children, props.create);
 }
 
 /** Put a `@tinkered/core` scope on React context for the subtree. Hooks resolve against the nearest
@@ -220,54 +244,7 @@ export function SessionProvider(props: {
   readonly children: ReactNode;
   readonly options?: Scope.Options;
 }): ReactNode {
-  const above = useBound("useScope");
-  const parent = above.scope;
-  const inherited = above.ns;
-  const optionsRef = useRef(props.options);
-  optionsRef.current = props.options;
-
-  const [owned, setOwned] = useState<Bound | undefined>(undefined);
-  const renderedRef = useRef(owned);
-  renderedRef.current = owned;
-  const releasedRef = useRef<Bound | undefined>(undefined);
-
-  useEffect(() => {
-    const released = releasedRef.current;
-    releasedRef.current = undefined;
-    if (released !== undefined) return () => release(released);
-
-    const options = optionsRef.current;
-    const session = parent.createSession(options);
-    const ns = options?.ns;
-    const [head] = ns === undefined ? [inherited] : "tags" in ns ? [ns] : ns;
-    const next = bind(session, head);
-    setOwned(next);
-
-    return () => release(next);
-  }, [parent, inherited]);
-
-  /** Let go of the effect's session: close it now if no render used it, else hold it for the
-   * replay and close it in a microtask the replay did not cancel. That microtask also clears
-   * `owned`: an `<Activity>` that hides the provider runs this cleanup and keeps it mounted, so the
-   * hidden children must not keep the closed session; it shows a fresh one when the effect runs
-   * again. After an unmount React 19 ignores the state update. */
-  function release(current: Bound): void {
-    if (renderedRef.current !== current) {
-      setOwned(undefined);
-      return closeScope(current.scope);
-    }
-
-    releasedRef.current = current;
-    queueMicrotask(() => {
-      if (releasedRef.current !== current) return;
-      releasedRef.current = undefined;
-      setOwned(undefined);
-      closeScope(current.scope);
-    });
-  }
-
-  if (owned === undefined) return null;
-  return provide(owned, props.children);
+  return useOwned(props.children, props.options, useBound("useScope"));
 }
 
 /** Read the nearest scope `Handle`. Raises `NoProvider` when used outside a {@link ScopeProvider}. */
@@ -725,7 +702,7 @@ export function useResource<T>(
 
   const ns = options.ns;
   const inherited = bound.ns;
-  const [, force] = useReducer(RunOwner.bump, 0);
+  const [, force] = useReducer(bump, 0);
   const ref = useRef<ResourceOwner<T> | undefined>(undefined);
 
   if (options.suspense !== false) return useSuspendedResource(scope, handle, ns);
@@ -779,7 +756,7 @@ const noop = (): undefined => undefined;
 
 function useQueryResource<T>(owner: ResourceOwner<T>): Query.Handle<Awaited<T>> {
   const query = readQuery(owner);
-  useSettled(owner);
+  useEffect(owner.effect, [owner, owner.pending]);
 
   return query;
 }
@@ -800,11 +777,6 @@ function readQuery<T>(owner: ResourceOwner<T>): Query.Handle<Awaited<T>> {
   owner.pending = pending;
 
   return owner.query(failed, error, value, pending);
-}
-
-/** Detaching a resource owner or changing its promise stops the old observer from publishing. */
-function useSettled<T>(owner: ResourceOwner<T>): void {
-  useEffect(owner.effect, [owner, owner.pending]);
 }
 
 export declare namespace Run {
@@ -908,10 +880,6 @@ class RunOwner<T, I> {
     error: undefined,
     variables: undefined,
   } as const;
-
-  static bump(this: void, n: number): number {
-    return n + 1;
-  }
 
   scope: Scope.Handle;
   op: Operation.Handle<T, I>;
@@ -1026,7 +994,7 @@ export function useRun<T, I>(
   const scope = useScope();
   if (IS_SERVER) return new RunOwner(scope, op, noop).handle();
 
-  const [, force] = useReducer(RunOwner.bump, 0);
+  const [, force] = useReducer(bump, 0);
   const ref = useRef<RunOwner<T, I> | undefined>(undefined);
 
   let owner = ref.current;
