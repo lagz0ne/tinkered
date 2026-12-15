@@ -1,0 +1,10 @@
+--- a/browser-requests.sh
++++ b/browser-requests.sh
+@@ -14,5 +14,6 @@
+ agent-browser press Q
+ agent-browser wait --fn 'document.activeElement.name==="quote"'
+-agent-browser fill '[name=quote]' 'Q-217'
++agent-browser keyboard type "-217"
++agent-browser wait --fn 'document.activeElement.name==="quote" && document.activeElement.value==="Q-217"'
+ agent-browser click 'button[type=submit]'
+ see 'Sent to Finance'

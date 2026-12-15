@@ -14,6 +14,9 @@ It never publishes.
 It restores the [three apps](../nested/README.md)
 and moves the old UI out of the workspace.
 Each app installs the same tarball.
+The copy uses the Tinker release named in that tarball.
+The check fails if the app and UI load different copies of Core.
+Run it after that release reaches npm.
 Requests and repair import the stylesheet once.
 The board draws its own view.
 
@@ -28,6 +31,12 @@ It runs the CLI, the app tests and the Vite builds.
 See `logs/screens.json` in the printed folder
 for what an agent can read without a browser.
 Leave off `--browser` to skip browser tests.
+The [purchase check](quote.patch) types each key once.
+It checks the quote before sending and after a restart.
+Filling the whole field after pressing Q once gave `QQ-217`.
+Six more tries on the form and six on a plain input
+each gave `Q-217`.
+The cause is still open.
 
 ## Two result names
 

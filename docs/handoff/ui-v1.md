@@ -60,8 +60,9 @@ The issue editor stays an app example.
 Use `../tinkered-ui-v1` for the UI branch.
 Both private proofs and the three Core cards are on main.
 The private worklist is in Review on the UI branch.
-The Core lead holds the next push through both hosted checks.
-See the view ledger before landing.
+The Core lead cleared the push after release 0.48.1.
+The packed check uses that release in all three apps.
+Read the view ledger for the push and both hosted checks.
 Duke asked how well the kit fits viewless state.
 See [the checks](../roadmap/ui-v1/discovery/README.md).
 The board still holds some choices in React.

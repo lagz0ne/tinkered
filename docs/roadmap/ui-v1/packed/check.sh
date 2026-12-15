@@ -17,6 +17,15 @@ mv packages/ui trial
 mv logs/*.tgz logs/ui.tgz
 tar -tzf logs/ui.tgz package/dist/index.mjs > /dev/null
 sed -i 's|"@tinkered/ui": "workspace:\*"|"@tinkered/ui": "file:../../logs/ui.tgz"|' apps/*/package.json
+# Use the release that pnpm packed into the UI dependency list.
+tar -xOf logs/ui.tgz package/package.json > logs/ui.json
+version=$(node -p 'require("./logs/ui.json").dependencies["@tinkered/core"]')
+[[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+sed -i -E "s|(\"@tinkered/[a-z]+\": \")0[.]48[.]0\"|\\1$version\"|" apps/*/package.json
+# pnpm checks the old lock before resolving the new pins in the copy.
+if [ "$version" != 0.48.0 ]; then
+  sed -i "/@tinkered.*@0[.]48[.]0'/ { p; s/@0[.]48[.]0'/@$version'/; }" pnpm-workspace.yaml
+fi
 # Install a fourth consumer with no React peers.
 headless="$run/logs/headless"
 mkdir "$headless"
@@ -33,10 +42,10 @@ cat > "$headless/package.json" <<'JSON'
   }
 }
 JSON
-vp install --prefer-offline --no-frozen-lockfile > logs/install.log 2>&1
+vp install --no-frozen-lockfile > logs/install.log 2>&1
 (
   cd "$headless"
-  vp install --prefer-offline > "$run/logs/headless.log" 2>&1
+  vp install > "$run/logs/headless.log" 2>&1
   node --input-type=module <<'JS'
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -58,6 +67,8 @@ const dirs = ["requests", "repair", "cloud"].map(app => {
   const require = createRequire(process.cwd() + "/apps/" + app + "/package.json");
   const dir = realpathSync("apps/" + app + "/node_modules/@tinkered/ui");
   assert.equal(require("@tinkered/ui/package.json").private, true);
+  const fromUi = createRequire(require.resolve("@tinkered/ui"));
+  assert.equal(fromUi.resolve("@tinkered/core"), require.resolve("@tinkered/core"));
   for (const entry of ["", "/view", "/contract", "/inspect", "/testing", "/style.css"]) {
     assert.ok(require.resolve("@tinkered/ui" + entry).startsWith(dir + "/dist/"));
   }
@@ -82,6 +93,7 @@ done
 bash inspect.sh > logs/screens.json
 echo "evidence: $run/logs/screens.json"
 if [ "${1:-}" = --browser ]; then
+  patch --batch -s -p1 < "$here/quote.patch"
   bash check-browser.sh requests
   bash check-browser.sh repair
   bash "$here/cloud.sh" "$run"

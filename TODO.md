@@ -148,8 +148,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   The [installed package](docs/roadmap/ui-v1/packed/README.md)
   passed 61 package tests and 43 app tests.
   Both models held and the reviewer cleared the fixes.
-  Next, land after the Core hold lifts.
-  Verify CI and mutation on the push.
+  Check that all three apps load the same Core as the package.
+  Next, verify CI and mutation on the UI push.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
