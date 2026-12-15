@@ -11,7 +11,7 @@ const rows = data({ mode: "keyed", key: (row: Row) => row });
 const keyOf = (width: number): Row =>
   Object.fromEntries(Array.from({ length: width }, (_, i) => ["f" + i, i]));
 
-test.each([31, 32, 33, 64])(
+test.each([3, 31, 32, 33, 64])(
   "a %i-field write wakes only matching readers in field order",
   async (width) => {
     const scope = createScope();
@@ -25,6 +25,8 @@ test.each([31, 32, 33, 64])(
     items.where({ f1: 0 }).watch(() => seen.push("other"));
     items.where({}).watch(() => seen.push("all"));
     items.of(key).watch(() => seen.push("exact"));
+    /** Nine reads exceed the eight subsets of the small key. */
+    for (const f0 of [4, 5, 6]) items.where({ f0 }).watch(() => seen.push("other"));
 
     items.set(key);
     items.delete(key);
