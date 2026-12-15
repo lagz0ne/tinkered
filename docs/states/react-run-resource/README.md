@@ -6,19 +6,12 @@ Resources suspend, operations are imperative
 a new scope mounts the subtree again
 ([ADR 0144](../../decisions/0144-usedata-holds-its-scope-a-new-scope-mounts-the-subtree-again.md)).
 
-Two specs on `packages/react/src/index.ts`
-at commit `c9c8817` (its lines match `3ff6778`).
-`useRun` and `useResource` share no state,
-so each has its own spec.
+The hooks in `packages/react/src/index.ts` share no state.
+Each has its own spec.
 
-- **UseRun** — `RunOwner` 799 (`attach` 828,
-  `reset` 848, `finish` 859, `invoke` 872),
-  `useRun` 913.
+- **UseRun** models one committed `RunOwner`.
   View: `run-view.ts`. Chart: `chart-run.mmd`.
-- **UseResource** — `ResourceOwner` 495
-  (`refetch` 520, `effect` 527, `query` 556),
-  `useResource` 615, `readSuspended` 666,
-  `readQuery` 684.
+- **UseResource** models the builds from `c9c8817`.
   View: `resource-view.ts`.
   Two configs, one per mode:
   - `UseResource-suspense.cfg` —
@@ -35,15 +28,10 @@ and show it again. It can unmount.
 
 ### Rules
 
-TLC reached 158 states.
-The spec, the chart and the rerun
-still describe `c9c8817`,
-before the bug 15 and 16 fix.
-So they still show 2 rules break.
+TLC reached 51 states.
+All rules hold.
 
-- **CallbacksFirePerRun** — holds,
-  since `495e2c29`
-  (card `react/use-run-hidden`).
+- **CallbacksFirePerRun** holds.
   ADR 0032 d2
   ("`options.onSuccess/onError/onSettled`
   fire per run").
@@ -72,14 +60,10 @@ stateDiagram-v2
     lg0: shown
     lg1: hidden
     lg2: gone
-    lg3: Breaks CallbacksFirePerRun or ShownStateIsLatest in some cases
-    lg4: Path to the CallbacksFirePerRun or ShownStateIsLatest bug
   }
   class lg0 blue
   class lg1 tan
   class lg2 purple
-  class lg3 mayBreak
-  class lg4 bugPath
   s0: Shown: idle
   s1: Unmounted
   s2: Hidden by Suspense
@@ -98,48 +82,47 @@ stateDiagram-v2
   s3 --> s6: a run settles
   s3 --> s0: you reset
   s4 --> s1: a run settles
+  s5 --> s3: the layout effect runs (mount or show)
   s5 --> s4: it unmounts
   s5 --> s2: a run settles
-  s5 --> s0: the layout effect runs (mount or show)
   s6 --> s1: it unmounts
   s6 --> s2: a Suspense above hides it
   s6 --> s0: you reset
   s6 --> s3: you run
   s0 --> s4: it unmounts
   s0 --> s5: a Suspense above hides it
-  s0 --> s6: a run settles
+  s2 --> s6: the layout effect runs (mount or show)
+  s5 --> s0: the layout effect runs (mount or show)
   s6 --> s4: it unmounts
   s6 --> s5: a Suspense above hides it
-  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  s5 --> s6: the layout effect runs (mount or show)
   class s0 blue
-  class s0 mayBreak
-  class s0 bugPath
   class s1 purple
-  class s1 mayBreak
   class s2 tan
-  class s2 mayBreak
-  class s2 bugPath
   class s3 blue
-  class s3 mayBreak
-  class s3 bugPath
   class s4 purple
-  class s4 mayBreak
   class s5 tan
-  class s5 mayBreak
-  class s5 bugPath
   class s6 blue
-  class s6 mayBreak
 ```
 
-Every state may break a rule:
-once a run's callbacks are lost,
-CallbacksFirePerRun stays broken.
-The bad steps:
+### A switch suspends while a run is pending
 
-- "a run settles" out of s4 and s5
-  breaks CallbacksFirePerRun.
-- "the layout effect runs" out of s5
-  breaks ShownStateIsLatest.
+The `SuspendedSwitch` step stays in the same state.
+The chart skips steps like this.
+
+1. Start a run.
+2. Start a switch to another operation.
+   The new view suspends.
+   React keeps the first view on screen.
+3. Finish the run.
+   The first view shows the result.
+   Its callback fires once.
+
+Before the fix, the second step cleared the callback.
+`UseRun-before.cfg` shows that path.
+Now React changes the callback when it commits the view.
+`packages/react/tests/suspended-switch.test.tsx`
+checks the result and the callback.
 
 ### Bug 15: a hide and show clears a run to `idle`
 
@@ -345,7 +328,8 @@ Run:
 ```sh
 cd packages/react
 vp test --project browser \
-  tests/statechart/use-run-paths.test.tsx
+  tests/statechart/use-run-paths.test.tsx \
+  tests/suspended-switch.test.tsx
 ```
 
 ## What the specs leave out
@@ -353,10 +337,8 @@ vp test --project browser \
 - StrictMode replays
   (the same as a hide and show for `attach`).
 - Sync runs, `reset` from inside the op,
-  a change of op.
-- Renders that React throws away
-  (fields written in render:
-  `owner.options`, `owner.pending`).
+  a committed change of op.
+- Query renders that React throws away.
 - Query mode: the one commit of `pending`
   for a build that already settled.
 - Two components on one resource; `ns`.
@@ -376,8 +358,7 @@ statechart UseResource.tla \
   --view resource-view.ts --out "$(mktemp -d)"
 ```
 
-- `UseRun.cfg`: exit 1 today, 2 rules break.
-  The spec still describes `c9c8817`,
-  so it does not see the bug 15 and 16 fix.
-- Both `UseResource` configs: exit 0,
-  every rule holds.
+All three checks exit 0.
+To replay the lost callback, replace `UseRun.cfg`
+with `UseRun-before.cfg`.
+That check exits 1 on `CallbacksFirePerRun`.

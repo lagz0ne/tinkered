@@ -16,6 +16,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -325,8 +326,20 @@ function useStoreData<T, S>(
   const isEqual = typeof b === "function" ? b : options?.isEqual;
   const writable = wantsPair(cell, options);
 
-  const store = useDataStore(cell, selector, isEqual);
-  const value = useSyncExternalStore(store.subscribe, store.read, store.read);
+  const { scope } = useHeld();
+  const store = rawStoreOf(scope, cell, readableOf(scope, cell));
+  const read = useMemo(
+    () =>
+      selector || isEqual
+        ? createSliceReader(
+            store.read,
+            selector ?? (identity as (value: T) => S),
+            isEqual as ((a: S, b: S) => boolean) | undefined,
+          )
+        : store.read,
+    [store, selector, isEqual],
+  );
+  const value = useSyncExternalStore<T | S>(store.subscribe, read, read);
 
   return writable ? [value, store.set] : value;
 }
@@ -352,23 +365,25 @@ function readData<T, S>(
   return [value, (next: T) => scope.controller(cell).set(next)];
 }
 
-function useDataStore<T, S>(
-  cell: Source<T>,
-  selector: ((value: T) => S) | undefined,
-  isEqual: ((a: T, b: T) => boolean) | ((a: S, b: S) => boolean) | undefined,
-): DataStore<T, T | S> {
-  const { scope } = useHeld();
-  const controller = readableOf(scope, cell);
-  const source = selector || isEqual ? controller : undefined;
+/** A suspended render may try a new selector. Only its reader sees the new slice. */
+function createSliceReader<T, S>(
+  read: () => T,
+  select: (value: T) => S,
+  equal: (a: S, b: S) => boolean = Object.is,
+): () => S {
+  let raw: T;
+  let slice: S;
+  let ready = false;
+  return () => {
+    const value = read();
+    if (ready && Object.is(raw, value)) return slice;
 
-  /** Different views can share a controller. A raw render can suspend, so only a committed
-   * switch away from that controller may discard its slice. */
-  const store = useMemo(() => source && createDataStore<T, S>(scope, cell, source), [source]);
-
-  if (!store) return rawStoreOf(scope, cell, controller);
-  store.select = selector ?? (identity as (value: T) => S);
-  store.equal = (isEqual ?? Object.is) as (a: S, b: S) => boolean;
-  return store;
+    const next = select(value);
+    if (!ready || !equal(slice, next)) slice = next;
+    raw = value;
+    ready = true;
+    return slice;
+  };
 }
 
 /** The Bound of one `useData` call. The context is read in the first render only: a later render
@@ -411,29 +426,18 @@ function readableOf<T>(scope: Scope.Handle, cell: Source<T>): Readable<T> {
 }
 
 /** What `useSyncExternalStore` needs from a cell, plus the write half of the writable pair. */
-type DataStore<T, S> = {
-  subscribe: (notify: () => void) => () => void;
-  read: () => S;
-  set: (value: T) => void;
-};
-
-/** Raw and selected stores keep the same fields in the same order at the hook's read sites.
- * A selector's cached slice belongs to its component; raw stores are shared per controller. */
-type SelectingStore<T, S> = DataStore<T, T | S> & {
-  select: (value: T) => S;
-  equal: (a: S, b: S) => boolean;
-  /** Set once `subscribe` meets the closed scope. From then on `read` gives {@link last}: Core's
-   * held controller reads the initial value after a close (ADR 0069), and that change would make
-   * React render again and raise `Disposed` (ADR 0144 d3). */
+type DataStore<T> = {
   closed: boolean;
-  /** The raw value of the last read while the scope was open. */
   last: T;
+  subscribe: (notify: () => void) => () => void;
+  read: () => T;
+  set: (value: T) => void;
 };
 
 /** The raw store rides on its controller: a property read, not a hash lookup. */
 const RAW = Symbol("raw store");
 
-type RawHolder<T> = { [RAW]?: WeakRef<DataStore<T, T>> };
+type RawHolder<T> = { [RAW]?: WeakRef<DataStore<T>> };
 
 /** React holds the store through its callbacks, including between StrictMode subscriptions.
  * The controller shares it weakly because a first render that suspends may never subscribe
@@ -442,28 +446,12 @@ function rawStoreOf<T>(
   scope: Scope.Handle,
   cell: Source<T>,
   controller: Readable<T>,
-): DataStore<T, T> {
+): DataStore<T> {
   const holder = controller as RawHolder<T>;
   const kept = holder[RAW]?.deref();
   if (kept !== undefined) return kept;
 
-  const store = createDataStore<T, T>(scope, cell, controller, true);
-  holder[RAW] = new WeakRef(store);
-  return store;
-}
-
-function createDataStore<T, S>(
-  scope: Scope.Handle,
-  cell: Source<T>,
-  controller: Readable<T>,
-  raw = false,
-): SelectingStore<T, S> {
-  let memo:
-    | { raw: T; slice: S; select: (value: T) => S; equal: (a: S, b: S) => boolean }
-    | undefined = undefined;
-  const store: SelectingStore<T, S> = {
-    select: identity as (value: T) => S,
-    equal: Object.is,
+  const store: DataStore<T> = {
     closed: false,
     last: controller.get(),
     /** A scope can close between render and subscribe (ADR 0144 d3). Keep the last value
@@ -482,30 +470,10 @@ function createDataStore<T, S>(
         return noop;
       }
     },
-    read: raw
-      ? () => (store.closed ? store.last : (store.last = controller.get()))
-      : () => {
-          const value = store.closed ? store.last : (store.last = controller.get());
-          const prev = memo;
-          const { select, equal } = store;
-          if (!prev) {
-            const slice = store.select(value);
-            memo = { raw: value, slice, select, equal };
-            return slice;
-          }
-          const same = prev.select === select && prev.equal === equal;
-          if (same && Object.is(prev.raw, value)) return prev.slice;
-
-          const slice = store.select(value);
-          const kept = same && store.equal(prev.slice, slice) ? prev.slice : slice;
-          prev.raw = value;
-          prev.slice = kept;
-          prev.select = select;
-          prev.equal = equal;
-          return kept;
-        },
+    read: () => (store.closed ? store.last : (store.last = controller.get())),
     set: (value: T) => controller.set?.(value),
   };
+  holder[RAW] = new WeakRef(store);
   return store;
 }
 
@@ -552,44 +520,33 @@ type QueryGroup<T> = {
 /** Query snapshots belong to one resource owner and stay unchanged until their visible state changes. */
 class ResourceOwner<T> {
   private static groups: WeakMap<Promise<unknown>, QueryGroup<unknown>> | undefined;
-  scope: Scope.Handle;
-  handle: Resource.Handle<T>;
-  ns: Namespace | undefined;
+  private refetch: () => void;
   private force: () => void;
-  controller: Scope.ResourceController<T>;
-  inherited: Namespace | undefined = undefined;
-  pending: Promise<Awaited<T>> | undefined = undefined;
-  private settledKey: Promise<Awaited<T>> | undefined = undefined;
-  private settled: Query.State<Awaited<T>> | undefined = undefined;
+  private controller: Scope.ResourceController<T>;
   private cached: Query.Handle<Awaited<T>> | undefined = undefined;
 
   constructor(
-    scope: Scope.Handle,
+    bound: Bound,
     handle: Resource.Handle<T>,
     ns: Namespace | undefined,
     force: () => void,
   ) {
-    this.scope = scope;
-    this.handle = handle;
-    this.ns = ns;
+    const { scope } = bound;
+    const selected = ns ?? bound.ns;
     this.force = force;
     this.controller = scope.controller(handle, ns === undefined ? undefined : { ns });
+    /** A saved refetch must not keep this owner's last snapshot alive. */
+    this.refetch = () => {
+      if (selected === undefined || handle.target === "scope") scope.release(handle);
+      else scope.releaseNs(handle, selected);
+      force();
+    };
   }
 
-  private refetch = (): void => {
-    const selected = this.ns ?? this.inherited;
-    if (selected === undefined || this.handle.target === "scope") this.scope.release(this.handle);
-    else this.scope.releaseNs(this.handle, selected);
-    this.force();
-  };
-
-  effect = (): (() => void) | undefined => {
-    const pending = this.pending;
-    if (pending === undefined) return;
-
+  subscribe(pending: Promise<Awaited<T>>): (() => void) | undefined {
     const group = ResourceOwner.observe<T>(pending);
     if (group.settled !== undefined) {
-      this.publish(pending, group.settled);
+      this.force();
       return;
     }
 
@@ -597,7 +554,7 @@ class ResourceOwner<T> {
     return () => {
       group.owners.delete(this);
     };
-  };
+  }
 
   /** The promise can outlive every view. Its callbacks must never capture the first owner. */
   private static observe<T>(pending: Promise<Awaited<T>>): QueryGroup<T> {
@@ -610,7 +567,7 @@ class ResourceOwner<T> {
     function finish(result: Query.State<Awaited<T>>): void {
       group.work = undefined;
       group.settled = result;
-      for (const owner of group.owners) owner.publish(pending, result);
+      for (const owner of group.owners) owner.force();
       group.owners.clear();
     }
 
@@ -621,23 +578,25 @@ class ResourceOwner<T> {
     return group;
   }
 
-  private publish(key: Promise<Awaited<T>>, state: Query.State<Awaited<T>>): void {
-    this.settledKey = key;
-    this.settled = state;
-    this.force();
+  /** Only the promise owns the settled value. A refetch can replace it with a sync build. */
+  read(): Query.Handle<Awaited<T>> | Promise<Awaited<T>> {
+    let value: Scope.ResourceValue<T>;
+    try {
+      value = this.controller.resolve();
+    } catch (error) {
+      return this.snapshot("error", undefined, error);
+    }
+
+    if (!(value instanceof Promise)) {
+      return this.snapshot("success", value as Awaited<T>, undefined);
+    }
+    const done = ResourceOwner.groups?.get(value)?.settled;
+    if (done === undefined) return value as Promise<Awaited<T>>;
+    return this.snapshot(done.status, done.data as Awaited<T>, done.error);
   }
 
-  query(
-    failed: boolean,
-    error: unknown,
-    value: Scope.ResourceValue<T> | undefined,
-    pending: Promise<Awaited<T>> | undefined,
-  ): Query.Handle<Awaited<T>> {
-    if (failed) return this.snapshot("error", undefined, error);
-    if (pending === undefined) return this.snapshot("success", value as Awaited<T>, undefined);
-    const done = this.settledKey === pending ? this.settled : undefined;
-    if (done === undefined) return this.snapshot("pending", undefined, undefined);
-    return this.snapshot(done.status, done.data, done.error);
+  query(result: Query.Handle<Awaited<T>> | Promise<Awaited<T>>): Query.Handle<Awaited<T>> {
+    return result instanceof Promise ? this.snapshot("pending", undefined, undefined) : result;
   }
 
   private snapshot(
@@ -691,50 +650,25 @@ export function useResource<T>(
   options: Query.Options = QUERY_OPTIONS,
 ): Awaited<T> | Query.Handle<Awaited<T>> {
   const bound = useBound("useScope");
-  const scope = bound.scope;
-  if (IS_SERVER) return readServerResource(bound, handle, options);
-
   const ns = options.ns;
-  const inherited = bound.ns;
-  const [, force] = useReducer(bump, 0);
-  const ref = useRef<ResourceOwner<T> | undefined>(undefined);
-
-  if (options.suspense !== false) return useSuspendedResource(scope, handle, ns);
-
-  let owner = ref.current;
-  if (owner === undefined || owner.handle !== handle || owner.ns !== ns) {
-    owner = ref.current = new ResourceOwner(scope, handle, ns, force);
+  const query = options.suspense === false;
+  if (IS_SERVER) {
+    if (!query) return readSuspended(bound.scope, handle, ns);
+    const owner = new ResourceOwner(bound, handle, ns, noop);
+    return owner.query(owner.read());
   }
 
-  owner.inherited = inherited;
+  const [, force] = useReducer(bump, 0);
+  const owner = useMemo(
+    () => (query ? new ResourceOwner(bound, handle, ns, force) : undefined),
+    [query, bound, handle, ns],
+  );
+  const result = owner?.read();
+  const pending = result instanceof Promise ? result : undefined;
+  useEffect(() => pending && owner?.subscribe(pending), [owner, pending]);
 
-  return useQueryResource(owner);
-}
-
-/** A server render never runs the effect that would observe a pending build, so the owner gets
- * no `force` and the hooks of the client path are skipped. */
-function readServerResource<T>(
-  bound: Bound,
-  handle: Resource.Handle<T>,
-  options: Query.Options,
-): Awaited<T> | Query.Handle<Awaited<T>> {
-  if (options.suspense !== false) return readSuspended(bound.scope, handle, options.ns);
-
-  const owner = new ResourceOwner(bound.scope, handle, options.ns, noop);
-  owner.inherited = bound.ns;
-  return readQuery(owner);
-}
-
-/** A suspending read keeps no owner: it hands out no refetch and observes nothing. The hooks
- * above and the effect here keep the hook order of the query path. */
-function useSuspendedResource<T>(
-  scope: Scope.Handle,
-  handle: Resource.Handle<T>,
-  ns: Namespace | undefined,
-): Awaited<T> {
-  useEffect(noop, [scope, undefined]);
-
-  return readSuspended(scope, handle, ns);
+  if (owner && result) return owner.query(result);
+  return readSuspended(bound.scope, handle, ns);
 }
 
 function readSuspended<T>(
@@ -747,31 +681,6 @@ function readSuspended<T>(
 }
 
 const noop = (): undefined => undefined;
-
-function useQueryResource<T>(owner: ResourceOwner<T>): Query.Handle<Awaited<T>> {
-  const query = readQuery(owner);
-  useEffect(owner.effect, [owner, owner.pending]);
-
-  return query;
-}
-
-function readQuery<T>(owner: ResourceOwner<T>): Query.Handle<Awaited<T>> {
-  let value: Scope.ResourceValue<T> | undefined;
-  let error: unknown;
-  let failed = false;
-
-  try {
-    value = owner.controller.resolve();
-  } catch (caught) {
-    error = caught;
-    failed = true;
-  }
-
-  const pending = value instanceof Promise ? (value as Promise<Awaited<T>>) : undefined;
-  owner.pending = pending;
-
-  return owner.query(failed, error, value, pending);
-}
 
 export declare namespace Run {
   /** The call a run was made with: the first argument of {@link useRun}'s `run`. */
@@ -876,7 +785,7 @@ class RunOwner<T, I> {
   } as const;
 
   scope: Scope.Handle;
-  op: Operation.Handle<T, I>;
+  private op: Operation.Handle<T, I>;
   /** Made on the first run: a server render, or a view never clicked, needs none. */
   private controller: Scope.OperationController<T, I> | undefined = undefined;
   private force: () => void;
@@ -989,15 +898,16 @@ export function useRun<T, I>(
   if (IS_SERVER) return new RunOwner(scope, op, noop).handle();
 
   const [, force] = useReducer(bump, 0);
-  const ref = useRef<RunOwner<T, I> | undefined>(undefined);
+  const owner = useMemo(() => new RunOwner(scope, op, force), [scope, op]);
+  const committed = useRef<RunOwner<T, I> | undefined>(undefined);
 
-  let owner = ref.current;
-  if (owner === undefined || owner.op !== op) {
-    if (owner !== undefined) owner.options = undefined;
-    owner = ref.current = new RunOwner(scope, op, force);
-  }
-
-  owner.options = options;
+  /** A render can suspend. Publish callbacks only on commit, before child layout effects can run. */
+  useInsertionEffect(() => {
+    const previous = committed.current;
+    if (previous && previous !== owner) previous.options = undefined;
+    committed.current = owner;
+    owner.options = options;
+  }, [owner, options]);
   useLayoutEffect(owner.attach, [owner]);
 
   return owner.handle();

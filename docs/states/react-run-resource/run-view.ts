@@ -27,6 +27,7 @@ export const title = "useRun: one component, async runs (ADR 0032)";
 const LABEL: Record<string, string | null> = {
   Attach: "the layout effect runs (mount or show)",
   YouRun: "you run",
+  SuspendedSwitch: "a switch to another op suspends",
   YouReset: "you reset",
   SuspenseHides: "a Suspense above hides it",
   Unmount: "it unmounts",
