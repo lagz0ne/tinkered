@@ -19,12 +19,22 @@ const controls = operation({
     })),
 });
 
+/**
+ * Whether a row form draws "Keep my draft on the new version": a stale form its row still
+ * offers, inside a status line with words in it.
+ */
+const rebase = operation({
+  label: "worklist.rebase",
+  run: (_, { input }: Operation.Ctx<{ form: Worklist.Form; offered: boolean; locked: boolean }>) =>
+    input.form.state === "stale" && input.offered && (input.form.message !== "" || input.locked),
+});
+
 /** The picked row form. Its action may be gone: it draws from its own record, as the view does. */
 const rowControls = operation({
   label: "worklist.rowControls",
-  depends: { controls },
+  depends: { controls, rebase },
   run: (
-    { controls },
+    { controls, rebase },
     { input }: Operation.Ctx<{ picked: Worklist.Form; row?: Ui.Row; locked: boolean }>,
   ) => {
     const { picked, locked } = input;
@@ -34,6 +44,7 @@ const rowControls = operation({
       name: picked.label,
       state: picked.state,
       fields: controls.run({ input: { form: picked, fields: action?.fields } }),
+      rebase: rebase.run({ input: { form: picked, offered: !!action, locked } }),
       submit: {
         label: unknown ? "Retry" : picked.label,
         disabled: picked.state === "pending" || (!unknown && (!action || locked)),
@@ -60,6 +71,27 @@ const intakeControls = operation({
   },
 });
 
+/**
+ * One status line of a form the view does not draw. `retry`: it draws Retry. `open`: it draws
+ * Open, on a needs, refused or stale row action that the row on the screen still offers.
+ */
+const lineControls = operation({
+  label: "worklist.lineControls",
+  run: (_, { input }: Operation.Ctx<{ form: Worklist.Form; screen: Ui.Screen }>) => {
+    const { form, screen } = input;
+    const row = screen.rows.find((one) => one.id === form.id);
+    const answered = form.state !== "pending" && form.state !== "unknown";
+    return {
+      state: form.state,
+      retry: form.state === "unknown",
+      open:
+        answered &&
+        form.action !== "create" &&
+        !!row?.actions.some((one) => one.key === form.action),
+    };
+  },
+});
+
 /** The list: its name, its rows, and the open row's actions. */
 const listControls = operation({
   label: "worklist.listControls",
@@ -82,9 +114,10 @@ export const inspect = operation({
     rowControls,
     intakeControls,
     listControls,
+    lineControls,
   },
   run: (
-    { screen: seen, parts, failed: lost, rowControls, intakeControls, listControls },
+    { screen: seen, parts, failed: lost, rowControls, intakeControls, listControls, lineControls },
     { input },
   ) => {
     const screen = seen.get();
@@ -105,10 +138,7 @@ export const inspect = operation({
       intake,
       view: input,
       rowForm,
-      offscreen: offscreen[input].map((form) => ({
-        state: form.state,
-        retry: form.state === "unknown",
-      })),
+      offscreen: offscreen[input].map((form) => lineControls.run({ input: { form, screen } })),
       list: input === "intake" ? null : listControls.run({ input: { screen, rows, row } }),
     };
   },

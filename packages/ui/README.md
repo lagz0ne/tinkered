@@ -56,5 +56,20 @@ It is not a public API yet.
 A view reads only these exports.
 So a second view can use the same reads.
 
+### What inspect reports
+
+`inspect` reads one view's controls as data.
+It never holds values, titles, messages or ids.
+
+- `rowForm.rebase`: the view draws
+  "Keep my draft on the new version".
+  That is a stale form its row still offers.
+- `offscreen[n].retry`: the status line
+  draws Retry, for an unknown request.
+- `offscreen[n].open`: the status line
+  draws Open. That is a needs, refused or
+  stale row action its row still offers.
+- A pending line draws neither button.
+
 The views use the one sheet.
 Import it once: [the stylesheet](#the-stylesheet).
