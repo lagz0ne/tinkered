@@ -160,24 +160,24 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #136 is being built (2026-12-15). Duke
-  picked option A: ADR 0206. The Doing card
-  is `site/telemetry-window`.
-- The writer is an Opus agent in
-  `../tinkered-telemetry-window`, on the
-  branch `site/telemetry-window`. Its brief
-  is `brief-136.md` in the hub folder. Its
-  report goes to `writer-136-report.md`.
-- The writer reported (`a53352d5`,
-  `15f63049`; the gate passed). The card is
-  in Review. An Opus reviewer reads the diff:
-  its brief is `review-brief-136.md`, its
-  report goes to `review-136-report.md`.
-- After the review: one fix round, every
-  gate again, push, close #136. The stream
-  is `w136`.
-- Then the template gets the same change.
-  That push needs a new yes from Duke.
+- #136: the site part is on main as
+  `9d8f19bb` (2026-12-15, ADR 0206). Its
+  `ci` run 49439938578 and `mutation` run
+  49439938568 passed. The card is Done.
+- #136 stays open: it is about the template.
+  The same change is commit `0d8750c` on the
+  local branch `land-0302` of `tpl-046`, as
+  0.30.2. It is not pushed.
+- Its gates passed in a job slot
+  (`trial-0302b.log`): 36 files, 243 tests.
+- The template differs in one point: a tab
+  shows a span on its console only with
+  `spans` on. So its test sets `spans`.
+- Next: Duke's yes for that push. Then push,
+  `watch-tpl.sh`, and close #136 with the
+  tag. The stream is `w136`.
+- The review's leftovers are the Ready card
+  `site/telemetry-loop-error`.
 - #136 came from Duke's GitHub account, but
   an agent wrote it. Read it as a reporter's
   claim. The same holds for #137.
@@ -188,15 +188,27 @@ In the ledger:
   writes. The repro held on main. The triage
   is a comment on the issue.
 - Duke picked option B on 2026-12-15: ADR
-  0207, `batch(work)`. The Doing card is
-  `core/batch-writes`. Its writer is an Opus
-  agent in `../tinkered-batch-writes`. Its
-  brief is `brief-137.md`. The stream is
-  `w137`.
+  0207, `batch(work)`. The card is
+  `core/batch-writes`, in Review. Its branch
+  is `core/batch-writes`, in
+  `../tinkered-batch-writes`, head
+  `67cb2e6a`. The stream is `w137`.
+- The writer's report is
+  `writer-137-report.md`. An Opus reviewer
+  reads the diff: its brief is
+  `review-brief-137.md`, its report goes to
+  `review-137-report.md`.
+- After the review: one fix round, every
+  gate again, push, a release, close #137.
+- The writer found a stale name in ADR 0207
+  d11: `WriteInDerived` is `WriteInRead`
+  now. The lead fixes that word.
+- `batch` has no glossary row yet.
 - The round spec check runs in a job slot:
   `statechart.sh` in the hub folder. On main
   it shows 2 breaks: the spec is older than
-  the fix `0ebef947`.
+  the fix `0ebef947`. The branch brings it
+  to 0 breaks.
 - #137 needs a release when it lands.
 - The spikes for #137 are the worktrees
   `triage/wt-137a` (`batch`, +35 B) and
@@ -229,9 +241,10 @@ In the ledger:
 - The Postgres run needs a server:
   `tpl-131/issue131-pg.sh` starts one in a
   rootless podman container and removes it.
-- The rpc entry of Core has 1 B left under
-  its cap (35,512 of 35,513 B). Core alone
-  has 81 B left (24,603 of 24,684 B).
+- The rpc entry of Core is near its cap:
+  35,501 of 35,513 B on `e61783fb`. Core
+  alone is 24,644 of 24,684 B. With `batch`
+  the rpc entry is 35,531 B, at its new cap.
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.

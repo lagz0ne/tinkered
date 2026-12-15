@@ -25,6 +25,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **site/telemetry-loop-error** — from the review of `site/telemetry-window` (#136, ADR 0206). The reviewer read these four points in the code. No run has shown one.
+  One: nothing handles an error a send loop throws. Main had the same shape before. Only a browser with no `AbortSignal.any` can throw there. After such a throw the queue still counts the batch as held.
+  Two: a tab that closes with `pagehide` alone can start both hide requests from the close.
+  Three: no real-browser test fires `visibilitychange` with the page hidden.
+  Four: no test covers the byte half of the full-batch trigger.
+  Owner: none yet.
+  Next: a red test for the loop error first. Then one test for each other point, or a line that says why not.
+  Verify: each point has a test that was red before its fix, or a reason on the card. `vp check` and the site tests green.
+
 - **repo/nightly-cli-7** — found on the 0.47.1 bump. The nightly `mutation` run (`--force`) has not finished since 2026-11-28. The 12 runs since then ended cancelled. In the two that were read (48961502758, 48757227696), the lane `cli-7` passed the job limit of 300 minutes. A cancelled lane saves nothing, so `cli-7` gets no new base, and `cli-score` is skipped. `Trunk status` skips a cancelled run, so no issue opens. Push runs are not touched: they are incremental and have their own queue.
   Owner: none yet.
   Next: find which files of `cli-7` take the time, from the lane's log of a nightly run. Then give the slow files their own lanes, as `cli-1` to `cli-12` did before.
@@ -126,17 +135,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **core/batch-writes** — #137, ADR 0207. `batch(work)`, exported from `@tinkered/core`: the writes made in `work` are told when it ends, by the queue of ADR 0152. Duke picked option B on 2026-12-15. Today each `set` on a keyed cell builds every reader of its part: 10 sets, 10 builds (the repro ran on main, `3007265d`). A spike of six lines gave 1 build for 10 sets and 1 delete, at +35 B. Core with rpc has 1 B left under its cap, so the cap goes up by what `batch` costs.
-  Owner: issues-zero lead; Opus writer in `../tinkered-batch-writes`.
-  Next: the writer brings the round spec up to the code and adds `batch` to it (`docs/states/round`, 0 breaks), then red tests, then the change. Then an Opus reviewer and one fix round.
-  Verify: the round check: rules, states, 0 breaks. The repro as a test, red on main. `vp check`, the Core tests, `vp run skills` and `scripts/ticket.sh` green. The new size cap is named. The card names the green `ci` and `mutation` runs.
-
 ## Review
 
-- **site/telemetry-window** — #136, ADR 0206. In a tab the telemetry queue sends on a 5 s timer, at once when a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record. The writer's work is saved as `a53352d5` and `15f63049` on the branch `site/telemetry-window`: 16 new tests, 14 of them red on main's code, and the whole gate passed.
+- **core/batch-writes** — #137, ADR 0207. `batch(work)`, exported from `@tinkered/core`: the writes made in `work` are told when it ends, by the queue of ADR 0152. Duke picked option B on 2026-12-15. On main each `set` on a keyed cell builds every reader of its part: 10 sets, 10 builds. The writer's work is saved as `feef8c88`, `d32a82ec` and `67cb2e6a` on the branch `core/batch-writes`: 23 new tests red on main, the round check at 13 rules, 7,260 states, 0 breaks, and the whole gate passed. Core with rpc is 35,531 B; its cap goes from 35,513 to 35,531 B.
   Owner: issues-zero lead; an Opus reviewer reads the diff.
-  Next: the review, one fix round, every gate again, then land. Then the template, which needs Duke's yes for its push.
-  Verify: one test for each decision of ADR 0206, red on main. `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
+  Next: the review, one fix round, every gate again, then land. Then a release, and close #137.
+  Verify: the round check: rules, states, 0 breaks. The repro as a test, red on main. `vp check`, the Core tests, `vp run skills` and `scripts/ticket.sh` green. The new size cap is named. The card names the green `ci` and `mutation` runs.
 
 - **core-react/five**. Owner is core-react-review.
   Five fixes for stopped builds, empty filters, wide keys,
@@ -213,6 +217,12 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **site/telemetry-window** — done 2026-12-15. GitHub #136, ADR 0206. On main as `9d8f19bb`. The site has no release.
+  In a tab the telemetry queue sends on a 5 s timer, at once while a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record.
+  Saved as `11d912f4` to `9d8f19bb`. The reviewer said NOT READY for two findings: a hide could go on sending past what the tab held, and the full-batch trigger counted records a request already held. The one fix round closed both. It also closed a third: an older request's accept ended a newer retry wait. The reviewer then said READY.
+  Proof: the lead's `gate-land.sh` ended with fail=0 on `9d8f19bb`, on its second run. The first run failed on three `packages/cli` tests that timed out at 60 s. The branch touches only `apps/site`. The site ran 205 tests; it ran 186 before.
+  `ci` run 49439938578 and `mutation` run 49439938568 passed on `9d8f19bb`.
+  #136 stays open until the template has the same change. That push needs Duke's yes.
 - **cli/closure-names** — done 2026-12-13. From the second review of `cli/closure-pass` (GitHub #134, ADR 0205). Released in 0.47.1 (bump `70abe659`).
   A type, an interface, a type parameter, a class or an enum that a function declares is no read of an outer name of the same name. Each branch of the `this` rule and of the `let` walk has a test.
   Saved as `b7f02aee` to `8e4ba06f`. The reviewer said NOT READY for one finding: a class or an enum that a function around the closure declares was still read as the outer name. The one fix round (`d4f5da13`) closed it.
