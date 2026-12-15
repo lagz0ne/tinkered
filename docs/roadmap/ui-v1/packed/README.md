@@ -29,6 +29,14 @@ See `logs/screens.json` in the printed folder
 for what an agent can read without a browser.
 Leave off `--browser` to skip browser tests.
 
+## Two result names
+
+The Core build reserves two words used in the trial.
+The private kit calls a second press `alreadyPending`.
+The correction check says `fieldShown` for one visible field.
+[Four expectations](results.patch) use those names.
+The actions, checks and app rules stay the same.
+
 ## What the CLI can see
 
 The UI package checks its own source graph.

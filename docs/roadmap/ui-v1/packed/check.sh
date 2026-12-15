@@ -18,7 +18,8 @@ mv logs/*.tgz logs/ui.tgz
 tar -tzf logs/ui.tgz package/dist/index.mjs > /dev/null
 sed -i 's|"@tinkered/ui": "workspace:\*"|"@tinkered/ui": "file:../../logs/ui.tgz"|' apps/*/package.json
 # Install a fourth consumer with no React peers.
-headless=$(mktemp -d)
+headless="$run/logs/headless"
+mkdir "$headless"
 cp logs/ui.tgz "$headless/"
 cp pnpm-workspace.yaml "$headless/"
 cat > "$headless/package.json" <<'JSON'
@@ -66,6 +67,8 @@ assert.equal(new Set(dirs).size, 1);
 JS
 find -L apps/requests/node_modules/@tinkered/ui/dist -type f -print0 |
   sort -z | xargs -0 sha256sum > logs/dist.sha256
+# Pin the two result names that changed since the trial.
+patch --batch -s -p1 < "$here/results.patch"
 # The CLI sees declarations at this boundary. Pin the three differences.
 patch --batch -s -p1 < "$here/dist-graph.patch"
 for app in requests repair cloud; do

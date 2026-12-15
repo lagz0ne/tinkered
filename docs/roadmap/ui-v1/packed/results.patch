@@ -1,0 +1,25 @@
+--- a/apps/requests/tests/screen.test.ts
++++ b/apps/requests/tests/screen.test.ts
+@@ -80,3 +80,3 @@
+       expect(buyer.run(checkCorrection, { input: { view: "worklist", form: "create" } })).toEqual({
+-        kind: "shown",
++        kind: "fieldShown",
+         field: "quote",
+@@ -127,3 +127,3 @@
+       expect(finance.run(checkCorrection, { input: { view: "worklist", form: "row" } })).toEqual({
+-        kind: "shown",
++        kind: "fieldShown",
+         field: "note",
+--- a/apps/repair/tests/repair.test.ts
++++ b/apps/repair/tests/repair.test.ts
+@@ -117,3 +117,3 @@
+   expect(mia.run(checkCorrection, { input: { view: "intake", form: "create" } })).toEqual({
+-    kind: "shown",
++    kind: "fieldShown",
+     field: "machine",
+--- a/apps/cloud/tests/limits.test.ts
++++ b/apps/cloud/tests/limits.test.ts
+@@ -154,2 +154,2 @@
+-  expect(secondA).toEqual({ kind: "busy" });
++  expect(secondA).toEqual({ kind: "alreadyPending" });
+   expect(inFlight).toEqual(["todo/a", "todo/b"]);
