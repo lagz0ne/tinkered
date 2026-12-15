@@ -135,6 +135,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **core/export-out-of-read** — from `mission/bugee` (an app on Core 0.48), not a GitHub issue. A keyed resource's build closes its span while the reading marker is still set (`fresh` in `packages/core/src/index.ts`). So an observer's `export` that writes a cell gets `WriteInRead`, and the export wrapper swallows it. Fix: put the marker back before the span closes. The lead's trial: 1681 Core tests green, Core alone 24,673 B.
+  Owner: issues-zero lead; Opus writer in `../tinkered-export-read`.
+  Next: the writer's red tests, the fix, the `keyed-resource` check.
+  Verify: a test where an export writes a cell after a keyed build, red on main; `vp check` and the Core tests green; Core under its cap with no cap change; the `keyed-resource` check with 0 breaks.
+
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
