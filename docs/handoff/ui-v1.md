@@ -61,8 +61,10 @@ Use `../tinkered-ui-v1` for the UI branch.
 Both private proofs and the three Core cards are on main.
 The UI and Core leads released their push holds.
 Carry the UI Done cards with the next UI push.
-The next trial checks Retry after a row closes.
-Use a fresh copy of the proof for this trial.
+The [retry trial](../roadmap/ui-v1/retry/README.md)
+keeps the result after the user closes a row.
+Run it on a fresh copy before testing another view.
+The remaining limit is a message with no dismiss button.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
@@ -141,6 +143,13 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Run the retry proof on a fresh copy.
+
+```bash
+cd docs/roadmap/ui-v1/retry
+bash replay.sh ../proof/materialize.sh
+```
 
 Check the styling trial in the worktree.
 

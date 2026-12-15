@@ -135,18 +135,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/retry-view**. The ui-v1 lead owns this private trial.
-  Keep Retry in reach after the user closes a row.
-  Verify a lost answer, a withdrawn action and one retry.
-  Prove the request id stays the same and no row data leaks.
-  Keep the shipped proof and public API unchanged.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **ui/retry-view**. The [retry trial](docs/roadmap/ui-v1/retry/README.md)
+  keeps Retry and the answer after the row closes.
+  All 42 tests and six browser cases passed.
+  An unavailable action has no way to clear the answer.
+  The page reads every form on each edit.
+  Next, check both views with the same trial.
+  The original proof stays unchanged.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.

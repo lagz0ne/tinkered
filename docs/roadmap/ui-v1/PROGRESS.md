@@ -458,6 +458,25 @@ before trying a second view.
 The apps still carry the common tests.
 The trial sets no public names.
 
+## Retry after closing a row
+
+On 2026-12-15 the original purchase page lost Retry
+when the action disappeared and Ivy closed the row.
+The [view trial](retry/README.md) keeps the answer
+without changing what the app installs.
+It also hides a draft when the server drops its row.
+
+The Opus reviewer cleared the fix round.
+The package passed 19 tests and the two apps passed 23.
+Both original browser tasks and four fault paths passed.
+The request id and values matched on every retry.
+One write and one receipt survived a failure after commit.
+The test forces a server fault. The network stays up.
+
+A final answer for a withdrawn action can stay until reload.
+The page reads all forms as the user types.
+Test both facts again when swapping views.
+
 ## One button in Tailwind
 
 The [three browser runs](parts/README.md) on 2026-12-15

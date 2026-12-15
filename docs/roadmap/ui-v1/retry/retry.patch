@@ -1,0 +1,260 @@
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -136,0 +137,6 @@
++      '@types/react-dom':
++        specifier: 19.3.0
++        version: 19.3.0(@types/react@19.3.0)
++      react-dom:
++        specifier: 19.3.0
++        version: 19.3.0(react@19.3.0)
+--- a/packages/ui/package.json
++++ b/packages/ui/package.json
+@@ -20,0 +21,2 @@
++    "@types/react-dom": "19.3.0",
++    "react-dom": "19.3.0",
+--- a/packages/ui/tinker.graph
++++ b/packages/ui/tinker.graph
+@@ -10 +10 @@
+-view src/view.tsx#Desk reads{desk.forms.get,desk.readFailed.get,desk.screen.get} runs{desk.refresh}
++view src/view.tsx#Desk reads{desk.forms.get,desk.readFailed.get,desk.screen.get,desk.selected.get} runs{desk.refresh}
+@@ -13,0 +14 @@
++view src/view.tsx#Unsure reads{} runs{desk.pick,desk.send}
+@@ -16 +17 @@
+-outside tests files{1} lines{335}
++outside tests files{2} lines{453}
+--- a/packages/ui/src/view.tsx
++++ b/packages/ui/src/view.tsx
+@@ -191,3 +191,3 @@
+- * The list: search over title, detail and status, then the rows. A picked form whose row is
+- * not drawn (gone from the screen, or hidden by the search) shows below the list, with the
+- * action's label only: no stale row data.
++ * The list: search over title, detail and status, then the rows. A picked form whose row the
++ * search hides shows below the list. A picked form whose row left the screen is not drawn
++ * here: the desk's status line names it, with no row title, id or draft.
+@@ -205,0 +206 @@
++  const readable = screen.rows.find((row) => row.id === pick.id);
+@@ -226 +227 @@
+-      {form && !drawn ? (
++      {form && readable && !drawn ? (
+@@ -228 +229 @@
+-          <Picked form={form} row={screen.rows.find((row) => row.id === pick.id)} />
++          <Picked form={form} row={readable} />
+@@ -235,0 +237,55 @@
++ * A form the page does not draw, with a request out or an answer to show: one status line.
++ * Unknown gets one Retry, which sends the same request; pending shows no button, so nothing
++ * goes out twice. Needs, refused and stale show the server's message once, and an Open
++ * button when the row still offers the action: opening it is the one explicit rebase. A row
++ * the screen no longer has is named by the action's label only: no row title, id or draft.
++ */
++function Unsure(props: { form: Model.Form; screen: Ui.Screen }) {
++  const { form, screen } = props;
++  const send = useRun(desk.send);
++  const open = useRun(desk.pick);
++  const row = screen.rows.find((one) => one.id === form.id);
++  const offered = !!row?.actions.some((one) => one.key === form.action);
++  const named = row ? `${form.label}: ${row.title}` : form.label;
++  const what = form.key === "create" ? screen.formTitle : named;
++  const reopen =
++    form.key !== "create" && offered ? (
++      <button
++        className="tk-link"
++        type="button"
++        onClick={() => open.run({ input: { id: form.id, action: form.action } })}
++      >
++        Open
++      </button>
++    ) : null;
++  switch (form.state) {
++    case "idle":
++    case "done":
++      return null;
++    case "pending":
++      return (
++        <p className="tk-note" role="status" data-tk="outstanding">
++          Sending {what}…
++        </p>
++      );
++    case "unknown":
++      return (
++        <p className="tk-note tk-unknown" role="status" data-tk="outstanding">
++          We could not confirm {what}. Retry sends the same request.{" "}
++          <button className="tk-link" type="button" onClick={() => send.run({ input: form.key })}>
++            Retry
++          </button>
++        </p>
++      );
++    case "needs":
++    case "refused":
++    case "stale":
++      return (
++        <p className={`tk-note tk-${form.state}`} role="status" data-tk="outstanding">
++          {what}: {form.message} {reopen}
++        </p>
++      );
++  }
++}
++
++/**
+@@ -237 +293,3 @@
+- * each server update. An empty `submit` label hides the intake: a read-only viewer.
++ * each server update. An empty `submit` label hides the intake: a read-only viewer. Each
++ * form the page does not draw, with a request out or an answer to show, gets one status
++ * line above the cards. Done needs none: the refreshed row shows its new status.
+@@ -242,0 +301,3 @@
++  const pick = useData(desk.selected);
++  const picked = useData(desk.forms, (all) => all[`${pick.id}/${pick.action}`]);
++  const all = useData(desk.forms);
+@@ -259,0 +321,5 @@
++  const shown = screen.submit === "" || !intake ? "" : "create";
++  const open = screen.rows.some((row) => row.id === pick.id) ? picked?.key : undefined;
++  const hidden = Object.values(all).filter(
++    (one) => one.key !== shown && one.key !== open && one.state !== "idle" && one.state !== "done",
++  );
+@@ -270,0 +337,3 @@
++      {hidden.map((form) => (
++        <Unsure key={form.key} form={form} screen={screen} />
++      ))}
+--- /dev/null
++++ b/packages/ui/tests/retry.test.ts
+@@ -0,0 +1,141 @@
++import { createScope, operation, type Scope } from "@tinkered/core";
++import { ScopeProvider } from "@tinkered/react";
++import { createElement } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { expect, test } from "vite-plus/test";
++import { z } from "zod/mini";
++
++import { command, type Ui } from "@tinkered/ui/contract";
++import { Desk } from "@tinkered/ui/view";
++import { desk } from "@/index";
++
++const note: Ui.Action = {
++  key: "note",
++  label: "Add note",
++  fields: [{ key: "text", label: "Note", type: "text", required: true }],
++};
++
++const pump: Ui.Row = {
++  id: "pump-7",
++  version: 1,
++  title: "Pump",
++  detail: "",
++  status: "open",
++  actions: [note],
++};
++const other: Ui.Row = { ...pump, id: "other-9", title: "Other", actions: [] };
++
++const server: { rows: Ui.Row[]; sent: Ui.Command[]; answer: () => Promise<Ui.Outcome> } = {
++  rows: [],
++  sent: [],
++  answer: () => Promise.reject(new Error("reply lost")),
++};
++
++const read = operation({
++  label: "retry.read",
++  input: z.null(),
++  run: async () => ({
++    title: "Jobs",
++    caption: "",
++    formTitle: "New",
++    submit: "Send",
++    listTitle: "Open",
++    fields: [],
++    rows: server.rows,
++  }),
++});
++
++const preview = operation({
++  label: "retry.preview",
++  input: z.record(z.string(), z.string()),
++  run: async () => [],
++});
++
++const submit = operation({
++  label: "retry.submit",
++  input: command,
++  run: (_, { input }) => {
++    server.sent.push(input);
++    return server.answer();
++  },
++});
++
++/** Ivy writes a note on the pump row and loses the reply: the form waits as unknown. */
++async function lose() {
++  server.rows = [pump, other];
++  server.sent = [];
++  server.answer = () => Promise.reject(new Error("reply lost"));
++  const team = desk({ read, preview, submit });
++  const scope = await createScope({ capsules: [team] }).ready;
++  await scope.run(team.refresh);
++  scope.run(team.pick, { input: { id: "pump-7", action: "note" } });
++  await scope.run(team.edit, { input: { form: "pump-7/note", key: "text", value: "Seal worn" } });
++  const lost = await scope.run(team.send, { input: "pump-7/note" });
++  return { team, scope, lost };
++}
++
++/** The default view, drawn once from the scope. */
++function page(scope: Scope.Handle) {
++  return renderToStaticMarkup(
++    createElement(ScopeProvider, { scope, children: createElement(Desk) }),
++  );
++}
++
++test("a lost row request retries once, with its id and values, after its action and selection go", async () => {
++  const { team, scope, lost } = await lose();
++  server.rows = [other];
++  await scope.run(team.refresh);
++  scope.run(team.pick, { input: { id: "other-9", action: "" } });
++
++  server.answer = async () => ({ kind: "done", message: "Noted" });
++  const retry = scope.run(team.send, { input: "pump-7/note" });
++  const again = await scope.run(team.send, { input: "pump-7/note" });
++  const done = await retry;
++
++  expect([lost, again, done]).toEqual([{ kind: "unknown" }, { kind: "busy" }, { kind: "done" }]);
++  expect(server.sent).toHaveLength(2);
++  expect(server.sent[1]).toEqual(server.sent[0]);
++  expect(server.sent[1]).toMatchObject({ id: "pump-7", version: 1, values: { text: "Seal worn" } });
++  expect(scope.resolve(team.forms).get()["pump-7/note"]?.state).toBe("done");
++  await scope.close();
++});
++
++test("a retry from a collapsed row shows its refused answer once, with no draft", async () => {
++  const { team, scope } = await lose();
++  scope.run(team.pick, { input: { id: "", action: "" } });
++
++  server.answer = async () => ({ kind: "refused", message: "Job already closed" });
++  const out = await scope.run(team.send, { input: "pump-7/note" });
++  const html = page(scope);
++
++  expect(out).toEqual({ kind: "refused" });
++  expect(html.split("Job already closed")).toHaveLength(2);
++  expect(html).not.toContain("Seal worn");
++  expect(html).toContain(">Open</button>");
++  await scope.close();
++});
++
++test("a selected row that left the screen draws one Retry and no draft, title or id", async () => {
++  const { team, scope } = await lose();
++  server.rows = [other];
++  await scope.run(team.refresh);
++
++  const html = page(scope);
++
++  expect(html.split(">Retry</button>")).toHaveLength(2);
++  expect(html).not.toContain("Seal worn");
++  expect(html).not.toContain("Pump");
++  expect(html).not.toContain("pump-7");
++  await scope.close();
++});
++
++test("a readable row hidden by the search keeps its open form", async () => {
++  const { team, scope } = await lose();
++  scope.run(team.search, { input: "no such job" });
++
++  const html = page(scope);
++
++  expect(html).toContain('value="Seal worn"');
++  expect(html.split(">Retry</button>")).toHaveLength(2);
++  await scope.close();
++});
