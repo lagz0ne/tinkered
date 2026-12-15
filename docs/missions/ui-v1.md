@@ -10,7 +10,8 @@ State: open. It ends at Done when.
 
 Ship reusable UI primitives in `@tinkered/ui`.
 Apps compose them into features.
-The first primitive supports a form.
+Start with bindings to existing Tinker units.
+Use a form to check them.
 The issue editor is an example in the app.
 An app adds the component with one install
 line per side, one stylesheet import and one

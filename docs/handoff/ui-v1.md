@@ -1,7 +1,7 @@
 # Handoff: ui-v1
 
 Written 2026-12-09 by paseo-b47849a.
-Updated 2026-12-13.
+Updated 2026-12-15.
 Repo: `/home/lagz0ne/dev/tinkered`.
 Mission page: `docs/missions/ui-v1.md`.
 Current lead: `mission status tinkered/ui-v1`.
@@ -51,7 +51,7 @@ The app builds the issue editor with them.
 
 ## In flight
 
-Use `../tinkered-ui-v1` for the form primitive.
+Use `../tinkered-ui-v1` for the binding trial.
 See the ledger for checks still running.
 
 In the ledger:
@@ -71,8 +71,12 @@ mission road tinkered/ui-v1
    The issue editor is an app example.
    Its code and storage stay out of the package.
    The editor writer stopped before package code.
-   Start with the proposed form in ADR 0206.
-   Test reuse with an unrelated profile form.
+   Duke chose to try bindings first on 2026-12-15.
+   Read proposed ADR 0208.
+   The trial used existing Tinker units.
+   A form and a toolbar shared one action.
+   No Form API or new server route shipped.
+   Read the probe in the package plan.
    Keep the editor model as an example only.
    Do not edit the template without Duke.
 3. Use a Core release with the new names
@@ -82,7 +86,9 @@ mission road tinkered/ui-v1
 ## Waiting on the human
 
 ADR 0207 describes only the example.
-ADR 0206 proposes the reusable form.
+ADR 0208 proposes the action and field bindings.
+The old Form proposal is retired.
+The Tailwind class decision is separate.
 Wait for Duke before building that API.
 The template and first publish still need Duke.
 Duke said yes to the page, to ADR 0200 and

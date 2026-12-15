@@ -234,51 +234,53 @@ The reviewer cleared all nine findings at `86ea9291`.
 
 ## Package plan
 
-Duke clarified the goal on 2026-12-13.
-Build primitives that an app composes into a feature.
-The previous plan put the issue editor in the package.
-The writer stopped before adding any exports.
+Duke asked to try bindings first on 2026-12-15.
+See [proposed ADR 0208](../../decisions/0208-bind-ui-controls-to-existing-tinker-units.md).
+Keep business rules and writes in the app.
+Use its public reads and ops.
+Keep the issue editor in the app as an example.
+There is no new Form API in this trial.
 
-Start with the form from the
-[research](RESEARCH.md#components-and-what-each-stands-on).
-Use the slot in `examples/react/form.tsx` as precedent.
-[ADR 0206](../../decisions/0206-a-form-binds-a-draft-to-an-app-action.md)
-proposes the public names.
+## Binding trial
 
-- A form owns draft values, errors and submit status.
-  The app supplies the schema, guard and write.
-  No issue field or storage belongs to the form.
-- The view binds the existing hooks to parts.
-  The root shows feedback for the whole form.
-  A field shows its own errors.
-  Let the app put the form on a page or in a dialog.
-- The same browser checks run against two views.
-  Use a real save, a refusal and a lost reply.
-  Check focus and keys for each kind of control.
-  A hidden message must fail the check.
-- Use one stylesheet and one skill.
-  The skill shows how to add a form to a new app.
-  The notes entries remain a probe while private.
+The app supplied a title, an edit op and a save op.
+The field paired the title read with the edit op.
+TypeScript refused a boolean op for the text field.
+It used the original read and op by reference.
 
-## First proof
+The form and toolbar both ran one action.
+The action checked a status cell before calling save.
+Without that check, two presses sent two calls.
+With the check, the second got `busy`.
+A second scope could still run.
+A failure left the draft intact.
+A refusal returned as a value stayed a value.
+The app had to check it before showing success.
 
-On 2026-12-13 a type check used draft declarations
-for the proposed API in ADR 0206.
-Both the profile and project examples passed.
-TypeScript rejected a project field on the profile.
-It also rejected a checkbox on a text field.
-This check ran no form code.
+Closing a scope during a call first led to
+a write after close and a `Disposed` error.
+Checking the signal before writing the result
+gave cancellation instead.
+Five tests passed without a browser.
+The trial model checked five states.
+Both rules held.
+A copy that started a second call broke both.
 
-Use the same form twice through public entries.
-One example changes a profile name on a page.
-The other edits an issue title in a dialog.
-Only the second knows about a team or version.
-Check that a pending submit in one form leaves
-the other form free to edit.
-Start the package tests in `tests/form.test.ts`
-after Duke accepts the design.
-Check the form model before code.
-The editor model alone cannot prove the form.
+In a browser, Enter disabled both save buttons.
+Removing the form kept the toolbar pending.
+A failed reply kept the text on reopening.
+The toolbar could then retry and save.
+An empty title showed the app's refusal.
+This used a simulated reply and Core 0.47.2.
+It did not exercise a real server or a deadline.
+
+For a single HTML form, a button with a `form`
+attribute can be enough.
+Use the action when controls can live apart.
+The next package check needs independent views
+of the same binding and a second app use.
+Keep focus, labels and style in the view.
+The class rule still waits for Duke.
 
 ## Issue editor example
 
