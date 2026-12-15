@@ -67,3 +67,7 @@ Use those runs to check the page only.
   The checks on the changed code gave no warnings.
 - All 22 checks in `pnpm validate` passed.
 - The patch applies to c6b19d84.
+- The first push stopped when Vite found nine new imports.
+  It reloaded the browser during the tests.
+  List those imports in the browser test config.
+  All 208 site tests passed twice with an empty cache.
