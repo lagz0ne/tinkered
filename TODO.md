@@ -135,12 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **repo/tests-under-load** — three tests ran out of time in the landing gate on a busy box (12-15, load 44 on 8 cores). The box's perf lead asked for tests that wait for a state, or a longer limit.
-  The site's `play-nav` test and bun's `serve` 413 test hit Vitest's 5 s default. The `serve` close test (#64) slept 30 ms, then took its call as started.
-  Owner: issues-zero lead; an Opus reviewer reads the diff.
-  Next: a 20 s limit for the site's server tests and for bun's tests. The close test waits until its call has started.
-  Verify: the bun and site tests green on a busy box, and `vp check` green. The proof names the three red logs.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -219,6 +213,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **repo/tests-under-load** — done 2026-12-15, asked by the box's perf lead. On main as `53bc4cc0`.
+  The site's server tests and bun's tests have a 20 s limit; they used Vitest's 5 s default. bun's close test (#64) waits until its call has started; it slept 30 ms before.
+  Before: the gate's tests part was red three times on a box at load 44 on 8 cores. `play-nav` and the 413 test ran out of the 5 s, and the close test failed with `wait: link`.
+  Proof: the gate in four runs, each exit 0. An Opus reviewer said READY. `ci` 49502479965 and `mutation` 49502479945 are green on `16566301`, the release on top of it.
+  Not shown: a green run on a box that busy. Left: the 30 ms sleep after `app.close` in the same test.
 
 - **core/batch-writes** — done 2026-12-15. GitHub #137, ADR 0207. On main as `de4abcd9`. It goes out in 0.48.0.
   `batch(work)`, exported from `@tinkered/core`: the readers of the writes made in `work` hear once, when it ends, by the queue of ADR 0152. 10 sets of one part in a batch build its keyed resource once; on the old code they built it 10 times.

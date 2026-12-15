@@ -167,19 +167,31 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
   49460070132). It holds `batch` and the
   fixes of the `core-react-review` lead up
   to `5f68446e`.
+- 0.48.1 is released (bump `16566301`,
+  2026-12-15; `ci` 49502479965, `mutation`
+  49502479945, `release` 49503275861). It
+  holds that lead's fixes up to `a178f806`.
+- Card `repo/tests-under-load` landed as
+  `53bc4cc0`: a 20 s limit for the site's
+  server tests and for bun's tests.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- No issue is open (2026-12-15 04:16 UTC).
+- #139 is open: `tinker check` in shards.
+  Its first comment holds a recipe that needs
+  no change to Tinker. It waits for the run
+  times of the app's lead (`mission/bugee`).
+  A `--shard` flag would change ADR 0159:
+  that is Duke's call.
 - The review's leftovers for #136 are the
   Ready card `site/telemetry-loop-error`.
 - Another lead (`core-react-review`) pushes
   Core and React fixes to main often, with
   no changelog entry. A fix of theirs that
-  lands after 0.48.0 waits for a release.
+  lands after 0.48.1 waits for a release.
 - A push on top of a bump stops the bump's
   `ci` run. Check the release after each
   bump.
@@ -252,9 +264,14 @@ See the ask legs: `mission road tinkered/issues-zero`.
   whole test suite on vibea. So run `fmt.sh`
   through `offload`, never straight here.
   The undo: `git config --unset core.hooksPath`.
-- Pin the gate to vibea2 (`--host vibea2`).
-  On vibea, under load, a Core test passes
-  its time limit (see below).
+- Do not pin the gate to a host (the box's
+  perf lead, 2026-12-15). `offload` takes
+  the first free slot. Keep each run under
+  10 min.
+- A new code line in the site's
+  `vite.config.ts` changes its `tinker.graph`
+  (`outside . lines`). Run
+  `tinker graph --write` in `apps/site`.
 - A cli test must not read a file outside
   `packages/cli` by a relative path. A
   Stryker sandbox holds only the package, so
@@ -296,10 +313,10 @@ See the ask legs: `mission road tinkered/issues-zero`.
 - A new test file that reaches many cli files
   makes the `mutation` lane `cli-7` slow: 2
   hours on the 0.41.0 bump, 5 minutes before.
-- Two site tests can fail on time when
-  vibea2 is full: `play.test.ts` and
-  `play-nav.test.ts`. Both wait for a
-  compile. Run the gate again.
+- A test can still fail on time when a host
+  is full. The site's server tests and bun's
+  tests have a 20 s limit since `53bc4cc0`.
+  Run that part of the gate again.
 - A skill file may have 500 lines at most.
   `core/rpc` has 496, `core/performance` 498.
 - No script checks the code in a skill's
@@ -330,12 +347,18 @@ The gate, from inside a worktree:
 
 ```bash
 D=~/work/tmp/2026-12-08-tinkered-issues
-offload --host vibea2 --timeout 55min -- \
-  bash -c "$(cat $D/gate-land.sh)"
+bash $D/gate-split.sh <worktree> <log prefix>
 ```
 
-`env PART=rest` or `env PART=browser` before
-`bash` runs one half of the tests.
+It starts four runs, each under 10 min:
+`cli1`, `cli2`, `tests` and `checks`.
+One part alone:
+
+```bash
+offload --timeout 10min -- \
+  env PART=tests \
+  bash -c "$(cat $D/gate-land.sh)"
+```
 
 One command with the tools on PATH:
 
