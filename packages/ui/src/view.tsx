@@ -1,10 +1,14 @@
+import { Input } from "@base-ui/react/input";
 import { useData, useRun } from "@tinkered/react";
 import { useId, type ReactNode } from "react";
 
 import type { Ui } from "./contract";
 import { parts, worklist, type Worklist as Model } from "./index";
 
-/** The input or select of one control, with the props every control shares. */
+/**
+ * The control of one field, with the props every control shares: a Base UI Input for text and
+ * numbers, a native select for options.
+ */
 function Entry(props: {
   field: Ui.Field;
   value: string;
@@ -22,12 +26,12 @@ function Entry(props: {
       ))}
     </select>
   ) : (
-    <input
+    <Input
       {...shared}
       type="text"
       inputMode={field.type === "number" ? "decimal" : undefined}
       value={value}
-      onChange={(e) => change(e.target.value)}
+      onValueChange={change}
     />
   );
 }

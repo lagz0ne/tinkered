@@ -47,8 +47,12 @@ It is not a public API yet.
   It needs no React.
 - `@tinkered/ui/view`: the views `Worklist`,
   `Intake` and `Inbox`.
-  They need `react` and `@tinkered/react`.
-  Both are optional peers: a headless app needs neither.
+  They need `react`, `@tinkered/react`
+  and `@base-ui/react`.
+  All three are optional peers:
+  a headless app needs none of them.
+  A text or number field is a Base UI `Input`.
+  A choice is a native `select`.
 - `@tinkered/ui/contract`: the wire shapes.
 - `@tinkered/ui/inspect`: a view's controls, as data.
 - `@tinkered/ui/testing`: `checkCorrection`.

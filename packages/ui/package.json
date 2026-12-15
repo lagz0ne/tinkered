@@ -38,6 +38,7 @@
     "@tinkered/core": "workspace:*"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@stryker-mutator/core": "catalog:",
     "@tailwindcss/vite": "4.3.5",
     "@tinkered/react": "workspace:*",
@@ -53,11 +54,15 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
+    "@base-ui/react": "^1.9.0",
     "@tinkered/react": ">=0.48.0",
     "react": ">=19",
     "zod": "^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@base-ui/react": {
+      "optional": true
+    },
     "@tinkered/react": {
       "optional": true
     },
