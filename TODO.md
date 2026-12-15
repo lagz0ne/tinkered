@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/batch-writes** — #137, ADR 0207. `batch(work)`, exported from `@tinkered/core`: the writes made in `work` are told when it ends, by the queue of ADR 0152. Duke picked option B on 2026-12-15. Today each `set` on a keyed cell builds every reader of its part: 10 sets, 10 builds (the repro ran on main, `3007265d`). A spike of six lines gave 1 build for 10 sets and 1 delete, at +35 B. Core with rpc has 1 B left under its cap, so the cap goes up by what `batch` costs.
-  Owner: issues-zero lead; an Opus writer. It starts when `site/telemetry-window` leaves Doing.
-  Next: a brief. One red test for each decision of ADR 0207. The impact block lists the README, the skills `core/data` and `core/performance`, and the served keyed cell.
-  Verify: the repro as a test, red on main. `vp check`, the Core tests, `vp run skills` and `scripts/ticket.sh` green. The new size cap is named. The card names the green `ci` and `mutation` runs.
-
 - **repo/nightly-cli-7** — found on the 0.47.1 bump. The nightly `mutation` run (`--force`) has not finished since 2026-11-28. The 12 runs since then ended cancelled. In the two that were read (48961502758, 48757227696), the lane `cli-7` passed the job limit of 300 minutes. A cancelled lane saves nothing, so `cli-7` gets no new base, and `cli-score` is skipped. `Trunk status` skips a cancelled run, so no issue opens. Push runs are not touched: they are incremental and have their own queue.
   Owner: none yet.
   Next: find which files of `cli-7` take the time, from the lane's log of a nightly run. Then give the slow files their own lanes, as `cli-1` to `cli-12` did before.
@@ -131,12 +126,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
-- **site/telemetry-window** — #136, ADR 0206. In a tab the telemetry queue sends on a 5 s timer, at once when a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record: no `core.span` line leaves the tab. Duke picked option A on 2026-12-14. This is app code in the site, then the template: no package changes.
-  Owner: issues-zero lead; Opus writer in `../tinkered-telemetry-window`.
-  Next: the writer's red tests, then the change. Then an Opus reviewer and one fix round.
-  Verify: one test for each decision of ADR 0206, red on main (`3007265d`). `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
+- **core/batch-writes** — #137, ADR 0207. `batch(work)`, exported from `@tinkered/core`: the writes made in `work` are told when it ends, by the queue of ADR 0152. Duke picked option B on 2026-12-15. Today each `set` on a keyed cell builds every reader of its part: 10 sets, 10 builds (the repro ran on main, `3007265d`). A spike of six lines gave 1 build for 10 sets and 1 delete, at +35 B. Core with rpc has 1 B left under its cap, so the cap goes up by what `batch` costs.
+  Owner: issues-zero lead; Opus writer in `../tinkered-batch-writes`.
+  Next: the writer brings the round spec up to the code and adds `batch` to it (`docs/states/round`, 0 breaks), then red tests, then the change. Then an Opus reviewer and one fix round.
+  Verify: the round check: rules, states, 0 breaks. The repro as a test, red on main. `vp check`, the Core tests, `vp run skills` and `scripts/ticket.sh` green. The new size cap is named. The card names the green `ci` and `mutation` runs.
 
 ## Review
+
+- **site/telemetry-window** — #136, ADR 0206. In a tab the telemetry queue sends on a 5 s timer, at once when a full batch waits, and when the page is hidden. `telemetry.browser` takes `hide`. A tab's span makes one record. The writer's work is saved as `a53352d5` and `15f63049` on the branch `site/telemetry-window`: 16 new tests, 14 of them red on main's code, and the whole gate passed.
+  Owner: issues-zero lead; an Opus reviewer reads the diff.
+  Next: the review, one fix round, every gate again, then land. Then the template, which needs Duke's yes for its push.
+  Verify: one test for each decision of ADR 0206, red on main. `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.

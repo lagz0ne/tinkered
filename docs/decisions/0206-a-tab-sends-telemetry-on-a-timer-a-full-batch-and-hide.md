@@ -90,9 +90,11 @@ An app made from the template counted about
 6. `telemetry.browser` takes `hide`. It is
    the tag `telemetry.pageHide`: a function
    that takes a listener and a stop signal.
-   Its default listens on `document`. With
-   no `document` it does nothing. A test
-   binds a fake (ADR 0113).
+   Its default listens on the page:
+   `visibilitychange` on `document`, and
+   `pagehide` on `window`, where the browser
+   fires it. With no `document` it does
+   nothing. A test binds a fake (ADR 0113).
 7. A hide during a retry's wait sends
    nothing. Close still makes its last try.
 8. A tab's span makes one record: the span.

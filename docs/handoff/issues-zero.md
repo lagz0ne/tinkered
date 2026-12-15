@@ -168,9 +168,14 @@ In the ledger:
   branch `site/telemetry-window`. Its brief
   is `brief-136.md` in the hub folder. Its
   report goes to `writer-136-report.md`.
-- After the writer: an Opus reviewer, one
-  fix round, every gate again, push, close
-  #136. The stream is `w136`.
+- The writer reported (`a53352d5`,
+  `15f63049`; the gate passed). The card is
+  in Review. An Opus reviewer reads the diff:
+  its brief is `review-brief-136.md`, its
+  report goes to `review-136-report.md`.
+- After the review: one fix round, every
+  gate again, push, close #136. The stream
+  is `w136`.
 - Then the template gets the same change.
   That push needs a new yes from Duke.
 - #136 came from Duke's GitHub account, but
@@ -183,9 +188,15 @@ In the ledger:
   writes. The repro held on main. The triage
   is a comment on the issue.
 - Duke picked option B on 2026-12-15: ADR
-  0207, `batch(work)`. The Ready card is
-  `core/batch-writes`. Its writer starts
-  when #136 leaves Doing.
+  0207, `batch(work)`. The Doing card is
+  `core/batch-writes`. Its writer is an Opus
+  agent in `../tinkered-batch-writes`. Its
+  brief is `brief-137.md`. The stream is
+  `w137`.
+- The round spec check runs in a job slot:
+  `statechart.sh` in the hub folder. On main
+  it shows 2 breaks: the spec is older than
+  the fix `0ebef947`.
 - #137 needs a release when it lands.
 - The spikes for #137 are the worktrees
   `triage/wt-137a` (`batch`, +35 B) and
