@@ -1,0 +1,2 @@
+/** Vite loads a CSS import as a side effect; it has no value. */
+declare module "*.css";

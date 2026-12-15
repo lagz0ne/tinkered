@@ -1,0 +1,14 @@
+# tinker.graph 4
+db.prepare exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+repair.allowed exits{value} faults{} reads{} writes{} calls{repair.role} uses{} tree{&&(repair.role) if ||(repair.role) if if ?:} own{6} depth{2} reach{1} weight{9}
+repair.apply exits{done,needs,refused,stale} faults{} reads{} writes{} calls{repair.allowed,repair.role} uses{} tree{if(repair.role if if if if) repair.role if if repair.allowed .some if ?: || if ?: && if ?:(?:) ??} own{21} depth{2} reach{2} weight{30}
+repair.preview exits{value} faults{} reads{} writes{} calls{repair.role} uses{} tree{repair.role ?:} own{1} depth{2} reach{1} weight{4}
+repair.read exits{value} faults{} reads{} writes{} calls{repair.allowed,repair.role} uses{} tree{repair.role ?: ?: .map(repair.allowed)} own{2} depth{2} reach{2} weight{16}
+repair.role exits{value} faults{} reads{} writes{} calls{} uses{} tree{?:(?:)} own{3} depth{2} reach{0} weight{3}
+team.guard exits{refused,value} faults{} reads{} writes{} calls{} uses{} tree{?? ?:} own{1} depth{1} reach{0} weight{1}
+team.identify exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+team.submit.do exits{done,needs,refused,stale} faults{} reads{} writes{team.revision.update} calls{repair.apply} uses{} tree{if .sort if(?:) repair.apply if catch(&& if) if(.update)} own{10} depth{2} reach{3} weight{40}
+capsule team.live exports{} governs{} config{} hooks{start}
+hook team.live#start reads{?} writes{?} runs{desk.refresh} wraps{} uses{}
+outside . files{1} lines{18}
+outside tests files{3} lines{184}

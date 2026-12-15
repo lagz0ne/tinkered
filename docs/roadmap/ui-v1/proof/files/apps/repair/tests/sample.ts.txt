@@ -1,0 +1,2 @@
+export const sample = { machine: "Press 2", location: "Workshop", issue: "Loose belt" };
+export const forbidden = "assign";

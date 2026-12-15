@@ -295,7 +295,7 @@ Use the checked app below for the next discussion.
 ## Capsule scope with Fable
 
 Proposal from the UI lead and Fable 5.2 on Paseo,
-2026-12-15. Duke still decides the scope.
+2026-12-15. Duke accepted the two tasks that day.
 
 Start with what a person can finish.
 A buyer sends a request.
@@ -386,6 +386,77 @@ It shares one list among test users.
 It does not prove real sign-in, row access by user,
 lasting storage, safe retries or the repair case.
 No package code or accepted ADR changed.
+
+## Two tasks with one UI
+
+The [private trial](proof/README.md) runs on Tinker 0.48.0.
+Duke approved both tasks before we settle public names.
+We checked requests first and saved the hashes
+of all 11 files in the shared package.
+The hash of that list starts with `eb274f19`.
+Repair changed none of those files.
+
+Mia sent a $750 request with a quote.
+Ivy returned it and Mia saw the reason.
+Ben approved a smaller request.
+Ben sends his own small requests to Finance.
+A second reviewer cannot decide the same version.
+
+Mia reported a fault.
+Ben assigned it to Ivy.
+Ivy started the repair and recorded the work.
+Mia saw the work note.
+No one approved a repair.
+Both browser checks used three test identities.
+Both checked a narrow screen and a server restart.
+The records stayed in SQLite.
+
+### What the two apps share
+
+Fable and the UI lead agree on three primitives.
+
+- A form keeps the draft.
+  A preview can add a field.
+  A missing field gets focus.
+- A collection holds the rows and selection.
+  The current view applies the search text.
+- An action sends once while pending.
+  A retry after a lost reply keeps the request id.
+
+The answer connects the three.
+The default view and the Tinker units come together.
+The trial exports `desk`, `Desk` and the contract.
+It does not prove that each part works alone.
+
+The app supplies the rules and decides who sees a row.
+It sends a change notice to refresh the list.
+It checks each action on the server.
+It commits the write and the receipt together.
+A failed receipt read must keep the answer unknown.
+The test failed before that fix and passed after it.
+
+### Proof and limits
+
+All 38 tests passed.
+Each app runs the same four checks on its own service.
+They cover missing fields, duplicate sends,
+row access and a missing receipt store.
+The client, wire, guard, receipt code and those tests
+matched byte for byte.
+Both apps and the package passed `vp check`,
+`tinker check` and the strict style census.
+The Opus reviewer cleared each.
+The [submit model](../../states/ui-submit/README.md)
+reached 14 states and 32 steps with no broken rule.
+
+This trial uses test identities and one desk per scope.
+The view can hide Retry after a user closes a row
+whose action disappeared.
+Keep Retry in reach before shipping.
+Move the search filter into a shared read
+before trying a second view.
+The apps still carry the common tests.
+The trial sets no public names.
 
 ## Binding trial
 

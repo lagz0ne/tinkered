@@ -1,0 +1,64 @@
+import { operation } from "@tinkered/core";
+import type { Ui } from "@tinkered/ui/contract";
+import { api, changes, revision } from "./team";
+import { guard, store, actor } from "./access.server";
+import { apply, read, preview } from "./feature.server";
+
+const submit = operation({
+  label: "team.submit.do",
+  input: api["team.submit"].input,
+  depends: { apply, actor, db: store, revision: revision.controller },
+  run: ({ apply, actor, db, revision }, { input }): Ui.Outcome => {
+    if (!input.requestId.trim()) return { kind: "refused", message: "Missing request id." };
+    const body = JSON.stringify([
+      input.action,
+      input.id,
+      input.version,
+      Object.entries(input.values).sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+    db.exec("BEGIN IMMEDIATE");
+    let answer: Ui.Outcome;
+    let receiptChecked = false;
+    try {
+      const old = db
+        .prepare("SELECT body,message FROM receipts WHERE person=? AND requestId=?")
+        .get(actor, input.requestId);
+      if (old) {
+        db.exec("COMMIT");
+        return old.body === body
+          ? { kind: "done", message: String(old.message) }
+          : { kind: "refused", message: "Request id already used." };
+      }
+
+      receiptChecked = true;
+      answer = apply.run({ input });
+      if (answer.kind === "done")
+        db.prepare("INSERT INTO receipts VALUES (?,?,?,?)").run(
+          actor,
+          input.requestId,
+          body,
+          answer.message,
+        );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      if (
+        receiptChecked &&
+        error instanceof Error &&
+        "code" in error &&
+        String(error.code).includes("SQLITE")
+      )
+        return { kind: "refused", message: "Could not save. Try again." };
+      throw error;
+    }
+    if (answer.kind === "done") revision.update((n) => n + 1);
+    return answer;
+  },
+});
+export const installs = [
+  changes({ serve: true, onStart: [guard] }),
+  api({
+    onStart: [guard],
+    implement: { "team.read": read, "team.preview": preview, "team.submit": submit },
+  }),
+] as const;

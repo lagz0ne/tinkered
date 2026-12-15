@@ -1,0 +1,18 @@
+import { data, remoteData, rpc, tag, operation } from "@tinkered/core";
+import { command, field, outcome, screen, values } from "@tinkered/ui/contract";
+import { z } from "zod/mini";
+
+export const api = rpc({
+  "team.read": { input: z.null(), output: screen },
+  "team.preview": { input: values, output: z.array(field) },
+  "team.submit": { input: command, output: outcome },
+});
+
+export const revision = data({ label: "team.revision", initial: 0 });
+export const changes = remoteData({ revision });
+export const session = tag<string>({ label: "team.session" });
+export const identify = operation({
+  label: "team.identify",
+  depends: { session },
+  run: async ({ session }): Promise<Record<string, string>> => ({ session }),
+});

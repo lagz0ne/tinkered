@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+app=$1
+cd "$app"
+name=${app#*/}
+out=../../logs
+vp check > "$out/$name-lint.log" 2>&1
+node node_modules/@tinkered/cli/dist/cli.mjs check > "$out/$name-check.log" 2>&1
+vp test run --reporter=junit --outputFile="$out/$name.xml" > "$out/$name-tests.log" 2>&1
+if [ "$name" != ui ]; then
+ vp build > "$out/$name-build.log" 2>&1
+fi
+tail -2 "$out/$name-check.log"

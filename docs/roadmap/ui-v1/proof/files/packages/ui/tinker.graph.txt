@@ -1,0 +1,16 @@
+# tinker.graph 4
+desk.check exits{closed,late,shown,skipped} faults{?} reads{desk.forms.get} writes{desk.forms.update} calls{slot:desk.preview} uses{} tree{slot:desk.preview catch if || if .update} own{4} depth{1} reach{1} weight{4}
+desk.edit exits{blocked,edited} faults{} reads{desk.forms.get} writes{desk.forms.update} calls{desk.check} uses{} tree{|| if .update if desk.check} own{3} depth{1} reach{2} weight{7}
+desk.pick exits{value} faults{} reads{desk.forms.get,desk.screen.get} writes{desk.forms.update,desk.selected.set} calls{} uses{} tree{.find .find || if ?? .update} own{2} depth{1} reach{0} weight{2}
+desk.refresh exits{closed,failed,fresh,late} faults{?} reads{desk.reads.get} writes{desk.readFailed.set,desk.reads.set,desk.screen.set} calls{slot:desk.read} uses{} tree{slot:desk.read catch(if if) if if} own{7} depth{2} reach{1} weight{7}
+desk.search exits{value} faults{} reads{} writes{desk.query.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+desk.send exits{busy,closed,done,kept,needs,refused,stale,unknown,withdrawn} faults{?} reads{desk.forms.get,desk.screen.get} writes{desk.forms.update} calls{desk.check,desk.refresh,desk.triage,slot:desk.submit} uses{} tree{|| if .find ||(.some) && if ?: fn(.update) slot:desk.submit catch(if desk.triage ?? || if) if ?? switch(case(?: desk.refresh) case(?? .some && if(desk.check)) case(desk.refresh) case(desk.refresh))} own{19} depth{3} reach{6} weight{64}
+desk.triage exits{kept,unknown} faults{} reads{} writes{} calls{} uses{} tree{if || if ?: && if if ?: if} own{9} depth{1} reach{0} weight{9}
+view src/view.tsx#Control reads{} runs{desk.edit}
+view src/view.tsx#Desk reads{desk.forms.get,desk.readFailed.get,desk.screen.get} runs{desk.refresh}
+view src/view.tsx#List reads{desk.forms.get,desk.query.get,desk.selected.get} runs{desk.search}
+view src/view.tsx#Row reads{} runs{desk.pick}
+view src/view.tsx#Sheet reads{} runs{desk.pick,desk.send}
+capsule desk exports{edit=desk.edit,forms=desk.forms,pick=desk.pick,query=desk.query,readFailed=desk.readFailed,refresh=desk.refresh,screen=desk.screen,search=desk.search,selected=desk.selected,send=desk.send} governs{} config{preview,read,submit} hooks{}
+outside . files{1} lines{22}
+outside tests files{1} lines{335}

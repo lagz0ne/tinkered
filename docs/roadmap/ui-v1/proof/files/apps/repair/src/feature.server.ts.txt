@@ -1,0 +1,128 @@
+import { operation } from "@tinkered/core";
+import type { Ui } from "@tinkered/ui/contract";
+import { z } from "zod/mini";
+import { api } from "./team";
+import { actor, store } from "./access.server";
+
+const form: Ui.Field[] = [
+  { key: "machine", label: "Equipment", type: "text", required: true },
+  { key: "location", label: "Location", type: "text", required: true },
+  { key: "issue", label: "What went wrong?", type: "text", required: true },
+];
+const crew = ["Ivy", "Jay"];
+const assign: Ui.Action = {
+  key: "assign",
+  label: "Assign",
+  fields: [
+    { key: "technician", label: "Technician", type: "select", options: crew, required: true },
+  ],
+};
+const start: Ui.Action = { key: "start", label: "Start repair", fields: [] };
+const finish: Ui.Action = {
+  key: "finish",
+  label: "Complete repair",
+  fields: [{ key: "note", label: "Work done", type: "text", required: true }],
+};
+const role = operation({
+  label: "repair.role",
+  depends: { actor },
+  run: ({ actor }) =>
+    actor === "Ben" ? "Dispatcher" : crew.includes(actor) ? "Technician" : "Reporter",
+});
+const allowed = operation({
+  label: "repair.allowed",
+  depends: { actor, role },
+  input: z.object({ assigned: z.string(), state: z.string() }),
+  run: ({ actor, role }, { input }): Ui.Action[] => {
+    if (role.run() === "Dispatcher" && input.state === "Reported") return [assign];
+    if (role.run() !== "Technician" || actor !== input.assigned) return [];
+    if (input.state === "Assigned") return [start];
+    return input.state === "In progress" ? [finish] : [];
+  },
+});
+export const preview = operation({
+  label: "repair.preview",
+  input: api["team.preview"].input,
+  depends: { role },
+  run: ({ role }) => (role.run() === "Reporter" ? form : []),
+});
+export const read = operation({
+  label: "repair.read",
+  input: api["team.read"].input,
+  depends: { actor, role, allowed, db: store },
+  run: ({ actor, role, allowed, db }): Ui.Screen => {
+    const team = role.run();
+    const rows = db
+      .prepare(
+        "SELECT * FROM records WHERE owner=? OR assigned=? OR ?='Dispatcher' ORDER BY rowid DESC",
+      )
+      .all(actor, actor, team);
+    return {
+      title: "Equipment repair",
+      caption: actor + " · " + team,
+      formTitle: "New repair",
+      submit: team === "Reporter" ? "Report fault" : "",
+      listTitle: "Repairs",
+      fields: team === "Reporter" ? form : [],
+      rows: rows.map((row) => ({
+        id: String(row.id),
+        version: Number(row.version),
+        title: String(row.title),
+        detail: [row.detail, row.assigned, row.note].filter(Boolean).join(" · "),
+        status: String(row.state),
+        actions: allowed.run({
+          input: { assigned: String(row.assigned), state: String(row.state) },
+        }),
+      })),
+    };
+  },
+});
+export const apply = operation({
+  label: "repair.apply",
+  input: api["team.submit"].input,
+  depends: { actor, role, allowed, db: store },
+  run: ({ actor, role, allowed, db }, { input, random }): Ui.Outcome => {
+    const { values, action, id, version } = input;
+    const denied = { kind: "refused", message: "This action is not available to you." } as const;
+    if (action === "create") {
+      if (role.run() !== "Reporter") return denied;
+      const machine = values.machine?.trim();
+      const location = values.location?.trim();
+      const issue = values.issue?.trim();
+      if (!machine) return { kind: "needs", field: "machine", message: "Name the equipment." };
+      if (!location) return { kind: "needs", field: "location", message: "Where is it?" };
+      if (!issue) return { kind: "needs", field: "issue", message: "Describe the fault." };
+      db.prepare("INSERT INTO records VALUES (?,1,?,'',?,?,'Reported','')").run(
+        random.uuid(),
+        actor,
+        machine,
+        location + " · " + issue,
+      );
+      return { kind: "done", message: "Fault reported" };
+    }
+    const row = db
+      .prepare("SELECT * FROM records WHERE id=? AND (assigned=? OR ?='Dispatcher')")
+      .get(id, actor, role.run());
+    if (!row) return denied;
+    if (row.version !== version) return { kind: "stale", message: "The repair has changed." };
+    const actions = allowed.run({
+      input: { assigned: String(row.assigned), state: String(row.state) },
+    });
+    if (!actions.some((a) => a.key === action)) return denied;
+    const person = action === "assign" ? values.technician : String(row.assigned);
+    if (!person || !crew.includes(person))
+      return { kind: "needs", field: "technician", message: "Choose a technician." };
+    const note = action === "finish" ? values.note?.trim() : "";
+    if (action === "finish" && !note)
+      return { kind: "needs", field: "note", message: "Describe the work." };
+    const state =
+      action === "assign" ? "Assigned" : action === "start" ? "In progress" : "Completed";
+    db.prepare("UPDATE records SET assigned=?,state=?,note=?,version=version+1 WHERE id=?").run(
+      person,
+      state,
+      note ?? "",
+      id,
+    );
+    return { kind: "done", message: state };
+  },
+});

@@ -1,0 +1,31 @@
+set -eu
+export AGENT_BROWSER_ENGINE=chrome AGENT_BROWSER_DEFAULT_TIMEOUT=5500
+session(){
+  export AGENT_BROWSER_SESSION="ui-proof-$app-$1"
+}
+open_user(){
+  session "$1"
+  agent-browser set viewport 1140 780 >/dev/null
+  address="$(awk -v u="$1" '$1==u {print $2}' "$folder/actors")"
+  test -n "$address"
+  agent-browser open "$address" > /dev/null
+  agent-browser wait '[data-tk=list]' > /dev/null || { agent-browser errors; agent-browser snapshot | head -14; exit 1; }
+}
+see(){
+ agent-browser wait --fn "document.body.innerText.includes('$1')"
+}
+shot(){
+ agent-browser screenshot "$PWD/logs/$app-$1.png" --full
+}
+filter_and_restore(){
+  agent-browser fill '[type=search]' "$1"
+  agent-browser wait --fn 'document.querySelectorAll(".tk-row").length===1'
+  agent-browser press Control+a
+  agent-browser press Backspace
+  agent-browser wait --fn "document.querySelectorAll('.tk-row').length===$2"
+  shot result
+  agent-browser set viewport 390 844
+  agent-browser wait --fn 'document.documentElement.scrollWidth<=390'
+  shot mobile
+  agent-browser errors
+}

@@ -1,0 +1,80 @@
+import { createScope } from "@tinkered/core";
+import { memory } from "@tinkered/core/testing";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeEach, expect, test } from "vite-plus/test";
+import { directory, store, prepare } from "../src/access.server";
+import { api, changes, identify, session } from "../src/team";
+import { installs } from "../src/serve.server";
+import { sample, forbidden } from "./sample";
+
+const db = new DatabaseSync(":memory:");
+const server = await createScope({
+  tags: [
+    store(db),
+    directory(
+      new Map([
+        ["one", "Mia"],
+        ["two", "Ash"],
+      ]),
+    ),
+  ],
+  capsules: [...installs, memory.server({ services: [api, changes] })],
+}).ready;
+server.run(prepare);
+const capsules = [
+  memory.client({ peer: server, meta: identify }),
+  api({ remote: memory.client }),
+  changes({ read: memory.client }),
+] as const;
+const author = await createScope({ tags: [session("one")], capsules }).ready;
+const other = await createScope({ tags: [session("two")], capsules }).ready;
+const create = { requestId: "one", action: "create", id: "", version: 0, values: sample };
+const read = api["team.read"];
+const submit = api["team.submit"];
+
+beforeEach(() => {
+  db.exec("DELETE FROM receipts; DELETE FROM records;");
+});
+afterAll(async () => {
+  await Promise.all([author.close(), other.close()]);
+  await server.close();
+  db.close();
+});
+
+test("A missing field is in the preview and no row is written", async () => {
+  const fields = await author.run(api["team.preview"], { input: {} });
+  const outcome = await author.run(submit, { input: { ...create, values: {} } });
+  if (outcome.kind !== "needs") return expect.fail("Expected a field");
+  expect(fields.map((field) => field.key)).toContain(outcome.field);
+  expect((await author.run(read, { input: null })).rows).toEqual([]);
+});
+test("One id means one write, bound to its input", async () => {
+  const results = await Promise.all([
+    author.run(submit, { input: create }),
+    author.run(submit, { input: create }),
+  ]);
+  expect(results[0]?.kind).toBe("done");
+  expect(results[1]).toEqual(results[0]);
+  expect((await author.run(submit, { input: { ...create, values: {} } })).kind).toBe("refused");
+  expect((await author.run(read, { input: null })).rows).toHaveLength(1);
+});
+test("Another user cannot read the row or act by guessing its id", async () => {
+  await author.run(submit, { input: create });
+  const [row] = (await author.run(read, { input: null })).rows;
+  if (!row) return expect.fail("Missing row");
+  expect((await other.run(read, { input: null })).rows).toEqual([]);
+  const input = { ...create, action: forbidden, version: row.version, id: row.id };
+  expect((await other.run(submit, { input })).kind).toBe("refused");
+  expect((await author.run(read, { input: null })).rows).toEqual([row]);
+});
+test("A missing receipt store cannot turn a lost answer into a fresh send", async () => {
+  const first = await author.run(submit, { input: create });
+  db.exec("ALTER TABLE receipts RENAME TO offline");
+  try {
+    await expect(author.run(submit, { input: create })).rejects.toBeDefined();
+  } finally {
+    db.exec("ALTER TABLE offline RENAME TO receipts");
+  }
+  expect(await author.run(submit, { input: create })).toEqual(first);
+  expect((await author.run(read, { input: null })).rows).toHaveLength(1);
+});

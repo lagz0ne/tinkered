@@ -9,7 +9,8 @@ Current lead: `mission status tinkered/ui-v1`.
 ## Goal
 
 Ship reusable UI primitives in `@tinkered/ui`.
-The app builds the issue editor with them.
+Prove each part against real tasks.
+The issue editor stays an app example.
 
 ## Done
 
@@ -49,11 +50,17 @@ The app builds the issue editor with them.
   Use the consumer test in
   `scripts/check-core-entries.mjs`.
 
+- Duke accepted the two tasks on 2026-12-15.
+  The private [trial](../roadmap/ui-v1/proof/README.md)
+  passed requests and repair with the same UI.
+  See "Two tasks with one UI" in PROGRESS.md.
+
 ## In flight
 
 Use `../tinkered-ui-v1` for the UI branch.
-Carry the Done cards for the five fixes and the three fixes
-with the next UI push.
+The two Core Done cards are on the UI branch.
+The Core lead has the next push for fix/idle.
+Wait for its hosted checks before pushing UI.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
@@ -76,8 +83,10 @@ mission road tinkered/ui-v1
    The editor writer stopped before package code.
    Duke chose to try bindings first on 2026-12-15.
    Later that day Duke asked for whole capsules.
-   Start with a business task.
-   Give it a default view and a server half.
+   Form, collection and action work together.
+   Prove the parts alone before freezing exports.
+   Keep Retry reachable after a row closes.
+   Share the filter before swapping views.
    Read "Capsule scope with Fable" in the package plan.
    The checked app replaces the first demo.
    The first demo missed the plain function rule.
@@ -92,10 +101,9 @@ mission road tinkered/ui-v1
 ## Waiting on the human
 
 ADR 0209 describes only the example.
-Should v1 prove one full task and then try its
-form and list on equipment repair before naming the API?
-The mission page limits v1 to one component.
-Wait for Duke before changing that scope.
+Duke approved the two tasks.
+ADR 0210 stays proposed.
+The trial does not settle the public API.
 Keep field and action inside the trial for now.
 The Tailwind class decision is separate.
 Wait for Duke before building that API.
@@ -129,6 +137,17 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Run the two tasks in a fresh folder.
+
+```bash
+cd docs/roadmap/ui-v1/proof
+cd "$(bash materialize.sh)"
+vp install --frozen-lockfile
+bash prove-both.sh
+bash check-browser.sh requests
+bash check-browser.sh repair
+```
 
 Run in the worktree.
 Use the local tools.

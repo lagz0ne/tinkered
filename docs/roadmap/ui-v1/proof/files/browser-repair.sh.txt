@@ -1,0 +1,50 @@
+set -eu
+app=repair
+folder=$(cat logs/$app.run)
+source browser-common.sh
+open_user Mia
+open_user Ivy
+open_user Ben
+session Mia
+agent-browser fill '[name=machine]' 'Workshop press'
+agent-browser fill '[name=location]' 'Assembly line 2'
+agent-browser click 'button[type=submit]'
+agent-browser wait --fn 'document.activeElement.name==="issue" && document.querySelector("[name=machine]").value==="Workshop press"'
+agent-browser fill '[name=issue]' 'Drive belt slipping'
+agent-browser click 'button[type=submit]'
+see 'Fault reported'
+session Ben
+see 'Workshop press'
+agent-browser click '.tk-row-head'
+agent-browser find role button click --name 'Assign' --exact
+agent-browser click '.tk-row [type=submit]'
+agent-browser wait --fn 'document.activeElement.name==="technician"'
+agent-browser select '[name=technician]' Ivy
+shot assign
+session Ivy
+agent-browser wait --fn '!document.body.innerText.includes("Workshop press")'
+session Ben
+agent-browser click '.tk-row [type=submit]'
+see 'Assigned'
+session Ivy
+see 'Workshop press'
+agent-browser click '.tk-row-head'
+agent-browser find role button click --name 'Start repair' --exact
+agent-browser click '.tk-row [type=submit]'
+see 'In progress'
+agent-browser wait --fn 'document.querySelector(".tk-row-head").getAttribute("aria-expanded")==="true"'
+agent-browser click '.tk-chip'
+agent-browser click '.tk-row [type=submit]'
+agent-browser wait --fn 'document.activeElement.name==="note"'
+agent-browser fill '[name=note]' 'New belt fitted'
+shot work
+agent-browser click '.tk-row [type=submit]'
+see 'Completed'
+session Mia
+see 'New belt fitted'
+agent-browser fill '[name=machine]' 'Air compressor'
+agent-browser fill '[name=location]' 'Packing room'
+agent-browser fill '[name=issue]' 'Low pressure'
+agent-browser click 'button[type=submit]'
+see 'Air compressor'
+filter_and_restore workshop 2

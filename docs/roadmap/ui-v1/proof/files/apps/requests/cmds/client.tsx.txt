@@ -1,0 +1,42 @@
+import { capsule, createScope } from "@tinkered/core";
+import { ws } from "@tinkered/bun/client";
+import { ScopeProvider } from "@tinkered/react";
+import { createRoot } from "react-dom/client";
+import { desk } from "@tinkered/ui";
+import { Desk } from "@tinkered/ui/view";
+import { api, changes, session, identify } from "../src/team";
+
+const live = capsule({
+  label: "team.live",
+  hooks: {
+    async start({ next, load, run, closing }) {
+      await next();
+      const meta = { role: "worker", explain: "Refresh the scoped list on a change" } as const;
+      const stop = load(changes.revision, meta).watch(() => {
+        run(desk.refresh, {}, meta).catch((error) => {
+          if (!closing.aborted) globalThis.reportError(error);
+        });
+      });
+      closing.addEventListener("abort", stop, { once: true });
+    },
+  },
+});
+
+const tab = await createScope({
+  tags: [session(location.hash.slice(1))],
+  capsules: [
+    live,
+    ws.client({ url: "ws://" + location.host + "/rpc", meta: identify }),
+    api({ remote: ws.client }),
+    changes({ read: ws.client }),
+    desk({ read: api["team.read"], preview: api["team.preview"], submit: api["team.submit"] }),
+  ],
+}).ready;
+const root = document.getElementById("app");
+await tab.run(desk.refresh);
+if (root)
+  createRoot(root).render(
+    <ScopeProvider scope={tab}>
+      <Desk />
+    </ScopeProvider>,
+  );

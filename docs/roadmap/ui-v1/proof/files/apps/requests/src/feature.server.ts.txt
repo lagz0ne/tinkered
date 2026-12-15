@@ -1,0 +1,127 @@
+import { data, operation } from "@tinkered/core";
+import type { Ui } from "@tinkered/ui/contract";
+import { z } from "zod/mini";
+import { api } from "./team";
+import { actor, store } from "./access.server";
+
+const form: Ui.Field[] = [
+  { key: "item", label: "Item", type: "text", required: true },
+  { key: "amount", label: "Cost in USD", type: "number", required: true },
+];
+const quote: Ui.Field = { key: "quote", label: "Quote reference", type: "text", required: true };
+const actions: Ui.Action[] = [
+  { key: "approve", label: "Approve", fields: [] },
+  {
+    key: "return",
+    label: "Send back",
+    fields: [{ key: "note", label: "Reason", type: "text", required: true }],
+  },
+];
+const limit = data({ label: "purchases.limit", initial: 500 });
+export const setLimit = operation({
+  label: "purchases.setLimit",
+  input: z.int().check(z.positive()),
+  depends: { limit: limit.controller },
+  run: ({ limit }, { input }) => limit.set(input),
+});
+const route = operation({
+  label: "purchases.route",
+  input: api["team.preview"].input,
+  depends: { limit, actor },
+  run: ({ limit, actor }, { input }) =>
+    Number(input.amount) >= limit
+      ? { assigned: "Finance", fields: [...form, quote] }
+      : { assigned: actor === "Ben" ? "Finance" : "Line manager", fields: form },
+});
+const role = operation({
+  label: "purchases.role",
+  depends: { actor },
+  run: ({ actor }) =>
+    actor === "Ivy" || actor === "Jay" ? "Finance" : actor === "Ben" ? "Line manager" : "Requester",
+});
+export const preview = operation({
+  label: "purchases.preview",
+  input: api["team.preview"].input,
+  depends: { route },
+  run: ({ route }, { input }) => route.run({ input }).fields,
+});
+export const read = operation({
+  label: "purchases.read",
+  input: api["team.read"].input,
+  depends: { actor, role, db: store, limit },
+  run: ({ actor, role, db, limit }): Ui.Screen => {
+    const team = role.run();
+    const visible = db
+      .prepare("SELECT * FROM records WHERE owner=? OR assigned=? ORDER BY rowid DESC")
+      .all(actor, team);
+    return {
+      title: "Purchase requests",
+      caption: actor + " · " + team + " · Finance from $" + limit,
+      formTitle: "New request",
+      submit: "Request purchase",
+      listTitle: "Requests",
+      fields: form,
+      rows: visible.map((row) => ({
+        id: String(row.id),
+        version: Number(row.version),
+        title: String(row.title),
+        detail: [row.detail, row.assigned, row.owner, row.note].filter(Boolean).join(" · "),
+        status: String(row.state),
+        actions:
+          row.assigned === team && row.owner !== actor && row.state === "Waiting" ? actions : [],
+      })),
+    };
+  },
+});
+export const apply = operation({
+  label: "purchases.apply",
+  input: api["team.submit"].input,
+  depends: { actor, role, route, db: store },
+  run: ({ actor, role, route, db }, { input, random }): Ui.Outcome => {
+    const { values, action, id, version } = input;
+    if (action === "create") {
+      const title = values.item?.trim();
+      if (!title) return { kind: "needs", field: "item", message: "Enter an item." };
+      const amount = Number(values.amount);
+      if (
+        !/^[0-9]+$/.test(values.amount?.trim() ?? "") ||
+        !Number.isSafeInteger(amount) ||
+        amount <= 0
+      )
+        return { kind: "needs", field: "amount", message: "Enter a positive whole dollar amount." };
+      const { assigned, fields } = route.run({ input: values });
+      const needsQuote = fields.includes(quote);
+      const reference = values.quote?.trim();
+      if (needsQuote && !reference)
+        return { kind: "needs", field: "quote", message: "Add a supplier quote." };
+      const detail = "$" + amount + (needsQuote ? " · Quote " + reference : "");
+      db.prepare("INSERT INTO records VALUES (?,1,?,?,?,?,'Waiting','')").run(
+        random.uuid(),
+        actor,
+        assigned,
+        title,
+        detail,
+      );
+      return { kind: "done", message: "Sent to " + assigned };
+    }
+
+    const row = db
+      .prepare("SELECT * FROM records WHERE id=? AND assigned=? AND owner<>?")
+      .get(id, role.run(), actor);
+    if (!row) return { kind: "refused", message: "You cannot review this request." };
+    if (row.version !== version || row.state !== "Waiting")
+      return { kind: "stale", message: "Already decided. Check the latest status." };
+    if (action !== "approve" && action !== "return")
+      return { kind: "refused", message: "Unknown decision." };
+    const note = action === "return" ? values.note?.trim() : "";
+    if (action === "return" && !note)
+      return { kind: "needs", field: "note", message: "Explain what needs to change." };
+    const state = action === "approve" ? "Approved" : "Returned";
+    db.prepare("UPDATE records SET state=?,note=?,version=version+1 WHERE id=?").run(
+      state,
+      note ?? "",
+      id,
+    );
+    return { kind: "done", message: state };
+  },
+});

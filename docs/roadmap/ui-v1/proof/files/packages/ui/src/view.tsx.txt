@@ -1,0 +1,288 @@
+import { useData, useRun } from "@tinkered/react";
+import { useId } from "react";
+
+import type { Ui } from "./contract";
+import { desk, type Desk as Model } from "./index";
+
+import "./desk.css";
+
+/** One control of a form. The view never checks a value: the server answers `needs`. */
+function Control(props: { form: Model.Form; field: Ui.Field; locked: boolean; id: string }) {
+  const { form, field, locked, id } = props;
+  const edit = useRun(desk.edit);
+  const value = form.values[field.key] ?? "";
+  const named = form.field === field.key;
+  const wanted = form.state === "needs" && named;
+  const change = (next: string) =>
+    edit.run({ input: { form: form.key, key: field.key, value: next } });
+  const shared = {
+    id,
+    name: field.key,
+    disabled: locked,
+    "aria-required": field.required,
+    "aria-invalid": wanted,
+    "aria-describedby": wanted ? `${id}-why` : undefined,
+    autoFocus: named && form.focus > 0,
+    className: "tk-input",
+  };
+  return (
+    <div className="tk-field" data-tk="field" data-wanted={wanted || undefined}>
+      <label className="tk-label" htmlFor={id}>
+        {field.label}
+        {field.required ? <span aria-hidden="true"> *</span> : null}
+      </label>
+      {field.type === "select" ? (
+        <select {...shared} value={value} onChange={(e) => change(e.target.value)}>
+          <option value="">Choose…</option>
+          {(field.options ?? []).map((one) => (
+            <option key={one} value={one}>
+              {one}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          {...shared}
+          type="text"
+          inputMode={field.type === "number" ? "decimal" : undefined}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+        />
+      )}
+      {wanted ? (
+        <p className="tk-why" id={`${id}-why`}>
+          {form.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A form and its answer. Pending disables the button; unknown locks the draft until retry.
+ * A form whose action is withdrawn keeps its draft and answer on screen, and sends only a
+ * retry of its unknown request. A `needs` for a control the form does not draw shows its
+ * message in the status line, so it is never lost.
+ */
+function Sheet(props: {
+  form: Model.Form;
+  fields: Ui.Field[];
+  label: string;
+  title: string;
+  offered: boolean;
+}) {
+  const { form, fields, label, title, offered } = props;
+  const send = useRun(desk.send);
+  const reopen = useRun(desk.pick);
+  const base = useId();
+  const pending = form.state === "pending";
+  const unknown = form.state === "unknown";
+  const drawn = fields.some((one) => one.key === form.field);
+  const answer = {
+    idle: "",
+    pending: "Sending…",
+    done: form.message,
+    needs: drawn ? "" : form.message,
+    refused: form.message,
+    stale: form.message,
+    unknown: "We could not confirm this. Retry sends the same request.",
+  }[form.state];
+  const gone = offered || unknown ? "" : "This action is no longer offered.";
+  const note = [answer, gone].filter((one) => one !== "").join(" ");
+  return (
+    <form
+      className="tk-form"
+      data-tk="form"
+      data-state={form.state}
+      aria-label={title}
+      aria-busy={pending}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.run({ input: form.key });
+      }}
+    >
+      {fields.map((field) => (
+        <Control
+          key={`${field.key}:${form.focus}`}
+          form={form}
+          field={field}
+          locked={pending || unknown || !offered}
+          id={`${base}-${field.key}`}
+        />
+      ))}
+      {note === "" ? null : (
+        <p className={`tk-note tk-${form.state}`} role="status">
+          {note}
+          {form.state === "stale" && form.id !== "" && offered ? (
+            <>
+              {" "}
+              <button
+                className="tk-link"
+                type="button"
+                onClick={() => reopen.run({ input: { id: form.id, action: form.action } })}
+              >
+                Reopen with the latest
+              </button>
+            </>
+          ) : null}
+        </p>
+      )}
+      <button className="tk-button" type="submit" disabled={pending || (!offered && !unknown)}>
+        {unknown ? "Retry" : label}
+      </button>
+    </form>
+  );
+}
+
+/** The picked form of a row. Its action may be gone: the form stays, from its own record. */
+function Picked(props: { form: Model.Form; row?: Ui.Row }) {
+  const { form, row } = props;
+  const action = row?.actions.find((one) => one.key === form.action);
+  const title = row ? `${form.label}: ${row.title}` : form.label;
+  return (
+    <Sheet
+      form={form}
+      fields={action?.fields ?? form.fields ?? []}
+      label={action?.label ?? form.label}
+      title={title}
+      offered={!!action}
+    />
+  );
+}
+
+/** One row, with its actions and its picked form when it is selected. */
+function Row(props: { row: Ui.Row; pick: Model.Pick; form?: Model.Form }) {
+  const { row, pick, form } = props;
+  const choose = useRun(desk.pick);
+  const open = pick.id === row.id;
+  return (
+    <li className="tk-row" data-tk="row" data-open={open || undefined}>
+      <button
+        className="tk-row-head"
+        type="button"
+        aria-expanded={open}
+        onClick={() => choose.run({ input: { id: open ? "" : row.id, action: "" } })}
+      >
+        <span className="tk-row-title">{row.title}</span>
+        <span className="tk-badge">{row.status}</span>
+        <span className="tk-row-detail">{row.detail}</span>
+      </button>
+      {open && row.actions.length > 0 ? (
+        <div className="tk-actions" role="group" aria-label={`Actions for ${row.title}`}>
+          {row.actions.map((one) => (
+            <button
+              key={one.key}
+              className="tk-chip"
+              type="button"
+              aria-pressed={one.key === pick.action}
+              onClick={() => choose.run({ input: { id: row.id, action: one.key } })}
+            >
+              {one.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {open && form ? <Picked form={form} row={row} /> : null}
+    </li>
+  );
+}
+
+/**
+ * The list: search over title, detail and status, then the rows. A picked form whose row is
+ * not drawn (gone from the screen, or hidden by the search) shows below the list, with the
+ * action's label only: no stale row data.
+ */
+function List(props: { screen: Ui.Screen }) {
+  const { screen } = props;
+  const query = useData(desk.query);
+  const pick = useData(desk.selected);
+  const form = useData(desk.forms, (all) => all[`${pick.id}/${pick.action}`]);
+  const search = useRun(desk.search);
+  const word = query.trim().toLowerCase();
+  const rows = screen.rows.filter((row) =>
+    `${row.title} ${row.detail} ${row.status}`.toLowerCase().includes(word),
+  );
+  const drawn = rows.some((row) => row.id === pick.id);
+  return (
+    <section className="tk-card" data-tk="list" aria-label={screen.listTitle}>
+      <h2 className="tk-title">{screen.listTitle}</h2>
+      <input
+        className="tk-input tk-search"
+        type="search"
+        aria-label={`Search ${screen.listTitle}`}
+        placeholder="Search"
+        value={query}
+        onChange={(e) => search.run({ input: e.target.value })}
+      />
+      {rows.length === 0 ? (
+        <p className="tk-empty">{word === "" ? "Nothing here yet." : "No match."}</p>
+      ) : (
+        <ul className="tk-rows">
+          {rows.map((row) => (
+            <Row key={row.id} row={row} pick={pick} form={row.id === pick.id ? form : undefined} />
+          ))}
+        </ul>
+      )}
+      {form && !drawn ? (
+        <div className="tk-row" data-tk="picked" data-open>
+          <Picked form={form} row={screen.rows.find((row) => row.id === pick.id)} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * The desk page. The app installs `desk` and runs `refresh` before the first render and after
+ * each server update. An empty `submit` label hides the intake: a read-only viewer.
+ */
+export function Desk() {
+  const screen = useData(desk.screen);
+  const failed = useData(desk.readFailed);
+  const intake = useData(desk.forms, (all) => all.create);
+  const refresh = useRun(desk.refresh);
+  const retry = (
+    <button className="tk-link" type="button" onClick={() => refresh.run()}>
+      Try again
+    </button>
+  );
+  if (!screen) {
+    return (
+      <main className="tk-desk" data-tk="desk">
+        <p className="tk-note" role="status">
+          {failed ? "Could not load. " : "Loading…"}
+          {failed ? retry : null}
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="tk-desk" data-tk="desk">
+      <header className="tk-head">
+        <h1 className="tk-h1">{screen.title}</h1>
+        <p className="tk-caption">{screen.caption}</p>
+      </header>
+      {failed ? (
+        <p className="tk-note tk-refused" role="status">
+          Could not refresh. Showing the last list. {retry}
+        </p>
+      ) : null}
+      <div className="tk-layout" data-solo={screen.submit === "" || undefined}>
+        {screen.submit === "" || !intake ? null : (
+          <section className="tk-card" data-tk="intake" aria-label={screen.formTitle}>
+            <h2 className="tk-title">{screen.formTitle}</h2>
+            <Sheet
+              form={intake}
+              fields={intake.fields ?? screen.fields}
+              label={screen.submit}
+              title={screen.formTitle}
+              offered
+            />
+          </section>
+        )}
+        <List screen={screen} />
+      </div>
+    </main>
+  );
+}

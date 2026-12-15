@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+app=${1:?use requests or repair}
+case "$app" in requests|repair) ;; *) exit 2;; esac
+folder=$(mktemp -d)
+mkdir -p logs
+echo "$folder" > "logs/$app.run"
+source browser-common.sh
+start(){
+  (cd "apps/$app"; DEMO_LIMIT="$1" DEMO_STORE="$folder/data.db" exec bun cmds/server.ts) > "$folder/actors" 2>&1 &
+  pid=$!
+  for n in $(seq 1 100); do
+    if grep -q '^Ash ' "$folder/actors"; then return; fi
+    sleep .1
+  done
+  exit 1
+}
+stop(){
+  if [ -n "${pid-}" ]; then
+    kill "$pid" || :
+    wait "$pid" || :
+    pid=''
+  fi
+}
+cleanup(){
+  stop
+  for u in Mia Ivy Ben; do session "$u"; agent-browser close >/dev/null 2>&1 || :; done
+}
+trap cleanup EXIT
+start 500
+bash "browser-$app.sh"
+stop
+: > "$folder/actors"
+start 1000
+open_user Mia
+if [ "$app" = requests ]; then
+  see 'Please check stock first'
+  see 'Approved'
+  see 'Finance from $1000'
+  see 'Quote Q-217 · Finance'
+else
+  see 'New belt fitted'
+  see 'Completed'
+fi
+shot restart
+echo "$app passed in the browser and after server restart"

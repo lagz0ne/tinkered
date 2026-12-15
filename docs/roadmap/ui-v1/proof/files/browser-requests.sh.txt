@@ -1,0 +1,47 @@
+set -eu
+app=requests
+folder=$(cat logs/$app.run)
+source browser-common.sh
+open_user Mia
+open_user Ivy
+open_user Ben
+session Mia
+agent-browser fill '[name=item]' 'Studio monitor'
+agent-browser fill '[name=amount]' 750
+agent-browser wait '[name=quote]'
+agent-browser click 'button[type=submit]'
+agent-browser wait --fn 'document.activeElement.name==="quote" && document.querySelector("[name=item]").value==="Studio monitor"'
+agent-browser press Q
+agent-browser wait --fn 'document.activeElement.name==="quote"'
+agent-browser fill '[name=quote]' 'Q-217'
+agent-browser click 'button[type=submit]'
+see 'Sent to Finance'
+session Ivy
+see 'Studio monitor'
+agent-browser click '.tk-row-head'
+agent-browser find role button click --name 'Send back' --exact
+agent-browser click '.tk-row [type=submit]'
+agent-browser wait --fn 'document.activeElement.name==="note"'
+agent-browser fill '[name=note]' 'Please check stock first'
+shot decision
+session Ben
+agent-browser wait --fn '!document.body.innerText.includes("Studio monitor")'
+session Ivy
+agent-browser click '.tk-row [type=submit]'
+see 'Returned'
+agent-browser wait --fn 'document.querySelector(".tk-row [data-state=done]")!==null'
+session Mia
+see 'Please check stock first'
+agent-browser fill '[name=item]' 'Desk lamp'
+agent-browser fill '[name=amount]' '80'
+agent-browser click 'button[type=submit]'
+see 'Sent to Line manager'
+session Ben
+see 'Desk lamp'
+agent-browser click '.tk-row-head'
+agent-browser find role button click --name 'Approve' --exact
+agent-browser click '.tk-row [type=submit]'
+see 'Approved'
+session Mia
+see 'Approved'
+filter_and_restore monitor 2

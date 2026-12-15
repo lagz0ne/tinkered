@@ -1,0 +1,107 @@
+import { createScope } from "@tinkered/core";
+import { memory } from "@tinkered/core/testing";
+import { exits } from "@tinkered/cli/test";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeEach, expect, test } from "vite-plus/test";
+import { directory, store, prepare } from "../src/access.server";
+import { api, changes, identify, session } from "../src/team";
+import { installs } from "../src/serve.server";
+
+import { sample } from "./sample";
+const record = exits({ file: process.env.TINKER_EXITS });
+const db = new DatabaseSync(":memory:");
+const people = new Map<string, string>();
+for (const person of ["Mia", "Ben", "Ivy", "Jay", "Ash"]) people.set("s-" + person, person);
+const server = await createScope({
+  tags: [store(db), directory(people)],
+  capsules: [record, ...installs, memory.server({ services: [api, changes] })],
+}).ready;
+server.run(prepare);
+const capsules = [
+  record,
+  memory.client({ peer: server, meta: identify }),
+  api({ remote: memory.client }),
+  changes({ read: memory.client }),
+] as const;
+
+const tabs = await Promise.all([
+  createScope({ tags: [session("s-Mia")], capsules }).ready,
+  createScope({ tags: [session("s-Ben")], capsules }).ready,
+  createScope({ tags: [session("s-Ivy")], capsules }).ready,
+  createScope({ tags: [session("s-Jay")], capsules }).ready,
+  createScope({ tags: [session("s-Ash")], capsules }).ready,
+  createScope({ tags: [session("")], capsules }).ready,
+] as const);
+const [mia, ben, ivy, jay, ash, guest] = tabs;
+const read = api["team.read"];
+const submit = api["team.submit"];
+const preview = api["team.preview"];
+const tabInput = { input: null };
+const create = { requestId: "report", id: "", action: "create", version: 0, values: sample };
+beforeEach(() => {
+  db.exec("DELETE FROM receipts; DELETE FROM records;");
+});
+afterAll(async () => {
+  await Promise.all(tabs.map((tab) => tab.close()));
+  await server.close();
+  db.close();
+});
+async function report() {
+  await mia.run(submit, { input: create });
+  const [row] = (await ben.run(read, tabInput)).rows;
+  if (!row) return expect.fail("No report");
+  return {
+    requestId: "assign",
+    id: row.id,
+    action: "assign",
+    version: row.version,
+    values: { technician: "Ivy" },
+  };
+}
+test("Unknown sessions fail and only reporters can create", async () => {
+  await expect(guest.run(read, tabInput)).rejects.toMatchObject({ fault: "refused" });
+  await expect(guest.run(submit, { input: create })).rejects.toMatchObject({ fault: "refused" });
+  expect(await ivy.run(preview, { input: {} })).toEqual([]);
+  expect((await ben.run(submit, { input: create })).kind).toBe("refused");
+});
+test("The dispatcher must name a real technician", async () => {
+  const input = await report();
+  expect((await ivy.run(read, tabInput)).rows).toEqual([]);
+  expect((await ash.run(read, tabInput)).rows).toEqual([]);
+  expect((await mia.run(submit, { input })).kind).toBe("refused");
+  expect(
+    await ben.run(submit, { input: { ...input, values: { technician: "Ash" } } }),
+  ).toMatchObject({ kind: "needs", field: "technician" });
+  expect((await ben.run(read, tabInput)).rows[0]?.version).toBe(1);
+});
+test("One of two dispatches wins. Only the chosen technician sees the job", async () => {
+  const input = await report();
+  const results = await Promise.all([
+    ben.run(submit, { input }),
+    ben.run(submit, { input: { ...input, requestId: "second", values: { technician: "Jay" } } }),
+  ]);
+  expect(results.map((r) => r.kind).sort()).toEqual(["done", "stale"]);
+  const a = (await ivy.run(read, tabInput)).rows;
+  const b = (await jay.run(read, tabInput)).rows;
+  expect(a.length + b.length).toBe(1);
+});
+test("A repair must start before completion. The reporter sees the work note", async () => {
+  const input = await report();
+  await ben.run(submit, { input });
+  const begin = { ...input, requestId: "start", action: "start", version: 2, values: {} };
+  const finish = { ...begin, requestId: "close", action: "finish" };
+  expect((await jay.run(submit, { input: begin })).kind).toBe("refused");
+  expect((await ivy.run(submit, { input: finish })).kind).toBe("refused");
+  expect((await ivy.run(submit, { input: begin })).kind).toBe("done");
+  expect((await ivy.run(submit, { input: finish })).kind).toBe("stale");
+  expect(await ivy.run(submit, { input: { ...finish, version: 3 } })).toMatchObject({
+    kind: "needs",
+    field: "note",
+  });
+  const final = { ...finish, version: 3, values: { note: "New belt fitted" } };
+  expect((await ivy.run(submit, { input: final })).kind).toBe("done");
+  expect((await ivy.run(submit, { input: final })).kind).toBe("done");
+  const [row] = (await mia.run(read, tabInput)).rows;
+  expect(row).toMatchObject({ status: "Completed", version: 4, actions: [] });
+  expect(row?.detail).toContain("New belt fitted");
+});

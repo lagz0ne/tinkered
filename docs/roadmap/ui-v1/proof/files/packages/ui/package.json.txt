@@ -1,0 +1,25 @@
+{
+  "name": "@tinkered/ui",
+  "version": "0.0.0-proof",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./view": "./src/view.tsx",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tinkered/core": "0.48.0",
+    "@tinkered/react": "0.48.0",
+    "react": "19.3.0",
+    "zod": "4.6.2"
+  },
+  "devDependencies": {
+    "@tinkered/cli": "0.48.0",
+    "@types/node": "26.5.1",
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
+    "vite-plus": "1.0.0"
+  }
+}

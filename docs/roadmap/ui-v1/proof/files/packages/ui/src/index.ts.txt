@@ -1,0 +1,323 @@
+import { capsule, data, isError, operation, tag, type Operation } from "@tinkered/core";
+import { z } from "zod/mini";
+
+import { values, type Ui } from "./contract";
+
+/**
+ * The desk's own words for one form on the page: the create intake, or one action of one row.
+ * `state` follows the submit chart (docs/states/ui-submit): idle, pending, then one answer.
+ */
+export declare namespace Desk {
+  type State = "idle" | "pending" | "done" | "needs" | "refused" | "stale" | "unknown";
+  type Form = {
+    key: string;
+    action: string;
+    /** The action's label when the form opened, shown when the row no longer offers it. */
+    label: string;
+    id: string;
+    version: number;
+    values: Ui.Values;
+    /**
+     * Create: the fields of the last preview that matched the draft. A row action: its fields
+     * when the form opened, drawn when the row no longer offers the action.
+     */
+    fields?: Ui.Field[];
+    /** Counts edits, so a preview for an older draft is dropped. */
+    seq: number;
+    state: State;
+    /** Kept while the answer is unknown: a retry sends the same id (ADR 0210, decision 3). */
+    requestId: string;
+    message: string;
+    /** The control a `needs` answer names. */
+    field: string;
+    /** Grows on each `needs` answer, so the view focuses the named control once. */
+    focus: number;
+  };
+  type Pick = { id: string; action: string };
+}
+
+const readSlot = tag<Operation.Handle<Promise<Ui.Screen>, null>>({ label: "desk.read" });
+const previewSlot = tag<Operation.Handle<Promise<Ui.Field[]>, Ui.Values>>({
+  label: "desk.preview",
+});
+const submitSlot = tag<Operation.Handle<Promise<Ui.Outcome>, Ui.Command>>({
+  label: "desk.submit",
+});
+
+const intake: Desk.Form = {
+  key: "create",
+  action: "create",
+  label: "",
+  id: "",
+  version: 0,
+  values: {},
+  seq: 0,
+  state: "idle",
+  requestId: "",
+  message: "",
+  field: "",
+  focus: 0,
+};
+
+const screen = data<Ui.Screen | null>({ label: "desk.screen", initial: null });
+const readFailed = data({ label: "desk.readFailed", initial: false });
+/** Counts reads, so a reply to an older read never overwrites a newer list. */
+const reads = data({ label: "desk.reads", initial: 0 });
+const forms = data<Record<string, Desk.Form>>({
+  label: "desk.forms",
+  initial: { create: intake },
+});
+const selected = data<Desk.Pick>({ label: "desk.selected", initial: { id: "", action: "" } });
+const query = data({ label: "desk.query", initial: "" });
+
+/**
+ * A read fault keeps the last screen and every draft: the page stays usable while offline.
+ * Only the newest read lands; an older reply answers `late`. Nothing is written after the
+ * scope closes.
+ */
+const refresh = operation({
+  label: "desk.refresh",
+  depends: {
+    read: readSlot,
+    screen: screen.controller,
+    readFailed: readFailed.controller,
+    reads: reads.controller,
+  },
+  run: async ({ read, screen, readFailed, reads }, { signal }) => {
+    const mine = reads.get() + 1;
+    reads.set(mine);
+
+    let next: Ui.Screen;
+    try {
+      next = await read.run({ input: null });
+    } catch {
+      if (signal.aborted) return { kind: "closed" as const };
+      if (reads.get() !== mine) return { kind: "late" as const };
+      readFailed.set(true);
+      return { kind: "failed" as const };
+    }
+
+    if (signal.aborted) return { kind: "closed" as const };
+    if (reads.get() !== mine) return { kind: "late" as const };
+    screen.set(next);
+    readFailed.set(false);
+    return { kind: "fresh" as const };
+  },
+});
+
+const search = operation({
+  label: "desk.search",
+  input: z.string(),
+  depends: { query: query.controller },
+  run: ({ query }, { input }) => query.set(input),
+});
+
+/**
+ * Opens a row action's form at the row's version now. Opening a form again keeps its draft
+ * and moves it to that version: the one explicit rebase. A pending or unknown form keeps its
+ * version, since its request is still out. An action the row no longer offers opens nothing.
+ */
+const pick = operation({
+  label: "desk.pick",
+  input: z.object({ id: z.string(), action: z.string() }),
+  depends: { selected: selected.controller, forms: forms.controller, screen },
+  run: ({ selected, forms, screen }, { input }) => {
+    selected.set(input);
+    const key = `${input.id}/${input.action}`;
+    const row = screen?.rows.find((one) => one.id === input.id);
+    const action = row?.actions.find((one) => one.key === input.action);
+    const now = forms.get()[key];
+    if (!row || !action || now?.state === "pending" || now?.state === "unknown") return;
+
+    const base = now ?? { ...intake, key, action: action.key, id: row.id };
+    const form = {
+      ...base,
+      label: action.label,
+      fields: action.fields,
+      version: row.version,
+      state: "idle" as const,
+      message: "",
+      field: "",
+    };
+    forms.update((all) => ({ ...all, [key]: form }));
+  },
+});
+
+/** Asks the server for the create fields of this draft. A preview is advice: a fault is ignored. */
+const check = operation({
+  label: "desk.check",
+  input: z.object({ seq: z.number(), values }),
+  depends: { preview: previewSlot, forms: forms.controller },
+  run: async ({ preview, forms }, { input, signal }) => {
+    let fields: Ui.Field[];
+    try {
+      fields = await preview.run({ input: input.values });
+    } catch {
+      return { kind: "skipped" as const };
+    }
+
+    if (signal.aborted) return { kind: "closed" as const };
+    const now = forms.get().create;
+    if (!now || now.seq !== input.seq) return { kind: "late" as const };
+    forms.update((all) => ({ ...all, create: { ...now, fields } }));
+    return { kind: "shown" as const };
+  },
+});
+
+/**
+ * Writes one value of a draft. The write lands before the first await, so a controlled input
+ * keeps its caret. A pending or unknown form refuses edits: the draft must match the request.
+ */
+const edit = operation({
+  label: "desk.edit",
+  input: z.object({ form: z.string(), key: z.string(), value: z.string() }),
+  depends: { forms: forms.controller, check },
+  run: async ({ forms, check }, { input }) => {
+    const now = forms.get()[input.form];
+    if (!now || now.state === "pending" || now.state === "unknown") {
+      return { kind: "blocked" as const };
+    }
+
+    const draft = { ...now.values, [input.key]: input.value };
+    const seq = now.seq + 1;
+    const next = { ...now, values: draft, seq, state: "idle" as const, message: "" };
+    forms.update((all) => ({ ...all, [input.form]: next }));
+    if (input.form !== "create") return { kind: "edited" as const };
+
+    await check.run({ input: { seq, values: draft } });
+    return { kind: "edited" as const };
+  },
+});
+
+/**
+ * Reads a failed submit. Only a fault that proves the server kept nothing frees the draft:
+ * Core's refused, invalid or missing from the server, a local fault with `sent: false`, or
+ * a bad input this side never sent. Any other throw may have landed: unknown. That holds
+ * for a server's `failed`, which can come after a commit; an app that knows it rolled back
+ * answers a `refused` outcome instead.
+ */
+const triage = operation({
+  label: "desk.triage",
+  run: (_, { input }: { input: unknown }) => {
+    if (isError(input, "DataValidationFailed")) {
+      return { kind: "kept" as const, message: "This form could not be sent. Check the values." };
+    }
+    if (!(input instanceof Error) || !("fault" in input) || !("from" in input)) {
+      return { kind: "unknown" as const };
+    }
+
+    const sent = "sent" in input ? input.sent : true;
+    if (input.from === "local" && sent === false) {
+      return { kind: "kept" as const, message: "Not sent. Try again." };
+    }
+    if (input.from !== "server") return { kind: "unknown" as const };
+
+    const known: Record<string, string> = {
+      refused: "The server refused this. Your draft is kept.",
+      invalid: "The server could not accept these values.",
+      missing: "The server does not offer this now.",
+    };
+    const message = typeof input.fault === "string" ? known[input.fault] : undefined;
+    if (message) return { kind: "kept" as const, message };
+    return { kind: "unknown" as const };
+  },
+});
+
+/**
+ * Sends one form. One call at a time per form: a press while pending answers `busy`.
+ * A row action the screen no longer offers answers `withdrawn` and sends nothing, unless
+ * the form waits for a retry of its unknown request. Every answer but `done` keeps the
+ * draft. On a first send, a fault that proves nothing landed answers `kept`; any other
+ * throw answers `unknown` and keeps the request id for an explicit retry. On a retry, every
+ * throw answers `unknown`: a fault of the retry says nothing of the first, lost reply. Only
+ * a business outcome ends an unknown request. Done, refused and stale refresh
+ * the screen. No answer moves the form's version: `pick` does, when the person opens the
+ * form again. A `needs` for a create field the form does not draw asks the preview again.
+ */
+const send = operation({
+  label: "desk.send",
+  input: z.string(),
+  depends: { submit: submitSlot, forms: forms.controller, screen, refresh, check, triage },
+  run: async ({ submit, forms, screen, refresh, check, triage }, { input, random, signal }) => {
+    const now = forms.get()[input];
+    if (!now || now.state === "pending") return { kind: "busy" as const };
+
+    const row = screen?.rows.find((one) => one.id === now.id);
+    const offered = input === "create" || !!row?.actions.some((one) => one.key === now.action);
+    if (!offered && now.state !== "unknown") return { kind: "withdrawn" as const };
+
+    const requestId = now.state === "unknown" ? now.requestId : random.uuid();
+    const put = (form: Desk.Form) => forms.update((all) => ({ ...all, [input]: form }));
+    put({ ...now, requestId, state: "pending", message: "", field: "" });
+
+    let outcome: Ui.Outcome;
+    try {
+      outcome = await submit.run({
+        input: {
+          requestId,
+          action: now.action,
+          id: now.id,
+          version: now.version,
+          values: now.values,
+        },
+      });
+    } catch (error) {
+      if (signal.aborted) return { kind: "closed" as const };
+      const read = triage.run({ input: error });
+      const after = forms.get()[input] ?? now;
+      if (now.state === "unknown" || read.kind === "unknown") {
+        put({ ...after, state: "unknown", message: "" });
+        return { kind: "unknown" as const };
+      }
+      put({ ...after, state: "refused", message: read.message });
+      return { kind: "kept" as const };
+    }
+
+    if (signal.aborted) return { kind: "closed" as const };
+    const sent = forms.get()[input] ?? now;
+    switch (outcome.kind) {
+      case "done":
+        put({
+          ...sent,
+          values: {},
+          fields: input === "create" ? undefined : sent.fields,
+          seq: sent.seq + 1,
+          state: "done",
+          message: outcome.message,
+        });
+        await refresh.run();
+        return { kind: "done" as const };
+      case "needs": {
+        const field = outcome.field;
+        put({ ...sent, state: "needs", message: outcome.message, field, focus: sent.focus + 1 });
+        const drawn = (sent.fields ?? screen?.fields ?? []).some((one) => one.key === field);
+        if (input === "create" && !drawn) {
+          await check.run({ input: { seq: sent.seq, values: sent.values } });
+        }
+        return { kind: "needs" as const };
+      }
+      case "refused":
+        put({ ...sent, state: "refused", message: outcome.message });
+        await refresh.run();
+        return { kind: "refused" as const };
+      case "stale":
+        put({ ...sent, state: "stale", message: outcome.message });
+        await refresh.run();
+        return { kind: "stale" as const };
+    }
+  },
+});
+
+/**
+ * A desk: one intake form and one list of rows with search, selection and row actions.
+ * The app fills three rpc ops. The server owns every rule; the desk shows what it sends.
+ */
+export const desk = capsule({
+  label: "desk",
+  config: {
+    read: readSlot.required,
+    preview: previewSlot.required,
+    submit: submitSlot.required,
+  },
+  exports: { screen, readFailed, forms, selected, query, refresh, search, pick, edit, send },
+});

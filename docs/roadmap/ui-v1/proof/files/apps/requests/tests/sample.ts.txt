@@ -1,0 +1,2 @@
+export const sample = { item: "Monitor", amount: "750", quote: "Q-217" };
+export const forbidden = "approve";

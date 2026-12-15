@@ -1,0 +1,15 @@
+# tinker.graph 4
+db.prepare exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+purchases.apply exits{done,needs,refused,stale} faults{} reads{} writes{} calls{purchases.role,purchases.route} uses{} tree{if(if ||(??) if purchases.route && if ?:) purchases.role if || if && if ?: && if ?: ??} own{20} depth{3} reach{2} weight{30}
+purchases.preview exits{value} faults{} reads{} writes{} calls{purchases.route} uses{} tree{purchases.route} own{0} depth{2} reach{1} weight{3}
+purchases.read exits{value} faults{} reads{purchases.limit.get} writes{} calls{purchases.role} uses{} tree{purchases.role .map(&& ?:)} own{3} depth{2} reach{1} weight{7}
+purchases.role exits{value} faults{} reads{} writes{} calls{} uses{} tree{|| ?:(?:)} own{4} depth{2} reach{0} weight{4}
+purchases.route exits{value} faults{} reads{purchases.limit.get} writes{} calls{} uses{} tree{?:(?:)} own{3} depth{2} reach{0} weight{3}
+purchases.setLimit exits{value} faults{} reads{} writes{purchases.limit.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+team.guard exits{refused,value} faults{} reads{} writes{} calls{} uses{} tree{?? ?:} own{1} depth{1} reach{0} weight{1}
+team.identify exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+team.submit.do exits{done,needs,refused,stale} faults{} reads{} writes{team.revision.update} calls{purchases.apply} uses{} tree{if .sort if(?:) purchases.apply if catch(&& if) if(.update)} own{10} depth{3} reach{3} weight{40}
+capsule team.live exports{} governs{} config{} hooks{start}
+hook team.live#start reads{?} writes{?} runs{desk.refresh} wraps{} uses{}
+outside . files{1} lines{18}
+outside tests files{3} lines{246}

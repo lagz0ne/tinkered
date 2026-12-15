@@ -1,0 +1,24 @@
+import { tag, operation, transport } from "@tinkered/core";
+import type { DatabaseSync } from "node:sqlite";
+
+export const store = tag<DatabaseSync>({ label: "db.store" });
+export const directory = tag<ReadonlyMap<string, string>>({ label: "team.directory" });
+export const actor = tag<string>({ label: "team.actor" });
+export const guard = operation({
+  label: "team.guard",
+  input: transport.hook.start,
+  depends: { directory },
+  run: ({ directory }, { input }) => {
+    const name = directory.get(input.meta.session ?? "");
+    return name ? { tags: [actor(name)] } : input.refuse({ signIn: true });
+  },
+});
+export const prepare = operation({
+  label: "db.prepare",
+  depends: { db: store },
+  run: ({ db }) =>
+    db.exec(`
+ CREATE TABLE IF NOT EXISTS receipts(person TEXT, requestId TEXT, body TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(person,requestId));
+ CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, version INTEGER, owner TEXT, assigned TEXT, title TEXT, detail TEXT, state TEXT, note TEXT);
+ `),
+});

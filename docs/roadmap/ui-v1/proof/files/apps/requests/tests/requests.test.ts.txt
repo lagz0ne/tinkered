@@ -1,0 +1,169 @@
+import { createScope } from "@tinkered/core";
+import { memory } from "@tinkered/core/testing";
+import { exits } from "@tinkered/cli/test";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeEach, expect, test } from "vite-plus/test";
+import { directory, store, prepare } from "../src/access.server";
+import { api, changes, identify, session } from "../src/team";
+import { installs } from "../src/serve.server";
+import { setLimit } from "../src/feature.server";
+
+const record = exits({ file: process.env.TINKER_EXITS });
+const db = new DatabaseSync(":memory:");
+const people = new Map<string, string>();
+for (const person of ["Mia", "Ben", "Ivy", "Jay", "Ash"]) people.set("s-" + person, person);
+const server = await createScope({
+  tags: [store(db), directory(people)],
+  capsules: [record, ...installs, memory.server({ services: [api, changes] })],
+}).ready;
+server.run(prepare);
+const capsules = [
+  record,
+  memory.client({ peer: server, meta: identify }),
+  api({ remote: memory.client }),
+  changes({ read: memory.client }),
+] as const;
+
+const tabs = await Promise.all([
+  createScope({ tags: [session("s-Mia")], capsules }).ready,
+  createScope({ tags: [session("s-Ben")], capsules }).ready,
+  createScope({ tags: [session("s-Ivy")], capsules }).ready,
+  createScope({ tags: [session("s-Jay")], capsules }).ready,
+  createScope({ tags: [session("s-Ash")], capsules }).ready,
+  createScope({ tags: [session("")], capsules }).ready,
+] as const);
+const [mia, ben, ivy, jay, ash, guest] = tabs;
+const read = api["team.read"];
+const submit = api["team.submit"];
+const preview = api["team.preview"];
+const create = {
+  requestId: "req-01",
+  action: "create",
+  id: "",
+  version: 0,
+  values: { item: "Monitor", amount: "750", quote: "Q-217" },
+};
+const tabInput = { input: null };
+beforeEach(() => {
+  db.exec("DELETE FROM receipts; DELETE FROM records;");
+  server.run(setLimit, { input: 500 });
+});
+afterAll(async () => {
+  await Promise.all(tabs.map((tab) => tab.close()));
+  await server.close();
+  db.close();
+});
+async function start() {
+  await mia.run(submit, { input: create });
+  const [row] = (await ivy.run(read, tabInput)).rows;
+  if (!row) return expect.fail("Finance has no request");
+  return { requestId: "approve", action: "approve", id: row.id, version: row.version, values: {} };
+}
+test("The guard rejects an unknown reader and writer", async () => {
+  await expect(guest.run(read, tabInput)).rejects.toMatchObject({ fault: "refused" });
+  await expect(guest.run(submit, { input: create })).rejects.toMatchObject({ fault: "refused" });
+});
+test("At the limit the preview and submit require a quote", async () => {
+  const input = { amount: "500", item: "Desk" };
+  const fields = await mia.run(preview, { input });
+  const result = await mia.run(submit, { input: { ...create, values: input } });
+  expect(fields.map((f) => f.key)).toContain("quote");
+  expect(result).toMatchObject({ kind: "needs", field: "quote" });
+  expect((await mia.run(read, tabInput)).rows).toHaveLength(0);
+});
+test("An old preview cannot waive a quote", async () => {
+  server.run(setLimit, { input: 1000 });
+  const input = { item: "Desk", amount: "750" };
+  const before = await mia.run(preview, { input });
+  server.run(setLimit, { input: 500 });
+  const answer = await mia.run(submit, { input: { ...create, values: input } });
+  expect(before.map((f) => f.key)).not.toContain("quote");
+  expect(answer.kind).toBe("needs");
+});
+test("Past rows keep their assignment. Filters cannot reveal another person's request", async () => {
+  const approve = await start();
+  server.run(setLimit, { input: 1000 });
+  await mia.run(submit, {
+    input: { ...create, requestId: "new", values: { item: "Lamp", amount: "750" } },
+  });
+  const old = await ivy.run(read, tabInput);
+  const next = await ben.run(read, tabInput);
+  expect(old.rows.map((r) => r.title)).toEqual(["Monitor"]);
+  expect(next.rows.map((r) => r.title)).toEqual(["Lamp"]);
+  expect((await ash.run(read, tabInput)).rows).toEqual([]);
+  expect((await ben.run(submit, { input: approve })).kind).toBe("refused");
+});
+test("A duplicate submission returns the same result without writing twice", async () => {
+  const sent = await mia.run(submit, { input: create });
+  const replay = await mia.run(submit, { input: create });
+  const altered = await mia.run(submit, {
+    input: { ...create, values: { item: "Desk", amount: "20" } },
+  });
+  expect(replay).toEqual(sent);
+  expect(altered.kind).toBe("refused");
+  expect((await mia.run(read, tabInput)).rows).toHaveLength(1);
+});
+test("A return needs a reason and the requester can read it", async () => {
+  const action = { ...(await start()), action: "return" };
+  const bad = await ivy.run(submit, { input: action });
+  const valid = await ivy.run(submit, {
+    input: { ...action, requestId: "returned", values: { note: "Check stock" } },
+  });
+  expect(bad).toMatchObject({ kind: "needs", field: "note" });
+  expect(valid.kind).toBe("done");
+  expect((await mia.run(read, tabInput)).rows[0]?.detail).toContain("Check stock");
+});
+test("A person cannot approve their own request", async () => {
+  await ivy.run(submit, { input: create });
+  const [row] = (await ivy.run(read, tabInput)).rows;
+  if (!row) return expect.fail("missing row");
+  const result = await ivy.run(submit, {
+    input: { ...create, requestId: "self", id: row.id, version: row.version, action: "approve" },
+  });
+  expect(row.actions).toEqual([]);
+  expect(result.kind).toBe("refused");
+});
+test("Two reviewers racing against a version get one decision", async () => {
+  const input = await start();
+  const two = await Promise.all([
+    ivy.run(submit, { input }),
+    jay.run(submit, {
+      input: { ...input, requestId: "other", action: "return", values: { note: "Wait" } },
+    }),
+  ]);
+  expect(two.map((r) => r.kind).sort()).toEqual(["done", "stale"]);
+  expect((await mia.run(read, tabInput)).rows[0]?.version).toBe(2);
+});
+test("A failed transaction leaves no half decision", async () => {
+  db.exec(
+    "CREATE TRIGGER stop BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'no receipt'); END",
+  );
+  try {
+    expect(await mia.run(submit, { input: create })).toMatchObject({
+      kind: "refused",
+      message: "Could not save. Try again.",
+    });
+    expect((await mia.run(read, tabInput)).rows).toEqual([]);
+  } finally {
+    db.exec("DROP TRIGGER stop");
+  }
+});
+test("The manager's small purchase has an independent reviewer", async () => {
+  const values = { item: "Cable", amount: "25" };
+  await ben.run(submit, { input: { ...create, values } });
+  const [row] = (await ivy.run(read, tabInput)).rows;
+  if (!row) return expect.fail("No independent reviewer");
+  expect((await ben.run(read, tabInput)).rows[0]?.actions).toEqual([]);
+  const input = {
+    requestId: "review",
+    action: "approve",
+    id: row.id,
+    version: row.version,
+    values: {},
+  };
+  expect((await ivy.run(submit, { input })).kind).toBe("done");
+});
+test("A price must use decimal digits", async () => {
+  const input = { ...create, values: { item: "Desk", amount: "0x10" } };
+  expect(await mia.run(submit, { input })).toMatchObject({ kind: "needs", field: "amount" });
+});

@@ -1,0 +1,19 @@
+import { defineConfig } from "vite-plus";
+
+export default defineConfig({
+  base: "./",
+  build: { outDir: "../../compiled/repair", target: "esnext" },
+  lint: {
+    ignorePatterns: ["**/node_modules/**", "dist/**"],
+    options: { typeAware: true },
+    rules: {
+      "typescript/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: false, allowDefaultCaseForExhaustiveSwitch: false },
+      ],
+      "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+      "typescript/no-non-null-assertion": "error",
+      "typescript/no-explicit-any": "error",
+    },
+  },
+});

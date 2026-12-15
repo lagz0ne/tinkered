@@ -1,0 +1,23 @@
+stateDiagram-v2
+  s0: idle
+  s1: pending
+  s2: done
+  s3: needs
+  s4: refused
+  s5: stale
+  s6: unknown
+  [*] --> s0
+  s0 --> s1: submit
+  s1 --> s2: done
+  s1 --> s3: needs
+  s1 --> s4: refused
+  s1 --> s5: stale
+  s1 --> s6: unknown
+  s2 --> s0: edit
+  s3 --> s0: edit
+  s3 --> s1: submit
+  s4 --> s0: edit
+  s4 --> s1: submit
+  s5 --> s0: edit
+  s5 --> s1: submit
+  s6 --> s1: retry

@@ -1,0 +1,38 @@
+import { createScope } from "@tinkered/core";
+import { ws } from "@tinkered/bun";
+import { DatabaseSync } from "node:sqlite";
+import { api, changes } from "../src/team";
+import { store, directory, prepare } from "../src/access.server";
+import { installs } from "../src/serve.server";
+import { setLimit } from "../src/feature.server";
+
+const db = new DatabaseSync(process.env.DEMO_STORE ?? ":memory:");
+const users = new Map<string, string>();
+for (const person of ["Mia", "Ben", "Ivy", "Jay", "Ash"]) {
+  const ticket = crypto.randomUUID();
+  users.set(ticket, person);
+}
+const socket = ws.server({ path: "/rpc", services: [api, changes] });
+const owner = await createScope({
+  tags: [store(db), directory(users)],
+  capsules: [...installs, socket],
+}).ready;
+owner.run(prepare);
+owner.run(setLimit, { input: Number(process.env.DEMO_LIMIT ?? 500) });
+const link = owner.resolve(socket);
+const app = Bun.serve({
+  hostname: "127.0.0.1",
+  port: Number(process.env.DEMO_PORT ?? 0),
+  websocket: link.websocket,
+  fetch(req, server) {
+    const upgrade = link.upgrade(req, owner, server);
+    if (upgrade !== undefined) return upgrade ?? undefined;
+    const url = new URL(req.url);
+    if (url.pathname === "/") return new Response(Bun.file("../../compiled/requests/index.html"));
+    if (/^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(url.pathname))
+      return new Response(Bun.file("../../compiled/requests" + url.pathname));
+    return new Response("Missing", { status: 404 });
+  },
+});
+for (const [ticket, person] of users)
+  process.stdout.write(person + " " + app.url.href + "#" + ticket + "\n");

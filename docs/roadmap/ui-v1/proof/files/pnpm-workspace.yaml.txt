@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+minimumReleaseAgeExclude:
+  - '@tinkered/bun@0.48.0'
+  - '@tinkered/cli@0.48.0'
+  - '@tinkered/core@0.48.0'
+  - '@tinkered/react@0.48.0'

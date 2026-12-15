@@ -10,8 +10,9 @@ State: open. It ends at Done when.
 
 Ship reusable UI primitives in `@tinkered/ui`.
 Apps compose them into features.
-Start with bindings to existing Tinker units.
-Use a form to check them.
+Duke accepted the two tasks on 2026-12-15.
+Prove the same form and live list with requests
+and equipment repair before settling the API.
 The issue editor is an example in the app.
 An app adds the component with one install
 line per side, one stylesheet import and one
@@ -56,14 +57,15 @@ Duke's goals, 2026-12-09 and 2026-12-12.
    (ADR 0200, decision 9).
    One build under two themes gives two
    looks.
-4. Build two forms with the same bindings.
-   One app edits an issue in a dialog.
-   A second example edits a profile on a page.
-   Fields, guards and writes belong to the app.
-   A test with no DOM reaches each form exit.
-   A browser test covers the view.
-5. A second view draws one of these forms
-   from public exports only.
+4. Use a form and a live list to send a purchase
+   request and show the decision to its author.
+   Prove equipment repair with the same package.
+   The second task has no approval step.
+   Compare the shared code before and after.
+   Check both apps and the package for plain functions.
+   Run the same behavior tests and browser checks.
+   Settle public names only after both tasks work.
+5. A second view uses the same public reads and ops.
    Both views pass the same behavior checks.
 6. The template app uses the component:
    one line per side, and `tinker check: OK`.
@@ -102,7 +104,7 @@ Duke's goals, 2026-12-09 and 2026-12-12.
 - A Tailwind 3 host, and old shadcn tokens.
 - A class or a style from the app on a ui
   part.
-- Any component after the first.
+- Other features beyond the two approved proofs.
 
 ## This box
 

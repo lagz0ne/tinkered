@@ -1,0 +1,224 @@
+.tk-desk {
+  --tk-bg: #f6f1e6;
+  --tk-card: #ffffff;
+  --tk-ink: #2b2b28;
+  --tk-soft: #5f5d55;
+  --tk-line: #e2dccd;
+  --tk-green: #2f5b45;
+  --tk-green-soft: #e6efe8;
+  --tk-warn: #8a4b14;
+  --tk-warn-soft: #fbefe1;
+  box-sizing: border-box;
+  min-height: 100vh;
+  margin: 0;
+  padding: 24px clamp(12px, 3vw, 32px);
+  background: var(--tk-bg);
+  color: var(--tk-ink);
+  font:
+    15px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+.tk-desk *,
+.tk-desk *::before,
+.tk-desk *::after {
+  box-sizing: inherit;
+}
+.tk-head {
+  max-width: 1100px;
+  margin: 0 auto 16px;
+}
+.tk-h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  color: var(--tk-green);
+}
+.tk-caption {
+  margin: 4px 0 0;
+  color: var(--tk-soft);
+}
+.tk-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) 1fr;
+  gap: 16px;
+  align-items: start;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.tk-layout[data-solo] {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 720px) {
+  .tk-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.tk-card {
+  background: var(--tk-card);
+  border: 1px solid var(--tk-line);
+  border-radius: 10px;
+  padding: 16px;
+}
+.tk-title {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+}
+.tk-form {
+  display: grid;
+  gap: 12px;
+}
+.tk-field {
+  display: grid;
+  gap: 4px;
+}
+.tk-label {
+  font-size: 0.85rem;
+  color: var(--tk-soft);
+}
+.tk-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--tk-line);
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.tk-input:focus-visible,
+.tk-button:focus-visible,
+.tk-chip:focus-visible,
+.tk-row-head:focus-visible,
+.tk-link:focus-visible {
+  outline: 2px solid var(--tk-green);
+  outline-offset: 2px;
+}
+.tk-input:disabled {
+  background: #f3f1ec;
+  color: var(--tk-soft);
+}
+.tk-input[aria-invalid="true"] {
+  border-color: var(--tk-warn);
+}
+.tk-why {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--tk-warn);
+}
+.tk-button {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tk-green);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tk-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.tk-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--tk-green-soft);
+  font-size: 0.9rem;
+}
+.tk-desk > .tk-note {
+  max-width: 1100px;
+  margin: 0 auto 16px;
+}
+.tk-refused,
+.tk-stale,
+.tk-unknown {
+  background: var(--tk-warn-soft);
+  color: var(--tk-warn);
+}
+.tk-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tk-green);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tk-search {
+  margin-bottom: 12px;
+}
+.tk-empty {
+  margin: 8px 0;
+  color: var(--tk-soft);
+}
+.tk-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tk-row {
+  border: 1px solid var(--tk-line);
+  border-radius: 8px;
+}
+.tk-row[data-open] {
+  border-color: var(--tk-green);
+}
+.tk-row-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tk-row-title {
+  font-weight: 600;
+}
+.tk-row-detail {
+  grid-column: 1 / -1;
+  color: var(--tk-soft);
+  font-size: 0.9rem;
+}
+.tk-badge {
+  align-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tk-green-soft);
+  color: var(--tk-green);
+  font-size: 0.8rem;
+}
+.tk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+.tk-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--tk-green);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tk-green);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.tk-chip[aria-pressed="true"] {
+  background: var(--tk-green);
+  color: #fff;
+}
+.tk-row > .tk-form {
+  padding: 0 12px 12px;
+}
