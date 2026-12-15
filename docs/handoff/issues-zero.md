@@ -160,22 +160,42 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #136 is open (2026-12-14): the tab's
-  telemetry sends each second, sends the rest
-  after a full batch, and loses records at
-  unload. The probe held on main. The triage
-  is a comment on the issue.
-- #136 waits for Duke's pick (the ask leg
-  `ask136`). Build nothing before it. The
-  Blocked card is `site/telemetry-window`.
+- #136 is being built (2026-12-15). Duke
+  picked option A: ADR 0206. The Doing card
+  is `site/telemetry-window`.
+- The writer is an Opus agent in
+  `../tinkered-telemetry-window`, on the
+  branch `site/telemetry-window`. Its brief
+  is `brief-136.md` in the hub folder. Its
+  report goes to `writer-136-report.md`.
+- After the writer: an Opus reviewer, one
+  fix round, every gate again, push, close
+  #136. The stream is `w136`.
+- Then the template gets the same change.
+  That push needs a new yes from Duke.
 - #136 came from Duke's GitHub account, but
   an agent wrote it. Read it as a reporter's
-  claim.
+  claim. The same holds for #137.
 - The probe is `probe-136.test.ts` in the hub
-  folder. Copy it to `apps/site/tests/` to
-  run it. Its log is `probe-136.log`.
-- The precedent for #136 is in the hub
-  folder under `prior-136/`.
+  folder. Its log is `probe-136.log`. The
+  precedent is under `prior-136/`.
+- #137 is open (2026-12-14): a batch for cell
+  writes. The repro held on main. The triage
+  is a comment on the issue.
+- Duke picked option B on 2026-12-15: ADR
+  0207, `batch(work)`. The Ready card is
+  `core/batch-writes`. Its writer starts
+  when #136 leaves Doing.
+- #137 needs a release when it lands.
+- The spikes for #137 are the worktrees
+  `triage/wt-137a` (`batch`, +35 B) and
+  `triage/wt-137b` (`setMany`, +26 B). Their
+  logs are `spike-137a.log` and
+  `spike-137b.log`. The precedent is under
+  `prior-137/`.
+- The app that found #136 and #137 is the
+  mission app on this box. Its workaround is
+  in its `app/src/paseo/feed.ts`.
 - The sweep heartbeat runs every 6 hours.
 - #130: a longer `optimizeDeps.include` list
   changed nothing in a run of the template's
@@ -198,8 +218,9 @@ In the ledger:
 - The Postgres run needs a server:
   `tpl-131/issue131-pg.sh` starts one in a
   rootless podman container and removes it.
-- The rpc entry of Core has 43 B left under
-  its cap (35,470 of 35,513 B).
+- The rpc entry of Core has 1 B left under
+  its cap (35,512 of 35,513 B). Core alone
+  has 81 B left (24,603 of 24,684 B).
 - #131, part 2: the `reportError` option is
   not in Tinker. The reporter was asked for
   code.
