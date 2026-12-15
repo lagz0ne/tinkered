@@ -135,35 +135,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/worklist-cache**. Owner is the ui-v1 lead.
-  On `6378fb31`, the UI command reused all 877 old results.
-  Next, include UI tests and config in the cache key.
-  Verify a fresh run scores at least 85 and both workflows pass.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
-
-- **ui/worklist-tests**. Owner is the ui-v1 lead.
-  On `c9c29753`, 228 changes survived the UI tests.
-  [The run](https://github.com/lagz0ne/tinkered/actions/runs/49506485620)
-  scored 74 percent.
-  The reviewer cleared 38 new tests of the public entries.
-  All 99 UI tests passed.
-  Verify the UI score reaches 85 with the same files and rules.
-  The workspace tests and both hosted checks must pass.
-
-- **ui/worklist**. Owner is the ui-v1 lead.
-  Duke accepted ADR 0210 for the private package.
-  The public names stay open.
-  The [installed package](docs/roadmap/ui-v1/packed/README.md)
-  passed 61 package tests and 43 app tests.
-  Both models held and the reviewer cleared the fixes.
-  All three apps loaded the same Core as the package.
-  CI passed. The UI test card above owns the mutation fix.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
@@ -224,6 +201,19 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **ui/worklist-cache**. On `6b4f8f69` the UI cache uses the tests and config.
+  [CI](https://github.com/lagz0ne/tinkered/actions/runs/49514732628) passed all 3 jobs.
+  [Mutation](https://github.com/lagz0ne/tinkered/actions/runs/49514732589) passed all 22 jobs.
+  The fresh UI run scored 90.99 percent on 877 changes.
+- **ui/worklist-tests**. On `6378fb31` the 38 new tests brought the UI suite to 99.
+  All passed. The first score used old results.
+  See the [fresh run](https://github.com/lagz0ne/tinkered/actions/runs/49514732589/job/152438307581).
+- **ui/worklist**. Duke accepted ADR 0210 for the private kit on `c9c29753`.
+  The [installed package](docs/roadmap/ui-v1/packed/README.md)
+  passed 43 app tests and 32 discovery tests on Tinker 0.48.1.
+  Both models held. Both business apps passed after a restart.
+  The board passed with both hosts. Public names stay open.
 
 - **repo/tests-under-load** — done 2026-12-15, asked by the box's perf lead. On main as `53bc4cc0`.
   The site's server tests and bun's tests have a 20 s limit; they used Vitest's 5 s default. bun's close test (#64) waits until its call has started; it slept 30 ms before.

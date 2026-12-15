@@ -106,6 +106,17 @@ See [ADR 0170](../../decisions/0170-the-mutation-gate-runs-on-the-change-in-ci.m
 The UI cache key now includes the test files and config.
 A change there must cause a fresh run.
 
+On `6b4f8f69`, [CI](https://github.com/lagz0ne/tinkered/actions/runs/49514732628)
+passed all three jobs.
+[Mutation](https://github.com/lagz0ne/tinkered/actions/runs/49514732589)
+passed all 22 jobs.
+The [UI job](https://github.com/lagz0ne/tinkered/actions/runs/49514732589/job/152438307581)
+found no old result for the new key.
+Of 877 changes, the tests caught 788.
+Ten timed out and 79 survived.
+The score was 90.99 percent.
+The job saved its result under the new key.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

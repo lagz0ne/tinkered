@@ -61,8 +61,10 @@ Use `../tinkered-ui-v1` for the UI branch.
 Both private proofs and the three Core cards are on main.
 The private worklist is on main.
 The packed check uses Tinker 0.48.1 in all three apps.
-The first UI mutation check fell below 85 percent.
-See the view ledger for the test work and the next run.
+The worklist passed CI and mutation.
+The UI job now uses the test files and config in its cache key.
+Run the workspace build before the packed check.
+Running both together once gave incomplete types.
 Duke asked how well the kit fits viewless state.
 See [the checks](../roadmap/ui-v1/discovery/README.md).
 The board still holds some choices in React.
@@ -97,6 +99,9 @@ The UI branch includes the split proof.
 Use the private package for the view swap.
 Keep the same app rules and the same tests.
 The screen check still needs a second view.
+The current views use native controls in React.
+They have yet to prove a Base UI control.
+Keep the package private while checking the next view.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
