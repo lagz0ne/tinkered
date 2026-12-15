@@ -9,6 +9,34 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+The site's tab sends its telemetry by
+timer, full batch and page hide (#136, ADR
+0206). App code only: no package changes.
+
+- Before, a tab sent each second while a
+  record waited. After a full batch it sent
+  the few records left at once.
+- On close it waited for each answer. A page
+  that unloads gets none, so only the first
+  batch left.
+- Now the tab's timer waits 5 s. The server
+  sides keep 1 s.
+- A full batch, 64 records or 32,000 bytes,
+  still leaves at once. The next one leaves
+  at once only while a full batch waits.
+- When the page is hidden, the tab sends all
+  it holds: two requests at once, with no
+  wait for the first answer.
+- `telemetry.browser` takes `hide`: the tag
+  `telemetry.pageHide`. Its default listens
+  for `visibilitychange` and `pagehide`. A
+  test binds a fake.
+- A tab's span makes one record: the span.
+  Its `core.span` line shows only in the
+  tab's console.
+
 ## 0.47.2
 
 Nine lifetime fixes in `@tinkered/core` and

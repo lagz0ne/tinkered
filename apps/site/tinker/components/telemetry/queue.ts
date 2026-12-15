@@ -6,11 +6,13 @@ import { consoleOutput } from "./console";
 import { delivery } from "./delivery";
 import { exportHealth } from "./health";
 import type { Telemetry } from "./records";
-import { telemetrySide } from "./settings";
+import { pageHide, telemetrySide } from "./settings";
 
 /**
  * Retains records within count and byte bounds; this resource owns every promise. It retries as
  * OTLP/HTTP and the OTel exporters do: after a retry answer no send starts until the wait ends.
+ * In a tab it batches as OTel's browser batch processor does (ADR 0206): a 5 s timer, a next send
+ * at once only while a full batch waits, and all it holds when the page is hidden.
  */
 export const queue = resource({
   label: "telemetry.queue",
@@ -20,8 +22,9 @@ export const queue = resource({
     health: exportHealth.controller,
     delivery,
     console: consoleOutput,
+    hide: pageHide,
   },
-  factory: ({ side, health, delivery, console }, ctx) => {
+  factory: ({ side, health, delivery, console, hide }, ctx) => {
     const encoder = new TextEncoder();
     let records: Telemetry.Record[] = [];
     const browser = side === "browser";
@@ -31,6 +34,7 @@ export const queue = resource({
     const frameBytes = browser ? 23 : 0;
     const commaBytes = browser ? 1 : 0;
     const scratch = new Uint8Array(recordLimit + 4);
+    const interval = browser ? 5000 : 1000;
 
     const stdout = browser ? null : console;
     let consoleLines: string[] = [];
@@ -41,6 +45,10 @@ export const queue = resource({
 
     let timer: Promise<void> | undefined;
     let pending: Promise<void> | undefined;
+    /** A hide's second send, beside `pending`: only a tab has one (ADR 0206 d3). */
+    let second: Promise<void> | undefined;
+    /** The records in a request now: no other request takes them. */
+    const taken = new Set<Telemetry.Record>();
     const stopTimer = new AbortController();
     const stopRequests = new AbortController();
     let state: "open" | "closing" | "closed" = "open";
@@ -65,8 +73,16 @@ export const queue = resource({
       health.set(
         previous.kind === "failed"
           ? { ...previous, pending: records.length, dropped }
-          : { kind: pending ? "sending" : "queued", pending: records.length, dropped },
+          : { kind: pending || second ? "sending" : "queued", pending: records.length, dropped },
       );
+    };
+
+    const freeFirst = () => {
+      pending = undefined;
+      draining = false;
+    };
+    const freeSecond = () => {
+      second = undefined;
     };
 
     const owned = {
@@ -145,18 +161,22 @@ export const queue = resource({
           (records.length >= 64 || queueBytes >= batchLimit) &&
           !owned.waiting()
         ) {
-          draining = true;
+          draining = !browser;
           pending ??= owned.flush();
         }
       },
-      /** Every second, or when a retry's wait ends if that is later. */
+      /**
+       * Every 5 s in a tab and every second elsewhere (ADR 0206 d1), or when a retry's wait ends
+       * if that is later. A tab also sends when its page is hidden, until close.
+       */
       start(flush: () => Promise<void>) {
+        if (browser) hide(() => owned.hidden(), stopTimer.signal);
         if (side !== "ssr") {
           timer = Promise.resolve().then(async () => {
             while (!stopTimer.signal.aborted) {
               const left = retryAt - ctx.clock.currentTimeMillis();
               try {
-                await ctx.clock.sleep(failed && left > 0 ? left : 1000, stopTimer.signal);
+                await ctx.clock.sleep(failed && left > 0 ? left : interval, stopTimer.signal);
               } catch (error) {
                 if (!stopTimer.signal.aborted) throw error;
                 return;
@@ -166,16 +186,30 @@ export const queue = resource({
           });
         }
       },
+      /** Of the first 64 records no request holds, the ones within the byte limit, now taken. */
       takeBatch() {
         let bytes = frameBytes;
+        let seen = 0;
         const retained: typeof records = [];
-        for (const record of records.slice(0, 64)) {
+        for (let index = 0; index < records.length && seen < 64; index++) {
+          const record = records[index]!;
+          if (taken.has(record)) continue;
+          seen++;
+
           const size = record.bytes + commaBytes;
           if (bytes + size > batchLimit) continue;
+
           bytes += size;
           retained.push(record);
+          taken.add(record);
         }
         return retained;
+      },
+      /** A full batch waits beside the records in a request: 64 records, or the byte limit. */
+      full() {
+        let bytes = queueBytes;
+        for (const record of taken) bytes -= record.bytes;
+        return records.length - taken.size >= 64 || bytes >= batchLimit;
       },
       /** Sends nothing while a retry's wait runs; a close still makes its last try. */
       flush(): Promise<void> {
@@ -183,18 +217,43 @@ export const queue = resource({
           owned.flushConsole();
           return Promise.resolve();
         }
-        return (pending ??= Promise.resolve().then(async () => {
+        return (pending ??= owned.loop(false, freeFirst));
+      },
+      /**
+       * The page is hidden (ADR 0206 d3, d4, d7): a tab sends all it holds, two requests at
+       * once. The second starts with no wait for the first answer, as an unload gives none. A
+       * send that already runs is one of the two; none starts during a retry's wait.
+       */
+      hidden() {
+        if (state !== "open" || owned.waiting() || records.length === taken.size) return;
+
+        pending ??= owned.loop(true, freeFirst);
+        second ??= owned.loop(true, freeSecond);
+      },
+      /** One send loop; `free` empties its slot when it ends. Close awaits each slot. */
+      loop(all: boolean, free: () => void) {
+        return Promise.resolve().then(async () => {
           try {
-            do {
-              owned.flushConsole();
-              if (!records.length || stopRequests.signal.aborted) return;
-              await owned.sendBatch();
-            } while (draining && records.length && !failed);
+            await owned.drain(all);
           } finally {
-            pending = undefined;
-            draining = false;
+            free();
           }
-        }));
+        });
+      },
+      /**
+       * Sends a batch, then the next at once while `all` holds, a full batch waits in a tab
+       * (ADR 0206 d2), or a burst filled a server side's batch.
+       */
+      async drain(all: boolean) {
+        do {
+          owned.flushConsole();
+          if (records.length === taken.size || stopRequests.signal.aborted) return;
+          await owned.sendBatch();
+        } while (
+          records.length > taken.size &&
+          !failed &&
+          (all || (browser ? owned.full() : draining))
+        );
       },
       async sendBatch() {
         const retained = owned.takeBatch();
@@ -229,7 +288,7 @@ export const queue = resource({
           health.set(
             !failed
               ? {
-                  kind: records.length ? "queued" : "idle",
+                  kind: taken.size ? "sending" : records.length ? "queued" : "idle",
                   pending: records.length,
                   dropped: dropped,
                 }
@@ -246,6 +305,8 @@ export const queue = resource({
       release(retained: Telemetry.Record[], result: Telemetry.Delivery) {
         const answered = new Set<Telemetry.Record>();
         for (const record of retained) {
+          taken.delete(record);
+
           const answer = record.kind === "trace" ? result.traces : result.logs;
           if (answer.kind === "retry") continue;
           answered.add(record);
@@ -300,7 +361,7 @@ export const queue = resource({
 
         try {
           await timer;
-          if (pending) await pending;
+          await Promise.all([pending, second]);
           while (records.length && !stopRequests.signal.aborted) {
             await owned.flush();
             if (failed) break;

@@ -76,6 +76,10 @@ export const observer = resource({
   ): Observe.Config => ({
     history,
     level,
+    /**
+     * A tab's span makes one record, the span (ADR 0206 d8): its `core.span` line shows only on
+     * the tab's console. A server side queues the line too.
+     */
     export(span) {
       if (!sample.keeps(span)) return;
 
@@ -91,8 +95,7 @@ export const observer = resource({
         attributes: undefined,
         msg: "core.span",
       };
-      const encoded = queue.add("log", side, record);
-      if (side !== "browser") queue.writeConsole(encoded, record);
+      if (side !== "browser") queue.writeConsole(queue.add("log", side, record), record);
       else show?.info(record);
       queue.publishQueued();
     },
