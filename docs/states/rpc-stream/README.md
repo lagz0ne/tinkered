@@ -22,17 +22,20 @@ Steps: the call answers, values come,
 the op ends, the reader breaks,
 the signal aborts, the link closes.
 
-The constant `Fetch` picks the code:
+The constants `Fetch` and `Release` pick the code:
 
-- `RpcStream.cfg`: `Fetch = TRUE`,
-  the code since ADR 0169.
+- `RpcStream.cfg` sets both to `TRUE`.
+  The stream ends if the session closes
+  or the caller's `onFinish` throws.
+- `RpcStream-before-release.cfg` sets only
+  `Fetch` to `TRUE` (main `699718ad`).
 - `RpcStream-before.cfg`: `Fetch = FALSE`,
   the code before (main `74211a57`).
 
 The lines it models:
 
 - `packages/core/src/rpc.ts`:
-  `pull`, `leaving`, `sendKey`, `runHere`.
+  `pull`, `runKey`.
 - `packages/core/src/index.ts`:
   `runHookCall`.
 - `packages/core/src/rpc-protocol.ts`:
@@ -41,7 +44,7 @@ The lines it models:
 
 ## Rules
 
-With `RpcStream.cfg`, TLC reached 394 states.
+With `RpcStream.cfg`, TLC reached 406 states.
 0 rules break.
 
 - **OwnStopIsNotFailed** — holds,
@@ -61,6 +64,15 @@ With `RpcStream.cfg`, TLC reached 394 states.
   the stream.
 - **SignalEndsClean** — holds.
   ADR 0169 d2: the signal ends the loop clean.
+- **OwnerReleasesStream** — holds.
+  ADR 0028 and ADR 0169 d1, d5.
+  A forced session close stops the op
+  and removes the caller's signal listener.
+- **FailedCallReleasesStream** — holds.
+  ADR 0133 d4 and ADR 0169 d5.
+  If the caller's `onFinish` throws,
+  no reader remains to own the stream.
+  The op stops and the listener goes.
 - **NoDeadlock** — holds. From the tool.
 
 With `RpcStream-before.cfg`, TLC reached
@@ -83,60 +95,92 @@ stateDiagram-v2
   state "Call run here (implement)" as s0 {
     s1: Call sent
     s2: Call sent, with a signal or tags
-    s3: Reading
-    s4: Reader left (break)
-    s5: Reading, the op stopped
-    s6: Loop ended clean
+    s3: Op stopped, listener gone
+    s4: Reading
+    s5: Reader left (break)
+    s6: Reading, the op stopped
+    s7: Loop ended clean
     [*] --> s1
     [*] --> s2
   }
-  state "Call to a server" as s7 {
-    s8: Call sent
-    s9: Call sent, with a signal or tags
-    s10: Reading
-    s11: Reading, the op stopped
-    s12: Reader left (break)
-    s13: Loop threw link
-    s14: Loop ended clean
-    [*] --> s8
+  state "Call to a server" as s8 {
+    s9: Call sent
+    s10: Call sent, with a signal or tags
+    s11: Op stopped, listener gone
+    s12: Reading
+    s13: Reading, the op stopped
+    s14: Reader left (break)
+    s15: Loop threw link
+    s16: Loop ended clean
     [*] --> s9
+    [*] --> s10
   }
   [*] --> s0
-  [*] --> s7
-  s1 --> s3: the call answers
-  s8 --> s10: the call answers
-  s2 --> s3: the call answers
-  s9 --> s10: the call answers
-  s8 --> s11: the call answers
-  s9 --> s11: the call answers
-  s2 --> s5: the call answers
-  s1 --> s5: the call answers
-  s3 --> s4: the reader breaks
-  s3 --> s5: the op ends or the caller's signal aborts
-  s10 --> s11: the link closes or the op ends or the caller's signal aborts
-  s10 --> s12: the reader breaks
-  s11 --> s12: the reader breaks
-  s11 --> s13: the loop reaches the end
-  s5 --> s6: the loop reaches the end
-  s5 --> s4: the reader breaks
-  s11 --> s14: the loop reaches the end
+  [*] --> s8
+  s1 --> s4: the call answers
+  s9 --> s12: the call answers
+  s2 --> s4: the call answers
+  s10 --> s12: the call answers
+  s2 --> s3: onFinish throws
+  s10 --> s11: onFinish throws
+  s9 --> s13: the call answers
+  s10 --> s13: the call answers
+  s2 --> s6: the call answers
+  s1 --> s6: the call answers
+  s4 --> s5: the reader breaks
+  s4 --> s6: the op ends or the caller's signal aborts
+  s12 --> s13: the link closes or the op ends or the caller's signal aborts
+  s12 --> s14: the reader breaks
+  s13 --> s14: the reader breaks
+  s13 --> s15: the loop reaches the end
+  s6 --> s7: the loop reaches the end
+  s6 --> s5: the reader breaks
+  s13 --> s16: the loop reaches the end
+  s4 --> s3: the session closes
+  s12 --> s11: the session closes
   class s1 teal
   class s2 teal
   class s3 teal
   class s4 teal
   class s5 teal
   class s6 teal
-  class s8 blue
+  class s7 teal
   class s9 blue
   class s10 blue
   class s11 blue
   class s12 blue
   class s13 blue
   class s14 blue
+  class s15 blue
+  class s16 blue
 ```
 
 The chart hides `Done`: a step that changes nothing,
 true only in the end states.
+
+## Before the stream fix
+
+With `RpcStream-before-release.cfg`,
+TLC reached 406 states.
+Two rules break on these paths.
+The caller's signal stays live on both.
+
+- **FailedCallReleasesStream**.
+  The op starts.
+  The caller's `onFinish` throws.
+  The caller gets no reader.
+  The op keeps running.
+- **OwnerReleasesStream**.
+  The call answers.
+  The op sends a value.
+  The reader takes it and pauses.
+  The session closes.
+  The local op keeps running.
+  Over memory the op ends,
+  but the listener stays.
+
+The model stops at these exits.
+It does not say what another read would return.
 
 ## Before ADR 0169: a signal or tags cut the stream
 
@@ -182,6 +226,10 @@ The fix (ADR 0169):
 
 ## Path tests
 
+- `packages/core/tests/rpc-lifecycle.test.ts`:
+  both paths above, here and over memory.
+  All four fail on `699718ad`.
+
 - `packages/core/tests/statechart/rpc-stream-paths.test.ts`:
   - path 1 of bug 14 (OwnStopIsNotFailed);
   - a stream run here with a signal
@@ -209,6 +257,7 @@ Run:
 
 ```sh
 cd packages/core
+vp test tests/rpc-lifecycle.test.ts
 vp test tests/statechart/rpc-stream-paths.test.ts
 ```
 
@@ -233,5 +282,7 @@ statechart RpcStream.tla \
 ```
 
 Exit 0: every rule holds.
+With `--config RpcStream-before-release.cfg`:
+exit 1, 2 rules break.
 With `--config RpcStream-before.cfg`:
 exit 1, 3 rules break.

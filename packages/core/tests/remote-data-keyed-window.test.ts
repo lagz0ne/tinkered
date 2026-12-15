@@ -337,3 +337,51 @@ test.each([
   expect(top.get()).toEqual([]);
   expect(app.asked).toEqual([]);
 });
+
+test("a key that joins while its project gets rows also becomes ready", async () => {
+  const app = await boot();
+  const tab = await app.client();
+  const key = board.tasks.of({ project: "p1", id: "a" });
+  const status = tab.resolve(board.status(key));
+  const part = tab.resolve(board.tasks.where({ project: "p1" }));
+  const stop = part.watch(() => watch(tab, key));
+  await until(() => status.get() !== undefined);
+
+  expect(tab.resolve(key).get()?.id).toBe("a");
+  expect(status.get()?.status).toBe("ready");
+  stop();
+});
+
+test.each(["rows", "status"])(
+  "a new window waits when its old %s watcher rejoins",
+  async (kind) => {
+    const app = await boot();
+    const tab = await app.client();
+    const read = board.tasks.where({ project: "p1" }, newest);
+    const status = tab.resolve(board.status(read));
+    let release = () => undefined as void;
+    let stop: () => void;
+    let ready = 0;
+    const again = () => {
+      if (++ready === 4) return;
+      stop();
+      release = app.hold();
+      join();
+    };
+    const join = () => {
+      stop =
+        kind === "rows"
+          ? tab.resolve(read).watch(again)
+          : status.watch((s) => {
+              if (s?.status === "ready") again();
+            });
+    };
+    join();
+    await until(() => app.asked.length >= 2);
+
+    expect(ready).toBe(1);
+    expect(status.get()?.status).toBe("pending");
+    stop!();
+    release();
+  },
+);

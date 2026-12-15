@@ -781,3 +781,87 @@ test("a session's cell write in batch waits for the work to end too", async () =
   expect(heard).toEqual([[0, 2]]);
   await session.close();
 });
+
+test("a replacement watcher first hears the next write", () => {
+  const scope = createScope();
+  const count = data({ label: "rounds.count", initial: 0 });
+  const copy = resource({
+    label: "rounds.copy",
+    config: {},
+    depends: { count },
+    factory: ({ count }) => count,
+  });
+
+  const cell = scope.controller(count);
+  const seen: number[][] = [];
+  for (const reader of [cell, scope.resolve(copy)]) {
+    const heard: number[] = [];
+    seen.push(heard);
+    const join = (): (() => void) =>
+      reader.watch((next) => {
+        heard.push(next);
+        stop();
+        if (heard.length < 4) stop = join();
+      });
+    let stop = join();
+  }
+
+  cell.set(1);
+  cell.set(2);
+  expect(seen).toEqual([
+    [1, 2],
+    [1, 2],
+  ]);
+});
+
+test("a batch does not send an old list to a reader that just rejoined", () => {
+  const scope = createScope();
+  const rows = data({
+    label: "round.rows",
+    mode: "keyed",
+    key: (_r: { n: number }) => ({ id: 1 }),
+  });
+  const view = scope.resolve(rows.where({}));
+  const write = (n: number) => scope.controller(rows).set({ n });
+
+  const seen: number[] = [];
+  const join = (): (() => void) =>
+    view.watch(([row]) => {
+      seen.push(row!.n);
+      stop();
+      if (seen.length < 4) {
+        write(2);
+        stop = join();
+      }
+    });
+  let stop = join();
+
+  batch(() => {
+    write(0);
+    write(1);
+  });
+  stop();
+  expect(seen).toEqual([1]);
+});
+
+test.each(["sibling", "child"])("a new %s session hears a write in its own round", async (kind) => {
+  const scope = createScope();
+  const session = scope.createSession();
+  const count = data({ label: "rounds.inherited", initial: 0 });
+  const cell = scope.controller(count);
+  const first = scope.controller(data({ label: "rounds.first", initial: 0 }));
+  const heard: number[] = [];
+  first.watch((value) => heard.push(value));
+  session.controller(count).watch((value) => {
+    if (value !== 1) return;
+    const next = (kind === "child" ? session : scope).createSession();
+    next.controller(count).watch((n) => heard.push(n));
+    first.set(1);
+    cell.set(2);
+  });
+
+  cell.set(1);
+  await scope.close();
+
+  expect(heard).toEqual([1, 2]);
+});

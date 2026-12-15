@@ -43,37 +43,19 @@ const outcomeOf = z.custom<Outcome>((v) =>
   ["output", "refused", "error"].includes(String(Object(v).kind)),
 );
 
+const hookFields = () => ({
+  key: z.string(),
+  input: z.unknown(),
+  meta: z.record(z.string(), z.string()),
+  context: z.record(z.string(), z.unknown()),
+});
+
 /** One input schema per hook kind: the same fields, and the one thing that hook may answer. */
 export const hook = {
-  start: z.object({
-    key: z.string(),
-    input: z.unknown(),
-    meta: z.record(z.string(), z.string()),
-    context: z.record(z.string(), z.unknown()),
-    refuse: refusable,
-  }),
-  success: z.object({
-    key: z.string(),
-    input: z.unknown(),
-    meta: z.record(z.string(), z.string()),
-    context: z.record(z.string(), z.unknown()),
-    output: z.unknown(),
-  }),
-  error: z.object({
-    key: z.string(),
-    input: z.unknown(),
-    meta: z.record(z.string(), z.string()),
-    context: z.record(z.string(), z.unknown()),
-    error: z.unknown(),
-    refuse: refusable,
-  }),
-  finish: z.object({
-    key: z.string(),
-    input: z.unknown(),
-    meta: z.record(z.string(), z.string()),
-    context: z.record(z.string(), z.unknown()),
-    outcome: outcomeOf,
-  }),
+  start: z.object({ ...hookFields(), refuse: refusable }),
+  success: z.object({ ...hookFields(), output: z.unknown() }),
+  error: z.object({ ...hookFields(), error: z.unknown(), refuse: refusable }),
+  finish: z.object({ ...hookFields(), outcome: outcomeOf }),
 };
 
 export type OnStart = Operation.Handle<unknown, z.infer<typeof hook.start>>;
@@ -158,20 +140,17 @@ export const lifecycle = resource({
       ...(entry ?? []),
     ];
 
-    /** The four lists of one key: the capsule's, then the entry's. */
-    const listsOf = (capsule: Hooks, entry: Own): Hooks => ({
-      onStart: both(capsule.onStart, entry.onStart),
-      onSuccess: both(capsule.onSuccess, entry.onSuccess),
-      onError: both(capsule.onError, entry.onError),
-      onFinish: both(capsule.onFinish, entry.onFinish),
-    });
-
     /** The hooks of one key: the capsule's, then the entry's; or, `inherit: false`, its own. */
     const hooksOf = (capsule: Hooks, entry: unknown): Hooks => {
       if (!isOwn(entry)) return capsule;
-      if (entry.inherit === false) return { ...listsOf({}, entry), retry: entry.retry ?? {} };
-
-      return { ...listsOf(capsule, entry), retry: entry.retry ?? capsule.retry };
+      const inherited: Hooks = entry.inherit === false ? { retry: {} } : capsule;
+      return {
+        onStart: both(inherited.onStart, entry.onStart),
+        onSuccess: both(inherited.onSuccess, entry.onSuccess),
+        onError: both(inherited.onError, entry.onError),
+        onFinish: both(inherited.onFinish, entry.onFinish),
+        retry: entry.retry ?? inherited.retry,
+      };
     };
 
     /**
@@ -227,17 +206,14 @@ export const lifecycle = resource({
       return undefined;
     };
 
-    /** How many more runs a fault may have: `runs` is 0 when `retry` does not name its kind. */
-    const againOf = (frame: Frame, fault: unknown, left: Partial<Record<Fault, number>>) => {
-      const said = typeof frame.kind === "function" ? frame.kind(fault) : frame.kind;
-      const kind = frame.reply ? said : undefined;
-
-      return { kind, runs: kind ? (left[kind] ?? 0) : 0 };
-    };
-
     /** The work's value, as the output shape says it: parsed for a reply, as it is for a stream. */
     const checkedOf = (frame: Frame, output: unknown) =>
       frame.reply && frame.shape ? parse(frame.shape, output) : output;
+
+    const retryKind = (frame: Frame, fault: unknown) => {
+      if (!frame.reply || frame.signal?.aborted) return;
+      return typeof frame.kind === "function" ? frame.kind(fault) : frame.kind;
+    };
 
     /** The work, and only the work, runs again: at most `retry[kind]` more runs after a fault. */
     const workOf = async (frame: Frame, hooks: Hooks, state: State) => {
@@ -248,8 +224,11 @@ export const lifecycle = resource({
         try {
           output = await frame.last(state.meta, state.tags);
         } catch (fault) {
-          const { kind, runs } = againOf(frame, fault, left);
-          if (!kind || runs < 1 || frame.signal?.aborted) throw fault;
+          const kind = retryKind(frame, fault);
+          if (!kind) throw fault;
+
+          const runs = left[kind] ?? 0;
+          if (runs < 1) throw fault;
           left[kind] = runs - 1;
           continue;
         }
@@ -316,21 +295,13 @@ export const lifecycle = resource({
       }
     };
 
-    /** The output shape checks a value a hook gave, as it checked the work's own. */
-    const shapeOf = (frame: Frame, settled: Outcome): Outcome => {
-      if (settled.kind !== "output" || !frame.reply || !frame.shape) return settled;
-
-      try {
-        return { kind: "output", output: parse(frame.shape, settled.output) };
-      } catch (error) {
-        return { kind: "error", error };
-      }
-    };
-
-    /** Steps 1 to 4, as one outcome: `onFinish` reads it, whoever threw. */
+    /** Check a hook's final output too. `onFinish` sees the outcome even if the check throws. */
     const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
       try {
-        return shapeOf(frame, await onceOf(frame, hooks, state));
+        const settled = await onceOf(frame, hooks, state);
+        return settled.kind === "output"
+          ? { kind: "output", output: checkedOf(frame, settled.output) }
+          : settled;
       } catch (error) {
         return { kind: "error", error };
       }

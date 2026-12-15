@@ -19,7 +19,13 @@ const waiting = (v: V) =>
 
 const reading = (v: V) => (v.src === "running" ? "Reading" : "Reading, the op stopped");
 
+const dropped = (v: V) => {
+  if (v.src === "listening") return "Signal listener left behind";
+  return v.src === "running" ? "Op left running" : "Op stopped, listener gone";
+};
+
 function inner(v: V): string {
+  if (v.cutBy === "owner" || v.cutBy === "finish") return dropped(v);
   if (v.call === "pending") return waiting(v);
   if (v.reader === "left") return "Reader left (break)";
   if (v.reader === "ended" || v.reader === "threw") return GOT[v.got];
@@ -41,6 +47,8 @@ const LABEL: Record<string, string | null> = {
   ReaderBreaks: "the reader breaks",
   SignalAborts: "the caller's signal aborts",
   LinkCloses: "the link closes",
+  OwnerCloses: "the session closes",
+  FinishThrows: "onFinish throws",
   Done: null,
 };
 

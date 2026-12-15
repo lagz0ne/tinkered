@@ -435,9 +435,49 @@ type DataStore<T> = {
 };
 
 /** The raw store rides on its controller: a property read, not a hash lookup. */
-const RAW = Symbol("raw store");
+type Preview = { discard(abandoned: boolean): void };
 
-type RawHolder<T> = { [RAW]?: WeakRef<DataStore<T>> };
+type RawHolder<T> = {
+  [Raw.store]?: WeakRef<DataStore<T>>;
+  preview?: (visit: (reader: Preview, read: boolean) => boolean) => void;
+};
+
+/** A suspended render can disappear without ever subscribing. Track its keyed
+ * reads weakly, so neither the scope nor a live sibling depends on collection.
+ * An entry already read outside React remains with its owner. */
+class Raw {
+  static readonly store = Symbol("raw store");
+  private static readonly counts = new WeakMap<Preview, number>();
+  private static readonly abandoned = new FinalizationRegistry<WeakRef<Preview>[]>((refs) => {
+    for (const ref of refs) {
+      const reader = ref.deref();
+      if (!reader) continue;
+      const left = Raw.counts.get(reader)! - 1;
+      Raw.counts.set(reader, left);
+      if (!left) reader.discard(true);
+    }
+  });
+
+  static track<T>(holder: RawHolder<T>, token: object): void {
+    if (!holder.preview) return;
+    const entries = new Set<Preview>();
+    holder.preview((reader, read) => {
+      if (entries.has(reader)) return false;
+      const count = Raw.counts.get(reader);
+      if (read && count === undefined) return false;
+
+      entries.add(reader);
+      Raw.counts.set(reader, (count ?? 0) + 1);
+      return true;
+    });
+    if (entries.size) {
+      Raw.abandoned.register(
+        token,
+        Array.from(entries, (reader) => new WeakRef(reader)),
+      );
+    }
+  }
+}
 
 /** React holds the store through its callbacks, including between StrictMode subscriptions.
  * The controller shares it weakly because a first render that suspends may never subscribe
@@ -448,9 +488,11 @@ function rawStoreOf<T>(
   controller: Readable<T>,
 ): DataStore<T> {
   const holder = controller as RawHolder<T>;
-  const kept = holder[RAW]?.deref();
+  const kept = holder[Raw.store]?.deref();
   if (kept !== undefined) return kept;
 
+  const read = () => (store.closed ? store.last : (store.last = controller.get()));
+  Raw.track(holder, read);
   const store: DataStore<T> = {
     closed: false,
     last: controller.get(),
@@ -470,10 +512,10 @@ function rawStoreOf<T>(
         return noop;
       }
     },
-    read: () => (store.closed ? store.last : (store.last = controller.get())),
+    read,
     set: (value: T) => controller.set?.(value),
   };
-  holder[RAW] = new WeakRef(store);
+  holder[Raw.store] = new WeakRef(store);
   return store;
 }
 

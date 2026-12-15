@@ -1685,11 +1685,11 @@ type Entry = { value: unknown };
 type Node = Data.Cell<unknown> | Resource.Handle<unknown>;
 /** One default-bucket subscription: a wrapper so the same listener subscribed twice keeps two
  * identities. The single per-layer compare lives on the node record (`prev`). */
-type Watcher = { fn: (next: unknown, prev: unknown) => void };
+type Listener = { fn: (next: unknown, prev: unknown) => void };
 
 /** One namespaced subscription. Its complete chain and comparison value belong to this watcher:
  * chains with the same head can resolve differently through their later fallbacks. */
-type NsWatcher = Watcher & {
+type NsWatcher = Listener & {
   ns: readonly Namespace[];
   prev: unknown;
 };
@@ -1950,19 +1950,22 @@ function tapSessionHooks(
   hooks: SessionHooks | undefined,
   closing: Promise<Scope.Result>,
 ): Promise<Scope.Result> {
-  if (hooks === undefined) return closing;
+  if (!hooks?.settle) return closing;
   const settle = hooks.settle;
-  if (settle === undefined) return closing;
 
   hooks.settle = undefined;
-  ignoreRejection(closing.then((ended) => settle(ended)));
+  ignoreRejection(closing.then(settle));
 
   return closing;
 }
 
 /** Late use of a sealed scope fails loudly. */
+function scopeClosed(): never {
+  raise("Disposed", { reason: "scope is closed" });
+}
+
 function ensureOpen(layer: Layer): void {
-  if (layer.closed && !hookCanRead(layer)) raise("Disposed", { reason: "scope is closed" });
+  if (layer.closed && !hookCanRead(layer)) scopeClosed();
 }
 
 /** A session's handle dies when its body ends (ADR 0071 d1). A graceful close keeps `closed` false
@@ -1970,7 +1973,7 @@ function ensureOpen(layer: Layer): void {
  * {@link ensureOpen}; so only the handle reads the body end. */
 function ensureLive(layer: Layer): void {
   if ((layer.closed || layer.bodyDone) && !hookCanRead(layer)) {
-    raise("Disposed", { reason: "scope is closed" });
+    scopeClosed();
   }
 }
 
@@ -1981,7 +1984,7 @@ function ensureAccepting(layer: Layer): void {
     (layer.closed || layer.closing || (layer.swept && layer.up === undefined)) &&
     !hookCanRead(layer)
   ) {
-    raise("Disposed", { reason: "scope is closed" });
+    scopeClosed();
   }
 }
 
@@ -2065,20 +2068,15 @@ function ownCell(
 /** Fire the changed cell's watchers on this layer, then on descendants that inherit it (a child that
  * shadows the cell, and everything under it, still sees its own value). One equality check against
  * the layer's last notified value, then every watcher runs in registration order. */
-function flushCell(
-  layer: Layer,
-  target: Data.Cell<unknown>,
-  key?: Namespace,
-  rec = layer.nodes.get(target),
-): void {
-  if (rec !== undefined) {
-    flushOne(layer, target, rec);
-    flushNsWatchers(layer, target, key, rec);
-  }
-  for (const child of layer.children) {
-    if (!child.watched) continue;
+function flushCell(layer: Layer, target: Data.Cell<unknown>, rec = layer.nodes.get(target)): void {
+  /** Watchers can close a child and add another one during this round. */
+  const children = layer.children.size ? [...layer.children] : NO_CHILDREN;
+  flushOne(layer, target, rec);
+
+  for (const child of children) {
+    if (!child.watched || !layer.children.has(child)) continue;
     const own = child.nodes.get(target);
-    if (!own?.cell) flushCell(child, target, undefined, own);
+    if (!own?.cell) flushCell(child, target, own);
   }
 }
 
@@ -2086,34 +2084,28 @@ function flushCell(
  * handing each the value before the write beside the next one. The previous value travels
  * positionally — no pair allocated per notification — and costs a one-argument listener
  * nothing: an extra argument passed is an extra argument ignored. */
-function flushOne(layer: Layer, target: Data.Cell<unknown>, rec: NodeState): void {
+function flushOne(layer: Layer, target: Data.Cell<unknown>, rec: NodeState | undefined): void {
+  if (!rec) return;
   const ws = rec.watch;
-  if (!ws?.size) return;
-
-  const next = readCell(layer, target);
-  const prev = rec.prev;
-  if (!(target as Data.Cell<unknown> & TellEqField).tellEq(prev, next)) {
-    notifyLayer(rec, ws, next, prev);
+  if (ws?.size) {
+    const next = readCell(layer, target);
+    const prev = rec.prev;
+    if (!(target as Data.Cell<unknown> & TellEqField).tellEq(prev, next)) {
+      rec.prev = next;
+      try {
+        notify(ws, next, prev);
+      } catch (error) {
+        watcherThrew(error);
+      }
+    }
   }
+
+  if (rec.nsWatch) notifyNs(pendingNsWatchers(layer, target, rec.nsWatch.all));
 }
 
-/** Run one layer's watchers in registration order against the value already read for the layer. */
-function notifyLayer(rec: NodeState, ws: Set<Watcher>, next: unknown, prev: unknown): void {
-  rec.prev = next;
-  try {
-    for (const w of ws) w.fn(next, prev);
-  } catch (error) {
-    watcherThrew(error);
-  }
-}
-
-function cellEq(target: Data.Cell<unknown>, a: unknown, b: unknown): boolean {
-  return target.eq(a, b);
-}
-
-function writeCell<T>(
+function writeCell(
   layer: Layer,
-  target: Data.Cell<T>,
+  target: Data.Cell<unknown>,
   next: unknown,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): void {
@@ -2121,53 +2113,24 @@ function writeCell<T>(
   /** A call's signal only stops its work (ADR 0182): its writes land where its caller's do. */
   let at = layer;
   while (at.cells) at = at.cells;
-  if (chain !== undefined && chain.length !== 0) return writeCellNs(at, target, chain, next);
   const value = admit(target.label, target.parse, next);
-  if (cellEq(target, readCell(at, target, chain), value)) return;
+  const current = readCell(at, target, chain);
+  if (target.eq(current, value)) return;
 
+  const key = chain?.[0];
   if (computing !== undefined) inRead(computing, target);
 
-  ownCell(at, target, chain).value = value;
-  tellWrite(at, target, undefined);
+  if (key) ownNsCell(at, target, key, current).value = value;
+  else ownCell(at, target, chain).value = value;
+  tellWrite(at, target, key);
 }
 
-/** A namespaced write lands at `(this layer, first key)` (ADR 0059 decision 3), seeded from the
- * current effective value (write-what-differs). The default bucket and its watchers are untouched;
- * namespaced watchers below this layer re-resolve their own chains. */
-function writeCellNs(
-  layer: Layer,
-  target: Data.Cell<unknown>,
-  chain: readonly Namespace[],
-  next: unknown,
-): void {
-  const value = admit(target.label, target.parse, next);
-  const current = readCell(layer, target, chain);
-  if (cellEq(target, current, value)) return;
+type PendingWatch = Listener & { next: unknown; prev: unknown };
 
-  const [key] = chain;
-  if (computing !== undefined) inRead(computing, target);
-
-  ownNsCell(layer, target, key, current).value = value;
-  tellWrite(layer, target, key);
-}
-
-/** A named bucket change can affect only chains containing its key at this layer. A default
- * change or a flush inherited by a child re-resolves all chains. */
-function flushNsWatchers(
-  layer: Layer,
-  target: Data.Cell<unknown>,
-  key: Namespace | undefined,
-  rec: NodeState,
-): void {
-  const nsWatch = rec.nsWatch;
-  if (!nsWatch) return;
-
-  const watch = key === undefined ? nsWatch.all : nsWatch.keys.get(key);
-  if (!watch?.size) return;
-
-  const pending = pendingNsWatchers(layer, target, watch);
+function notifyNs(pending: PendingWatch[] | undefined): void {
+  if (!pending) return;
   try {
-    for (const p of pending ?? []) p.fn(p.next, p.prev);
+    for (const p of pending) p.fn(p.next, p.prev);
   } catch (error) {
     watcherThrew(error);
   }
@@ -2179,8 +2142,8 @@ function pendingNsWatchers(
   layer: Layer,
   target: Data.Cell<unknown>,
   watch: Set<NsWatcher>,
-): { fn: (n: unknown, p: unknown) => void; next: unknown; prev: unknown }[] | undefined {
-  let pending: { fn: (n: unknown, p: unknown) => void; next: unknown; prev: unknown }[] | undefined;
+  pending?: PendingWatch[],
+): PendingWatch[] | undefined {
   for (const watcher of watch) {
     const next = readCell(layer, target, watcher.ns);
     const prev = watcher.prev;
@@ -2209,30 +2172,13 @@ function tagFind(
   target: Tag.Handle<unknown>,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): Tag.Presence<unknown> {
-  if (chain !== undefined) return tagFindNs(layer, target, chain);
-  for (let cur: Layer | undefined = layer; cur; cur = cur.up) {
-    const hit = topTag(cur, target);
-    if (hit) return hit;
-  }
-  return target.hasDefault ? { present: true, value: target.def } : { present: false };
-}
-
-/** A namespaced tag read through the ONE selector (same walk as cells): the ns chain's own
- * bindings, then each layer's own bindings, nearest layer first — else the tag's default. */
-function tagFindNs(
-  layer: Layer,
-  target: Tag.Handle<unknown>,
-  chain: readonly Namespace[],
-): Tag.Presence<unknown> {
   const hit = selectBucket(
     layer,
-    chain,
-    (cur, key) =>
-      cur.up === undefined ? findBinding(Capsules.tagsIn(cur, key), target) : undefined,
+    chain ?? NO_NAMESPACE,
+    (cur, key) => (!cur.up ? findBinding(Capsules.tagsIn(cur, key), target) : undefined),
     (cur) => topTag(cur, target),
   );
-  if (hit) return hit;
-  return target.hasDefault ? { present: true, value: target.def } : { present: false };
+  return hit ?? (target.hasDefault ? { present: true, value: target.def } : { present: false });
 }
 
 /** The binding of `target` nearest the end of `bindings`: a layer's own tags or a namespace's. */
@@ -2252,21 +2198,9 @@ function tagAll(
   target: Tag.Handle<unknown>,
   chain: readonly Namespace[] | undefined = layer.ns,
 ): unknown[] {
-  if (chain !== undefined) return tagAllNs(layer, target, chain);
-  const out: unknown[] = [];
-  for (let cur: Layer | undefined = layer; cur; cur = cur.up) appendLayerTags(out, cur, target);
-  return out;
-}
-
-/** A namespaced `.all` follows the same layers-first walk as cell selection. */
-function tagAllNs(
-  layer: Layer,
-  target: Tag.Handle<unknown>,
-  chain: readonly Namespace[],
-): unknown[] {
   const out: unknown[] = [];
   for (let cur: Layer | undefined = layer; cur; cur = cur.up) {
-    if (cur.up === undefined) appendNsTags(out, cur, chain, target);
+    if (chain && !cur.up) appendNsTags(out, cur, chain, target);
     appendLayerTags(out, cur, target);
   }
   return out;
@@ -2301,7 +2235,7 @@ function addWatcher(
   if (!rec.watch?.size) rec.prev = readCell(layer, target);
 
   markWatched(layer);
-  const w: Watcher = { fn };
+  const w = { fn, id: ++lastWatcher };
   (rec.watch ??= new Set()).add(w);
   return () => {
     if (rec.watch?.delete(w) && !rec.watch.size) rec.prev = undefined;
@@ -2821,7 +2755,6 @@ class OperationControl<T, I> {
   declare private target: Operation.Handle<T, I>;
   declare private parent: SpanImpl | undefined;
   declare private chain: readonly Namespace[] | undefined;
-  declare private hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>;
   declare private twin: OperationControl<T, I> | undefined;
   declare private settler: ((call?: Scope.Invocation<I>) => unknown) | undefined;
   declare private owner: RunState | undefined;
@@ -2831,7 +2764,6 @@ class OperationControl<T, I> {
     target: Operation.Handle<T, I>,
     parent: SpanImpl | undefined,
     chain: readonly Namespace[] | undefined,
-    hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
     owner: RunState | undefined,
   ) {
     this.run = run;
@@ -2839,7 +2771,6 @@ class OperationControl<T, I> {
     this.target = target;
     this.parent = parent;
     this.chain = chain;
-    this.hookTarget = hookTarget;
     this.owner = owner;
 
     this.twin = undefined;
@@ -2873,7 +2804,6 @@ class OperationControl<T, I> {
       control.parent,
       control.chain,
       RECOVERED,
-      control.hookTarget,
     ) as OperationControl<U, J>);
   }
 }
@@ -3556,33 +3486,17 @@ function operationController<T, I>(
   up: SpanImpl | undefined,
   chain: readonly Namespace[] | undefined = layer.ns,
   caller?: RunState,
-  hookTarget: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I> = target,
 ): Scope.OperationController<T, I> {
-  const execute = executorFor(layer, target, up, chain, caller);
-  const runs =
-    layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", hookTarget);
-  if (runs === null) {
-    return new OperationControl(
-      execute,
-      layer,
-      target,
-      up,
-      chain,
-      hookTarget,
-      caller,
-    ) as Scope.OperationController<T, I>;
-  }
-  const run = (call?: Scope.Invocation<I>): unknown =>
-    runHookCall(layer, target, up, chain, caller, hookTarget, runs, call);
-  return new OperationControl(
-    run,
-    layer,
-    target,
-    up,
-    chain,
-    hookTarget,
-    caller,
-  ) as Scope.OperationController<T, I>;
+  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", target);
+  const run =
+    runs === null
+      ? executorFor(layer, target, up, chain, caller)
+      : (call?: Scope.Invocation<I>) =>
+          runHookCall(layer, target, up, chain, caller, target, runs, call);
+  return new OperationControl(run, layer, target, up, chain, caller) as Scope.OperationController<
+    T,
+    I
+  >;
 }
 
 /** Run `target` on the tagged call's session layer with the tag-stripped call (ADR 0038), through
@@ -3601,10 +3515,7 @@ function runUntagged<T, I>(
 }
 
 function ownerOf(layer: Layer, target: Resource.Handle<unknown>): Layer {
-  if (target.target === "session") return layer;
-  let cur = layer;
-  while (cur.up) cur = cur.up;
-  return cur;
+  return target.target === "session" ? layer : rootOf(layer);
 }
 
 type SelectedResource = (
@@ -3699,10 +3610,7 @@ function buildDeps(
     }
 
     registerEdge(layer, dep, dependent, chain, state, gen);
-    const value =
-      selected === undefined
-        ? resolveDep(layer, dep, span, chain, caller)
-        : resolveSelectedDep(layer, dep, span, chain, selected, caller);
+    const value = resolveSelectedDep(layer, dep, span, chain, selected, caller);
     if (parks(value, dep)) {
       (pending ??= []).push({ key, build: Promise.resolve(value) });
     }
@@ -3944,7 +3852,7 @@ function holdDependency(dependent: ResourceInstance, dependency: ResourceInstanc
 function unlinkInstance(owned: ResourceInstance, end: Scope.End): void {
   if (owned.end) return;
   owned.end = end;
-  if (owned.busy || owned.users || owned.borrows) {
+  if (isHeld(owned)) {
     owned.done = new Promise<void>((resolve) => (owned.finish = resolve));
     addWork(owned.layer, owned.done);
   }
@@ -4158,10 +4066,14 @@ function buildResource<T>(
   up: SpanImpl | undefined,
   chain: readonly Namespace[] | undefined,
   rec: ResourceState,
-  resolveDeps: typeof resolveResourceDeps = resolveResourceDeps,
 ): unknown {
+  if (target.target === "scope") chain = NO_NAMESPACE;
+
+  const resolveDeps =
+    rec instanceof NsResourceState ? resolveNamedResourceDeps : resolveResourceDeps;
   if (rec.busy) raise("CircularResource", { label: target.label });
   Capsules.check(owner, target);
+
   if (
     (target as HookFlag).mayHook === false &&
     rec.owned === undefined &&
@@ -4338,15 +4250,10 @@ function selectNsResource(
   target: Resource.Handle<unknown>,
   chain: readonly Namespace[],
 ): NsResourceState | undefined {
-  return selectBucket(
-    owner,
-    chain,
-    (layer, key) => {
-      const state = layer === owner ? layer.nodes.get(target)?.named?.get(key) : undefined;
-      return state && occupiedNsResource(state) ? state : undefined;
-    },
-    () => undefined,
-  );
+  return selectBucket(owner, chain, (layer, key) => {
+    const state = layer.nodes.get(target)?.named?.get(key);
+    return state && occupiedNsResource(state) ? state : undefined;
+  });
 }
 
 function hasResourceNs(
@@ -4364,12 +4271,18 @@ function resolveResource(layer: Layer, target: Resource.Handle<unknown>): unknow
 
   const chain = layer.ns;
   const value = resourceSlot(layer, target, undefined, chain);
+  return resourceState(layer, target, chain)?.ready ?? value;
+}
+
+function resourceState(
+  layer: Layer,
+  target: Resource.Handle<unknown>,
+  chain: readonly Namespace[] | undefined,
+): ResourceState | undefined {
   const owner = ownerOf(layer, target);
-  const state = hasResourceNs(target, chain)
+  return hasResourceNs(target, chain)
     ? selectNsResource(owner, target, chain)
     : owner.nodes.get(target);
-
-  return state?.ready ?? value;
 }
 
 /** A resource in a `depends` slot (ADR 0044): the built VALUE for sync and async builds alike; a
@@ -4386,36 +4299,19 @@ function resourceSlot(
 ): unknown {
   const owner = ownerOf(layer, target);
   const rec = nodeState(owner, target);
-
   ensureOpen(layer);
   ensureOpen(owner);
   recordUsed(layer.obs, up, target);
 
-  if (hasResourceNs(target, chain)) {
-    return namedResourceSlot(owner, layer, target, up, chain, selected);
-  }
-
-  if (selected) select(selected, owner, target, rec);
-  if (rec.built) return rec.built.value;
-  if (rec.failed) return rec.failed.ready;
-  if (rec.build) return rec.build;
-
-  const buildChain = target.target === "scope" ? NO_NAMESPACE : chain;
-  return buildResource(owner, layer, target, up, buildChain, rec);
-}
-
-function namedResourceSlot(
-  owner: Layer,
-  caller: Layer,
-  target: Resource.Handle<unknown>,
-  up: SpanImpl | undefined,
-  chain: readonly [Namespace, ...Namespace[]],
-  selected?: Selection,
-): unknown {
-  const [head] = chain;
-  const state = selectNsResource(owner, target, chain) ?? ownNsResource(owner, target, head);
+  const state = hasResourceNs(target, chain)
+    ? (selectNsResource(owner, target, chain) ?? ownNsResource(owner, target, chain, rec))
+    : rec;
   if (selected) select(selected, owner, target, state);
-  return readResourceState(owner, caller, target, up, chain, state);
+  if (state.built) return state.built.value;
+  if (state.failed) return state.failed.ready;
+  if (state.build) return state.build;
+
+  return buildResource(owner, layer, target, up, chain, state);
 }
 
 function addDependent(
@@ -4440,10 +4336,20 @@ function addNsDataDependent(
   dependent: ResourceState,
 ): boolean {
   if (!isData(node) || !(dependent instanceof NsResourceState) || chain === undefined) return false;
-  const selected = selectNsDataEntry(owner, node, chain);
-  if (selected === undefined) return false;
-  linkNsDataDependent(selected, dependent);
-  return true;
+  return (
+    selectBucket(
+      owner,
+      chain,
+      (layer, key) => {
+        const source = layer.nodes.get(node);
+        const entry = source?.cells?.get(key);
+        if (!source || !entry) return undefined;
+        linkNsDataDependent({ source, entry }, dependent);
+        return true;
+      },
+      (layer) => (layer.nodes.get(node)?.cell ? false : undefined),
+    ) ?? false
+  );
 }
 
 function detachNsDependencies(state: NsResourceState): void {
@@ -4904,14 +4810,7 @@ function startClose(
     }
 
     prepareTeardown(layer, forced, known);
-    layer.closed = true;
-
-    const settled = settleOutcome(layer, known);
-    const built = collectLayerInstances(layer);
-    const wait = built.length
-      ? closeInstances(layer, settled, built)
-      : drainDefersSync(layer, layer.hooks, settled);
-
+    const wait = closeInstances(layer, known);
     return wait ? wait.then(tail) : tail();
   };
 
@@ -4937,12 +4836,7 @@ function startClose(
     await (layer.children.size === 0 ? READY : closeEach(layer, rollback));
     while (layer.pending.size) await Promise.all(layer.pending);
 
-    layer.closed = true;
-    const settled = settleOutcome(layer, body);
-    const built = collectLayerInstances(layer);
-    if (built.length) await closeInstances(layer, settled, built);
-    else await drainDefersSync(layer, layer.hooks, settled);
-
+    await closeInstances(layer, body);
     return tail();
   };
 
@@ -4951,11 +4845,12 @@ function startClose(
 
 /** Close unlinks every instance with the close's end (ADR 0063 d6), then drains. No yield when no
  * step waits; a promise only when one does. Both the sync and the async close use it. */
-function closeInstances(
-  layer: Layer,
-  settled: Scope.Outcome,
-  built: ResourceInstance[],
-): Promise<void> | undefined {
+function closeInstances(layer: Layer, body: Scope.Outcome | undefined): Promise<void> | undefined {
+  layer.closed = true;
+  const settled = settleOutcome(layer, body);
+  const built = collectLayerInstances(layer);
+  if (!built.length) return drainDefersSync(layer, layer.hooks, settled);
+
   for (const owned of built) unlinkInstance(owned, settled);
   const wait = drainDefersSync(layer, [...layer.hooks], settled);
   return wait ? wait.then(() => finishBuilt(layer, built)) : finishBuilt(layer, built);
@@ -5241,9 +5136,13 @@ function resolveNs(
   target: unknown,
   chain: readonly Namespace[] | undefined,
 ): unknown {
-  if (isData(target)) return readCell(layer, target, chain);
-  if (isResource(target)) return resourceController(layer, target, undefined, chain).resolve();
-  if (isEdge(target)) return edgeValue(layer, target, chain);
+  if (isData(target)) return readCell(layer, chain ? target : Capsules.check(layer, target), chain);
+  if (isResource(target)) {
+    return chain
+      ? resourceController(layer, target, undefined, chain).resolve()
+      : resolveResource(layer, target);
+  }
+  if (isEdge(target)) return edgeValue(layer, target, chain ?? layer.ns);
   if (isCapsule(target)) return resolveCapsule(layer, target);
   return tagRequired(layer, target as Tag.Handle<unknown>, chain);
 }
@@ -5252,7 +5151,7 @@ function resolveNs(
 function controllerNs(
   layer: Layer,
   target: Data.Cell<unknown> | Resource.Handle<unknown> | Operation.Handle<unknown, unknown>,
-  chain: readonly Namespace[],
+  chain: readonly Namespace[] | undefined,
 ): unknown {
   if (isData(target)) return dataController(layer, target, chain);
   if (isResource(target)) return resourceController(layer, target, undefined, chain);
@@ -5270,9 +5169,8 @@ function runInline<R, I>(
   inline: Scope.Inline<Scope.Depends, R, I>,
   call: Scope.Invocation<I> | undefined,
   receiver?: RunState,
-  chain: readonly Namespace[] | undefined = layer.ns,
-  up?: SpanImpl,
 ): R | Promise<Awaited<R>> {
+  const chain = layer.ns;
   /** A throwaway target straight into {@link runOnce}: no handle edge, no controller, nothing
    * cached in the layer (no `nodeState`/`controllerOf` residue). The body's `input` is replayed
    * as the invocation's `input`, landing on `ctx.input`/`ctx.rawInput` unchanged (no parse — ADR
@@ -5294,9 +5192,11 @@ function runInline<R, I>(
 
   const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", inline);
   if (runs === null) {
-    return runOnce(layer, target, up, chain, receiver, false, call) as R | Promise<Awaited<R>>;
+    return runOnce(layer, target, undefined, chain, receiver, false, call) as
+      | R
+      | Promise<Awaited<R>>;
   }
-  return runHookCall(layer, target, up, chain, receiver, inline, runs, call) as
+  return runHookCall(layer, target, undefined, chain, receiver, inline, runs, call) as
     | R
     | Promise<Awaited<R>>;
 }
@@ -5326,11 +5226,7 @@ class ScopeHandle implements Scope.Handle {
     if (s.controller) return s.controller;
 
     Capsules.check(layer, target);
-    const ctl = isData(target)
-      ? dataController(layer, target)
-      : isResource(target)
-        ? resourceController(layer, target, undefined, layer.ns)
-        : operationController(layer, target, undefined, layer.ns);
+    const ctl = controllerNs(layer, target, layer.ns);
     s.controller = ctl;
     return ctl;
   }
@@ -5390,14 +5286,7 @@ class ScopeHandle implements Scope.Handle {
     const layer = this.layer;
     if (layer.closed) return resolveHeld(layer, target, ns);
     ensureLive(layer);
-    if (ns?.ns !== undefined) return resolveNs(layer, target, nsChainOf(ns.ns));
-
-    if (isData(target)) return readCell(layer, Capsules.check(layer, target));
-    if (isResource(target)) return resolveResource(layer, target);
-    if (isEdge(target)) return edgeValue(layer, target, layer.ns);
-    if (isCapsule(target)) return resolveCapsule(layer, target);
-
-    return tagRequired(layer, target as Tag.Handle<unknown>);
+    return resolveNs(layer, target, ns?.ns === undefined ? undefined : nsChainOf(ns.ns));
   }
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.OwnedCall<I>): T | Promise<Awaited<T>>;
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.CallArgs<I>): T;
@@ -5468,10 +5357,8 @@ class ScopeHandle implements Scope.Handle {
    * A non-namespace second argument, such as a forEach index, is a plain release. */
   get release(): (target: Data.Cell<unknown> | Resource.Handle<unknown>, ns?: unknown) => void {
     const layer = this.layer;
-    return (this.releaser ??= (target, ns) => {
-      if (isNamespace(ns)) releaseNamed(layer, target, ns);
-      else releaseNode(layer, target);
-    });
+    return (this.releaser ??= (target, ns) =>
+      releaseNode(layer, target, isNamespace(ns) ? ns : undefined));
   }
   get releaseNs(): (target: Data.Cell<unknown> | Resource.Handle<unknown>, ns?: unknown) => void {
     return this.release;
@@ -5584,6 +5471,12 @@ function failedRun(layer: Layer, error: unknown, signal?: AbortSignal): RunResul
 
 /** Both close paths detach before publishing their outcome to a collecting parent. */
 function detachLayer(layer: Layer): Layer | undefined {
+  const entries = builtKept.get(layer);
+  if (entries) {
+    for (const entry of entries.values()) entry.unpark();
+    entries.clear();
+  }
+
   if (layer.links) detachNsLinked(layer, layer.links);
   const up = layer.up;
   up?.children.delete(layer);
@@ -5732,7 +5625,7 @@ function expandFrame(frame: Layer, up: Layer): void {
  * a memo (see {@link dataController}). Anything else throws `Disposed`. */
 function resolveHeld(layer: Layer, target: unknown, ns: Scope.NsArg | undefined): unknown {
   if (SESSION_HOOKS.get(layer)?.state !== 1 || isResource(target) || isCapsule(target)) {
-    raise("Disposed", { reason: "scope is closed" });
+    scopeClosed();
   }
   const chain = ns?.ns === undefined ? layer.ns : nsChainOf(ns.ns);
   return isData(target)
@@ -5849,8 +5742,7 @@ function enterHookAccess(run: HookRun): typeof activeHookOwner {
   return previous;
 }
 
-function invalidateResource(owner: Layer, target: Resource.Handle<unknown>): void {
-  const s = nodeState(owner, target);
+function invalidateResource(owner: Layer, target: Resource.Handle<unknown>, s: NodeState): void {
   if (s.owned) {
     unlinkInstance(s.owned, RELEASED);
     s.owned = undefined;
@@ -5892,36 +5784,22 @@ function invalidateData(owner: Layer, target: Data.Cell<unknown>): void {
   }
 }
 
-/** Whether a node's dependents can live below its owner: root-owned resources and data cells
- * are shared down the chain; a `session` resource is only used by its own layer. */
-function spansDescendants(node: Node): boolean {
-  return !isResource(node) || node.target !== "session";
+function isSessionResource(node: Node): boolean {
+  return isResource(node) && node.target === "session";
 }
 
-/** Visit each (dependent resource, its owner) that depends on `node`. Root-owned nodes search
- * the owner's whole subtree (to reach session instances); a session node searches only its owner. */
-function forEachDependent(
-  nodeOwner: Layer,
-  node: Node,
-  visit: (target: Resource.Handle<unknown>, owner: Layer) => void,
-): void {
-  const deep = spansDescendants(node);
-  const stack: Layer[] = [nodeOwner];
+/** Root-owned nodes search the owner's whole subtree. A session resource searches only its owner. */
+function queueDependents({ node, layer }: Affected, pending: Affected[]): void {
+  const deep = !isSessionResource(node);
+  const stack: Layer[] = [layer];
   while (stack.length) {
-    const scope = stack.pop() as Layer;
-    visitDependents(scope.nodes.get(node), scope, visit);
-    if (deep) for (const child of scope.children) stack.push(child);
+    const owner = stack.pop()!;
+    const users = owner.nodes.get(node)?.users;
+    if (users instanceof Set) {
+      for (const target of users) pending.push({ node: target, layer: owner });
+    } else if (users) pending.push({ node: users, layer: owner });
+    if (deep) for (const child of owner.children) stack.push(child);
   }
-}
-
-function visitDependents(
-  rec: NodeState | undefined,
-  owner: Layer,
-  visit: (target: Resource.Handle<unknown>, owner: Layer) => void,
-): void {
-  const users = rec?.users;
-  if (users instanceof Set) for (const target of users) visit(target, owner);
-  else if (users) visit(users, owner);
 }
 
 /** Walk dependents from a node (iterative; keyed on node+owner so diamonds collapse while the same
@@ -5941,7 +5819,7 @@ function collectAffected(target: Node, targetOwner: Layer): Affected[] {
     if (owners.has(item.layer)) continue;
     owners.add(item.layer);
     order.push(item);
-    forEachDependent(item.layer, item.node, (t, owner) => stack.push({ node: t, layer: owner }));
+    queueDependents(item, stack);
   }
   return order;
 }
@@ -5961,35 +5839,30 @@ type Released = {
  * its dependents (and after that owner's full, incl. async, drain); within an owner it is reverse-
  * registration order. Each owner's drain waits for in-flight OPERATIONS borrowing its resources
  * (ADR 0026 Q2). */
-function releaseNode(layer: Layer, target: Node): void {
+function releaseNode(layer: Layer, target: Node, ns?: Namespace): void {
   ensureAccepting(layer);
   const targetOwner = isResource(target) ? ownerOf(layer, target) : layer;
   ensureAccepting(targetOwner);
+  if (ns !== undefined) {
+    if (isData(target)) releaseNamedData(targetOwner, target, ns);
+    else if (target.target !== "scope") releaseNamedResource(targetOwner, target, ns);
+    return;
+  }
 
   const affected = new Map<Layer, Released>();
   const order = collectAffected(target, targetOwner);
 
-  if (isData(target)) {
-    const rec = targetOwner.nodes.get(target);
-    if (rec?.cells) {
-      const seeds: NsResourceState[] = [];
-      for (const entry of rec.cells.values()) seeds.push(...namedDataSeeds(rec, entry));
-      collectNamedRelease(seeds, affected);
-    }
+  const rec = targetOwner.nodes.get(target);
+  if (rec?.cells) {
+    const seeds: NsResourceState[] = [];
+    for (const entry of rec.cells.values()) seeds.push(...namedDataSeeds(rec, entry));
+    collectNamedRelease(seeds, affected);
   }
 
   const dataReleased = invalidateAffected(order, affected);
   drainRelease(affected, () => {
     if (dataReleased && isData(target)) tell(target.label, () => flushCell(layer, target));
   });
-}
-
-function releaseNamed(layer: Layer, target: Node, ns: Namespace): void {
-  ensureAccepting(layer);
-  const owner = isResource(target) ? ownerOf(layer, target) : layer;
-  ensureAccepting(owner);
-  if (isData(target)) releaseNamedData(owner, target, ns);
-  else if (target.target !== "scope") releaseNamedResource(owner, target, ns);
 }
 
 function releaseNamedData(owner: Layer, target: Data.Cell<unknown>, ns: Namespace): void {
@@ -6145,7 +6018,7 @@ function collectReleasedInstances(
   }
 
   affected.set(owner, entry);
-  invalidateResource(owner, target);
+  invalidateResource(owner, target, state);
 }
 
 function orderReleased(owner: Layer, entry: Released): void {
@@ -6586,10 +6459,16 @@ class HookCtx implements Capsule.Ctx {
     target: Resource.Handle<unknown>,
     chain: readonly Namespace[] | undefined,
   ): unknown {
-    if (this.layer.closed && this.flight === undefined) {
-      return resolveHeld(this.layer, target, undefined);
+    const run = this.flight;
+    if (run === undefined) {
+      if (this.layer.closed) return resolveHeld(this.layer, target, undefined);
+      return resourceController(this.layer, target, undefined, chain).resolve();
     }
-    return this.resource(target, chain).resolve();
+
+    const selected: SelectedResource = (owner, target, state) =>
+      addBorrow(instanceOf(owner, target, state), (run.held ??= createBorrows()));
+    const value = resourceSlot(this.layer, target, run.span, chain, selected);
+    return resourceState(this.layer, target, chain)?.ready ?? value;
   }
   /** Not named `cell`: a write event's own `cell` field would hide it. */
   private cellControl(
@@ -6605,37 +6484,6 @@ class HookCtx implements Capsule.Ctx {
       set: (value) => this.use(() => controller.set(value)),
       update: (fn) => this.use(() => controller.update(fn)),
       watch: (listener) => this.use(() => controller.watch(listener)),
-    };
-  }
-  private resource(
-    target: Resource.Handle<unknown>,
-    chain: readonly Namespace[] | undefined,
-  ): Scope.ResourceController<unknown> {
-    const controller = resourceController(this.layer, target, this.flight?.span, chain);
-    const run = this.flight;
-    if (run === undefined) return controller;
-
-    const selected: SelectedResource = (owner, target, state) =>
-      addBorrow(instanceOf(owner, target, state), (run.held ??= createBorrows()));
-    const owner = ownerOf(this.layer, target);
-    const state = (): ResourceState | undefined =>
-      hasResourceNs(target, chain)
-        ? selectNsResource(owner, target, chain)
-        : owner.nodes.get(target);
-
-    return {
-      resolve: () =>
-        this.use(() => {
-          const value = resourceSlot(this.layer, target, this.flight?.span, chain, selected);
-          return state()?.ready ?? value;
-        }),
-      get: () =>
-        this.use(() => {
-          const value = controller.get();
-          const current = state();
-          if (current) selected(owner, target, current);
-          return value;
-        }),
     };
   }
   /** Run straight through the run path, as a controller's `run` would, without making one. */
@@ -6778,7 +6626,7 @@ class CloseEvent extends HookCtx {
     caller: RunState | undefined,
     from?: SpanImpl,
   ): unknown {
-    if (this.released || !this.options.graceful) raise("Disposed", { reason: "scope is closed" });
+    if (this.released || !this.options.graceful) scopeClosed();
 
     const previous = activeHookOwner;
     activeHookOwner = this.layer;
@@ -6795,10 +6643,7 @@ class CloseEvent extends HookCtx {
   ): unknown {
     if (this.released) raise("Disposed", { reason: "unit is released" });
 
-    const owner = ownerOf(this.layer, target);
-    const built = hasResourceNs(target, chain)
-      ? selectNsResource(owner, target, chain)
-      : owner.nodes.get(target);
+    const built = resourceState(this.layer, target, chain);
     if (built?.built === undefined) raise("Disposed", { reason: "unit is not built" });
     return built.ready ?? built.built.value;
   }
@@ -7350,17 +7195,11 @@ type HookRun = {
 };
 
 function withHookAccess<T>(run: HookRun, fn: () => T): T {
-  if (!run.live) raise("Disposed", { reason: "run is finished" });
-  if (run.layer.aborted) throw run.layer.reason;
-
-  const previous = activeHookOwner;
-  activeHookOwner = run.layer;
-  buildDepth++;
+  const previous = enterHookAccess(run);
   try {
     return fn();
   } finally {
-    buildDepth--;
-    activeHookOwner = previous;
+    exitHookAccess(previous);
   }
 }
 
@@ -7612,13 +7451,14 @@ function selectBucket<B>(
   layer: Layer,
   chain: readonly Namespace[],
   bucket: (layer: Layer, key: Namespace) => B | undefined,
-  fallback: (layer: Layer) => B | undefined,
+  fallback?: (layer: Layer) => B | undefined,
 ): B | undefined {
   for (let cur: Layer | undefined = layer; cur; cur = cur.up) {
     for (const key of chain) {
       const hit = bucket(cur, key);
       if (hit !== undefined) return hit;
     }
+    if (!fallback) break;
     const own = fallback(cur);
     if (own !== undefined) return own;
   }
@@ -7640,20 +7480,16 @@ function ownNsCell(layer: Layer, target: Data.Cell<unknown>, key: Namespace, see
  * cell shadow or an entry for this key blocks the change for its entire subtree; other named
  * shadows are checked per watcher chain. */
 function flushInheritedNsWatchers(layer: Layer, target: Data.Cell<unknown>, key: Namespace): void {
-  const pending: { fn: (n: unknown, p: unknown) => void; next: unknown; prev: unknown }[] = [];
+  let pending: PendingWatch[] | undefined;
   function collect(cur: Layer): void {
     const watch = cur.nodes.get(target)?.nsWatch?.keys.get(key);
-    if (watch) pending.push(...(pendingNsWatchers(cur, target, watch) ?? []));
+    if (watch) pending = pendingNsWatchers(cur, target, watch, pending);
     for (const child of cur.children) {
       if (!shadowsNamedChange(child, target, key)) collect(child);
     }
   }
   collect(layer);
-  try {
-    for (const p of pending) p.fn(p.next, p.prev);
-  } catch (error) {
-    watcherThrew(error);
-  }
+  notifyNs(pending);
 }
 
 function shadowsNamedChange(layer: Layer, target: Data.Cell<unknown>, key: Namespace): boolean {
@@ -7677,30 +7513,15 @@ function occupiedNsResource(state: NsResourceState): boolean {
 function ownNsResource(
   owner: Layer,
   target: Resource.Handle<unknown>,
-  key: Namespace,
+  [key]: readonly [Namespace, ...Namespace[]],
+  rec: NodeState,
 ): NsResourceState {
-  const rec = nodeState(owner, target);
   let state = rec.named?.get(key);
   if (state === undefined) {
     state = new NsResourceState(owner, target, key);
     (rec.named ??= new Map()).set(key, state);
   }
   return state;
-}
-
-function readResourceState(
-  owner: Layer,
-  caller: Layer,
-  target: Resource.Handle<unknown>,
-  up: SpanImpl | undefined,
-  chain: readonly Namespace[] | undefined,
-  state: ResourceState,
-): unknown {
-  if (state.built) return state.built.value;
-  if (state.failed) return state.failed.ready;
-  if (state.build) return state.build;
-  if (state.busy) raise("CircularResource", { label: target.label });
-  return buildResource(owner, caller, target, up, chain, state, resolveNamedResourceDeps);
 }
 
 function linkNsResourceDependent(selected: NsResourceState, dependent: NsResourceState): void {
@@ -7719,26 +7540,6 @@ function linkNsDataDependent(selected: NsDataDependency, dependent: NsResourceSt
   (dependent.reads ??= new Set()).add(selected);
   (dependent.layer.links ??= new Set()).add(dependent);
 }
-
-function selectNsDataEntry(
-  owner: Layer,
-  target: Data.Cell<unknown>,
-  chain: readonly Namespace[],
-): NsDataDependency | undefined {
-  const selected = selectBucket<NsDataDependency | typeof DEFAULT_DATA_ENTRY>(
-    owner,
-    chain,
-    (layer, key) => {
-      const source = layer.nodes.get(target);
-      const entry = source?.cells?.get(key);
-      return source && entry ? { source, entry } : undefined;
-    },
-    (layer) => (layer.nodes.get(target)?.cell ? DEFAULT_DATA_ENTRY : undefined),
-  );
-  return selected === DEFAULT_DATA_ENTRY ? undefined : selected;
-}
-
-const DEFAULT_DATA_ENTRY = Symbol();
 
 function detachNsResourceLinks(state: NsResourceState): void {
   for (const dependency of state.needs ?? []) dependency.users?.delete(state);
@@ -8478,6 +8279,7 @@ type KeyedIndex = {
 /** One part in use under a keyed controller: how it reads a value, its watchers, and the answer
  * they last saw. */
 type KeyedRead = {
+  readonly born: number;
   readonly part: Data.Key | undefined;
   readonly window: KeyWindow | undefined;
   readonly at: (value: readonly unknown[]) => unknown;
@@ -8674,17 +8476,27 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   answer(
     read: "of" | "where",
     part: Data.Key,
-    members: readonly unknown[],
+    members: readonly unknown[] | undefined,
     keep: (key: Data.Key) => boolean,
     window?: KeyWindow,
   ): void {
     const index = this.spec.indexOf(this.get());
     const slots = new Map(index.slots);
-    const given = this.spec.indexOf(admit(this.spec.label, this.spec.admitAll, members)).slots;
-    // A window's answer is its list. A member it leaves out may still be in the store, so it
-    // goes only when the window is empty: then the part is empty too.
-    if (window) this.list(this.windowText(part, window), [...given.keys()]);
-    if (!window || !given.size) this.drop(slots, read, part, given, keep);
+    const given = this.spec.indexOf(
+      admit(this.spec.label, this.spec.admitAll, members ?? NO_ITEMS),
+    ).slots;
+    /** On a leave or a slide, other windows hold only their listed rows. A full server
+     * answer can still delete a row from the store (ADR 0139 d2). */
+    const held = this.heldKeys(part, window, members, given);
+    const drop = (at: string, slot?: KeyedSlot) => {
+      if (slot && !given.has(at) && !held?.has(at) && !keep(slot.key)) slots.delete(at);
+    };
+    if (read === "of") {
+      const at = this.spec.text(part);
+      drop(at, slots.get(at));
+    } else {
+      for (const [at, slot] of slots) if (matches(slot.key, part)) drop(at, slot);
+    }
 
     for (const [at, slot] of given) {
       const old = slots.get(at);
@@ -8721,33 +8533,22 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     this.inner.set(this.spec.store(slots, index.id, key));
   }
 
-  /** Drops each member of a part that an answer left out, unless `keep` holds its key. */
-  private drop(
-    slots: Map<string, KeyedSlot>,
-    read: "of" | "where",
+  private heldKeys(
     part: Data.Key,
+    window: KeyWindow | undefined,
+    members: readonly unknown[] | undefined,
     given: Map<string, KeyedSlot>,
-    keep: (key: Data.Key) => boolean,
-  ): void {
-    const gone = (at: string, slot: KeyedSlot | undefined): unknown =>
-      slot && !given.has(at) && !keep(slot.key) && slots.delete(at);
-
-    if (read === "of") {
-      // An `of` part is one slot, found by its text: no pass over the members.
-      const text = this.spec.text(part);
-      gone(text, slots.get(text));
-      return;
-    }
-
-    for (const [at, slot] of slots) if (matches(slot.key, part)) gone(at, slot);
-  }
-
-  /** Keeps a window's member keys as text, or drops them when it has none. */
-  private list(at: string, keys: string[]): void {
+  ): Set<string> | undefined {
     const { windows } = this.spec;
-    const lists = windows.get(this.root) ?? windows.set(this.root, new Map()).get(this.root)!;
-    if (keys.length) lists.set(at, keys);
-    else lists.delete(at);
+    let lists = windows.get(this.root);
+    if (window) {
+      if (!lists) windows.set(this.root, (lists = new Map()));
+      const at = this.windowText(part, window);
+      if (given.size) lists.set(at, [...given.keys()]);
+      else lists.delete(at);
+    } else if (members) return;
+
+    if (lists && lists.size > (given.size ? 1 : 0)) return heldRows(lists);
   }
 
   /** A window's read as text: the part's, then the window's. */
@@ -8795,6 +8596,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     if (!entry) {
       const prev = at(this.get());
       entry = {
+        born: lastWatcher,
         part: read === "where" ? part : undefined,
         window,
         at,
@@ -8806,7 +8608,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       parts.set(text, entry);
     }
 
-    const watcher: Watcher = { fn };
+    const watcher = { fn, id: ++lastWatcher };
     entry.watchers.add(watcher);
     if (!this.stop) {
       this.seen = this.spec.indexOf(this.get()).id;
@@ -8858,19 +8660,20 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const value = this.get();
     const index = this.spec.indexOf(value);
     const step = index.base === this.seen;
+    const last = lastWatcher;
 
     this.seen = index.id;
     if (step) {
       for (const text of readTexts(this.spec.label, index.changed as Data.Key, parts)) {
-        this.visit(parts.get(text), value);
+        this.visit(parts.get(text), value, last);
       }
       return;
     }
-    for (const entry of parts.values()) this.visit(entry, value);
+    for (const entry of parts.values()) this.visit(entry, value, last);
   }
 
-  private visit(entry: KeyedRead | undefined, value: readonly unknown[]): void {
-    if (!entry) return;
+  private visit(entry: KeyedRead | undefined, value: readonly unknown[], last: number): void {
+    if (!entry || entry.born >= last) return;
 
     const next = entry.at(value);
     const prev = entry.prev;
@@ -8882,7 +8685,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     }
 
     entry.prev = next;
-    for (const watcher of entry.watchers) watcher.fn(next, prev);
+    notify(entry.watchers, next, prev, last);
   }
 }
 
@@ -9004,6 +8807,14 @@ type BuiltDef = {
  * `depends` delivers it. The layer's own `resolveEdge` makes it. */
 type BuiltSlot = (dep: Scope.Dependency) => unknown;
 
+function heldRows(lists: Map<string, string[]>): Set<string> {
+  const held = new Set<string>();
+  for (const keys of lists.values()) {
+    for (const key of keys) held.add(key);
+  }
+  return held;
+}
+
 /** One source of an entry. `read` gives its input at each `get`: a cell's value, a reader's
  * value, a resource's built value (fixed until it builds again, ADR 0150 decision 7), any other
  * unit as it was when the entry built. A reader fills its slot with itself (`gives`); every other
@@ -9011,9 +8822,22 @@ type BuiltSlot = (dep: Scope.Dependency) => unknown;
 type BuiltSource = {
   readonly key: string;
   readonly read: () => unknown;
-  readonly watch: ((fn: () => void) => () => void) | undefined;
-  readonly gives: Data.Reader<unknown> | undefined;
+  readonly watch?: (fn: () => void) => () => void;
+  readonly gives?: Data.Reader<unknown> | undefined;
 };
+
+/** A Set iterator visits new registrations too. Stop at the first one made during
+ * this telling. A stop still takes effect immediately, without copying the set. */
+type Watcher = Listener & { id: number };
+
+let lastWatcher = 0;
+
+function notify(watchers: Set<Watcher>, next: unknown, prev: unknown, last = lastWatcher): void {
+  for (const watcher of watchers) {
+    if (watcher.id > last) break;
+    watcher.fn(next, prev);
+  }
+}
 
 /** Each layer's entries, by unit number and config text. An entry is kept from its first read,
  * so readers that render together share it; its last watcher leaving drops it. An entry no one
@@ -9094,12 +8918,18 @@ function partOf(label: string, field: string, value: unknown): unknown {
   ];
 }
 
+type Parked = { readers: Set<BuiltEntry>; done: Promise<void> };
+
 /** One entry of a keyed resource (ADR 0150): one per unit and per config as text, on one layer. It
  * computes again only when an input is not the same as the last time. A compute is a build, so
  * it makes a resource span with the keyed resource's label (ADR 0157). The first watcher watches
  * its sources; the last one leaves, and it goes, as a keyed part does (ADR 0136). It reads its
  * slots and owns none of them. */
 class BuiltEntry implements Data.Reader<unknown> {
+  private static pending = new WeakMap<Promise<unknown>, Parked>();
+  private static depth = 0;
+  private static pass = 0;
+  private seen = 0;
   declare private own: Map<string, BuiltEntry>;
   declare private text: string;
   declare private def: BuiltDef;
@@ -9119,7 +8949,9 @@ class BuiltEntry implements Data.Reader<unknown> {
   declare private value: unknown;
   declare private fault: { readonly error: unknown } | undefined;
   /** A pending build of a source: `get` throws it, so React suspends (ADR 0032, 0044). */
-  declare private wait: Promise<void> | undefined;
+  declare private wait: Parked | undefined;
+  declare private result: Promise<void> | undefined;
+  declare private finish: ((error?: { error: unknown }) => void) | undefined;
   /** A failed build of a source: the entry's fault for as long as it lives. */
   private failed = false;
   /** The value and the fault the watchers last heard of. */
@@ -9159,7 +8991,7 @@ class BuiltEntry implements Data.Reader<unknown> {
   }
 
   private static source(key: string, dep: Scope.Dependency, slot: BuiltSlot): BuiltSource {
-    if (isResource(dep)) return { key, read: () => slot(dep), watch: undefined, gives: undefined };
+    if (isResource(dep)) return { key, read: () => slot(dep) };
 
     const value = slot(dep);
     const kind = (dep as { readonly kind?: string }).kind;
@@ -9171,7 +9003,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       const gives = isData(dep) ? undefined : reader;
       return { key, read: () => reader.get(), watch: (fn) => reader.watch(fn), gives };
     }
-    return { key, read: () => value, watch: undefined, gives: undefined };
+    return { key, read: () => value };
   }
 
   /** A read or a watch on a closed scope is refused before it builds: that build's end could never
@@ -9182,10 +9014,25 @@ class BuiltEntry implements Data.Reader<unknown> {
     const live = this.own.get(this.text);
     if (live && live !== this) return live.get();
 
-    this.fresh(this.def.label);
-    if (this.wait) throw this.wait;
+    if (!live && this.inputs !== null) this.own.set(this.text, this);
+    this.pull();
+    if (this.wait) throw (this.result ??= this.untilReady(this.wait));
     if (this.fault) throw this.fault.error;
     return this.value;
+  }
+
+  private pull(): void {
+    /** Read each shared dependency once per outer get. A new top-level read must
+     * still see writes inside batch, before watchers hear them (ADR 0207). */
+    if (BuiltEntry.depth++ === 0) BuiltEntry.pass++;
+    try {
+      if (this.seen !== BuiltEntry.pass) {
+        this.fresh(this.def.label);
+        this.seen = BuiltEntry.pass;
+      }
+    } finally {
+      BuiltEntry.depth--;
+    }
   }
 
   /** A watch of a dropped entry goes to its key's live entry, or puts it back when the key has none.
@@ -9213,20 +9060,48 @@ class BuiltEntry implements Data.Reader<unknown> {
       }
     }
 
-    const watcher = { fn };
+    const watcher = { fn, id: ++lastWatcher };
     this.watchers.add(watcher);
     return () => {
-      if (!this.watchers.delete(watcher) || this.watchers.size !== 0) return;
-      this.own.delete(this.text);
-      if (this.hook && !this.layer.closed) {
-        removeDefer(this.layer, this.hook);
-        this.hook = undefined;
-      }
-      this.end("last stop");
+      if (this.watchers.delete(watcher)) this.discard();
     };
   }
 
-  private end(reason: "last stop" | "rebuild" | "close"): void {
+  /** Unwatched reads share one retry. A watch can throw, so only its own
+   * caller sees that failure. */
+  private untilReady(wait: Parked): Promise<void> {
+    if (!this.watchers.size) return wait.done;
+    return new Promise((resolve, reject) => {
+      this.finish = (fault) => (fault ? reject(fault.error) : resolve(wait.done));
+    });
+  }
+
+  unpark(): void {
+    this.wait?.readers.delete(this);
+    this.finish?.();
+    this.wait = this.result = this.finish = undefined;
+  }
+
+  /** React can lose a render before it subscribes. Its store tracks the entries
+   * that render reached, including the one whose read suspended. */
+  preview(visit: (reader: BuiltEntry, read: boolean) => boolean): void {
+    if (!visit(this, !!this.seen)) return;
+    for (const { gives } of this.sources) if (gives instanceof BuiltEntry) gives.preview(visit);
+  }
+
+  /** The last watcher left, or React dropped its store before subscribing. */
+  discard(abandoned = false): void {
+    if (this.watchers.size || this.own.get(this.text) !== this) return;
+    this.own.delete(this.text);
+    this.unpark();
+    if (this.hook && !this.layer.closed) {
+      removeDefer(this.layer, this.hook);
+      this.hook = undefined;
+    }
+    this.end("last stop", abandoned);
+  }
+
+  private end(reason: "last stop" | "rebuild" | "close", collect = reason === "close"): void {
     const leaving = reason === "last stop";
     if (!leaving && !this.ends.length) return;
 
@@ -9236,7 +9111,7 @@ class BuiltEntry implements Data.Reader<unknown> {
 
     this.inputs = null;
     try {
-      this.runEnds(steps, reason === "close");
+      this.runEnds(steps, collect);
     } finally {
       this.inputs = after;
     }
@@ -9257,24 +9132,44 @@ class BuiltEntry implements Data.Reader<unknown> {
     if (first) throw first.error;
   }
 
-  /** Only the key's current entry wakes, including a read before its first watch. The last stop
-   * drops the entry, but a held reader can still await the promise and read again. After close,
-   * a read would raise `Disposed` into the parked promise where no one may catch it (ADR 0157 d5). */
+  /** One continuation per pending source. A stop removes only the reader, so a
+   * held promise still settles and a later read can join again. */
   private park(build: Promise<unknown>): void {
-    const wait: Promise<void> = build
-      .catch((error: unknown) => {
-        this.failed = true;
-        this.fault = { error };
-      })
-      .then(() => {
-        if (this.wait !== wait) return;
+    this.wait = BuiltEntry.pending.get(build) ?? BuiltEntry.group(build);
+    this.wait.readers.add(this);
+  }
 
-        this.wait = undefined;
-        if (!this.layer.closed && this.own.get(this.text) === this) {
-          tell(this.def.label, () => this.wake());
-        }
-      });
-    this.wait = wait;
+  private static group(build: Promise<unknown>): Parked {
+    const readers = new Set<BuiltEntry>();
+    const finish = (fault?: { error: unknown }) => {
+      BuiltEntry.pending.delete(build);
+      for (const reader of readers) reader.resume(fault);
+    };
+
+    const done = build.then(
+      () => finish(),
+      (error: unknown) => finish({ error }),
+    );
+    const group = { readers, done };
+    BuiltEntry.pending.set(build, group);
+    return group;
+  }
+
+  private resume(fault?: { error: unknown }): void {
+    const finish = this.finish;
+    this.wait = this.result = this.finish = undefined;
+    if (fault) {
+      this.failed = true;
+      this.fault = fault;
+    }
+
+    try {
+      if (!this.layer.closed) tell(this.def.label, () => this.wake());
+      finish?.();
+    } catch (error) {
+      if (finish) finish({ error });
+      else addError(this.layer, error);
+    }
   }
 
   /** Compute again when an input changed: a failed compute is the entry's fault until the next.
@@ -9323,7 +9218,7 @@ class BuiltEntry implements Data.Reader<unknown> {
 
     this.told = this.value;
     this.toldFault = fault;
-    for (const watcher of this.watchers) watcher.fn(this.value, prev);
+    notify(this.watchers, this.value, prev);
   }
 }
 

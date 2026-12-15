@@ -11,53 +11,61 @@ stateDiagram-v2
   state "Call run here (implement)" as s0 {
     s1: Call sent
     s2: Call sent, with a signal or tags
-    s3: Reading
-    s4: Reader left (break)
-    s5: Reading, the op stopped
-    s6: Loop ended clean
+    s3: Op stopped, listener gone
+    s4: Reading
+    s5: Reader left (break)
+    s6: Reading, the op stopped
+    s7: Loop ended clean
     [*] --> s1
     [*] --> s2
   }
-  state "Call to a server" as s7 {
-    s8: Call sent
-    s9: Call sent, with a signal or tags
-    s10: Reading
-    s11: Reading, the op stopped
-    s12: Reader left (break)
-    s13: Loop threw link
-    s14: Loop ended clean
-    [*] --> s8
+  state "Call to a server" as s8 {
+    s9: Call sent
+    s10: Call sent, with a signal or tags
+    s11: Op stopped, listener gone
+    s12: Reading
+    s13: Reading, the op stopped
+    s14: Reader left (break)
+    s15: Loop threw link
+    s16: Loop ended clean
     [*] --> s9
+    [*] --> s10
   }
   [*] --> s0
-  [*] --> s7
-  s1 --> s3: the call answers
-  s8 --> s10: the call answers
-  s2 --> s3: the call answers
-  s9 --> s10: the call answers
-  s8 --> s11: the call answers
-  s9 --> s11: the call answers
-  s2 --> s5: the call answers
-  s1 --> s5: the call answers
-  s3 --> s4: the reader breaks
-  s3 --> s5: the op ends or the caller's signal aborts
-  s10 --> s11: the link closes or the op ends or the caller's signal aborts
-  s10 --> s12: the reader breaks
-  s11 --> s12: the reader breaks
-  s11 --> s13: the loop reaches the end
-  s5 --> s6: the loop reaches the end
-  s5 --> s4: the reader breaks
-  s11 --> s14: the loop reaches the end
+  [*] --> s8
+  s1 --> s4: the call answers
+  s9 --> s12: the call answers
+  s2 --> s4: the call answers
+  s10 --> s12: the call answers
+  s2 --> s3: onFinish throws
+  s10 --> s11: onFinish throws
+  s9 --> s13: the call answers
+  s10 --> s13: the call answers
+  s2 --> s6: the call answers
+  s1 --> s6: the call answers
+  s4 --> s5: the reader breaks
+  s4 --> s6: the op ends or the caller's signal aborts
+  s12 --> s13: the link closes or the op ends or the caller's signal aborts
+  s12 --> s14: the reader breaks
+  s13 --> s14: the reader breaks
+  s13 --> s15: the loop reaches the end
+  s6 --> s7: the loop reaches the end
+  s6 --> s5: the reader breaks
+  s13 --> s16: the loop reaches the end
+  s4 --> s3: the session closes
+  s12 --> s11: the session closes
   class s1 teal
   class s2 teal
   class s3 teal
   class s4 teal
   class s5 teal
   class s6 teal
-  class s8 blue
+  class s7 teal
   class s9 blue
   class s10 blue
   class s11 blue
   class s12 blue
   class s13 blue
   class s14 blue
+  class s15 blue
+  class s16 blue

@@ -106,7 +106,7 @@ type Keyed = Scope.KeyedController<unknown, Data.Key> & {
   answer(
     read: "of" | "where",
     part: Data.Key,
-    members: readonly unknown[],
+    members: readonly unknown[] | undefined,
     keep: (key: Data.Key) => boolean,
     window?: Ask["window"],
   ): void;
@@ -640,7 +640,7 @@ const steps = resource({
       const seeded = new Map<string, Seed>();
       for (const part of given) {
         try {
-          cell.answer(part.read, part.part, part.members, () => false, part.window);
+          cell.answer(part.read, part.part, part.members, () => !!part.window, part.window);
           seeded.set(partSlot(key, part), part);
         } catch (error) {
           if (!isError(error, "DataValidationFailed")) throw error;
@@ -653,19 +653,32 @@ const steps = resource({
        * every part it asked for, but one member does not make a part ready, and a part's stream
        * fault is that part's own (ADR 0139 4). A part that waits on a fault, or rides one that
        * does, keeps its fault until a trigger. */
-      const stand = (asked: Ask, now: PartState, member?: boolean) => {
+      const stand = (asked: Ask, now: PartState, parts: Iterable<Joined>, member?: boolean) => {
         if (signal.aborted) return;
-        for (const [at, j] of joined) {
-          if (!(j.rides ?? j).wake && reaches(asked, j.ask, member)) states.set({ ...now, at });
+        /** A new rider inherits its cover's answer. A replacement stream waits for its own. */
+        const previous = new Set(parts);
+        const current = [...joined];
+        for (const [at, j] of current) {
+          const owner = j.rides ?? j;
+          if (!previous.has(owner)) continue;
+          if (!j.stop.signal.aborted && !owner.wake && reaches(asked, j.ask, member)) {
+            states.set({ ...now, at });
+          }
         }
       };
       /** Whether `stand` reaches a part in use. A window reaches only itself (ADR 0139 2). */
       const reaches = (asked: Ask, part: Ask, member?: boolean) =>
         shares(asked, part) && (member || asked.window || holds(asked, part.part));
       /** Whether a part in use, or a given part not yet read, holds a member: a leave keeps it. */
-      const stays = (member: Data.Key) =>
-        [...joined.values()].some((j) => holds(j.ask, member)) ||
-        [...seeded.values()].some((s) => holds(s, member));
+      const keeps = (ask: Ask, member: Data.Key, leaving = false) =>
+        (leaving || !ask.window) && holds(ask, member);
+      const stays = (member: Data.Key, leaving = false) => {
+        for (const { ask } of joined.values()) if (keeps(ask, member)) return true;
+        for (const seed of seeded.values()) {
+          if (keeps(seed, member, leaving)) return true;
+        }
+        return false;
+      };
 
       const pending = new Set<Asking>();
       const keyOf = def.made[key]!.keyed!.key;
@@ -675,7 +688,15 @@ const steps = resource({
        * goes to `board.faults`. */
       const ask = (asked: Ask, taken?: Taken): Promise<void> => {
         const entry: Asking = { at: partSlot(key, asked), ask: asked, later: [] };
-        for (const p of pending) if (shares(p.ask, asked)) p.later.push(entry);
+        /** A pending ask for this slot will itself wait for its successor (ADR 0137 d3). */
+        for (const p of pending) {
+          if (
+            shares(p.ask, asked) &&
+            !p.later.some((l) => pending.has(l) && holds(l.ask, asked.part))
+          ) {
+            p.later.push(entry);
+          }
+        }
         pending.add(entry);
         entry.done = settle(entry, taken);
         return entry.done;
@@ -693,7 +714,7 @@ const steps = resource({
         const owner = every ? joined.get(entry.at) : undefined;
         if (owner) owner.load = entry;
 
-        const { read, part } = entry.ask;
+        const { read, part, window } = entry.ask;
         const newer = (k: Data.Key) => entry.later.some((l) => holds(l.ask, k));
         // A signal's ask runs under the reader's process span, which links the pass's send span.
         const got = await Promise.resolve()
@@ -706,14 +727,16 @@ const steps = resource({
           )
           .then(
             (members) => () => {
-              const fresh = (members as readonly unknown[]).filter((m) => !newer(keyOf(m)));
-              cell.answer(read, part, fresh, newer, entry.ask.window);
+              /** A narrower reader can outlive the part that asked for these rows. */
+              const skip = joined.has(entry.at) ? newer : (k: Data.Key) => newer(k) || !stays(k);
+              const fresh = (members as readonly unknown[]).filter((m) => !skip(keyOf(m)));
+              cell.answer(read, part, fresh, window ? stays : skip, window);
             },
             (error: unknown) => ({ error }),
           );
         pending.delete(entry);
         if (!signal.aborted && !newer(part)) {
-          const parts = [...joined.values()].filter((j) => narrowed(j.ask, part));
+          const parts = [...joined.values()].filter((j) => shares(j.ask, entry.ask));
           if (parts.length) apply(entry, got, parts);
         }
 
@@ -749,7 +772,7 @@ const steps = resource({
           if (parked) return;
           got();
           mark(key, null);
-          stand(asked, { status: "ready" });
+          stand(asked, { status: "ready" }, parts);
         } catch (error) {
           const fault = def.wire.fault.is(error)
             ? error
@@ -758,7 +781,7 @@ const steps = resource({
 
           if (parked) parts.forEach((j) => j.wake?.());
           mark(key, fault);
-          stand(asked, { status: "fault", fault }, true);
+          stand(asked, { status: "fault", fault }, parts, true);
         }
       };
 
@@ -828,7 +851,7 @@ const steps = resource({
             if (signal.aborted) break;
             const fault = faultOf(def, key, error, log);
             mark(key, fault);
-            stand(part.ask, { status: "fault", fault });
+            stand(part.ask, { status: "fault", fault }, joined.values());
             heard();
 
             // Only a broken link heals by itself. Any other fault is the server's answer, and the
@@ -903,7 +926,9 @@ const steps = resource({
             r.rides = coverOf(r.ask);
             if (!r.rides) own(r);
           }
-          if (!signal.aborted) cell.answer(read, part, [], stays, window);
+          if (!signal.aborted) {
+            cell.answer(read, part, undefined, (member) => stays(member, true), window);
+          }
         };
       };
       cell.listen(use);

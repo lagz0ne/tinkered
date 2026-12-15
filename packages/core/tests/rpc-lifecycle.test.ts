@@ -1,3 +1,5 @@
+import { getEventListeners, once } from "node:events";
+
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
@@ -76,6 +78,23 @@ async function pair(server: Config, client: Config, observe?: Observe.Config) {
   );
 
   return { server: impl, client: callers };
+}
+
+function createLiveTicks() {
+  let ended = false;
+  const tick = operation({
+    label: "live.tick",
+    input: z.null(),
+    depends: { out: channel.required },
+    run: async ({ out }) => {
+      out.send(1);
+      if (!out.closed.aborted) await once(out.closed, "abort");
+      ended = true;
+    },
+  });
+
+  const stop = new AbortController();
+  return { implement: { ...here, tick }, ended: () => ended, stop };
 }
 
 const failure = (error: unknown) => (api.fault.is(error) ? [error.fault, error.payload] : null);
@@ -612,6 +631,55 @@ test("L16: a throw from onFinish is the caller's throw here, and failed over the
   );
   expect(failure(there)).toEqual(["failed", {}]);
 });
+
+test.each(["local", "memory"])(
+  "%s stream stops when the caller's onFinish throws before it gets the reader",
+  async (side) => {
+    const { implement, ended, stop } = createLiveTicks();
+    const error = new Error("finish broke");
+    const finish = operation({
+      label: "finish.breaks",
+      input: hook.finish,
+      run: () => {
+        throw error;
+      },
+    });
+    const { server, client } = await pair(
+      { implement, onFinish: side === "local" ? [finish] : [] },
+      { remote: memory.client, onFinish: [finish] },
+    );
+    closers.push(() => stop.abort());
+    const caller = side === "local" ? server : client;
+
+    const call = caller.run(api.tick, { input: null, signal: stop.signal });
+
+    await expect(call).rejects.toBe(error);
+    await expect.poll(ended).toBe(true);
+    expect(stop.signal.aborted).toBe(false);
+    expect(getEventListeners(stop.signal, "abort")).toHaveLength(0);
+  },
+);
+
+test.each(["local", "memory"])(
+  "closing a session ends its %s stream while the caller's signal stays live",
+  async (side) => {
+    const { implement, ended, stop } = createLiveTicks();
+    const { server, client } = await pair({ implement }, { remote: memory.client });
+    const session = (side === "local" ? server : client).createSession();
+    closers.push(() => stop.abort());
+    const stream = await session.run(api.tick, { input: null, signal: stop.signal });
+    const reader = stream[Symbol.asyncIterator]();
+    closers.push(() => reader.return?.());
+    await reader.next();
+
+    const closing = session.close();
+
+    await expect.poll(ended).toBe(true);
+    await closing;
+    expect(stop.signal.aborted).toBe(false);
+    expect(getEventListeners(stop.signal, "abort")).toHaveLength(0);
+  },
+);
 
 test("L17: an implement retry runs the work in a fresh layer: one rollback, then a commit", async () => {
   const ends: string[] = [];

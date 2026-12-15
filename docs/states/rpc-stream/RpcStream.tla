@@ -16,14 +16,16 @@ EXTENDS Naturals
    the call answers. Fetch = TRUE: ADR 0169, the fetch rule: a stream call
    opens no child session; the signal stops the stream, the tags bind its
    run. *)
-CONSTANTS MaxPush, Fetch
+(* Release = FALSE models the two paths on 699718ad.
+   Release = TRUE models runKey closing the stream on either exit. *)
+CONSTANTS MaxPush, Fetch, Release
 
 VARIABLES
   path,      \* remote or here
   hasSignal, \* the caller passed a signal
   hasTags,   \* the caller passed tags
-  call,      \* pending (no iterable yet) or answered
-  src,       \* the op: running, done (returned), closed (its channel closed)
+  call,      \* pending (no iterable yet), answered, or failed in onFinish
+  src,       \* the op: running, done, closed, or listening (only its signal listener survived)
   q,         \* values sent and not read yet
   pushed,    \* values sent so far
   endWith,   \* how the stream ends after its values: clean, link, failed, abort
@@ -31,7 +33,7 @@ VARIABLES
   got,       \* what the reader's loop got at its end: none, clean, link, failed, abort
   signal,    \* live or aborted
   link,      \* up or closed (remote only)
-  cutBy      \* ghost: what stopped the op first: none, op, break, signal, link
+  cutBy      \* ghost: first stop or attempted stop, including owner and finish
 
 vars == <<path, hasSignal, hasTags, call, src, q, pushed, endWith, reader, got, signal, link, cutBy>>
 
@@ -41,7 +43,8 @@ Init ==
   /\ endWith = "clean" /\ reader = "none" /\ got = "none"
   /\ signal = "live" /\ link = "up" /\ cutBy = "none"
 
-Reading == reader \in {"none", "reading"}
+Dropped == cutBy \in {"owner", "finish"}
+Reading == ~Dropped /\ reader \in {"none", "reading"}
 
 (* A signal or tags give the call its own child session (ADR 0038, 0090),
    unless Fetch (ADR 0169 d1). *)
@@ -60,11 +63,13 @@ CallAnswers ==
   /\ UNCHANGED <<path, hasSignal, hasTags, q, pushed, endWith, reader, got, signal, link>>
 
 OpSends ==
+  /\ ~Dropped
   /\ src = "running" /\ pushed < MaxPush
   /\ q' = q + 1 /\ pushed' = pushed + 1
   /\ UNCHANGED <<path, hasSignal, hasTags, call, src, endWith, reader, got, signal, link, cutBy>>
 
 OpEnds ==
+  /\ ~Dropped
   /\ src = "running"
   /\ src' = "done" /\ cutBy' = "op"
   /\ UNCHANGED <<path, hasSignal, hasTags, call, q, pushed, endWith, reader, got, signal, link>>
@@ -97,6 +102,7 @@ ReaderBreaks ==
    signal aborts the stream's leave, as a break does: the channel closes and
    the op ends; the watch's catch sees the leave and ends clean. *)
 SignalAborts ==
+  /\ ~Dropped
   /\ hasSignal /\ signal = "live"
   /\ signal' = "aborted"
   /\ src' = IF src = "running" THEN "closed" ELSE src
@@ -109,6 +115,7 @@ SignalAborts ==
 (* memory open 265: the server goes away; the open ends as `gone`, a link
    fault, pushed last (watchOver 177). *)
 LinkCloses ==
+  /\ ~Dropped
   /\ path = "remote" /\ link = "up"
   /\ link' = "closed"
   /\ src' = IF src = "running" THEN "closed" ELSE src
@@ -116,12 +123,30 @@ LinkCloses ==
   /\ cutBy' = IF src = "running" THEN "link" ELSE cutBy
   /\ UNCHANGED <<path, hasSignal, hasTags, call, q, pushed, reader, got, signal>>
 
+(* Observe the point where the caller loses the stream. In both paths
+   the caller's signal stays live and the reader takes no further step.
+   Before the fix, owner close stopped a remote watch but left its signal
+   listener. A local op waiting on its channel kept running. *)
+OwnerCloses ==
+  /\ ~Dropped
+  /\ Fetch /\ hasSignal /\ reader = "reading" /\ src = "running"
+  /\ cutBy' = "owner"
+  /\ src' = IF Release THEN "closed" ELSE IF path = "remote" THEN "listening" ELSE "running"
+  /\ UNCHANGED <<path, hasSignal, hasTags, call, q, pushed, endWith, reader, got, signal, link>>
+
+(* The caller's onFinish throws after the op starts. No reader can break. *)
+FinishThrows ==
+  /\ Fetch /\ hasSignal /\ call = "pending" /\ src = "running"
+  /\ cutBy' = "finish" /\ call' = "failed"
+  /\ src' = IF Release THEN "closed" ELSE "running"
+  /\ UNCHANGED <<path, hasSignal, hasTags, q, pushed, endWith, reader, got, signal, link>>
+
 Finished == reader \in {"ended", "threw", "left"}
-Done == Finished /\ UNCHANGED vars
+Done == (Dropped \/ Finished) /\ UNCHANGED vars
 
 Next ==
   \/ CallAnswers \/ OpSends \/ OpEnds \/ ReaderGetsValue \/ ReaderLoopEnds
-  \/ ReaderBreaks \/ SignalAborts \/ LinkCloses \/ Done
+  \/ ReaderBreaks \/ SignalAborts \/ LinkCloses \/ OwnerCloses \/ FinishThrows \/ Done
 
 Spec == Init /\ [][Next]_vars
 
@@ -158,4 +183,12 @@ AnswerKeepsStream == cutBy # "answer"
    the loop ends clean (ADR 0133 d1: a cancellation). *)
 SignalEndsClean ==
   (cutBy = "signal" /\ reader \in {"ended", "threw"}) => got = "clean"
+
+(* ADR 0169 d1, d5 and ADR 0028: a forced owner close stops its work.
+   The caller need not abort its signal or take another step. *)
+OwnerReleasesStream == cutBy = "owner" => src = "closed"
+
+(* ADR 0133 d4 and ADR 0169 d5: no reader remains to own the stream or
+   its listener when a hook fails before handing over the reader. *)
+FailedCallReleasesStream == cutBy = "finish" => src = "closed"
 =============================================================================

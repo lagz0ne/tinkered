@@ -521,3 +521,26 @@ test("a read without a watch still builds when its source settles", async () => 
 
   expect(steps).toEqual(["build", "end"]);
 });
+
+test("a held read after the last stop shares its new build with the next reader", async () => {
+  const scope = createScope();
+  const ends: object[] = [];
+  const unit = resource({
+    label: "life.again",
+    config: {},
+    factory: (_, { defer }) => {
+      const value = {};
+      defer(() => void ends.push(value));
+      return value;
+    },
+  });
+  const held = scope.resolve(unit);
+  held.watch(() => undefined)();
+
+  const next = held.get();
+  const same = scope.resolve(unit).get();
+  await scope.close();
+
+  expect(same).toBe(next);
+  expect(ends).toHaveLength(2);
+});

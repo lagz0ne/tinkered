@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vite-plus/test";
 
-import { createScope, data, isError, remoteData, type Scope } from "@/main";
+import { createScope, data, isError, remoteData, resource, type Scope } from "@/main";
 
 /** Bun exposes its own collector. Node needs the flag before creating a context. */
 const bun = (globalThis as { Bun?: { gc(force: boolean): void } }).Bun;
@@ -131,3 +131,34 @@ test("closing the session on the first pending status still releases the part", 
 
   expect(after).toBeUndefined();
 });
+
+test.each(["stopped", "closed"])(
+  "a pending source lets go of %s readers before it settles",
+  async (mode) => {
+    const scope = createScope();
+    const gate = Promise.withResolvers<number>();
+    const slow = resource({ label: "watch.gate", factory: () => gate.promise });
+    const item = resource({
+      label: "watch.held",
+      config: {},
+      depends: { slow },
+      factory: ({ slow }) => slow,
+    });
+    const read = async () => {
+      const child = scope.createSession();
+      const reader = child.resolve(item);
+      const stop = reader.watch(() => undefined);
+      if (mode === "stopped") stop();
+      else await child.close();
+      return new WeakRef(reader);
+    };
+    const old = await Promise.all(Array.from({ length: 8 }, read));
+    await turn();
+    gc();
+
+    const kept = old.filter((ref) => ref.deref()).length;
+    gate.resolve(1);
+    await scope.close();
+    expect(kept).toBe(0);
+  },
+);

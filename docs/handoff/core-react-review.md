@@ -69,3 +69,10 @@ Build the site after the packages.
 Check the installed versions before a run and in the sorted results.
 Use a test clock for page checks.
 Use the queue for speed claims.
+
+## Repeat the performance review
+
+Duke asked for more rounds until the review finds no high issue.
+Follow the [review card](../roadmap/sweep/TODO.md).
+Recheck retained values and repeated work on built Core and React.
+Keep the public API and the size caps.

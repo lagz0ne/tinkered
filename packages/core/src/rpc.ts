@@ -218,14 +218,20 @@ const steps = resource({
       start: (push: (r: Reply) => void) => Promise<unknown>,
       parse: (v: unknown) => T,
       onFault: (r: Failed) => unknown,
-      end?: (reason?: unknown) => void,
+      leave: AbortController,
     ) => {
       const queue: Reply[] = [];
       let wake = () => {};
       let done = false;
       let meta: Record<string, string> | undefined;
       let stopped = false;
-      const ended = start((r) => (queue.push(r), wake())).finally(() => ((done = true), wake()));
+      const ended = start((r) => (queue.push(r), wake())).finally(() => {
+        done = true;
+        leave.abort();
+        wake();
+      });
+      /** The worker can fail before the reader reaches its first item. */
+      void ended.catch(() => undefined);
 
       return {
         get meta() {
@@ -234,8 +240,7 @@ const steps = resource({
         /** Leaves the stream from outside the loop, as a break does from inside. */
         stop(reason?: unknown) {
           stopped = true;
-          void ended.catch(() => undefined); // a left stream's own end is no one's error
-          end?.(reason);
+          leave.abort(reason);
           wake();
         },
         async *[Symbol.asyncIterator]() {
@@ -251,25 +256,10 @@ const steps = resource({
               else await new Promise<void>((r) => (wake = r));
             }
           } finally {
-            void ended.catch(() => undefined); // the reader may leave first: its end is no error
-            end?.();
+            leave.abort();
           }
         },
       };
-    };
-
-    /**
-     * A stream's leave (ADR 0169): the reader's break or `stop()` aborts it, and so does the
-     * caller's signal, as a fetch signal stops the body. A signal that already aborted starts
-     * nothing: the stream's run would wait on a `closed` that aborted before it looked. The
-     * listener goes when the reader leaves.
-     */
-    const leaving = (signal: AbortSignal | undefined) => {
-      const leave = new AbortController();
-      const stop = () => leave.abort(signal?.reason);
-      if (signal?.aborted) stop();
-      signal?.addEventListener("abort", stop, { once: true, signal: leave.signal });
-      return leave;
     };
 
     /**
@@ -345,16 +335,30 @@ const steps = resource({
       return input.value;
     };
 
-    /** remote: the key goes through the lifecycle's hooks, then the protocol. A fault throws, branded. */
-    const sendKey = (def: Def, event: Event, key: string, remote: Remote) => {
-      const { call: invocation, run, config, log, obs } = event;
-      const traceId = obs.span?.traceId;
+    /** Detach from both long-lived signals when any party leaves (ADR 0133 d4). */
+    const leaving = (owner: AbortSignal, caller?: AbortSignal) => {
+      const leave = new AbortController();
+      for (const source of [owner, caller]) {
+        if (source?.aborted) leave.abort(source.reason);
+        source?.addEventListener("abort", () => leave.abort(source.reason), {
+          once: true,
+          signal: leave.signal,
+        });
+      }
+      return leave;
+    };
+
+    /** A key's call runs the same hooks here and over a backend. Only the work differs. */
+    const runKey = (def: Def, event: Event, key: string, entry: unknown, remote?: Remote) => {
+      const { call: invocation, run, config } = event;
+      const log = remote && event.log;
+      const traceId = event.obs.span?.traceId;
       const contract = def.contracts[key]!;
       const input = inputOf(def, event, key);
+      let leave: AbortController | undefined;
       const reply = (contract.mode ?? "reply") === "reply";
-      const watch = remote.watch;
       const faulted = (r: Failed, execution?: string) => {
-        if (r.kind !== "refused") {
+        if (log && r.kind !== "refused") {
           log.warn(`${def.name} fault`, { address: key, fault: r.kind, execution });
         }
         return def.fault.make(key, r.kind, r.payload, traceId, execution);
@@ -363,15 +367,23 @@ const steps = resource({
       return flow
         .runHooks(
           run as never,
-          flow.hooksOf(config, undefined),
+          flow.hooksOf(config, entry),
           key,
           input,
           {},
           async (meta, tags) => {
             const bind = tags.length ? { tags } : {};
             const signal = invocation?.signal;
+
             if (reply) {
-              // The call's execution id (ADR 0147): the ref of its fault, on both sides.
+              if (!remote) {
+                return run(
+                  flow.runOf(entry) as Operation.Handle<unknown, unknown>,
+                  { input, signal: event.signal, ...bind },
+                  work,
+                );
+              }
+
               const id = event.random.uuid();
               const out = { ...split(def, key, input), meta, execution: id };
               const answer = await run(remote.call, { input: out, signal, ...bind }, sent);
@@ -379,88 +391,51 @@ const steps = resource({
               return answer.value;
             }
 
-            const leave = leaving(signal);
+            /** The caller, owner and reader can each end the stream (ADR 0169). */
+            leave = leaving(event.signal, signal);
+            const closed = leave.signal;
             return pull(
-              (push) =>
-                Promise.resolve(
-                  run(
-                    watch,
-                    {
-                      input: { address: key, value: input, meta, push },
-                      signal: leave.signal,
-                      ...bind,
-                    },
+              async (push) => {
+                if (closed.aborted) return;
+                try {
+                  if (!remote) {
+                    const out = channel({ send: sendOf(push, contract.output), closed });
+                    return await run(
+                      flow.runOf(entry) as Operation.Handle<unknown, unknown>,
+                      { input, tags: [...tags, out] },
+                      work,
+                    );
+                  }
+                  return await run(
+                    remote.watch!,
+                    { input: { address: key, value: input, meta, push }, signal: closed, ...bind },
                     sent,
-                  ),
-                ).catch((error: unknown) => {
-                  // A lost link is a pushed fault. A leave or the call's own stop (ADR 0133 d1)
-                  // ends it clean. Any other throw is a bug (ADR 0141): `failed`, never `link`.
-                  if (def.fault.is(error)) throw error;
-                  if (leave.signal.aborted || event.signal.aborted) return;
-                  log.error(`${def.name} bug`, { address: key, cause: String(error) });
+                  );
+                } catch (error) {
+                  if (closed.aborted) return;
+                  if (!remote || def.fault.is(error)) throw error;
+                  event.log.error(`${def.name} bug`, { address: key, cause: String(error) });
                   throw faulted({ ok: false, kind: "failed", payload: { side: "client" } });
-                }),
-              (v) => parse(contract.output, v),
-              faulted,
-              (reason) => leave.abort(reason),
-            );
-          },
-          {
-            reply,
-            tags: streamTags(reply, invocation),
-            signal: invocation?.signal,
-            shape: contract.output,
-            kind: kindOf(def),
-          },
-        )
-        .then(unrefused(def, key, traceId));
-    };
-
-    /** implement: the key runs here, through the capsule's hooks and its entry, then the app's op. */
-    const runHere = (def: Def, event: Event, key: string, entry: unknown) => {
-      const { call: invocation, run, config, obs } = event;
-      const traceId = obs.span?.traceId;
-      const contract = def.contracts[key]!;
-      const input = inputOf(def, event, key);
-      const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
-      const reply = (contract.mode ?? "reply") === "reply";
-
-      return flow
-        .runHooks(
-          run as never,
-          flow.hooksOf(config, entry),
-          key,
-          input,
-          {},
-          async (_, tags) => {
-            if (reply) {
-              // Its own layer, as on the server: a transaction ends with this run's result.
-              const ask = { input, signal: event.signal, ...(tags.length ? { tags } : {}) };
-              return run(implementation, ask, work);
-            }
-
-            // A stream: the op sends into a queue; leaving the for-await closes the channel.
-            const leave = leaving(invocation?.signal);
-            return pull(
-              (push) => {
-                if (leave.signal.aborted) return Promise.resolve();
-                const out = channel({ send: sendOf(push, contract.output), closed: leave.signal });
-                return Promise.resolve(run(implementation, { input, tags: [...tags, out] }, work));
+                }
               },
-              (v) => v,
-              (r) => def.fault.make(key, r.kind, r.payload, traceId),
-              () => leave.abort(),
+              (v) => (remote ? parse(contract.output, v) : v),
+              faulted,
+              leave,
             );
           },
           {
             reply,
             tags: streamTags(reply, invocation),
-            signal: event.signal,
+            signal: remote ? invocation?.signal : event.signal,
             shape: contract.output,
-            kind: "failed",
+            kind: remote ? kindOf(def) : "failed",
           },
         )
-        .then(unrefused(def, key, traceId));
+        .then(unrefused(def, key, traceId), (error: unknown) => {
+          /** A failed finish hook leaves no reader to stop the worker. */
+          leave?.abort();
+          throw error;
+        });
     };
 
     /** A throw is `failed`, whatever it carries: its kind is never read. The cause stays here, whole. */
@@ -591,7 +566,7 @@ const steps = resource({
         );
     };
 
-    return { check, sendKey, runHere, serve };
+    return { check, runKey, serve };
   },
 });
 
@@ -745,15 +720,15 @@ export function rpc<const C extends Contracts>(
       run(event) {
         const key = keyOf.get(event.target);
         const s = event.load(own, held).get()!;
-        if (key === undefined) return s.serve(def, event as unknown as Event);
-        const { remote, implement } = event.config;
+        const call = event as Event;
+        if (key === undefined) return s.serve(def, call);
+
+        const { remote, implement } = call.config;
         const entry = implement.present ? implement.value[key] : undefined;
 
-        // A key answers with a promise, so a throw before it rejects it, as Web IDL does (#102).
+        /** A throw before a key answers rejects its promise, as Web IDL does (#102). */
         try {
-          return remote.present
-            ? s.sendKey(def, event as unknown as Event, key, remote.value)
-            : s.runHere(def, event as unknown as Event, key, entry);
+          return s.runKey(def, call, key, entry, remote.present ? remote.value : undefined);
         } catch (error) {
           return Promise.reject(error);
         }
