@@ -39,3 +39,10 @@ Check the public cases before and after each fix.
 Duke requested all five fixes on 2026-12-15.
 Read [the checks](../roadmap/five-fixes/PROGRESS.md).
 Keep the performance trials local.
+
+## Three more fixes
+
+Duke asked to fix the three measured cases on 2026-12-15.
+Read [the card](../roadmap/three-fixes/TODO.md).
+Keep the public API and both size limits.
+Check lines in the built files before and after the change.

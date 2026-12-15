@@ -54,7 +54,7 @@ export async function filters(n, rows, repeat) {
   return { what: "filters", n, rows, repeat, open, replaced };
 }
 
-async function requests() {
+export async function requests() {
   await count([]);
   const { snapshot, nodes, edges, strings } = JSON.parse(await text(getHeapSnapshot()));
   const { node_fields: n, edge_fields: e, edge_types: k } = snapshot.meta;
@@ -145,10 +145,11 @@ export async function overdue(held) {
   return { what: "old load", held, steps, finished, stopped, released };
 }
 
-console.log(
-  JSON.stringify({
-    entry: await leave(128, true),
-    miss: await filters(128, 1, false),
-    poll: await overdue(true),
-  }),
-);
+if (import.meta.main)
+  console.log(
+    JSON.stringify({
+      entry: await leave(128, true),
+      miss: await filters(128, 1, false),
+      poll: await overdue(true),
+    }),
+  );
