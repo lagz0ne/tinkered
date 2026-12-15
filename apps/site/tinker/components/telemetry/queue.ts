@@ -51,6 +51,8 @@ export const queue = resource({
     const taken = new Set<Telemetry.Record>();
     /** The bytes of the records in `taken`. */
     let takenBytes = 0;
+    /** What a hide still owes: the records no request held at the hide (ADR 0206 d3, d4). */
+    let owed = 0;
     const stopTimer = new AbortController();
     const stopRequests = new AbortController();
     let state: "open" | "closing" | "closed" = "open";
@@ -206,6 +208,7 @@ export const queue = resource({
           taken.add(record);
           takenBytes += record.bytes;
         }
+        owed = Math.max(owed - retained.length, 0);
         return retained;
       },
       /** A full batch waits beside the records in a request: 64 records, or the byte limit. */
@@ -228,6 +231,7 @@ export const queue = resource({
       hidden() {
         if (state !== "open" || owned.waiting() || records.length === taken.size) return;
 
+        owed = records.length - taken.size;
         pending ??= owned.loop(true, freeFirst);
         second ??= owned.loop(true, freeSecond);
       },
@@ -241,20 +245,21 @@ export const queue = resource({
           }
         });
       },
-      /**
-       * Sends a batch, then the next at once while `all` holds, a full batch waits in a tab
-       * (ADR 0206 d2), or a burst filled a server side's batch.
-       */
+      /** Sends a batch, then the next ones at once while `more` says so. */
       async drain(all: boolean) {
         do {
           owned.flushConsole();
           if (records.length === taken.size || stopRequests.signal.aborted) return;
           await owned.sendBatch();
-        } while (
-          records.length > taken.size &&
-          !failed &&
-          (all || (browser ? owned.full() : draining))
-        );
+        } while (records.length > taken.size && !failed && owned.more(all));
+      },
+      /**
+       * A next send starts at once while a hide's loop is owed records, as OTel's `_flushAll`
+       * counts its batches at the call; a full batch waits in a tab (ADR 0206 d2); or a burst
+       * filled a server side's batch. A record queued after a hide waits like any other.
+       */
+      more(all: boolean) {
+        return (all && owed > 0) || (browser ? owned.full() : draining);
       },
       async sendBatch() {
         const retained = owned.takeBatch();

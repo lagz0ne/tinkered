@@ -297,6 +297,36 @@ test("tab: a hide on an empty queue sends nothing; the next timer tick and the n
   await app.close();
 });
 
+test("tab: a hide sends what it holds then; records queued after it wait for the timer, and a later hide sends them (ADR 0206 d3, d4)", async () => {
+  reply = "held";
+  const { app, clock } = await open();
+  await spans(app, 192);
+
+  fire();
+  await spans(app, 10);
+  for (const post of posts) post.answer(202);
+  await spans(app, 10);
+  for (const post of posts) post.answer(202);
+  await spans(app, 0);
+  const hidden = sizes();
+  reply = 202;
+  clock.advance(4999);
+  await spans(app, 0);
+  const at4999 = sizes().length;
+  clock.advance(1);
+  await spans(app, 0);
+  await spans(app, 10);
+  fire();
+  await spans(app, 0);
+
+  expect({ hidden, at4999, after: sizes().slice(3) }).toEqual({
+    hidden: [64, 64, 64],
+    at4999: 3,
+    after: [20, 10],
+  });
+  await app.close();
+});
+
 test("tab: with a hide's second request out and the first loop ended, one new span starts no request; 64 untaken records do (ADR 0206 d2)", async () => {
   reply = "held";
   const { app } = await open();
