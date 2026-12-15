@@ -51,7 +51,10 @@ The app builds the issue editor with them.
 
 ## In flight
 
-Use `../tinkered-ui-v1` for the binding trial.
+Use `../tinkered-ui-v1` for the UI branch.
+The board holds the Done card for the five fixes.
+Carry it with the next UI push after the Core hold ends.
+Check the ledger for the hold before pushing.
 See the ledger for checks still running.
 
 In the ledger:
@@ -72,11 +75,13 @@ mission road tinkered/ui-v1
    Its code and storage stay out of the package.
    The editor writer stopped before package code.
    Duke chose to try bindings first on 2026-12-15.
-   Read proposed ADR 0208.
-   The trial used existing Tinker units.
-   A form and a toolbar shared one action.
-   No Form API or new server route shipped.
-   Read the probe in the package plan.
+   Later that day Duke asked for whole capsules.
+   Start with a business task.
+   Give it a default view and a server half.
+   Read "Whole capsule trial" in the package plan.
+   The demo used one review queue twice.
+   It did not prove two separate package APIs.
+   Hold proposed ADR 0208.
    Keep the editor model as an example only.
    Do not edit the template without Duke.
 3. Use a Core release with the new names
@@ -86,8 +91,10 @@ mission road tinkered/ui-v1
 ## Waiting on the human
 
 ADR 0209 describes only the example.
-ADR 0208 proposes the action and field bindings.
-The old Form proposal is retired.
+Should v1 prove a Form and a DataTable together?
+The mission page limits v1 to one component.
+Wait for Duke before changing that scope.
+Keep field and action inside the trial for now.
 The Tailwind class decision is separate.
 Wait for Duke before building that API.
 The template and first publish still need Duke.
@@ -181,5 +188,6 @@ Keep the card in Review until the run passes.
 ## Start here
 
 1. `mission road tinkered/ui-v1`.
-2. `docs/roadmap/ui-v1/RESEARCH.md`, the part
-   "Open, with a pick for each".
+2. `docs/roadmap/ui-v1/PROGRESS.md`, the part
+   "Whole capsule trial".
+3. Check the mission page before package work.

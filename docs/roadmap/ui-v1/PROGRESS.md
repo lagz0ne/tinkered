@@ -241,6 +241,63 @@ Use its public reads and ops.
 Keep the issue editor in the app as an example.
 There is no new Form API in this trial.
 
+## Whole capsule trial
+
+On 2026-12-15 Duke asked for a business task
+that works from the screen through the server.
+The view is one part of a capsule.
+Hold the request to accept ADR 0208.
+
+[Liveblocks Comments](https://liveblocks.io/docs/products/comments)
+ships a working feature with views, hooks and parts.
+Start with a result the user can see.
+Let an app replace a part when a real case needs it.
+
+We tried one review queue in two cases.
+
+- A purchase of $500 or more needs a quote
+  reference and goes to Finance.
+  Raise the limit to $1,000.
+  The same $750 request now goes to a manager.
+  It needs no quote.
+- More than five days off needs the name of
+  the person who covers the work.
+  HR reviews it.
+  A manager reviews a shorter request.
+
+The two cases use one form and one table.
+The same rule selects the extra field and the reviewer.
+The server checks the rule on every submit.
+It checks the actor again on each decision.
+A return needs a reason.
+The requester sees that reason.
+
+The trial ran on Core 0.47.2.
+A server scope and separate tabs used `memory`.
+Eight tests passed without a browser.
+They include two reviews at once, a wrong role,
+a missing field and an attempt to approve one's own request.
+The browser check covered both limits and both cases.
+It also ran the leave example at 390 pixels.
+A clean build from the source archive gave the same HTML.
+
+The demo uses test identities and one shared team.
+It has no real login or lasting store.
+Both forms have the same shape.
+The server and tabs run in one page.
+This checks one review queue.
+It does not yet show that the form and table
+can each work alone.
+
+My pick for the next proof needs Duke.
+Try Form and DataTable as two whole capsules.
+Use the form for intake with no review.
+Use the table to read records with no form.
+Then join them in the review queue.
+Keep the review rules in the example.
+This changes the one component limit on the mission page.
+No package API changed.
+
 ## Binding trial
 
 The app supplied a title, an edit op and a save op.

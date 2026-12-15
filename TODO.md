@@ -156,14 +156,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
-- **ui/bindings** — Mission `ui-v1`, ADR 0200.
-  The `ui-v1` lead owns this card.
-  The [binding trial](docs/roadmap/ui-v1/PROGRESS.md#binding-trial) passed.
-  A form and a toolbar shared one call.
-  Five tests passed without a browser.
-  Next, Duke decides on proposed ADR 0208.
-  Then test the bindings through the private package.
-  Verify one pending call across views and separate scopes.
+- **ui/capsules**. The ui-v1 lead owns this card.
+  The [review queue trial](docs/roadmap/ui-v1/PROGRESS.md#whole-capsule-trial)
+  passed eight tests and the browser check.
+  Next, Duke decides if v1 can cover Form and DataTable together.
+  Hold the public bindings in ADR 0208.
+  Verify each capsule alone and both in one task.
 
 ## Parked
 
