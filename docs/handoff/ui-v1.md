@@ -74,7 +74,13 @@ The extra field checks ran only in a scratch copy.
 Read [Tasks in clouds](../roadmap/ui-v1/PROGRESS.md#tasks-in-clouds).
 See the clouds leg for the runnable archive.
 A slash in an action key exposed a wrong-target bug in the draft.
-Keep worklist as a local name while we try nested form addresses.
+The [worklist trial](../roadmap/ui-v1/nested/README.md)
+fixes this with a row id and an action.
+Use that copy for the next view.
+The three apps share one package.
+Only the cloud app draws its own view.
+Proposed ADR 0210 decisions 6 to 8 record the rules.
+Review the disconnect and read timeout limits before release.
 Keep the split proof receipt 65417df4 for the next shared push.
 The screen and form address decisions stay open.
 Check the ledger for any new push hold.
@@ -102,7 +108,7 @@ mission road tinkered/ui-v1
    Form, collection and action work together.
    Prove the parts alone before freezing exports.
    Keep Retry reachable after a row closes.
-   Share the filter before swapping views.
+   Keep the shared filter when swapping views.
    Read "Capsule scope with Fable" in the package plan.
    The checked app replaces the first demo.
    The first demo missed the plain function rule.
@@ -155,6 +161,18 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Restore and check the nested trial.
+
+```sh
+cd docs/roadmap/ui-v1/nested
+out=$(bash materialize.sh)
+cd "$out"
+vp install --frozen-lockfile
+bash prove-both.sh
+```
+
+See its README for the two browser hosts.
 
 Read the sample app with no browser.
 

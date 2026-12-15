@@ -135,22 +135,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/view-parts**. The ui-v1 lead owns this private trial.
-  Check what an agent can see without a browser.
-  Compare the scope with the default view on both sides of a failure.
-  Try the intake and the list on separate screens.
-  Verify both use the same state and the same submit part name.
-  Keep retry feedback visible and the public API open.
-  Stress the same package with the cloud canvas in a private copy.
-  Verify grouped moves, nested edits and conflicts in two tabs.
-  Compare the shared worker with a WebSocket server.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **ui/view-parts**. The ui-v1 lead owns this private trial.
+  The [nested worklist](docs/roadmap/ui-v1/nested/README.md)
+  uses one kit for purchases, repair and the canvas.
+  A fresh copy passed 82 tests and all four CLI checks.
+  Two tabs passed on both hosts, including a lost reply.
+  The address check reached 1,072 states with no breaks.
+  Next, Duke reviews proposed ADR 0210 before package work.
 
 - **ui/retry-view**. The [retry trial](docs/roadmap/ui-v1/retry/README.md)
   keeps Retry and the answer after the row closes.

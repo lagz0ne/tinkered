@@ -482,7 +482,7 @@ A nested create, edit and delete updated the other tab.
 Each host starts with its own temporary copy.
 The trial has no sign-in or durable store.
 
-What the package cannot do yet:
+Limits in the first cloud trial:
 
 - Two installs in one scope give `DuplicateCapsule`.
   There is one create draft.
@@ -501,6 +501,53 @@ Try a structured form address before freezing the API.
 Keep the list instance, item id and action separate.
 The app decides which field a drop can change.
 The view decides how to animate it.
+
+## Nested worklist
+
+Private fix trial, 2026-12-15.
+See the [source and checks](nested/README.md).
+Duke asked us to test the limits and fix what we found.
+Fable and the lead chose one kit called `worklist`.
+Form, collection and action are its three parts.
+The views and the inspector use the same list filter.
+The canvas has its own view and a board read for agents.
+
+The first test sent the wrong row when the two pairs above collided.
+A new drag also repeated a lost move.
+Edit and move could both write the same version.
+The trial now keys the form by id and action.
+A parent id belongs only on create.
+Moving a row keeps its key.
+The kit keeps the exact command for Retry.
+A pending or unknown write blocks a second write on that row.
+Two rows can still save together.
+
+Review found that closing a draft could hide a version change.
+The second tab saw the old draft replace its new title.
+Selection now keeps the old version.
+The canvas stops Save and Delete and offers Use latest.
+That button replaces the draft with the saved task.
+Fable also found a race between two list reads.
+A save now waits for the newer read to finish.
+
+A fresh restore matched all 89 files.
+The same package ran in purchases, repairs and the canvas.
+All 82 tests passed, including 39 in the package.
+All four folders passed vp check and tinker check.
+The two apps kept their records after a restart.
+On both board hosts two tabs passed the move conflict,
+lost reply, draft, nested edit and deleted parent cases.
+The address model checked 1,072 states with no breaks.
+The submit model checked 14 states with no breaks.
+Each of three broken copies failed the rule it targeted.
+
+Only the first two use the default views.
+The canvas owns the groups, motion and pending changes.
+The board keeps one level of children.
+A lost reply can be retried while the link works.
+A full disconnect needs a reload and loses the draft.
+A read that never ends can keep a save pending.
+The trial does not settle public names.
 
 ## Read the screen without a browser
 

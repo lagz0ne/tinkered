@@ -48,6 +48,27 @@ The shared package owns no business records.
    Build repairs with no change to that code.
    Run the CLI on both apps and the package.
    Test each task through its default view.
+6. **Name a form by id and action.**
+   Use the stable row id, even after a move.
+   Reserve `create` for a list.
+   Its id is the parent id, or an empty string at the root.
+   Keep each part separate so slashes cannot join two forms.
+   Selecting an old draft keeps its version.
+   Only a clear user choice can change its base.
+7. **One write per row at a time.**
+   A pending or unknown write blocks other writes on that row.
+   A create uses its own slot on its list.
+   A new drag cannot retry an old move.
+   Only Retry sends the stored command again.
+8. **Settle only the form that sent the command.**
+   After done, stale or refused, wait for the list read.
+   If a newer read took its place, wait for that one.
+   A failed read keeps the old list and shows a warning.
+   The app chooses how to draw a pending change.
+
+The [address model](../states/ui-address/README.md)
+checks the row lock, explicit retry and separate forms.
+The app tests cover the order of list reads.
 
 ## Submit chart
 
