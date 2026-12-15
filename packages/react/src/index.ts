@@ -390,7 +390,7 @@ function useDataStore<T, S>(
   const controller = readableOf(held.bound.scope, cell);
 
   if (selector === undefined && isEqual === undefined) {
-    return (controller as RawHolder<T>)[RAW] ?? createRawStore(held.bound.scope, cell, controller);
+    return rawStoreOf(held.bound.scope, cell, controller);
   }
 
   const kept = held.store;
@@ -471,18 +471,20 @@ type SelectingStore<T, S> = DataStore<T, S> & {
 /** The raw store rides on its controller: a property read, not a hash lookup. */
 const RAW = Symbol("raw store");
 
-type RawHolder<T> = { [RAW]?: DataStore<T, T> | undefined };
+type RawHolder<T> = { [RAW]?: WeakRef<DataStore<T, T>> };
 
-/** StrictMode can subscribe again without rendering. A replacement view can also read this
- * store before the last cleanup. Detach the idle store without erasing the snapshot that
- * either view needs if the scope closes before it subscribes. */
-function createRawStore<T>(
+/** React holds the store through its callbacks, including between StrictMode subscriptions.
+ * The controller shares it weakly because a first render that suspends may never subscribe
+ * or run cleanup. Only a live reader needs the snapshot if the scope closes. */
+function rawStoreOf<T>(
   scope: Scope.Handle,
   cell: Source<T>,
   controller: Readable<T>,
 ): DataStore<T, T> {
   const holder = controller as RawHolder<T>;
-  let subscribers = 0;
+  const kept = holder[RAW]?.deref();
+  if (kept !== undefined) return kept;
+
   const store: SelectingStore<T, T> = {
     controller,
     select: identity,
@@ -506,24 +508,18 @@ function createRawStore<T>(
       try {
         stop = controller.watch(notify);
         readableOf(scope, cell);
+        return stop;
       } catch (error) {
         stop();
         if (!isError(error, "Disposed")) throw error;
         store.closed = true;
         return noop;
       }
-
-      holder[RAW] ??= store;
-      subscribers++;
-      return () => {
-        stop();
-        if (--subscribers === 0 && holder[RAW] === store) holder[RAW] = undefined;
-      };
     },
     read: () => (store.closed ? store.last : (store.last = controller.get())),
     set: (value) => controller.set?.(value),
   };
-  holder[RAW] = store;
+  holder[RAW] = new WeakRef(store);
   return store;
 }
 
@@ -541,7 +537,7 @@ function createDataStore<T, S>(
     equal: Object.is,
     closed: false,
     last: controller.get(),
-    /** The same closed-scope rule as {@link createRawStore}'s `subscribe`. */
+    /** The same closed-scope rule as {@link rawStoreOf}'s `subscribe`. */
     subscribe: (notify: () => void) => {
       let stop: () => void = noop;
       try {

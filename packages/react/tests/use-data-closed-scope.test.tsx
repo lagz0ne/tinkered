@@ -1,10 +1,13 @@
 import { createScope, data, resource, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
-import { StrictMode, useLayoutEffect } from "react";
+import { StrictMode, Suspense, useLayoutEffect } from "react";
 import { expect, test } from "vite-plus/test";
+import { cdp } from "vite-plus/test/browser";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useData } from "@/index";
+
+import { deferred } from "./support/deferred";
 
 const count = data({ label: "closed.count", initial: 1 });
 
@@ -64,6 +67,40 @@ function closerOf(scope: Scope.Handle, closing: Promise<Scope.Result>[]): () => 
     return null;
   };
 }
+
+test("useData releases the old value when a view unmounts during its first suspended render", async () => {
+  const scope = createScope();
+  const cell = data({ label: "row", initial: { id: 0 } });
+  const controller = scope.controller(cell);
+  controller.set({ id: 1 });
+  const gate = deferred<void>();
+  let old!: WeakRef<{ id: number }>;
+  function View(): null {
+    old = new WeakRef(useData(cell));
+    throw gate.promise;
+  }
+  const screen = await render(
+    <StrictMode>
+      <ScopeProvider scope={scope}>
+        <Suspense fallback="waiting">
+          <View />
+        </Suspense>
+      </ScopeProvider>
+    </StrictMode>,
+  );
+
+  await expect.element(screen.getByText("waiting")).toBeVisible();
+  await screen.unmount();
+  controller.set({ id: 2 });
+  await cdp().send("HeapProfiler.collectGarbage");
+
+  try {
+    expect(old.deref()).toBeUndefined();
+  } finally {
+    gate.resolve();
+    await scope.close();
+  }
+});
 
 test("a scope that closes before useData subscribes reports no error", async () => {
   const scope = createScope();
