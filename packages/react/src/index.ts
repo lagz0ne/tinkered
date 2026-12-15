@@ -448,7 +448,7 @@ type DataStore<T, S> = {
 
 /** Raw and selected stores keep the same fields in the same order at the hook's read sites.
  * A selector's cached slice belongs to its component; raw stores are shared per controller. */
-type SelectingStore<T, S> = DataStore<T, S> & {
+type SelectingStore<T, S> = DataStore<T, T | S> & {
   select: (value: T) => S;
   equal: (a: S, b: S) => boolean;
   /** Set once `subscribe` meets the closed scope. From then on `read` gives {@link last}: Core's
@@ -476,39 +476,7 @@ function rawStoreOf<T>(
   const kept = holder[RAW]?.deref();
   if (kept !== undefined) return kept;
 
-  const store: SelectingStore<T, T> = {
-    select: identity,
-    equal: Object.is,
-    closed: false,
-    last: controller.get(),
-    /** React subscribes in a passive effect, after the commit, so the scope can close in between:
-     * a layout effect or another owner closes it. Core's `watch` then raises `Disposed`, and React
-     * sends it to the nearest error boundary, whose fallback replaces the subtree, or reports it
-     * uncaught. Core sends no notice after the close, and the value it gives changes once, to the
-     * initial value (ADR 0069); React would see that change and render again. So take no
-     * subscription, keep the last value React saw, and return an unsubscribe that does nothing.
-     * Any other throw still throws. After the watch, the scope is asked with the call the render
-     * makes: a keyed read's or a keyed resource read's `watch` does not raise once another watcher
-     * holds it. Asking before the watch would make a second keyed resource entry, as StrictMode
-     * subscribes twice. A render after the close still raises `Disposed` (ADR 0144 d3). Two copies,
-     * not a module helper: the fast-code lane's slot ratchet (`F9 react`) counts React's module
-     * context slots, and a helper made 39, over its baseline 38. */
-    subscribe: (notify) => {
-      let stop: () => void = noop;
-      try {
-        stop = controller.watch(notify);
-        readableOf(scope, cell);
-        return stop;
-      } catch (error) {
-        stop();
-        if (!isError(error, "Disposed")) throw error;
-        store.closed = true;
-        return noop;
-      }
-    },
-    read: () => (store.closed ? store.last : (store.last = controller.get())),
-    set: (value) => controller.set?.(value),
-  };
+  const store = createDataStore<T, T>(scope, cell, controller, true);
   holder[RAW] = new WeakRef(store);
   return store;
 }
@@ -517,6 +485,7 @@ function createDataStore<T, S>(
   scope: Scope.Handle,
   cell: Source<T>,
   controller: Readable<T>,
+  raw = false,
 ): SelectingStore<T, S> {
   let memo:
     | { raw: T; slice: S; select: (value: T) => S; equal: (a: S, b: S) => boolean }
@@ -526,7 +495,9 @@ function createDataStore<T, S>(
     equal: Object.is,
     closed: false,
     last: controller.get(),
-    /** The same closed-scope rule as {@link rawStoreOf}'s `subscribe`. */
+    /** A scope can close between render and subscribe (ADR 0144 d3). Keep the last value
+     * then. Check the scope after watch because a shared keyed reader may accept a watch
+     * after close, and checking first would build twice under StrictMode. */
     subscribe: (notify: () => void) => {
       let stop: () => void = noop;
       try {
@@ -540,35 +511,28 @@ function createDataStore<T, S>(
         return noop;
       }
     },
-    read: (): S => {
-      const raw = store.closed ? store.last : (store.last = controller.get());
-      const prev = memo;
-      if (prev !== undefined && prev.select === store.select && prev.equal === store.equal) {
-        if (Object.is(prev.raw, raw)) return prev.slice;
+    read: raw
+      ? () => (store.closed ? store.last : (store.last = controller.get()))
+      : () => {
+          const value = store.closed ? store.last : (store.last = controller.get());
+          const prev = memo;
+          const { select, equal } = store;
+          if (!prev) {
+            const slice = store.select(value);
+            memo = { raw: value, slice, select, equal };
+            return slice;
+          }
+          const same = prev.select === select && prev.equal === equal;
+          if (same && Object.is(prev.raw, value)) return prev.slice;
 
-        const slice = store.select(raw);
-        const kept = store.equal(prev.slice, slice) ? prev.slice : slice;
-
-        prev.raw = raw;
-        prev.slice = kept;
-        prev.select = store.select;
-        prev.equal = store.equal;
-
-        return kept;
-      }
-
-      const fresh = store.select(raw);
-      if (prev === undefined) {
-        memo = { raw, slice: fresh, select: store.select, equal: store.equal };
-      } else {
-        prev.raw = raw;
-        prev.slice = fresh;
-        prev.select = store.select;
-        prev.equal = store.equal;
-      }
-
-      return fresh;
-    },
+          const slice = store.select(value);
+          const kept = same && store.equal(prev.slice, slice) ? prev.slice : slice;
+          prev.raw = value;
+          prev.slice = kept;
+          prev.select = select;
+          prev.equal = equal;
+          return kept;
+        },
     set: (value: T) => controller.set?.(value),
   };
   return store;
