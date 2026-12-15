@@ -696,12 +696,27 @@ importers:
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@1.0.0(@types/node@26.5.1)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
+      '@tinkered/react':
+        specifier: workspace:*
+        version: link:../react
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1
+      '@types/react':
+        specifier: ^19
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.0)
       playwright:
         specifier: 1.55.0
         version: 1.55.0
+      react:
+        specifier: 'catalog:'
+        version: 19.3.0
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.0(react@19.3.0)
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5

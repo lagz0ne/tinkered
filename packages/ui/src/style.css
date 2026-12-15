@@ -16,6 +16,10 @@
   --tkd-primary-foreground: oklch(0.985 0 0);
   --tkd-border: oklch(0.922 0 0);
   --tkd-input: oklch(0.922 0 0);
+  --tkd-muted: oklch(0.97 0 0);
+  --tkd-muted-foreground: oklch(0.556 0 0);
+  --tkd-destructive: oklch(0.577 0.245 27.325);
+  --tkd-ring: oklch(0.708 0 0);
 }
 
 .dark {
@@ -27,6 +31,10 @@
   --tkd-primary-foreground: oklch(0.205 0 0);
   --tkd-border: oklch(1 0 0 / 10%);
   --tkd-input: oklch(1 0 0 / 15%);
+  --tkd-muted: oklch(0.269 0 0);
+  --tkd-muted-foreground: oklch(0.708 0 0);
+  --tkd-destructive: oklch(0.704 0.191 22.216);
+  --tkd-ring: oklch(0.556 0 0);
 }
 
 /* With no --font-sans, the font-family is invalid, so a part takes its parent's font. */
@@ -72,4 +80,221 @@
   background-color: var(--popover, var(--tkd-popover));
   color: var(--popover-foreground, var(--tkd-popover-foreground));
   box-shadow: var(--shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+}
+
+/*
+ * The worklist (ADR 0210). Every rule sits under .tk-worklist, so the parts above keep their look
+ * everywhere else. It uses .tk-card, .tk-input and .tk-button as they are.
+ */
+
+.tk-worklist {
+  --tkw-gap: calc(var(--spacing, 0.25rem) * 4);
+  --tkw-muted: var(--muted, var(--tkd-muted));
+  --tkw-soft: var(--muted-foreground, var(--tkd-muted-foreground));
+  --tkw-warn: var(--destructive, var(--tkd-destructive));
+  --tkw-line: var(--border, var(--tkd-border));
+  --tkw-accent: var(--primary, var(--tkd-primary));
+  display: block;
+  padding: calc(var(--spacing, 0.25rem) * 6) clamp(12px, 3vw, 32px);
+}
+
+.tk-worklist :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+.tk-worklist .tk-head,
+.tk-worklist > .tk-note,
+.tk-worklist .tk-layout {
+  max-width: 1100px;
+  margin: 0 auto var(--tkw-gap);
+}
+
+.tk-worklist .tk-h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.tk-worklist .tk-caption {
+  margin: var(--spacing, 0.25rem) 0 0;
+  color: var(--tkw-soft);
+}
+
+.tk-worklist .tk-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) 1fr;
+  gap: var(--tkw-gap);
+  align-items: start;
+}
+
+.tk-worklist .tk-layout[data-solo] {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 720px) {
+  .tk-worklist .tk-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tk-worklist .tk-title {
+  margin: 0 0 calc(var(--spacing, 0.25rem) * 3);
+  font-size: 1.05rem;
+}
+
+.tk-worklist .tk-form,
+.tk-worklist .tk-field {
+  display: grid;
+  gap: calc(var(--spacing, 0.25rem) * 3);
+}
+
+.tk-worklist .tk-field {
+  gap: var(--spacing, 0.25rem);
+}
+
+.tk-worklist .tk-label {
+  font-size: 0.85rem;
+  color: var(--tkw-soft);
+}
+
+.tk-worklist .tk-input {
+  width: 100%;
+  min-height: 38px;
+}
+
+.tk-worklist .tk-input:disabled {
+  background-color: var(--tkw-muted);
+  color: var(--tkw-soft);
+}
+
+.tk-worklist .tk-input[aria-invalid="true"] {
+  border-color: var(--tkw-warn);
+}
+
+.tk-worklist :is(.tk-input, .tk-button, .tk-chip, .tk-row-head, .tk-link):focus-visible {
+  outline: 2px solid var(--ring, var(--tkd-ring));
+  outline-offset: 2px;
+}
+
+.tk-worklist .tk-why {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--tkw-warn);
+}
+
+.tk-worklist .tk-button {
+  justify-self: start;
+  font-weight: 600;
+}
+
+.tk-worklist .tk-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.tk-worklist .tk-note {
+  margin: 0;
+  padding: calc(var(--spacing, 0.25rem) * 2) calc(var(--spacing, 0.25rem) * 3);
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  background-color: var(--tkw-muted);
+  font-size: 0.9rem;
+}
+
+.tk-worklist :is(.tk-refused, .tk-stale, .tk-unknown) {
+  color: var(--tkw-warn);
+}
+
+.tk-worklist .tk-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tkw-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tk-worklist .tk-search {
+  margin-bottom: calc(var(--spacing, 0.25rem) * 3);
+}
+
+.tk-worklist .tk-empty {
+  margin: calc(var(--spacing, 0.25rem) * 2) 0;
+  color: var(--tkw-soft);
+}
+
+.tk-worklist .tk-rows {
+  display: grid;
+  gap: calc(var(--spacing, 0.25rem) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-worklist .tk-row {
+  border: 1px solid var(--tkw-line);
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+}
+
+.tk-worklist .tk-row[data-open] {
+  border-color: var(--tkw-accent);
+}
+
+.tk-worklist .tk-row-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px calc(var(--spacing, 0.25rem) * 2);
+  width: 100%;
+  padding: calc(var(--spacing, 0.25rem) * 3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tk-worklist .tk-row-title {
+  font-weight: 600;
+}
+
+.tk-worklist .tk-row-detail {
+  grid-column: 1 / -1;
+  color: var(--tkw-soft);
+  font-size: 0.9rem;
+}
+
+.tk-worklist .tk-badge {
+  align-self: start;
+  padding: 1px calc(var(--spacing, 0.25rem) * 2);
+  border-radius: 999px;
+  background-color: var(--tkw-muted);
+  font-size: 0.8rem;
+}
+
+.tk-worklist .tk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing, 0.25rem) * 1.5);
+  padding: 0 calc(var(--spacing, 0.25rem) * 3) calc(var(--spacing, 0.25rem) * 3);
+}
+
+.tk-worklist .tk-chip {
+  min-height: 32px;
+  padding: 0 calc(var(--spacing, 0.25rem) * 3);
+  border: 1px solid var(--tkw-accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--tkw-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tk-worklist .tk-chip[aria-pressed="true"] {
+  background-color: var(--tkw-accent);
+  color: var(--primary-foreground, var(--tkd-primary-foreground));
+}
+
+.tk-worklist .tk-row > .tk-form {
+  padding: 0 calc(var(--spacing, 0.25rem) * 3) calc(var(--spacing, 0.25rem) * 3);
 }

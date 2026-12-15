@@ -1,0 +1,12 @@
+{
+  "plain": {
+    "entries": {
+      "src/notes.ts": {
+        "browser": "ADR 0200 decision 3: it builds the tab's list of capsule installs before a scope exists."
+      },
+      "src/notes.server.ts": {
+        "notesServer": "ADR 0200 decision 3: it builds the server's list of capsule installs before a scope exists."
+      }
+    }
+  }
+}

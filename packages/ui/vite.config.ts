@@ -13,6 +13,11 @@ export default defineConfig({
     entry: {
       notes: "src/notes.ts",
       "notes/server": "src/notes.server.ts",
+      index: "src/index.ts",
+      view: "src/view.tsx",
+      contract: "src/contract.ts",
+      inspect: "src/inspect.ts",
+      testing: "src/testing.ts",
     },
     deps: { resolveDepSubpath: true },
     dts: { generator: "tsgo" },
@@ -25,7 +30,19 @@ export default defineConfig({
       },
     },
   },
-  lint: { options: { typeAware: true, typeCheck: true } },
+  lint: {
+    options: { typeAware: true, typeCheck: true },
+    /** The gates `tinker check` needs at error before it can say OK. */
+    rules: {
+      "typescript/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: false, allowDefaultCaseForExhaustiveSwitch: false },
+      ],
+      "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+      "typescript/no-non-null-assertion": "error",
+      "typescript/no-explicit-any": "error",
+    },
+  },
   fmt: {},
   test: {
     /** Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours). */

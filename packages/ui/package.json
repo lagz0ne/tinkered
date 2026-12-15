@@ -17,8 +17,13 @@
     "*.css"
   ],
   "exports": {
+    ".": "./dist/index.mjs",
+    "./contract": "./dist/contract.mjs",
+    "./inspect": "./dist/inspect.mjs",
     "./notes": "./dist/notes.mjs",
     "./notes/server": "./dist/notes/server.mjs",
+    "./testing": "./dist/testing.mjs",
+    "./view": "./dist/view.mjs",
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css"
   },
@@ -35,14 +40,29 @@
   "devDependencies": {
     "@stryker-mutator/core": "catalog:",
     "@tailwindcss/vite": "4.3.5",
+    "@tinkered/react": "workspace:*",
     "@types/node": "^26.1.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "playwright": "1.55.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tailwindcss": "4.3.5",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
   },
   "peerDependencies": {
+    "@tinkered/react": ">=0.48.0",
+    "react": ">=19",
     "zod": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@tinkered/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   }
 }

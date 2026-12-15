@@ -1,0 +1,55 @@
+# tinker.graph 4
+notes.add.do exits{value} faults{} reads{} writes{notes.list.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+notes.remove.do exits{gone,removed} faults{} reads{notes.list.of} writes{notes.list.delete} calls{} uses{} tree{if} own{1} depth{1} reach{0} weight{1}
+worklist.blank exits{value} faults{} reads{} writes{} calls{worklist.stamp} uses{} tree{worklist.stamp} own{0} depth{0} reach{1} weight{0}
+worklist.check exits{closed,late,shown,skipped} faults{?} reads{worklist.forms.of} writes{worklist.forms.set} calls{slot:worklist.preview} uses{} tree{slot:worklist.preview catch(if) if || if} own{6} depth{2} reach{1} weight{6}
+worklist.checkCorrection exits{hidden,loading,missing,noCorrection,shown,unavailable} faults{} reads{} writes{} calls{worklist.inspect} uses{} tree{worklist.inspect if ?: if if .filter || if} own{6} depth{2} reach{5} weight{26}
+worklist.controls exits{value} faults{} reads{} writes{} calls{} uses{} tree{?? .map(&&)} own{1} depth{1} reach{0} weight{1}
+worklist.current exits{value} faults{} reads{worklist.forms.of} writes{} calls{worklist.blank} uses{} tree{??(?:(worklist.blank))} own{1} depth{1} reach{2} weight{3}
+worklist.deliver exits{closed,done,kept,needs,refused,stale,unknown} faults{?} reads{} writes{} calls{slot:worklist.submit,worklist.failed,worklist.needs,worklist.settle} uses{} tree{slot:worklist.submit catch(if worklist.failed) if if(worklist.needs) worklist.settle} own{5} depth{4} reach{14} weight{70}
+worklist.discard exits{discarded,locked} faults{} reads{worklist.forms.of} writes{worklist.forms.delete} calls{worklist.held} uses{} tree{worklist.held if if} own{2} depth{1} reach{1} weight{3}
+worklist.edit exits{blocked,edited} faults{} reads{} writes{worklist.forms.set} calls{worklist.check,worklist.current,worklist.held,worklist.stamp} uses{} tree{worklist.current ||(worklist.held) if worklist.stamp if worklist.check} own{3} depth{2} reach{6} weight{12}
+worklist.failed exits{kept,unknown} faults{} reads{} writes{worklist.forms.set} calls{worklist.latest,worklist.triage} uses{} tree{worklist.triage worklist.latest || if} own{2} depth{1} reach{3} weight{11}
+worklist.fault exits{kept,unknown} faults{} reads{} writes{} calls{} uses{} tree{?: && if if ?: if} own{6} depth{1} reach{0} weight{6}
+worklist.finish exits{done} faults{} reads{worklist.screen.get} writes{worklist.forms.set} calls{worklist.stamp} uses{} tree{worklist.stamp .find .find if && else else} own{4} depth{1} reach{1} weight{4}
+worklist.held exits{value} faults{} reads{} writes{} calls{} uses{} tree{||} own{1} depth{0} reach{0} weight{1}
+worklist.inspect exits{loading,ready,unavailable} faults{} reads{?,worklist.readFailed.get,worklist.screen.get} writes{} calls{worklist.intakeControls,worklist.listControls,worklist.rowControls} uses{worklist.parts} tree{if(?:) && ?:(worklist.rowControls) && ?:(worklist.intakeControls) .map ?:(worklist.listControls)} own{8} depth{2} reach{4} weight{20}
+worklist.intakeControls exits{value} faults{} reads{} writes{} calls{worklist.controls} uses{} tree{worklist.controls ?? ?:} own{1} depth{1} reach{1} weight{2}
+worklist.latest exits{value} faults{} reads{worklist.forms.of} writes{} calls{} uses{} tree{??} own{0} depth{0} reach{0} weight{0}
+worklist.listControls exits{value} faults{} reads{} writes{} calls{} uses{} tree{??(.map)} own{0} depth{1} reach{0} weight{0}
+worklist.locked exits{value} faults{} reads{} writes{} calls{} uses{} tree{&&(.some(&& ||))} own{3} depth{1} reach{0} weight{3}
+worklist.needs exits{needs} faults{} reads{worklist.screen.get} writes{worklist.forms.set} calls{worklist.check,worklist.latest} uses{} tree{worklist.latest ?? .some && if(worklist.check)} own{2} depth{3} reach{3} weight{14}
+worklist.offered exits{value} faults{} reads{worklist.screen.get} writes{} calls{} uses{} tree{||(.find .some)} own{1} depth{1} reach{0} weight{1}
+worklist.open exits{locked,opened,withdrawn} faults{} reads{worklist.forms.of} writes{worklist.forms.set} calls{worklist.blank,worklist.held,worklist.place} uses{} tree{worklist.held if && ?:(worklist.blank) if(worklist.place)} own{4} depth{2} reach{4} weight{11}
+worklist.pick exits{value} faults{} reads{worklist.forms.of} writes{worklist.selected.set} calls{worklist.open} uses{} tree{if || if(worklist.open)} own{3} depth{3} reach{5} weight{23}
+worklist.place exits{opened,withdrawn} faults{} reads{worklist.screen.get} writes{worklist.forms.set} calls{} uses{} tree{.find .find || if} own{2} depth{1} reach{0} weight{2}
+worklist.refresh exits{closed,failed,fresh,late} faults{?} reads{worklist.reads.get} writes{worklist.landed.set,worklist.readFailed.set,worklist.reads.set,worklist.screen.set} calls{slot:worklist.read} uses{} tree{slot:worklist.read catch(if if) if if} own{7} depth{2} reach{1} weight{7}
+worklist.retry exits{busy,closed,done,kept,needs,nothing,refused,stale,unknown} faults{} reads{worklist.forms.of} writes{worklist.forms.set} calls{worklist.deliver} uses{} tree{if || if worklist.deliver} own{3} depth{4} reach{15} weight{73}
+worklist.rowControls exits{value} faults{} reads{} writes{} calls{worklist.controls} uses{} tree{.find worklist.controls ?: || && ||} own{4} depth{1} reach{1} weight{5}
+worklist.search exits{value} faults{} reads{} writes{worklist.query.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+worklist.send exits{busy,closed,done,kept,locked,needs,refused,stale,unknown,unopened,withdrawn} faults{} reads{worklist.forms.where} writes{worklist.forms.set} calls{worklist.current,worklist.deliver,worklist.locked,worklist.offered} uses{} tree{worklist.current if if ||(worklist.locked) if worklist.offered if worklist.deliver} own{5} depth{4} reach{19} weight{81}
+worklist.settle exits{closed,done,refused,stale} faults{} reads{} writes{worklist.forms.set} calls{worklist.finish,worklist.latest,worklist.refresh,worklist.settled} uses{} tree{worklist.refresh worklist.settled if worklist.latest if(worklist.finish)} own{2} depth{3} reach{6} weight{21}
+worklist.settled exits{value} faults{} reads{?,worklist.landed.get,worklist.reads.get} writes{?} calls{} uses{} tree{|| if Promise(.watch(if) .addEventListener)} own{5} depth{3} reach{0} weight{5}
+worklist.stamp exits{value} faults{} reads{worklist.edits.get} writes{worklist.edits.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
+worklist.triage exits{kept,unknown} faults{} reads{} writes{} calls{worklist.fault} uses{} tree{if || if worklist.fault} own{3} depth{1} reach{1} weight{9}
+view src/view.tsx#Again reads{} runs{worklist.refresh}
+view src/view.tsx#Control reads{} runs{worklist.edit}
+view src/view.tsx#Frame reads{?,worklist.readFailed.get} runs{}
+view src/view.tsx#Inbox reads{worklist.screen.get} runs{}
+view src/view.tsx#Intake reads{worklist.screen.get} runs{}
+view src/view.tsx#IntakeCard reads{?} runs{}
+view src/view.tsx#List reads{?,worklist.query.get,worklist.selected.get} runs{worklist.search}
+view src/view.tsx#Loading reads{worklist.readFailed.get} runs{}
+view src/view.tsx#Rebase reads{} runs{worklist.open}
+view src/view.tsx#Reveal reads{} runs{worklist.pick}
+view src/view.tsx#Row reads{} runs{worklist.pick}
+view src/view.tsx#Sheet reads{} runs{worklist.retry,worklist.send}
+view src/view.tsx#Unsure reads{} runs{worklist.retry}
+view src/view.tsx#Worklist reads{worklist.screen.get} runs{}
+capsule notes exports{api=notes.api,board=notes.board,browser,services} governs{} config{} hooks{}
+capsule notes.api exports{answer=rpc.answer,notes.add=notes.api/notes.add,notes.remove=notes.api/notes.remove,stream=rpc.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule notes.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,list=notes.list,states=remoteData.states} governs{list} config{initial,load,read,refetchInterval,serve} hooks{session,start,write}
+capsule notes.board.wire exports{answer=remoteData.answer,list.ask=notes.board.wire/list.ask,list=notes.board.wire/list,stream=remoteData.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule worklist exports{discard=worklist.discard,edit=worklist.edit,forms=worklist.forms,open=worklist.open,pick=worklist.pick,query=worklist.query,readFailed=worklist.readFailed,refresh=worklist.refresh,retry=worklist.retry,screen=worklist.screen,search=worklist.search,selected=worklist.selected,send=worklist.send} governs{} config{preview,read,submit} hooks{}
+outside . files{1} lines{45}
+outside tests files{8} lines{1527}

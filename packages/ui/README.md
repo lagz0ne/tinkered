@@ -30,8 +30,31 @@ A theme is one CSS file that sets these:
 - `--card`, `--card-foreground`
 - `--popover`, `--popover-foreground`
 - `--border`, `--input`
+- `--muted`, `--muted-foreground`: the worklist
+- `--destructive`, `--ring`: the worklist
 - `--radius`: the default is `0.625rem`
 - `--spacing`: the default is `0.25rem`
 - `--font-sans`: with none, the page's font
 - `--shadow-sm`: on a card
 - `--shadow-lg`: on a popup
+
+## The worklist
+
+A private trial of ADR 0210: a form and a live list.
+It is not a public API yet.
+
+- `@tinkered/ui`: the `worklist` capsule and `parts`.
+  It needs no React.
+- `@tinkered/ui/view`: the views `Worklist`,
+  `Intake` and `Inbox`.
+  They need `react` and `@tinkered/react`.
+  Both are optional peers: a headless app needs neither.
+- `@tinkered/ui/contract`: the wire shapes.
+- `@tinkered/ui/inspect`: a view's controls, as data.
+- `@tinkered/ui/testing`: `checkCorrection`.
+
+A view reads only these exports.
+So a second view can use the same reads.
+
+The views use the one sheet.
+Import it once: [the stylesheet](#the-stylesheet).
