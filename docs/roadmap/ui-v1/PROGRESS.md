@@ -185,7 +185,7 @@ taking a new version on a stale answer
 all passed the same checks.
 Those checks could not prove the design.
 
-[ADR 0207](../../decisions/0207-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+[ADR 0209](../../decisions/0209-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 adds a deadline and separates the fault kinds.
 The app owns the version check and write.
 The app supplies the team guard.
@@ -284,7 +284,7 @@ The class rule still waits for Duke.
 
 ## Issue editor example
 
-Keep [ADR 0207](../../decisions/0207-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
+Keep [ADR 0209](../../decisions/0209-the-issue-editor-keeps-the-draft-until-save-is-confirmed.md)
 and [its paths](../../states/issue-editor/README.md)
 as tests of the app example.
 Use the public entries and the memory transport.

@@ -85,7 +85,7 @@ mission road tinkered/ui-v1
 
 ## Waiting on the human
 
-ADR 0207 describes only the example.
+ADR 0209 describes only the example.
 ADR 0208 proposes the action and field bindings.
 The old Form proposal is retired.
 The Tailwind class decision is separate.

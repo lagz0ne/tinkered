@@ -1,4 +1,4 @@
-# 0207 The issue editor keeps the draft until save is confirmed
+# 0209 The issue editor keeps the draft until save is confirmed
 
 Date: 2026-12-12. Status: accepted.
 Duke accepted it on 2026-12-13 at 01:47 UTC.

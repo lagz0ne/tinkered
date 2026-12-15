@@ -78,7 +78,7 @@ No new server route or UI package export.
 
 This replaces the first proposal for a form
 that would define its own contract.
-The example in ADR 0207 still belongs to the app.
+The example in ADR 0209 still belongs to the app.
 The class rule in ADR 0200 is a separate decision.
 
 ## App example
