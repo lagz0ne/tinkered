@@ -35,10 +35,11 @@ Each spec there has its own `.cfg`, view and chart.
 
 The first five specs describe commit `3ff6778`
 (release 0.28.0).
-round, resource-life, session-life, run-life,
+resource-life, session-life, run-life,
 remote-part, rpc-stream and react-run-resource
 describe `c9c8817`;
 its Core and React lines match `3ff6778`.
+round describes `fbbac877`.
 
 ## Run the check
 
@@ -103,8 +104,8 @@ so main stays green.
   the spec still shows 1.
   Card: `react/strict-session-suspense`.
 - **usedata-scope** — rules hold.
-- **round** — 0 rules break now (fix `0ebef947`);
-  the spec still shows 2.
+- **round** — 0 rules break
+  (fix `0ebef947`); the spec models the fix.
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
 - **resource-life** — 0 rules break now

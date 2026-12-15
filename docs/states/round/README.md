@@ -13,19 +13,18 @@ Any watcher may throw. The cell's eq may throw.
 `LIMIT = 1` stands for the code's 100.
 The app makes at most 2 calls.
 
-It describes commit `c9c8817`,
-the round in `packages/core/src/index.ts`
-(its lines match `3ff6778`).
+It describes main at `fbbac877`,
+the round in `packages/core/src/index.ts`,
+after the fix `0ebef947`.
 
 ## Rules
 
-TLC reached 496 states.
-The spec, the chart and the rerun
-still describe `c9c8817`, before the fix.
-So they still show 2 rules break.
+TLC reached 526 states.
+0 rules break.
 
 - **RoundEndsAtRest** — holds, since `0ebef947`
-  (card `core/round-stuck-after-eq-throw`).
+  (card `core/round-stuck-after-eq-throw`;
+  the spec showed the break before it).
   ADR 0152 d3 (and d1).
   A round that waits runs after the rounds before it.
   So when no call runs, no round waits,
@@ -53,6 +52,14 @@ So they still show 2 rules break.
 
 ## Chart
 
+`Round.cfg` reaches more than
+the chart budget of 500 states,
+so the chart is drawn from `Round-chart.cfg`:
+the same spec, with one call.
+TLC reached 63 states there.
+A release needs a write before it,
+so the chart shows no release.
+
 ```mermaid
 ---
 title: "A write in a round waits for the round (ADR 0152): cells A and B"
@@ -61,52 +68,30 @@ stateDiagram-v2
   state "Legend" as legend {
     lg0: rest
     lg1: round
-    lg2: stuck
-    lg3: Breaks EveryWatcherTold or RoundEndsAtRest
-    lg4: Path to the EveryWatcherTold or RoundEndsAtRest bug
   }
   class lg0 blue
   class lg1 yellow
-  class lg2 tan
-  class lg3 breaks
-  class lg4 bugPath
   s0: Nothing runs
   s1: A write's round: its watchers hear it
-  s2: Round flag stuck on, nothing runs
-  s3: A write's round: its watchers hear it, an error is held
-  s4: Round flag stuck on: a watcher missed a write
-  s5: Waiting rounds run
-  s6: Waiting rounds run, an error is held
+  s2: A write's round: its watchers hear it, an error is held
+  s3: Waiting rounds run
+  s4: Waiting rounds run, an error is held
   [*] --> s0
-  s0 --> s1: you write a cell or you release a cell
-  s1 --> s2: the cell's eq throws [first round of a write]
-  s2 --> s4: you write a cell
-  s1 --> s3: a watcher throws or the cell's eq throws [caught]
-  s3 --> s0: the last round ends: the write throws the first error
+  s0 --> s1: you write a cell
+  s1 --> s2: the cell's eq throws: the error is held or a watcher throws
+  s2 --> s0: the last round ends: the write throws the first error
   s1 --> s0: the last round ends: the write returns
-  s1 --> s5: the next waiting round runs
-  s3 --> s6: the next waiting round runs
-  s5 --> s6: the cell's eq throws [caught] or a watcher throws
-  s6 --> s0: the last round ends: the write throws the first error or a round past the limit: UpdateDepth
-  s5 --> s0: a round past the limit: UpdateDepth or the last round ends: the write returns
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  s1 --> s3: the next waiting round runs
+  s2 --> s4: the next waiting round runs
+  s3 --> s4: the cell's eq throws: the error is held or a watcher throws
+  s4 --> s0: the last round ends: the write throws the first error or a round past the limit: UpdateDepth
+  s3 --> s0: a round past the limit: UpdateDepth or the last round ends: the write returns
   class s0 blue
-  class s0 bugPath
   class s1 yellow
-  class s1 bugPath
-  class s2 tan
-  class s2 breaks
-  class s2 bugPath
+  class s2 yellow
   class s3 yellow
-  class s4 tan
-  class s4 breaks
-  class s4 bugPath
-  class s5 yellow
-  class s6 yellow
+  class s4 yellow
 ```
-
-- s2 breaks RoundEndsAtRest.
-- s4 breaks RoundEndsAtRest and EveryWatcherTold.
 
 The chart hides `Done`: a step that changes nothing,
 true only in the end states.
@@ -115,7 +100,10 @@ such as "a watcher hears the write".
 
 ## The bug (bug 5)
 
-Card `core/round-stuck-after-eq-throw` fixes it.
+Card `core/round-stuck-after-eq-throw` fixed it
+(`0ebef947`).
+Before the fix the spec showed 2 breaks:
+RoundEndsAtRest and EveryWatcherTold.
 When a cell is made, Core wraps its own eq once,
 for the telling only.
 In the telling, a throw from that eq
@@ -262,6 +250,6 @@ statechart Round.tla \
   --view view.ts --out "$(mktemp -d)"
 ```
 
-Exit 1: 2 rules break.
-The spec still describes `c9c8817`,
-so it does not see the fix.
+Exit 0: every rule holds.
+For the chart, run it again
+with `--config Round-chart.cfg`.

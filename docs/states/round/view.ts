@@ -37,14 +37,8 @@ function ends(_from: V, to: V): string {
     : "the last round ends: the write throws the first error";
 }
 
-function eqThrows(from: V): string {
-  const first = from.cur.d === 0 && !from.cur.cold;
-  return first ? "the cell's eq throws [first round of a write]" : "the cell's eq throws [caught]";
-}
-
 const SAID: Record<string, (from: V, to: V) => string> = {
   RoundsEnd: ends,
-  EqThrows: eqThrows,
 };
 
 const LABEL: Record<string, string | null> = {
@@ -53,6 +47,7 @@ const LABEL: Record<string, string | null> = {
   ReaderBuildWrites: "a reader's build writes a cell: WriteInRead",
   EqSame: "no change since the last telling",
   EqDiffers: "the value changed: the round tells",
+  EqThrows: "the cell's eq throws: the error is held",
   WatcherHears: "a watcher hears the write",
   WatcherWrites: "a watcher writes the other cell: its round waits",
   WatcherThrows: "a watcher throws",

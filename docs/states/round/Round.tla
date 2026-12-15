@@ -1,15 +1,15 @@
 ------------------------------ MODULE Round ------------------------------
 (* The round of ADR 0152: how a cell write tells its watchers.
-   Code: packages/core/src/index.ts on origin/main c9c88174
-   (same lines as 3ff67780): writeCell 1924, flushCell 1880,
-   flushOne 1897, notifyLayer 1906, flushNsWatchers 1958,
-   tellWrite 8842, watcherThrew 8856, tell 8877, drainRounds 8893.
+   Code: packages/core/src/index.ts on origin/main fbbac877:
+   writeCell 2114, flushCell 2068, flushOne 2089, notifyLayer 2101,
+   flushNsWatchers 2156, guardedEq 8927, tellWrite 9358,
+   watcherThrew 9373, tell 9394, drainRounds 9410.
    The round lives in 3 module globals: inRound, roundDepth, waiting.
    One scope, two cells A and B. Watchers a1, a2 hear A (a1 first);
    b1 hears B. a1 may write B and b1 may write A, so a chain can
    grow deep. LIMIT stands for the code's 100. Each cell value flips
    on a write, so every write differs (an equal write is dropped
-   before any round, writeCell 1929). *)
+   before any round, writeCell 2126). *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS LIMIT, MaxCalls
@@ -55,7 +55,7 @@ First(old, new) == IF old = "none" THEN new ELSE old
 ToSet(s) == {s[i] : i \in 1..Len(s)}
 WatchersIn(rs) == {w \in W : \E i \in 1..Len(rs) : CellOf[w] = rs[i].c}
 
-(* A round starts now: tellWrite 8845 (hot) or tell 8880 (cold). *)
+(* A round starts now: tellWrite 9361 (hot) or tell 9397 (cold). *)
 Start(c, v, cold) ==
   /\ inRound' = TRUE /\ depth' = 0
   /\ cur' = [c |-> c, d |-> 0, cold |-> cold, left |-> <<>>, v |-> v]
@@ -64,7 +64,7 @@ Start(c, v, cold) ==
   /\ UNCHANGED waiting
 
 (* The app writes a cell (set). In a round the write keeps its value and its
-   round waits (tellWrite 8843, waitRound 8836). *)
+   round waits (tellWrite 9359, waitRound 9352). *)
 YouWrite(c) ==
   /\ phase = "rest" /\ calls < MaxCalls
   /\ calls' = calls + 1
@@ -77,7 +77,7 @@ YouWrite(c) ==
   /\ UNCHANGED <<prev, heard, excused, readerWrote>>
 
 (* The app releases a cell it wrote: the value goes back to 0, and a cold
-   round tells the watchers (releaseNode 5700, tell 8877). ADR 0152 d4. *)
+   round tells the watchers (releaseNode 5978, tell 9394). ADR 0152 d4. *)
 YouRelease(c) ==
   /\ phase = "rest" /\ calls < MaxCalls /\ val[c] = 1
   /\ calls' = calls + 1
@@ -90,7 +90,7 @@ YouRelease(c) ==
   /\ UNCHANGED <<prev, heard, excused, readerWrote>>
 
 (* A build a reader starts (a keyed resource's factory) writes a cell that
-   differs: writeCell 1931 raises WriteInRead, the value stays. *)
+   differs: writeCell 2128 raises WriteInRead, the value stays. *)
 ReaderBuildWrites(c) ==
   /\ phase = "rest" /\ calls < MaxCalls
   /\ calls' = calls + 1
@@ -98,7 +98,7 @@ ReaderBuildWrites(c) ==
   /\ UNCHANGED <<val, prev, heard, inRound, depth, waiting, cur, phase, failed,
                  excused, readerWrote>>
 
-(* flushOne 1902: the cell's eq compares the last told value to the new one. *)
+(* flushOne 2095: the cell's eq compares the last told value to the new one. *)
 EqSame ==
   /\ phase = "compare" /\ prev[cur.c] = val[cur.c]
   /\ phase' = "next" /\ cur' = NoRound
@@ -113,27 +113,25 @@ EqDiffers ==
   /\ UNCHANGED <<val, heard, inRound, depth, waiting, failed, calls,
                  excused, firstThrown, hitDepth, outcome, readerWrote>>
 
-(* The user's eq throws. In the first round of a hot write (depth 0) no catch
-   is around it (flushOne 1902, pendingNsWatchers 1991): the error leaves
-   tellWrite and inRound stays true. In a waiting round, or on the cold path,
-   drainRounds 8903 or tell 8883 catches it. *)
+(* The user's eq throws in the telling. Since fix 0ebef947 the telling calls
+   it through guardedEq 8927, so the throw goes to watcherThrew 9373 as a
+   watcher's does: in the first round of a hot write it drains the rounds
+   that wait and turns the flag off; in a waiting round drainRounds 9420
+   catches it, and on the cold path tell 9401. Each way the error is held. *)
 EqThrows ==
   /\ phase = "compare"
   /\ firstThrown' = First(firstThrown, "eq")
   /\ excused' = excused \cup ToSet(WatchersOf(cur.c))
   /\ cur' = NoRound
-  /\ IF cur.d = 0 /\ ~cur.cold
-       THEN /\ phase' = "rest" /\ outcome' = "eq"
-            /\ UNCHANGED failed
-       ELSE /\ phase' = "next" /\ failed' = First(failed, "eq")
-            /\ UNCHANGED outcome
-  /\ UNCHANGED <<val, prev, heard, inRound, depth, waiting, calls, hitDepth, readerWrote>>
+  /\ phase' = "next" /\ failed' = First(failed, "eq")
+  /\ UNCHANGED <<val, prev, heard, inRound, depth, waiting, calls, hitDepth, outcome,
+                 readerWrote>>
 
 Hear(w) ==
   /\ heard' = [heard EXCEPT ![w] = cur.v]
   /\ excused' = excused \ {w}
 
-(* notifyLayer 1909: the next watcher hears the value. *)
+(* notifyLayer 2104: the next watcher hears the value. *)
 WatcherHears ==
   /\ phase = "tell" /\ cur.left # <<>>
   /\ Hear(Head(cur.left))
@@ -155,7 +153,7 @@ WatcherWrites ==
                  firstThrown, hitDepth, outcome, readerWrote>>
 
 (* The watcher throws: the later watchers of this round are skipped
-   (notifyLayer 1911, watcherThrew 8856, drainRounds 8903). *)
+   (notifyLayer 2105, watcherThrew 9373, drainRounds 9420). *)
 WatcherThrows ==
   /\ phase = "tell" /\ cur.left # <<>>
   /\ heard' = [heard EXCEPT ![Head(cur.left)] = cur.v]
@@ -171,7 +169,7 @@ RoundTold ==
   /\ UNCHANGED <<val, prev, heard, inRound, depth, waiting, failed, calls,
                  excused, firstThrown, hitDepth, outcome, readerWrote>>
 
-(* drainRounds 8896-8905: the next round that waited runs. *)
+(* drainRounds 9413-9422: the next round that waited runs. *)
 NextRound ==
   /\ phase = "next" /\ waiting # <<>> /\ Head(waiting).d <= LIMIT
   /\ cur' = [c |-> Head(waiting).c, d |-> Head(waiting).d, cold |-> FALSE,
@@ -182,7 +180,7 @@ NextRound ==
   /\ UNCHANGED <<val, prev, heard, inRound, failed, calls,
                  excused, firstThrown, hitDepth, outcome, readerWrote>>
 
-(* tooDeep 8916: past the limit, UpdateDepth; the finally clears the queue. *)
+(* tooDeep 9415: past the limit, UpdateDepth; the finally clears the queue. *)
 TooDeep ==
   /\ phase = "next" /\ waiting # <<>> /\ Head(waiting).d > LIMIT
   /\ excused' = excused \cup WatchersIn(waiting)
