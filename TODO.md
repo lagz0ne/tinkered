@@ -138,6 +138,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: the review, one fix round, every gate again, then land. Then the template, which needs Duke's yes for its push.
   Verify: one test for each decision of ADR 0206, red on main. `vp check` and the site tests green. The card names the green `ci` and `mutation` runs.
 
+- **core-react/five**. Owner is core-react-review.
+  Five fixes for stopped builds, empty filters, wide keys,
+  overlapping reads and suspended React views.
+  Next, check the final build and the hosted runs.
+  Verify with [the five checks](docs/roadmap/five-fixes/PROGRESS.md).
+
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).

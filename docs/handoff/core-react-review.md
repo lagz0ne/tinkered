@@ -33,3 +33,9 @@ Duke asked to fix all nine findings on 2026-12-14.
 Use [the card](../roadmap/lifetime-fixes/TODO.md).
 Keep the public types, close rules and size limits.
 Check the public cases before and after each fix.
+
+## Five follow-up fixes
+
+Duke requested all five fixes on 2026-12-15.
+Read [the checks](../roadmap/five-fixes/PROGRESS.md).
+Keep the performance trials local.
