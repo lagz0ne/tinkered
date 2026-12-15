@@ -32,6 +32,67 @@ async function connect() {
   return { tab, server };
 }
 
+/** End the job that created the weak targets before checking them on Bun. */
+async function collect() {
+  for (let i = 0; i < 3; i++) {
+    await turn();
+    gc();
+  }
+}
+
+/** Keep the cell and its listeners out of the frame that waits for collection. */
+function watchPair() {
+  const cell = createScope().controller(data({ initial: 0 }));
+  const first = () => undefined;
+  const second = () => undefined;
+
+  const stop = cell.watch(first);
+  cell.watch(second);
+  return { stop, stopped: new WeakRef(first), remaining: new WeakRef(second) };
+}
+
+test.each(["stopped", "remaining"] as const)(
+  "keeping a used stop releases the %s listener of a dropped cell",
+  async (which) => {
+    const pair = watchPair();
+
+    pair.stop();
+    await collect();
+
+    expect(pair[which].deref()).toBeUndefined();
+    pair.stop();
+  },
+);
+
+test("stopping in the notification comparison releases the old value", async () => {
+  const scope = createScope();
+  const events: string[] = [];
+  let comparisons = 0;
+  const cell = scope.controller(
+    data({
+      initial: { id: 0 },
+      eq(a, b) {
+        if (++comparisons === 2) {
+          stop();
+          events.push("stopped");
+        }
+        return a.id === b.id;
+      },
+    }),
+  );
+  const stop = cell.watch(() => events.push("notified"));
+
+  cell.set({ id: 1 });
+  const previous = new WeakRef(cell.get());
+  cell.set({ id: 2 });
+  await collect();
+
+  expect(events).toEqual(["stopped"]);
+  expect(previous.deref()).toBeUndefined();
+  expect(cell.get().id).toBe(2);
+  await scope.close();
+});
+
 test("the last stop lets a session release the parent's old value before close", async () => {
   const root = createScope();
   const cell = data({ initial: { id: 0 } });
@@ -158,11 +219,7 @@ test.each(["stopped", "closed"])(
       return ref;
     };
     const old = await Promise.all(Array.from({ length: 8 }, read));
-    /** End the job that created the weak targets before checking them on Bun. */
-    for (let i = 0; i < 3; i++) {
-      await turn();
-      gc();
-    }
+    await collect();
 
     const kept = old.filter((ref) => ref.deref()).length;
     gate.resolve(1);

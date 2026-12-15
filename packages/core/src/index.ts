@@ -2090,7 +2090,7 @@ function flushOne(layer: Layer, target: Data.Cell<unknown>, rec: NodeState | und
   if (ws?.size) {
     const next = readCell(layer, target);
     const prev = rec.prev;
-    if (!(target as Data.Cell<unknown> & TellEqField).tellEq(prev, next)) {
+    if (!(target as Data.Cell<unknown> & TellEqField).tellEq(prev, next) && ws.size) {
       rec.prev = next;
       try {
         notify(ws, next, prev);
@@ -2235,10 +2235,11 @@ function addWatcher(
   if (!rec.watch?.size) rec.prev = readCell(layer, target);
 
   markWatched(layer);
-  const w = { fn, id: ++lastWatcher };
+  let w: (Watcher & { rec: NodeState }) | undefined = { fn, id: ++lastWatcher, rec };
   (rec.watch ??= new Set()).add(w);
   return () => {
-    if (rec.watch?.delete(w) && !rec.watch.size) rec.prev = undefined;
+    if (w?.rec.watch?.delete(w) && !w.rec.watch.size) w.rec.prev = undefined;
+    w = undefined;
   };
 }
 
@@ -8833,9 +8834,9 @@ type Watcher = Listener & { id: number };
 let lastWatcher = 0;
 
 function notify(watchers: Set<Watcher>, next: unknown, prev: unknown, last = lastWatcher): void {
-  for (const watcher of watchers) {
-    if (watcher.id > last) break;
-    watcher.fn(next, prev);
+  for (const { id, fn } of watchers) {
+    if (id > last) break;
+    fn(next, prev);
   }
 }
 
