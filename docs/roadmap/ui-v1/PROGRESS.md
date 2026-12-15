@@ -1,5 +1,32 @@
 # UI v1 progress
 
+## Two views of the same worklist
+
+On 2026-12-15 Duke asked for a read of each bundled view
+without a browser.
+The [swap check](swap/README.md) compares that read
+with the rendered controls of each named view.
+The register uses the same package as the bundled view.
+It keeps the app rules and the live connection.
+Only the view import changes in the client.
+
+The first check missed two buttons.
+The reviewer found both by tracing a stale draft.
+Nine tests failed on the old read.
+On `269ffb7c` the read tells the agent when the form lets
+the user keep the draft on the new version.
+It also tells the agent when a hidden draft has an Open button.
+The test counts all buttons in each ready view.
+
+The UI package passed 108 tests.
+The packed apps passed 43 tests.
+The worklist, intake and inbox each ran in both layouts.
+Each layout passed 21 purchase tests and 13 repair tests.
+Hiding the quote field broke the comparison.
+Both layouts fit at 390 px and kept the result after restart.
+The register is a test view.
+The public names stay open.
+
 ## Interaction state without a view
 
 On 2026-12-15 Duke asked how the layers fit.

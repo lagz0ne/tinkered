@@ -1,0 +1,507 @@
+import "./register.css";
+import { useData, useRun } from "@tinkered/react";
+import { parts, worklist, type Worklist as Model } from "@tinkered/ui";
+import type { Ui } from "@tinkered/ui/contract";
+import { useId, type ReactNode } from "react";
+
+/** One input or select, with the props every control shares. */
+function Entry(props: {
+  field: Ui.Field;
+  value: string;
+  change: (next: string) => void;
+  shared: Record<string, unknown>;
+}) {
+  const { field, value, change, shared } = props;
+  return field.type === "select" ? (
+    <select {...shared} value={value} onChange={(e) => change(e.target.value)}>
+      <option value="">Choose…</option>
+      {(field.options ?? []).map((one) => (
+        <option key={one} value={one}>
+          {one}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <input
+      {...shared}
+      type="text"
+      inputMode={field.type === "number" ? "decimal" : undefined}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    />
+  );
+}
+
+/** One labelled cell of a form. The server checks the value and names a wrong field. */
+function Cell(props: { form: Model.Form; field: Ui.Field; locked: boolean; id: string }) {
+  const { form, field, locked, id } = props;
+  const edit = useRun(worklist.edit);
+  const target = { id: form.id, action: form.action };
+  const change = (next: string) => edit.run({ input: { target, key: field.key, value: next } });
+
+  const named = form.field === field.key;
+  const wanted = form.state === "needs" && named;
+  const shared = {
+    id,
+    name: field.key,
+    disabled: locked,
+    "aria-required": field.required,
+    "aria-invalid": wanted,
+    "aria-describedby": wanted ? `${id}-why` : undefined,
+    autoFocus: named && form.focus > 0,
+    className: "rg-input",
+  };
+
+  return (
+    <div className="rg-cell" data-tk="field" data-wanted={wanted || undefined}>
+      <label className="rg-label" htmlFor={id}>
+        {field.label}
+        {field.required ? (
+          <span className="rg-mark" aria-hidden="true">
+            {" *"}
+          </span>
+        ) : null}
+      </label>
+      <Entry field={field} value={form.values[field.key] ?? ""} change={change} shared={shared} />
+      {wanted ? (
+        <p className="rg-why" id={`${id}-why`}>
+          {form.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The stale answer's one explicit rebase: the draft moves to the row's version now. */
+function Rebase(props: { form: Model.Form; offered: boolean }) {
+  const { form, offered } = props;
+  const open = useRun(worklist.open);
+  const target = { id: form.id, action: form.action };
+  if (form.state !== "stale" || form.action === "create" || !offered) return null;
+
+  return (
+    <>
+      {" "}
+      <button
+        className="rg-link"
+        type="button"
+        onClick={() => open.run({ input: { target, values: {} } })}
+      >
+        Keep my draft on the new version
+      </button>
+    </>
+  );
+}
+
+/** A form's status line. A `needs` for a field the form does not draw shows here. */
+function Answer(props: {
+  form: Model.Form;
+  fields: Ui.Field[];
+  offered: boolean;
+  locked: boolean;
+}) {
+  const { form, fields, offered, locked } = props;
+  const unknown = form.state === "unknown";
+  const drawn = fields.some((one) => one.key === form.field);
+  const answer = {
+    idle: "",
+    pending: "Sending…",
+    done: form.message,
+    needs: drawn ? "" : form.message,
+    refused: form.message,
+    stale: form.message,
+    unknown: "We could not confirm this. Retry sends the same request.",
+  }[form.state];
+  const gone = offered || unknown ? "" : "This action is no longer offered.";
+  const wait = locked && !unknown ? "Another action on this row is waiting." : "";
+  const note = [answer, gone, wait].filter((one) => one !== "").join(" ");
+  if (note === "") return null;
+
+  return (
+    <p className="rg-note rg-answer" data-tone={form.state} role="status">
+      {note}
+      <Rebase form={form} offered={offered} />
+    </p>
+  );
+}
+
+/**
+ * A form laid out as one line of cells, its button at the end. Pending disables the button;
+ * unknown locks the draft until retry. A withdrawn action keeps its draft and answer.
+ */
+function Sheet(props: {
+  form: Model.Form;
+  fields: Ui.Field[];
+  label: string;
+  title: string;
+  offered: boolean;
+  /** Another action of the same row has a request out or unknown: this one waits. */
+  locked: boolean;
+  /** The submit button's part name: `intake-submit` or `row-submit`. */
+  hook: string;
+}) {
+  const { form, fields, label, title, offered, locked, hook } = props;
+  const send = useRun(worklist.send);
+  const retry = useRun(worklist.retry);
+  const target = { id: form.id, action: form.action };
+  const base = useId();
+
+  const pending = form.state === "pending";
+  const unknown = form.state === "unknown";
+  return (
+    <form
+      className="rg-sheet"
+      data-tk="form"
+      data-state={form.state}
+      aria-label={title}
+      aria-busy={pending}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (unknown) retry.run({ input: target });
+        else send.run({ input: target });
+      }}
+    >
+      <div className="rg-cells">
+        {fields.map((field) => (
+          <Cell
+            key={`${field.key}:${form.focus}`}
+            form={form}
+            field={field}
+            locked={pending || unknown || !offered}
+            id={`${base}-${field.key}`}
+          />
+        ))}
+        <button
+          className="rg-send"
+          type="submit"
+          data-tk={hook}
+          disabled={pending || (!unknown && (!offered || locked))}
+        >
+          {unknown ? "Retry" : label}
+        </button>
+      </div>
+      <Answer form={form} fields={fields} offered={offered} locked={locked} />
+    </form>
+  );
+}
+
+/** The picked form of a row. Its action may be gone: the form stays, from its own record. */
+function Picked(props: { form: Model.Form; row?: Ui.Row; locked: boolean }) {
+  const { form, row, locked } = props;
+  const action = row?.actions.find((one) => one.key === form.action);
+  const title = row ? `${form.label}: ${row.title}` : form.label;
+  return (
+    <Sheet
+      form={form}
+      fields={action?.fields ?? form.fields ?? []}
+      label={action?.label ?? form.label}
+      title={title}
+      offered={!!action}
+      locked={locked}
+      hook="row-submit"
+    />
+  );
+}
+
+/**
+ * One ledger line: number, title, detail and status. The status takes one of twelve hues from
+ * its own text, so the same status has the same colour on every screen. Open, it shows the
+ * row's actions and the picked form.
+ */
+function Line(props: {
+  row: Ui.Row;
+  place: number;
+  pick: Model.Target;
+  form?: Model.Form;
+  locked: boolean;
+}) {
+  const { row, place, pick, form, locked } = props;
+  const choose = useRun(worklist.pick);
+  const open = pick.id === row.id;
+  const hue = row.status
+    .split("")
+    .reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 12, 0);
+  return (
+    <li
+      className="rg-line"
+      data-tk="row"
+      data-open={open || undefined}
+      data-offers={row.actions.length > 0 || undefined}
+    >
+      <button
+        className="rg-head"
+        type="button"
+        aria-expanded={open}
+        onClick={() => choose.run({ input: { id: open ? "" : row.id, action: "" } })}
+      >
+        <span className="rg-place" aria-hidden="true">
+          {String(place).padStart(2, "0")}
+        </span>
+        <span className="rg-name">{row.title}</span>
+        <span className="rg-detail">{row.detail}</span>
+        <span className="rg-status" data-hue={hue}>
+          {row.status}
+        </span>
+      </button>
+      {open && (row.actions.length > 0 || form) ? (
+        <div className="rg-tray">
+          {row.actions.length > 0 ? (
+            <div className="rg-choices" role="group" aria-label={`Actions for ${row.title}`}>
+              {row.actions.map((one) => (
+                <button
+                  key={one.key}
+                  className="rg-choice"
+                  type="button"
+                  aria-pressed={one.key === pick.action}
+                  onClick={() => choose.run({ input: { id: row.id, action: one.key } })}
+                >
+                  {one.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {form ? <Picked form={form} row={row} locked={locked} /> : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * The ledger: title, count and search on one bar, then one line per row. A picked form whose
+ * row the search hides shows below the lines. A form whose row left the screen shows only in
+ * the page's status lines.
+ */
+function Ledger(props: { screen: Ui.Screen }) {
+  const { screen } = props;
+  const query = useData(worklist.query);
+  const pick = useData(worklist.selected);
+  const { word, rows, row: drawn, selectedRow: readable, picked: form, locked } = useData(parts);
+  const search = useRun(worklist.search);
+
+  return (
+    <section className="rg-ledger" data-tk="list" aria-label={screen.listTitle}>
+      <div className="rg-bar">
+        <h2 className="rg-h2">
+          {screen.listTitle}
+          <span className="rg-count" aria-hidden="true">
+            {word === "" ? rows.length : `${rows.length}/${screen.rows.length}`}
+          </span>
+        </h2>
+        <input
+          className="rg-input rg-search"
+          type="search"
+          aria-label={`Search ${screen.listTitle}`}
+          placeholder="Search"
+          value={query}
+          onChange={(e) => search.run({ input: e.target.value })}
+        />
+      </div>
+      {rows.length === 0 ? (
+        <p className="rg-empty">{word === "" ? "Nothing here yet." : "No match."}</p>
+      ) : (
+        <ol className="rg-lines">
+          {rows.map((row, index) => (
+            <Line
+              key={row.id}
+              row={row}
+              place={index + 1}
+              pick={pick}
+              form={row.id === pick.id ? form : undefined}
+              locked={locked}
+            />
+          ))}
+        </ol>
+      )}
+      {form && readable && !drawn ? (
+        <div className="rg-tray rg-hidden" data-tk="picked">
+          <Picked form={form} row={readable} locked={locked} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Selects a form the page does not draw, as it is: only its own rebase moves its version. */
+function Reveal(props: { form: Model.Form; screen: Ui.Screen }) {
+  const { form, screen } = props;
+  const pick = useRun(worklist.pick);
+  const row = screen.rows.find((one) => one.id === form.id);
+  const offered = !!row?.actions.some((one) => one.key === form.action);
+  if (form.action === "create" || !offered) return null;
+
+  return (
+    <button
+      className="rg-link"
+      type="button"
+      onClick={() => pick.run({ input: { id: form.id, action: form.action } })}
+    >
+      Open
+    </button>
+  );
+}
+
+/**
+ * A form the page does not draw, with a request out or an answer to show: one status line.
+ * Unknown gets one Retry; pending gets no button, so nothing goes out twice. A row the screen
+ * no longer has is named by the action's label only.
+ */
+function Unsure(props: { form: Model.Form; screen: Ui.Screen }) {
+  const { form, screen } = props;
+  const retry = useRun(worklist.retry);
+  const row = screen.rows.find((one) => one.id === form.id);
+  const named = row ? `${form.label}: ${row.title}` : form.label;
+  const what = form.action === "create" ? screen.formTitle : named;
+
+  if (form.state === "pending") {
+    return (
+      <p className="rg-note rg-banner" data-tone="pending" role="status" data-tk="outstanding">
+        Sending {what}…
+      </p>
+    );
+  }
+  if (form.state === "unknown") {
+    return (
+      <p className="rg-note rg-banner" data-tone="unknown" role="status" data-tk="outstanding">
+        We could not confirm {what}. Retry sends the same request.{" "}
+        <button
+          className="rg-link"
+          type="button"
+          onClick={() => retry.run({ input: { id: form.id, action: form.action } })}
+        >
+          Retry
+        </button>
+      </p>
+    );
+  }
+  if (form.state === "idle" || form.state === "done") return null;
+
+  return (
+    <p className="rg-note rg-banner" data-tone={form.state} role="status" data-tk="outstanding">
+      {what}: {form.message} <Reveal form={form} screen={screen} />
+    </p>
+  );
+}
+
+/** The "Try again" link: one more read of the screen. */
+function Again() {
+  const refresh = useRun(worklist.refresh);
+  return (
+    <button className="rg-link" type="button" onClick={() => refresh.run()}>
+      Try again
+    </button>
+  );
+}
+
+/** What a screen shows before its first read lands, or when that read failed. */
+function Loading(props: { part: string }) {
+  const failed = useData(worklist.readFailed);
+  return (
+    <main className="rg" data-tk={props.part}>
+      <p className="rg-note rg-banner" data-tone={failed ? "refused" : "pending"} role="status">
+        {failed ? "Could not load. " : "Loading…"}
+        {failed ? <Again /> : null}
+      </p>
+    </main>
+  );
+}
+
+/**
+ * One screen. `intake` and `inbox` say which parts it draws. Each form it does not draw,
+ * with a request out or an answer to show, gets one status line at the top.
+ */
+function Frame(props: {
+  part: string;
+  screen: Ui.Screen;
+  intake: boolean;
+  inbox: boolean;
+  head?: ReactNode;
+  children: ReactNode;
+}) {
+  const { part, screen, intake, inbox, head, children } = props;
+  const failed = useData(worklist.readFailed);
+  const hidden =
+    useData(parts).offscreen[intake && inbox ? "worklist" : intake ? "intake" : "inbox"];
+  return (
+    <main className="rg" data-tk={part}>
+      {head}
+      {failed ? (
+        <p className="rg-note rg-banner" data-tone="refused" role="status">
+          Could not refresh. Showing the last list. <Again />
+        </p>
+      ) : null}
+      {hidden.map((form) => (
+        <Unsure key={JSON.stringify([form.id, form.action])} form={form} screen={screen} />
+      ))}
+      {children}
+    </main>
+  );
+}
+
+/** The intake as one band across the page. An empty `submit` label hides it: a viewer. */
+function Band(props: { screen: Ui.Screen }) {
+  const { screen } = props;
+  const intake = useData(parts).draft;
+  if (!intake) return null;
+
+  return (
+    <section className="rg-band" data-tk="intake" aria-label={screen.formTitle}>
+      <h2 className="rg-h2">{screen.formTitle}</h2>
+      <Sheet
+        form={intake}
+        fields={intake.fields ?? screen.fields}
+        label={screen.submit}
+        title={screen.formTitle}
+        offered
+        locked={false}
+        hook="intake-submit"
+      />
+    </section>
+  );
+}
+
+/**
+ * The register page: the intake as a band on top, the ledger of rows below it. Same reads,
+ * forms and answers as `@tinkered/ui/view`'s Worklist; only the look differs.
+ */
+export function Worklist() {
+  const screen = useData(worklist.screen);
+  if (!screen) return <Loading part="worklist" />;
+
+  const head = (
+    <header className="rg-masthead">
+      <h1 className="rg-h1">{screen.title}</h1>
+      <p className="rg-caption">{screen.caption}</p>
+    </header>
+  );
+  return (
+    <Frame part="worklist" screen={screen} intake inbox head={head}>
+      <Band screen={screen} />
+      <Ledger screen={screen} />
+    </Frame>
+  );
+}
+
+/** The intake band alone. Row answers and Retry show here as status lines. */
+export function Intake() {
+  const screen = useData(worklist.screen);
+  if (!screen) return <Loading part="worklist-intake" />;
+
+  return (
+    <Frame part="worklist-intake" screen={screen} intake inbox={false}>
+      <Band screen={screen} />
+    </Frame>
+  );
+}
+
+/** The ledger alone. An answer or Retry of the intake shows here as a status line. */
+export function Inbox() {
+  const screen = useData(worklist.screen);
+  if (!screen) return <Loading part="worklist-inbox" />;
+
+  return (
+    <Frame part="worklist-inbox" screen={screen} intake={false} inbox>
+      <Ledger screen={screen} />
+    </Frame>
+  );
+}

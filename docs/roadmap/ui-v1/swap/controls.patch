@@ -1,0 +1,198 @@
+--- a/tests/compare.ts
++++ b/tests/compare.ts
+@@ -21,14 +21,47 @@
+   expect(html.split('data-tk="outstanding"').length - 1).toBe(read.offscreen.length);
+   expect(html.split("aria-pressed=").length - 1).toBe(read.list?.actions.length ?? 0);
+   for (const a of read.list?.actions ?? []) expect(html).toContain(">" + a.label + "</button>");
++  expect(html.split("aria-expanded=").length - 1).toBe(read.list?.count ?? 0);
++  expect(html.split('aria-expanded="true"').length - 1).toBe(read.list?.expanded ? 1 : 0);
++  const forms = [read.intake, read.rowForm];
++  const retries = forms.filter((f) => f?.submit.label === "Retry").length;
++  const offRetries = read.offscreen.filter((o) => o.retry).length;
++  const opens = read.offscreen.filter((o) => o.open).length;
++  const rebase = read.rowForm?.rebase ? 1 : 0;
++  expect(html.split(">Retry</button>").length - 1).toBe(retries + offRetries);
++  expect(html.split(">Open</button>").length - 1).toBe(opens);
++  expect(html.split(">Keep my draft on the new version</button>").length - 1).toBe(rebase);
++  expect(html.split("<button").length - 1).toBe(
++    (read.list?.count ?? 0) +
++      (read.list?.actions.length ?? 0) +
++      forms.filter((f) => !!f).length +
++      offRetries +
++      opens +
++      rebase +
++      (read.refreshFailed ? 1 : 0),
++  );
++  expect(html.split('aria-busy="true"').length - 1).toBe(
++    forms.filter((f) => f?.state === "pending").length,
++  );
+   const main = html.split('data-tk="intake"')[1]?.split("</section>")[0];
+   const list = html.split('data-tk="list"')[1]?.split("</section>")[0];
++  const named = (name: string) => 'aria-label="' + name;
++  if (read.intake)
++    expect(html.match(/<[^>]*data-tk="intake"[^>]*>/)?.[0]).toContain(
++      named(read.intake.name) + '"',
++    );
++  if (read.list)
++    expect(html.match(/<[^>]*data-tk="list"[^>]*>/)?.[0]).toContain(named(read.list.name) + '"');
++  if (read.rowForm) expect(list?.match(/<form [^>]*>/)?.[0]).toContain(named(read.rowForm.name));
+   if (read.intake) compareForm(main ?? "", read.intake, "intake-submit");
+   expect(!!list?.includes('data-tk="row-submit"')).toBe(!!read.rowForm);
+   if (read.rowForm) compareForm(list ?? "", read.rowForm, "row-submit");
+ }
+
+-/** Only compare schema labels, field identifiers, validation and pending state. */
++/**
++ * Only compare schema labels, field identifiers, validation and pending state. A select is a
++ * control too, and each control is named by a label that points at its id.
++ */
+ function compareForm(
+   html: string,
+   intake: {
+@@ -37,13 +70,16 @@
+   },
+   hook: string,
+ ) {
+-  const controls = html.match(/<input [^>]*name="[^"]+"[^>]*>/g) ?? [];
++  const controls = html.match(/<(?:input|select) [^>]*name="[^"]+"[^>]*>/g) ?? [];
++  const labels = html.match(/<label [^>]*>[^<]*/g) ?? [];
+   expect(controls.length).toBe(intake.fields.length);
+   for (const f of intake.fields) {
+     const control = controls.find((s) => s.includes('name="' + f.key + '"'));
+     expect(control).toContain('aria-invalid="' + f.invalid + '"');
+     expect(control).toContain('aria-required="' + f.required + '"');
+     expect(html).toContain(f.label);
++    const id = control?.match(/ id="([^"]+)"/)?.[1];
++    expect(labels.find((tag) => tag.includes('for="' + id + '"'))).toContain(">" + f.label);
+   }
+   const submit = html
+     .match(/<button [^>]*>[^<]*<\/button>/g)
+--- a/tests/discovery.test.ts
++++ b/tests/discovery.test.ts
+@@ -9,6 +9,7 @@
+ import { directory, store, prepare } from "../src/access.server";
+ import { api, changes, identify, session } from "../src/team";
+ import { installs } from "../src/serve.server";
++import { compare } from "./compare";
+ import { sample } from "./sample";
+
+ /** How many rows a page holds: a read that keeps only the first ones, as a paged list would. */
+@@ -58,6 +59,12 @@
+ const spare = { ...sample, [titleKey]: "Spare " + String(Object.values(sample).at(0)) };
+ const create = { action: "create", id: "", version: 0 };
+ const author = await createScope({ tags: [session("s-Mia")], capsules: wire }).ready;
++const views = ["worklist", "intake", "inbox"] as const;
++
++/** Check each named view of a tab against its rendered markup at one step. */
++function look(tab: typeof author) {
++  for (const view of views) compare(tab, view);
++}
+
+ /** Fresh tabs per test: no form from an earlier test can show a hidden notice. */
+ let tabs: (typeof author)[] = [];
+@@ -109,21 +116,31 @@
+   const value = field.options?.at(0) ?? "Needs a new quote";
+   const hidden = ["intake", "worklist"] as const;
+
++  look(mia);
+   reviewer.run(worklist.pick, { input: target });
++  look(reviewer);
+   await reviewer.run(worklist.edit, { input: { target, key: field.key, value } });
++  look(reviewer);
+   reviewer.run(worklist.search, { input: "no such row" });
+   const searched = reviewer.run(inspect, { input: "inbox" });
++  look(reviewer);
+   const quiet = receipts.get()?.n;
+
+   reviewer.controller(lose).set(true);
+-  const lost = await reviewer.run(worklist.send, { input: target });
++  const sending = reviewer.run(worklist.send, { input: target });
++  look(reviewer);
++  const lost = await sending;
++  look(reviewer);
+   const committed = receipts.get()?.n;
+   reviewer.run(worklist.search, { input: "" });
+   reviewer.run(worklist.pick, { input: { id: newer.id, action: "" } });
+   const shown = hidden.map((view) => reviewer.run(inspect, { input: view }));
++  look(reviewer);
+
+   const retried = await reviewer.run(worklist.retry, { input: target });
+   const cleared = hidden.map((view) => reviewer.run(inspect, { input: view }));
++  look(reviewer);
++  look(other);
+   const after = reviewer
+     .resolve(worklist.screen)
+     .get()
+@@ -171,6 +188,7 @@
+   const reviewed = reviewer.resolve(worklist.forms.of(target)).get();
+   await reviewer.run(worklist.edit, { input: { target, key: field.key, value: last } });
+   const now = reviewer.resolve(worklist.forms.of(target)).get();
++  look(reviewer);
+   const confirmed =
+     !!reviewed && !!now && now.seq === reviewed.seq && now.version === reviewed.version;
+   const refused = confirmed
+@@ -178,6 +196,7 @@
+     : { kind: "reviewAgain" as const };
+   const held = receipts.get()?.n;
+   const hazard = await reviewer.run(worklist.send, { input: target });
++  look(reviewer);
+   const row = reviewer
+     .resolve(worklist.screen)
+     .get()
+@@ -191,6 +210,7 @@
+   const guarded = ok
+     ? await reviewer.run(worklist.send, { input: twin })
+     : { kind: "reviewAgain" as const };
++  look(reviewer);
+   const twinRow = reviewer
+     .resolve(worklist.screen)
+     .get()
+@@ -217,13 +237,17 @@
+
+   pager.run(worklist.pick, { input: target });
+   await pager.run(worklist.edit, { input: { target, key: field.key, value } });
++  look(pager);
+   pager.run(worklist.search, { input: "no such row" });
+   const searched = pager.run(inspect, { input: "inbox" });
++  look(pager);
+   pager.run(worklist.search, { input: "" });
+   pager.controller(size).set(1);
+   await pager.run(worklist.refresh);
+   const away = pager.run(inspect, { input: "worklist" });
++  look(pager);
+   const out = await pager.run(worklist.send, { input: target });
++  look(pager);
+
+   expect(searched).toMatchObject({ list: { count: 0 }, rowForm: { submit: { disabled: false } } });
+   expect(away).toMatchObject({ list: { count: 1 }, rowForm: null, offscreen: [] });
+@@ -231,3 +255,30 @@
+   expect(pager.resolve(worklist.forms.of(target)).get()?.values).toEqual({ [field.key]: value });
+   expect(receipts.get()?.n).toBe(2);
+ });
++
++test("A stale answer on a row that still offers its action shows the rebase there, and Open once another row is picked", async () => {
++  const [newer, older] = reviewer.resolve(worklist.screen).get()?.rows ?? [];
++  const action = older?.actions.find((one) => one.fields.length > 0);
++  const [field] = action?.fields ?? [];
++  if (!newer || !older || !action || !field) return expect.fail("No command on the row");
++  const target = { id: older.id, action: action.key };
++  const value = field.options?.at(0) ?? "Needs a new quote";
++
++  reviewer.run(worklist.pick, { input: target });
++  await reviewer.run(worklist.edit, { input: { target, key: field.key, value } });
++  db.prepare("UPDATE records SET version=version+1 WHERE id=?").run(older.id);
++  const out = await reviewer.run(worklist.send, { input: target });
++  const selected = reviewer.run(inspect, { input: "worklist" });
++  look(reviewer);
++  reviewer.run(worklist.pick, { input: { id: newer.id, action: "" } });
++  const away = reviewer.run(inspect, { input: "worklist" });
++  look(reviewer);
++
++  expect(out).toMatchObject({ kind: "stale" });
++  expect(selected).toMatchObject({ rowForm: { state: "stale", rebase: true }, offscreen: [] });
++  expect(away).toMatchObject({
++    rowForm: null,
++    offscreen: [{ state: "stale", retry: false, open: true }],
++  });
++  expect(receipts.get()?.n).toBe(2);
++});

@@ -1,0 +1,526 @@
+/*
+ * The register look for the worklist: a horizontal intake band over a full-width ledger.
+ * Every rule sits under .rg, on top of @tinkered/ui/style.css. Colours read the app's shadcn
+ * tokens, with the stylesheet's --tkd-* fallbacks.
+ */
+
+.rg[data-tk] {
+  --rg-ink: var(--foreground, var(--tkd-card-foreground));
+  --rg-paper: var(--card, var(--tkd-card));
+  --rg-soft: var(--muted-foreground, var(--tkd-muted-foreground));
+  --rg-wash: var(--muted, var(--tkd-muted));
+  --rg-rule: var(--border, var(--tkd-border));
+  --rg-field: var(--input, var(--tkd-input));
+  --rg-accent: var(--primary, var(--tkd-primary));
+  --rg-on-accent: var(--primary-foreground, var(--tkd-primary-foreground));
+  --rg-warn: var(--destructive, var(--tkd-destructive));
+  --rg-ring: var(--ring, var(--tkd-ring));
+  --rg-radius: var(--radius, 0.625rem);
+  --rg-mono: var(--font-mono, ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace);
+  --rg-gap: clamp(14px, 2.5vw, 22px);
+  --rg-place: 2.25rem;
+  display: grid;
+  gap: var(--rg-gap);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(18px, 4vw, 44px) clamp(12px, 4vw, 40px) 56px;
+  color: var(--rg-ink);
+  font-family: var(
+    --font-sans,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif
+  );
+  font-size: 15px;
+  line-height: 1.45;
+  font-feature-settings: "kern", "calt";
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+.rg :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+/* The masthead: a large title over a ruled caption. */
+
+.rg .rg-masthead {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 3px double var(--rg-rule);
+}
+
+.rg .rg-h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.rg .rg-caption {
+  margin: 0;
+  color: var(--rg-soft);
+  font-family: var(--rg-mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.rg .rg-h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--rg-soft);
+  font-size: 0.82rem;
+  font-weight: 650;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.09em;
+}
+
+.rg .rg-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background-color: var(--rg-wash);
+  font-family: var(--rg-mono);
+  font-size: 0.72rem;
+  font-variant-caps: normal;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+/* The intake band: the fields on one line, the button at the end. */
+
+.rg .rg-band {
+  display: grid;
+  gap: 12px;
+  padding: 16px clamp(14px, 2.4vw, 22px) 18px;
+  border: 1px solid var(--rg-rule);
+  border-radius: calc(var(--rg-radius) + 4px);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--rg-wash) 70%, var(--rg-paper)),
+    var(--rg-paper)
+  );
+}
+
+.rg .rg-sheet {
+  display: grid;
+  gap: 10px;
+}
+
+.rg .rg-cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.rg .rg-cell {
+  display: grid;
+  flex: 1 1 11rem;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rg .rg-label {
+  color: var(--rg-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.rg .rg-mark {
+  color: var(--rg-accent);
+}
+
+.rg .rg-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--rg-field);
+  border-radius: calc(var(--rg-radius) - 2px);
+  background-color: var(--rg-paper);
+  color: var(--rg-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.rg .rg-input::placeholder {
+  color: var(--rg-soft);
+}
+
+.rg .rg-input:disabled {
+  background-color: var(--rg-wash);
+  color: var(--rg-soft);
+  cursor: not-allowed;
+}
+
+.rg .rg-input[aria-invalid="true"] {
+  border-color: var(--rg-warn);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--rg-warn) 16%, transparent);
+}
+
+.rg .rg-why {
+  margin: 0;
+  color: var(--rg-warn);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.rg .rg-send {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--rg-accent);
+  border-radius: calc(var(--rg-radius) - 2px);
+  background-color: var(--rg-accent);
+  color: var(--rg-on-accent);
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.rg .rg-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rg [aria-busy="true"] .rg-send {
+  cursor: progress;
+}
+
+/* The ledger: a bar with title, count and search, then numbered lines. */
+
+.rg .rg-ledger {
+  border: 1px solid var(--rg-rule);
+  border-radius: calc(var(--rg-radius) + 4px);
+  background-color: var(--rg-paper);
+}
+
+.rg .rg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rg-rule);
+}
+
+.rg .rg-search {
+  width: min(100%, 18rem);
+  min-height: 34px;
+}
+
+.rg .rg-empty {
+  margin: 0;
+  padding: 28px 16px;
+  color: var(--rg-soft);
+  text-align: center;
+}
+
+.rg .rg-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rg .rg-line {
+  position: relative;
+  border-top: 1px solid var(--rg-rule);
+}
+
+.rg .rg-line:first-child {
+  border-top: 0;
+}
+
+.rg .rg-line:last-child {
+  border-bottom-right-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+.rg .rg-line[data-offers]::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--rg-accent);
+  content: "";
+}
+
+.rg .rg-line[data-open] {
+  background-color: color-mix(in oklab, var(--rg-wash) 55%, transparent);
+}
+
+.rg .rg-head {
+  display: grid;
+  grid-template-columns: var(--rg-place) minmax(8rem, 1fr) minmax(0, 2fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rg .rg-head:hover {
+  background-color: color-mix(in oklab, var(--rg-wash) 70%, transparent);
+}
+
+.rg .rg-place {
+  color: var(--rg-soft);
+  font-family: var(--rg-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rg .rg-name {
+  font-weight: 620;
+  letter-spacing: -0.005em;
+}
+
+.rg .rg-detail {
+  overflow: hidden;
+  color: var(--rg-soft);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rg .rg-head[aria-expanded="true"] .rg-detail {
+  overflow: visible;
+  white-space: normal;
+}
+
+.rg .rg-status {
+  --rg-h: 250;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  background-color: oklch(0.955 0.035 var(--rg-h));
+  color: oklch(0.43 0.12 var(--rg-h));
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.rg .rg-status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: oklch(0.62 0.16 var(--rg-h));
+  content: "";
+}
+
+.dark .rg .rg-status {
+  background-color: oklch(0.33 0.06 var(--rg-h) / 0.7);
+  color: oklch(0.86 0.1 var(--rg-h));
+}
+
+.rg [data-hue="0"] {
+  --rg-h: 25;
+}
+
+.rg [data-hue="1"] {
+  --rg-h: 55;
+}
+
+.rg [data-hue="2"] {
+  --rg-h: 85;
+}
+
+.rg [data-hue="3"] {
+  --rg-h: 115;
+}
+
+.rg [data-hue="4"] {
+  --rg-h: 145;
+}
+
+.rg [data-hue="5"] {
+  --rg-h: 175;
+}
+
+.rg [data-hue="6"] {
+  --rg-h: 205;
+}
+
+.rg [data-hue="7"] {
+  --rg-h: 235;
+}
+
+.rg [data-hue="8"] {
+  --rg-h: 265;
+}
+
+.rg [data-hue="9"] {
+  --rg-h: 295;
+}
+
+.rg [data-hue="10"] {
+  --rg-h: 325;
+}
+
+.rg [data-hue="11"] {
+  --rg-h: 355;
+}
+
+/* An open line: its actions, then the picked form, under the title column. */
+
+.rg .rg-tray {
+  display: grid;
+  gap: 12px;
+  padding: 2px 16px 16px calc(32px + var(--rg-place));
+}
+
+.rg .rg-hidden {
+  padding: 14px 16px 16px;
+  border-top: 1px dashed var(--rg-rule);
+}
+
+.rg .rg-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rg .rg-choice {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--rg-rule);
+  border-radius: 999px;
+  background-color: var(--rg-paper);
+  color: var(--rg-ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rg .rg-choice:hover {
+  border-color: var(--rg-accent);
+}
+
+.rg .rg-choice[aria-pressed="true"] {
+  border-color: var(--rg-accent);
+  background-color: var(--rg-accent);
+  color: var(--rg-on-accent);
+}
+
+/* Status lines: a tinted strip, its colour from the form's state. */
+
+.rg .rg-note {
+  --rg-tone: var(--rg-soft);
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--rg-tone);
+  border-radius: 0 calc(var(--rg-radius) - 2px) calc(var(--rg-radius) - 2px) 0;
+  background-color: color-mix(in oklab, var(--rg-tone) 9%, transparent);
+  font-size: 0.88rem;
+}
+
+.rg .rg-note[data-tone="pending"] {
+  --rg-tone: oklch(0.56 0.14 250);
+}
+
+.rg .rg-note[data-tone="done"] {
+  --rg-tone: oklch(0.56 0.13 150);
+}
+
+.rg .rg-note[data-tone="needs"] {
+  --rg-tone: oklch(0.66 0.15 70);
+}
+
+.rg .rg-note:is([data-tone="refused"], [data-tone="stale"], [data-tone="unknown"]) {
+  --rg-tone: var(--rg-warn);
+  color: var(--rg-warn);
+}
+
+.rg .rg-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rg-accent);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rg :is(.rg-input, .rg-send, .rg-choice, .rg-link):focus-visible {
+  outline: 2px solid var(--rg-ring);
+  outline-offset: 2px;
+}
+
+.rg .rg-head:focus-visible {
+  outline: 2px solid var(--rg-ring);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rg :is(.rg-head, .rg-choice, .rg-input) {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+}
+
+/* A phone: everything stacks, and a line becomes title and status over its detail. */
+
+@media (max-width: 640px) {
+  .rg[data-tk] {
+    --rg-place: 1.5rem;
+  }
+
+  .rg .rg-input {
+    font-size: 16px;
+  }
+
+  .rg .rg-cell,
+  .rg .rg-send {
+    flex-basis: 100%;
+  }
+
+  .rg .rg-search {
+    width: 100%;
+  }
+
+  .rg .rg-head {
+    grid-template-columns: var(--rg-place) minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 12px 14px;
+  }
+
+  .rg .rg-detail {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    white-space: normal;
+  }
+
+  .rg .rg-tray {
+    padding: 2px 14px 14px;
+  }
+}

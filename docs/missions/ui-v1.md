@@ -32,6 +32,9 @@ Duke's goals, 2026-12-09 and 2026-12-12.
   with no DOM that reaches each exit.
 - **K3. Agent first.** The skill in the package
   is enough for an agent to add a component.
+  An agent can read each bundled view's controls
+  without a browser. Compare that read with
+  the controls the view draws.
 - **K4. A view can be swapped.** A capsule
   never imports a view. A bundled view uses
   only public exports.
@@ -67,6 +70,8 @@ Duke's goals, 2026-12-09 and 2026-12-12.
    Settle public names only after both tasks work.
 5. A second view uses the same public reads and ops.
    Both views pass the same behavior checks.
+   For each view, check the controls against
+   the agent read (Duke, 2026-12-15).
 6. The template app uses the component:
    one line per side, and `tinker check: OK`.
 7. The skill ships in the package.

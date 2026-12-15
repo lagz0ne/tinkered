@@ -69,7 +69,6 @@ Duke asked how well the kit fits viewless state.
 See [the checks](../roadmap/ui-v1/discovery/README.md).
 The board still holds some choices in React.
 Keep the package private and the public names open.
-The UI branch carries the Done cards.
 The [retry trial](../roadmap/ui-v1/retry/README.md)
 keeps the result after the user closes a row.
 Run it on a fresh copy before testing another view.
@@ -96,9 +95,13 @@ Duke accepted ADR 0210 on 2026-12-15.
 Keep the package private and the public API open.
 Review the disconnect and read timeout limits before release.
 The UI branch includes the split proof.
-Use the private package for the view swap.
+See [the view swap](../roadmap/ui-v1/swap/README.md).
+The register lives in the two test apps only.
 Keep the same app rules and the same tests.
-The screen check still needs a second view.
+Duke requires a read of the controls without a browser
+for each bundled view (2026-12-15).
+The agent read includes Open and the choice to keep a draft
+on a newer version. Both views check each button.
 The current views use native controls in React.
 They have yet to prove a Base UI control.
 Keep the package private while checking the next view.
@@ -197,6 +200,7 @@ From the root, check the same actions without a view.
 
 ```sh
 bash docs/roadmap/ui-v1/discovery/check.sh "$run"
+bash docs/roadmap/ui-v1/swap/check.sh "$run" --browser
 ```
 
 Restore and check the nested trial.

@@ -142,6 +142,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **ui/swap**. Owner: ui-v1 lead.
+  The [register](docs/roadmap/ui-v1/swap/README.md) uses only public reads and ops.
+  The agent sees both ways to recover a draft on `269ffb7c`.
+  Next: check CI and the UI mutation job.
+  Verify: both views pass the same task and control checks in both apps.
+
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).
