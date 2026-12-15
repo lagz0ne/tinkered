@@ -297,6 +297,30 @@ test("tab: a hide on an empty queue sends nothing; the next timer tick and the n
   await app.close();
 });
 
+test("tab: with a hide's second request out and the first loop ended, one new span starts no request; 64 untaken records do (ADR 0206 d2)", async () => {
+  reply = "held";
+  const { app } = await open();
+  await spans(app, 200);
+  fire();
+  await spans(app, 0);
+  posts[0]?.answer(202);
+  await spans(app, 0);
+  posts[2]?.answer(202);
+  await spans(app, 0);
+
+  await spans(app, 1);
+  const oneSpan = sizes();
+  await spans(app, 55);
+
+  expect({ oneSpan, full: sizes() }).toEqual({
+    oneSpan: [64, 64, 64],
+    full: [64, 64, 64, 64],
+  });
+  reply = 202;
+  for (const post of posts) post.answer(202);
+  await app.close();
+});
+
 test("with no document the default page hide does nothing, and a tab with no hide opens, sends what it holds at close, and closes (ADR 0206 d6)", async () => {
   const app = createScope();
   const calls: string[] = [];

@@ -49,6 +49,8 @@ export const queue = resource({
     let second: Promise<void> | undefined;
     /** The records in a request now: no other request takes them. */
     const taken = new Set<Telemetry.Record>();
+    /** The bytes of the records in `taken`. */
+    let takenBytes = 0;
     const stopTimer = new AbortController();
     const stopRequests = new AbortController();
     let state: "open" | "closing" | "closed" = "open";
@@ -158,7 +160,7 @@ export const queue = resource({
         }
         if (
           state === "open" &&
-          (records.length >= 64 || queueBytes >= batchLimit) &&
+          (browser ? owned.full() : records.length >= 64 || queueBytes >= batchLimit) &&
           !owned.waiting()
         ) {
           draining = true;
@@ -202,14 +204,13 @@ export const queue = resource({
           bytes += size;
           retained.push(record);
           taken.add(record);
+          takenBytes += record.bytes;
         }
         return retained;
       },
       /** A full batch waits beside the records in a request: 64 records, or the byte limit. */
       full() {
-        let bytes = queueBytes;
-        for (const record of taken) bytes -= record.bytes;
-        return records.length - taken.size >= 64 || bytes >= batchLimit;
+        return records.length - taken.size >= 64 || queueBytes - takenBytes >= batchLimit;
       },
       /** Sends nothing while a retry's wait runs; a close still makes its last try. */
       flush(): Promise<void> {
@@ -306,6 +307,7 @@ export const queue = resource({
         const answered = new Set<Telemetry.Record>();
         for (const record of retained) {
           taken.delete(record);
+          takenBytes -= record.bytes;
 
           const answer = record.kind === "trace" ? result.traces : result.logs;
           if (answer.kind === "retry") continue;
