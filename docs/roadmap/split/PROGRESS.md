@@ -71,3 +71,8 @@ Use those runs to check the page only.
   It reloaded the browser during the tests.
   List those imports in the browser test config.
   All 208 site tests passed twice with an empty cache.
+- CI stopped at `bun run check:plain` on 8c82c2c6.
+  Keep the row checks in the prepare operation.
+  Give each library fresh counters through a shared resource.
+  Refresh the graph and check the changes.
+  The site checks and all 208 site tests passed locally.

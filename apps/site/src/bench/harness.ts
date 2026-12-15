@@ -60,40 +60,40 @@ export const mount = operation({
   },
 });
 
-/** Check every row outside the timer. A render count alone can hide a write to the wrong slot. */
-function matchesRows(lib: Lib, shared: number) {
-  for (let i = 0; i < N; i++) {
-    const row = lib.read(i);
-    if (row.slice !== (i === 0 ? -1 : 0) || row.shared !== shared) return false;
-  }
-  return true;
-}
-
-function checkWrites(lib: Lib) {
-  lib.reset();
-  flushSync(() => lib.update(0, -1));
-  const rerenders = lib.renders();
-  if (rerenders !== (lib.fine ? 1 : N) || !matchesRows(lib, 0)) return;
-
-  lib.reset();
-  flushSync(() => lib.updateShared(-2));
-  if (lib.renders() !== N || !matchesRows(lib, -2)) return;
-
-  flushSync(() => lib.update(0, 0));
-  flushSync(() => lib.updateShared(0));
-  return rerenders;
-}
-
 /** The exact re-render count of one update, warm-up, and a live tree for update samples. */
 export const prepare = operation({
   label: "bench.prepare",
   input: (raw) => raw as Lib,
   depends: { mount: mount.controller },
   run: ({ mount }, { input: lib, raise }): Sampler => {
+    /** Check every row outside the timer. A render count alone can hide a write to the wrong slot. */
+    function matchesRows(shared: number) {
+      for (let i = 0; i < N; i++) {
+        const row = lib.read(i);
+        if (row.slice !== (i === 0 ? -1 : 0) || row.shared !== shared) return false;
+      }
+      return true;
+    }
+
+    function checkWrites() {
+      lib.reset();
+      flushSync(() => lib.update(0, -1));
+      const rerenders = lib.renders();
+      if (rerenders !== (lib.fine ? 1 : N) || !matchesRows(0)) return;
+
+      lib.reset();
+      flushSync(() => lib.updateShared(-2));
+      if (lib.renders() !== N || !matchesRows(-2)) return;
+
+      flushSync(() => lib.update(0, 0));
+      flushSync(() => lib.updateShared(0));
+      return rerenders;
+    }
+
     const first = mount.run({ input: lib });
     let rerenders;
     try {
-      rerenders = checkWrites(lib);
+      rerenders = checkWrites();
       if (!rerenders) {
         return raise("HarnessInvariant", {
           library: lib.name,

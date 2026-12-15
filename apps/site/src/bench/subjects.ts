@@ -42,27 +42,27 @@ export type Lib = {
 const indexes = [...Array(N).keys()];
 
 /** Keep both reads observable without allocating a result or touching the DOM per render. */
-function createCounter() {
-  const rows = indexes.map(() => ({ slice: 0, shared: 0 }));
-  let renders = 0;
-  return {
-    render: (i: number, slice: number, shared: number) => {
-      const row = rows[i]!;
-      row.slice = slice;
-      row.shared = shared;
-      renders++;
-      return null;
-    },
-    read: (i: number) => ({ ...rows[i]! }),
-    renders: () => renders,
-    reset: () => void (renders = 0),
-  };
-}
-
-/** Prepare the same element list outside every timed mount. */
-function createRows(Cell: ComponentType<{ i: number }>) {
-  return indexes.map((i) => h(Cell, { key: i, i }));
-}
+const setup = resource({
+  label: "bench.setup",
+  factory: () => () => {
+    const rows = indexes.map(() => ({ slice: 0, shared: 0 }));
+    let renders = 0;
+    return {
+      createRows: (Cell: ComponentType<{ i: number }>) =>
+        indexes.map((i) => h(Cell, { key: i, i })),
+      render: (i: number, slice: number, shared: number) => {
+        const row = rows[i]!;
+        row.slice = slice;
+        row.shared = shared;
+        renders++;
+        return null;
+      },
+      read: (i: number) => ({ ...rows[i]! }),
+      renders: () => renders,
+      reset: () => void (renders = 0),
+    };
+  },
+});
 
 const cells: Data.Cell<number>[] = [];
 for (const i of indexes) cells.push(data({ label: `c${i}`, initial: 0 }));
@@ -71,10 +71,11 @@ const sharedCell = data({ label: "shared", initial: 0 });
 /** Each scope owns its values. Resolve the writers once before the first update. */
 const tinker = resource({
   label: "bench.tinker",
+  depends: { setup },
   factory:
-    (_, { signal }) =>
+    ({ setup }, { signal }) =>
     (): Lib => {
-      const { render, ...counter } = createCounter();
+      const { render, createRows, ...counter } = setup();
       const scope = createScope({ signal });
       const controllers = cells.map((c) => scope.controller(c));
       const shared = scope.controller(sharedCell);
@@ -100,185 +101,206 @@ const tinker = resource({
 /** Independent numbers avoid merging a record and waking unrelated selectors. */
 const zustand = resource({
   label: "bench.zustand",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const slices = indexes.map(() => createZustandStore(() => 0));
-    const shared = createZustandStore(() => 0);
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const slices = indexes.map(() => createZustandStore(() => 0));
+      const shared = createZustandStore(() => 0);
 
-    const children = createRows(function Cell({ i }) {
-      return render(i, useStore(slices[i]!), useStore(shared));
-    });
-    return {
-      name: "Zustand",
-      version: versions.zustand,
-      fine: true,
-      App: () => h("div", null, children),
-      update: (i, v) => slices[i]!.setState(v, true),
-      updateShared: (v) => shared.setState(v, true),
-      ...counter,
-    };
-  },
+      const children = createRows(function Cell({ i }) {
+        return render(i, useStore(slices[i]!), useStore(shared));
+      });
+      return {
+        name: "Zustand",
+        version: versions.zustand,
+        fine: true,
+        App: () => h("div", null, children),
+        update: (i, v) => slices[i]!.setState(v, true),
+        updateShared: (v) => shared.setState(v, true),
+        ...counter,
+      };
+    },
 });
 
 /** Numeric atoms need no promise handling. All readers use the same store options. */
 const jotai = resource({
   label: "bench.jotai",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const slices = indexes.map(() => atom(0));
-    const shared = atom(0);
-    const store = createStore();
-    const options = { store };
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const slices = indexes.map(() => atom(0));
+      const shared = atom(0);
+      const store = createStore();
+      const options = { store };
 
-    const children = createRows(function Cell({ i }) {
-      return render(i, useAtomValueRaw(slices[i]!, options), useAtomValueRaw(shared, options));
-    });
-    return {
-      name: "Jotai",
-      version: versions.jotai,
-      fine: true,
-      App: () => h("div", null, children),
-      update: (i, v) => store.set(slices[i]!, v),
-      updateShared: (v) => store.set(shared, v),
-      ...counter,
-    };
-  },
+      const children = createRows(function Cell({ i }) {
+        return render(i, useAtomValueRaw(slices[i]!, options), useAtomValueRaw(shared, options));
+      });
+      return {
+        name: "Jotai",
+        version: versions.jotai,
+        fine: true,
+        App: () => h("div", null, children),
+        update: (i, v) => store.set(slices[i]!, v),
+        updateShared: (v) => store.set(shared, v),
+        ...counter,
+      };
+    },
 });
 
 /** Both Legend versions track both primitive reads in one observer. */
 const legend2 = resource({
   label: "bench.legend2",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const slices = indexes.map(() => observable2(0));
-    const shared = observable2(0);
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const slices = indexes.map(() => observable2(0));
+      const shared = observable2(0);
 
-    const Cell = observer2(({ i }: { i: number }) => render(i, slices[i]!.get(), shared.get()));
-    const children = createRows(Cell);
-    return {
-      name: "Legend v2",
-      version: versions.legend2,
-      fine: true,
-      App: () => h("div", null, children),
-      update: (i, v) => slices[i]!.set(v),
-      updateShared: (v) => shared.set(v),
-      ...counter,
-    };
-  },
+      const Cell = observer2(({ i }: { i: number }) => render(i, slices[i]!.get(), shared.get()));
+      const children = createRows(Cell);
+      return {
+        name: "Legend v2",
+        version: versions.legend2,
+        fine: true,
+        App: () => h("div", null, children),
+        update: (i, v) => slices[i]!.set(v),
+        updateShared: (v) => shared.set(v),
+        ...counter,
+      };
+    },
 });
 
 const legend3 = resource({
   label: "bench.legend3",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const slices = indexes.map(() => observable3(0));
-    const shared = observable3(0);
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const slices = indexes.map(() => observable3(0));
+      const shared = observable3(0);
 
-    const Cell = observer3(({ i }: { i: number }) => render(i, slices[i]!.get(), shared.get()));
-    const children = createRows(Cell);
-    return {
-      name: "Legend v3",
-      version: versions.legend3,
-      fine: true,
-      App: () => h("div", null, children),
-      update: (i, v) => slices[i]!.set(v),
-      updateShared: (v) => shared.set(v),
-      ...counter,
-    };
-  },
+      const Cell = observer3(({ i }: { i: number }) => render(i, slices[i]!.get(), shared.get()));
+      const children = createRows(Cell);
+      return {
+        name: "Legend v3",
+        version: versions.legend3,
+        fine: true,
+        App: () => h("div", null, children),
+        update: (i, v) => slices[i]!.set(v),
+        updateShared: (v) => shared.set(v),
+        ...counter,
+      };
+    },
 });
 
 /** Use the managed component form that the Preact Signals Babel transform emits. */
 const preact = resource({
   label: "bench.preact",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const slices = indexes.map(() => signal(0));
-    const shared = signal(0);
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const slices = indexes.map(() => signal(0));
+      const shared = signal(0);
 
-    const children = createRows(function Cell({ i }) {
-      const tracked = useSignals(1);
-      try {
-        return render(i, slices[i]!.value, shared.value);
-      } finally {
-        tracked.f();
-      }
-    });
-    return {
-      name: "Preact Signals",
-      version: versions.preact,
-      fine: true,
-      App: () => h("div", null, children),
-      update: (i, v) => void (slices[i]!.value = v),
-      updateShared: (v) => void (shared.value = v),
-      ...counter,
-    };
-  },
+      const children = createRows(function Cell({ i }) {
+        const tracked = useSignals(1);
+        try {
+          return render(i, slices[i]!.value, shared.value);
+        } finally {
+          tracked.f();
+        }
+      });
+      return {
+        name: "Preact Signals",
+        version: versions.preact,
+        fine: true,
+        App: () => h("div", null, children),
+        update: (i, v) => void (slices[i]!.value = v),
+        updateShared: (v) => void (shared.value = v),
+        ...counter,
+      };
+    },
 });
 
 /** React state is the control itself. The live tree supplies the setters. */
 const control = resource({
   label: "bench.control",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const setters: Array<(v: number) => void> = [];
-    let setShared: (v: number) => void;
-    const Shared = createContext(0);
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const setters: Array<(v: number) => void> = [];
+      let setShared: (v: number) => void;
+      const Shared = createContext(0);
 
-    const children = createRows(function Cell({ i }) {
-      const [value, set] = useState(0);
-      setters[i] = set;
-      return render(i, value, useContext(Shared));
-    });
-    const Provider = () => {
-      const [value, set] = useState(0);
-      setShared = set;
-      return h(Shared.Provider, { value }, children);
-    };
+      const children = createRows(function Cell({ i }) {
+        const [value, set] = useState(0);
+        setters[i] = set;
+        return render(i, value, useContext(Shared));
+      });
+      const Provider = () => {
+        const [value, set] = useState(0);
+        setShared = set;
+        return h(Shared.Provider, { value }, children);
+      };
 
-    return {
-      name: "React useState (control)",
-      version: versions.react,
-      fine: true,
-      control: true,
-      fanoutNote: "Context",
-      App: () => h("div", null, h(Provider)),
-      update: (i, v) => setters[i]!(v),
-      updateShared: (v) => setShared(v),
-      ...counter,
-    };
-  },
+      return {
+        name: "React useState (control)",
+        version: versions.react,
+        fine: true,
+        control: true,
+        fanoutNote: "Context",
+        App: () => h("div", null, h(Provider)),
+        update: (i, v) => setters[i]!(v),
+        updateShared: (v) => setShared(v),
+        ...counter,
+      };
+    },
 });
 
 /** A single Context wakes every reader. A shared write can reuse the slice array. */
 const context = resource({
   label: "bench.context",
-  factory: () => (): Lib => {
-    const { render, ...counter } = createCounter();
-    const initial = { slices: indexes.map(() => 0), shared: 0 };
-    const Values = createContext(initial);
-    let write: Dispatch<SetStateAction<typeof initial>>;
+  depends: { setup },
+  factory:
+    ({ setup }) =>
+    (): Lib => {
+      const { render, createRows, ...counter } = setup();
+      const initial = { slices: indexes.map(() => 0), shared: 0 };
+      const Values = createContext(initial);
+      let write: Dispatch<SetStateAction<typeof initial>>;
 
-    const children = createRows(function Cell({ i }) {
-      const { slices, shared } = useContext(Values);
-      return render(i, slices[i]!, shared);
-    });
-    const Provider = () => {
-      const [value, set] = useState(initial);
-      write = set;
-      return h(Values.Provider, { value }, children);
-    };
+      const children = createRows(function Cell({ i }) {
+        const { slices, shared } = useContext(Values);
+        return render(i, slices[i]!, shared);
+      });
+      const Provider = () => {
+        const [value, set] = useState(initial);
+        write = set;
+        return h(Values.Provider, { value }, children);
+      };
 
-    return {
-      name: "React Context",
-      version: versions.react,
-      fine: false,
-      App: () => h("div", null, h(Provider)),
-      update: (i, v) => write(({ slices, shared }) => ({ slices: slices.with(i, v), shared })),
-      updateShared: (shared) => write(({ slices }) => ({ slices, shared })),
-      ...counter,
-    };
-  },
+      return {
+        name: "React Context",
+        version: versions.react,
+        fine: false,
+        App: () => h("div", null, h(Provider)),
+        update: (i, v) => write(({ slices, shared }) => ({ slices: slices.with(i, v), shared })),
+        updateShared: (shared) => write(({ slices }) => ({ slices, shared })),
+        ...counter,
+      };
+    },
 });
 
 /** Only the factories live across runs. */
