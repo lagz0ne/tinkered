@@ -1,5 +1,25 @@
 # UI v1 progress
 
+## Interaction state without a view
+
+On 2026-12-15 Duke asked how the layers fit.
+Fable checked the split against the private package.
+The [same discovery tests](discovery/README.md)
+ran on both installed apps with no browser.
+The CLI passed in each copy.
+All 20 purchase tests and 12 repair tests passed.
+
+The trial lost a reply after the write.
+Retry kept one receipt for the action.
+The test caught a changed draft before sending.
+The package alone sends the latest draft.
+A partial list hid a draft and blocked its send.
+The server still held the row.
+
+The board uses the same form and write operations.
+The group, open task and delete prompt still live in React.
+A second canvas view remains a proposal.
+
 ## Private worklist
 
 Duke accepted [ADR 0210](../../decisions/0210-prove-ui-capabilities-with-two-tasks.md)

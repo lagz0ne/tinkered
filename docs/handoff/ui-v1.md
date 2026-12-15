@@ -62,6 +62,10 @@ Both private proofs and the three Core cards are on main.
 The private worklist is in Review on the UI branch.
 The Core lead holds the next push through both hosted checks.
 See the view ledger before landing.
+Duke asked how well the kit fits viewless state.
+See [the checks](../roadmap/ui-v1/discovery/README.md).
+The board still holds some choices in React.
+Keep the package private and the public names open.
 The UI branch carries the Done cards.
 The [retry trial](../roadmap/ui-v1/retry/README.md)
 keeps the result after the user closes a row.
@@ -180,6 +184,13 @@ Run the agent and browser checks.
 bash docs/roadmap/ui-v1/packed/check.sh --browser
 cd packages/ui
 node ../cli/dist/cli.mjs check
+```
+
+Set `run` to the folder the packed check printed.
+From the root, check the same actions without a view.
+
+```sh
+bash docs/roadmap/ui-v1/discovery/check.sh "$run"
 ```
 
 Restore and check the nested trial.

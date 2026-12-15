@@ -1,0 +1,233 @@
+import { createScope, data, operation } from "@tinkered/core";
+import { memory } from "@tinkered/core/testing";
+import { worklist } from "@tinkered/ui";
+import { command } from "@tinkered/ui/contract";
+import { inspect } from "@tinkered/ui/inspect";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { z } from "zod/mini";
+import { directory, store, prepare } from "../src/access.server";
+import { api, changes, identify, session } from "../src/team";
+import { installs } from "../src/serve.server";
+import { sample } from "./sample";
+
+/** How many rows a page holds: a read that keeps only the first ones, as a paged list would. */
+const size = data({ label: "discovery.size", initial: 50 });
+const paged = operation({
+  label: "discovery.paged",
+  input: z.null(),
+  depends: { read: api["team.read"], size },
+  run: async ({ read, size }) => {
+    const screen = await read.run({ input: null });
+    return { ...screen, rows: screen.rows.slice(0, size) };
+  },
+});
+
+/** Set to lose the next reply: the server commits, then the answer never comes back. */
+const lose = data({ label: "discovery.lose", initial: false });
+const lossy = operation({
+  label: "discovery.lossy",
+  input: command,
+  depends: { submit: api["team.submit"], lose: lose.controller },
+  run: async ({ submit, lose }, { input }) => {
+    const outcome = await submit.run({ input });
+    if (!lose.get()) return outcome;
+    lose.set(false);
+    throw new DOMException("The reply was lost after the commit", "NetworkError");
+  },
+});
+
+const db = new DatabaseSync(":memory:");
+const people = new Map(["Mia", "Ivy", "Ben"].map((name) => ["s-" + name, name]));
+const server = await createScope({
+  tags: [store(db), directory(people)],
+  capsules: [...installs, memory.server({ services: [api, changes] })],
+}).ready;
+server.run(prepare);
+
+const wire = [
+  memory.client({ peer: server, meta: identify }),
+  api({ remote: memory.client }),
+  changes({ read: memory.client }),
+] as const;
+const slots = { preview: api["team.preview"], submit: lossy };
+const list = [...wire, worklist({ ...slots, read: api["team.read"] })];
+const page = [...wire, worklist({ ...slots, read: paged })];
+const receipts = db.prepare("SELECT count(*) AS n FROM receipts");
+const [titleKey = ""] = Object.keys(sample);
+const spare = { ...sample, [titleKey]: "Spare " + String(Object.values(sample).at(0)) };
+const create = { action: "create", id: "", version: 0 };
+const author = await createScope({ tags: [session("s-Mia")], capsules: wire }).ready;
+
+/** Fresh tabs per test: no form from an earlier test can show a hidden notice. */
+let tabs: (typeof author)[] = [];
+
+/** The reviewer is the tab whose scoped rows carry commands: Ivy for purchases, Ben for repair. */
+let [mia, reviewer, other, pager] = [author, author, author, author];
+
+beforeEach(async () => {
+  db.exec("DELETE FROM receipts; DELETE FROM records;");
+  await author.run(api["team.submit"], { input: { ...create, requestId: "a", values: sample } });
+  await author.run(api["team.submit"], { input: { ...create, requestId: "b", values: spare } });
+
+  const opens = [
+    { name: "s-Mia", capsules: list },
+    { name: "s-Ivy", capsules: list },
+    { name: "s-Ben", capsules: list },
+    { name: "s-Ivy", capsules: page },
+    { name: "s-Ben", capsules: page },
+  ];
+  tabs = await Promise.all(
+    opens.map(({ name, capsules }) => createScope({ tags: [session(name)], capsules }).ready),
+  );
+  await Promise.all(tabs.map((tab) => tab.run(worklist.refresh)));
+  const [miaTab, ivy, ben, ivyPage, benPage] = tabs;
+  const ivyReviews = !!ivy
+    ?.resolve(worklist.screen)
+    .get()
+    ?.rows.some((row) => row.actions.length);
+  const picked = ivyReviews ? [miaTab, ivy, ben, ivyPage] : [miaTab, ben, ivy, benPage];
+  [mia = author, reviewer = author, other = author, pager = author] = picked;
+});
+
+afterEach(async () => {
+  await Promise.all(tabs.map((tab) => tab.close()));
+});
+
+afterAll(async () => {
+  await author.close();
+  await server.close();
+  db.close();
+});
+
+test("A reviewer finds its command on its scoped row; pick and search send nothing; a lost reply waits for Retry", async () => {
+  const [newer, older] = reviewer.resolve(worklist.screen).get()?.rows ?? [];
+  const action = older?.actions.find((one) => one.fields.length > 0);
+  const [field] = action?.fields ?? [];
+  if (!newer || !older || !action || !field) return expect.fail("No command on the row");
+  const target = { id: older.id, action: action.key };
+  const value = field.options?.at(0) ?? "Needs a new quote";
+  const hidden = ["intake", "worklist"] as const;
+
+  reviewer.run(worklist.pick, { input: target });
+  await reviewer.run(worklist.edit, { input: { target, key: field.key, value } });
+  reviewer.run(worklist.search, { input: "no such row" });
+  const searched = reviewer.run(inspect, { input: "inbox" });
+  const quiet = receipts.get()?.n;
+
+  reviewer.controller(lose).set(true);
+  const lost = await reviewer.run(worklist.send, { input: target });
+  const committed = receipts.get()?.n;
+  reviewer.run(worklist.search, { input: "" });
+  reviewer.run(worklist.pick, { input: { id: newer.id, action: "" } });
+  const shown = hidden.map((view) => reviewer.run(inspect, { input: view }));
+
+  const retried = await reviewer.run(worklist.retry, { input: target });
+  const cleared = hidden.map((view) => reviewer.run(inspect, { input: view }));
+  const after = reviewer
+    .resolve(worklist.screen)
+    .get()
+    ?.rows.find((row) => row.id === older.id);
+
+  expect(
+    mia
+      .resolve(worklist.screen)
+      .get()
+      ?.rows.map((row) => row.actions),
+  ).toEqual([[], []]);
+  expect(
+    other
+      .resolve(worklist.screen)
+      .get()
+      ?.rows.flatMap((row) => row.actions),
+  ).toEqual([]);
+  expect(searched).toMatchObject({
+    list: { count: 0 },
+    rowForm: { state: "idle", submit: { disabled: false } },
+  });
+  expect([quiet, committed, receipts.get()?.n]).toEqual([2, 3, 3]);
+  expect(lost).toEqual({ kind: "unknown" });
+  expect(shown).toMatchObject([
+    { offscreen: [{ state: "unknown", retry: true }] },
+    { offscreen: [{ state: "unknown", retry: true }] },
+  ]);
+  expect(retried).toEqual({ kind: "done" });
+  expect(cleared).toMatchObject([{ offscreen: [] }, { offscreen: [] }]);
+  expect(after?.status).not.toBe(older.status);
+});
+
+test("A send carries the draft as it is at the press; a seq check refuses a change made after review", async () => {
+  const [newer, older] = reviewer.resolve(worklist.screen).get()?.rows ?? [];
+  const action = older?.actions.find((one) => one.fields.length > 0);
+  const [field] = action?.fields ?? [];
+  if (!newer || !older || !action || !field) return expect.fail("No command on the row");
+  const target = { id: older.id, action: action.key };
+  const twin = { id: newer.id, action: action.key };
+  const first = field.options?.at(0) ?? "Reviewed note";
+  const last = field.options?.at(-1) ?? "Changed note";
+
+  reviewer.run(worklist.pick, { input: target });
+  await reviewer.run(worklist.edit, { input: { target, key: field.key, value: first } });
+  const reviewed = reviewer.resolve(worklist.forms.of(target)).get();
+  await reviewer.run(worklist.edit, { input: { target, key: field.key, value: last } });
+  const now = reviewer.resolve(worklist.forms.of(target)).get();
+  const confirmed =
+    !!reviewed && !!now && now.seq === reviewed.seq && now.version === reviewed.version;
+  const refused = confirmed
+    ? await reviewer.run(worklist.send, { input: target })
+    : { kind: "reviewAgain" as const };
+  const held = receipts.get()?.n;
+  const hazard = await reviewer.run(worklist.send, { input: target });
+  const row = reviewer
+    .resolve(worklist.screen)
+    .get()
+    ?.rows.find((one) => one.id === older.id);
+
+  reviewer.run(worklist.pick, { input: twin });
+  await reviewer.run(worklist.edit, { input: { target: twin, key: field.key, value: first } });
+  const seen = reviewer.resolve(worklist.forms.of(twin)).get();
+  const still = reviewer.resolve(worklist.forms.of(twin)).get();
+  const ok = !!seen && !!still && still.seq === seen.seq && still.version === seen.version;
+  const guarded = ok
+    ? await reviewer.run(worklist.send, { input: twin })
+    : { kind: "reviewAgain" as const };
+  const twinRow = reviewer
+    .resolve(worklist.screen)
+    .get()
+    ?.rows.find((one) => one.id === newer.id);
+
+  expect(reviewed?.values).toEqual({ [field.key]: first });
+  expect(refused).toEqual({ kind: "reviewAgain" });
+  expect(held).toBe(2);
+  expect(hazard).toEqual({ kind: "done" });
+  expect(row?.detail).toContain(last);
+  expect(row?.detail).not.toContain(first);
+  expect(guarded).toEqual({ kind: "done" });
+  expect(twinRow?.detail).toContain(first);
+  expect(receipts.get()?.n).toBe(4);
+});
+
+test("A row paged out of the read withdraws its form and hides its idle draft; a local search only hides the row", async () => {
+  const [, older] = pager.resolve(worklist.screen).get()?.rows ?? [];
+  const action = older?.actions.find((one) => one.fields.length > 0);
+  const [field] = action?.fields ?? [];
+  if (!older || !action || !field) return expect.fail("No command on the row");
+  const target = { id: older.id, action: action.key };
+  const value = field.options?.at(0) ?? "Needs a new quote";
+
+  pager.run(worklist.pick, { input: target });
+  await pager.run(worklist.edit, { input: { target, key: field.key, value } });
+  pager.run(worklist.search, { input: "no such row" });
+  const searched = pager.run(inspect, { input: "inbox" });
+  pager.run(worklist.search, { input: "" });
+  pager.controller(size).set(1);
+  await pager.run(worklist.refresh);
+  const away = pager.run(inspect, { input: "worklist" });
+  const out = await pager.run(worklist.send, { input: target });
+
+  expect(searched).toMatchObject({ list: { count: 0 }, rowForm: { submit: { disabled: false } } });
+  expect(away).toMatchObject({ list: { count: 1 }, rowForm: null, offscreen: [] });
+  expect(out).toEqual({ kind: "withdrawn" });
+  expect(pager.resolve(worklist.forms.of(target)).get()?.values).toEqual({ [field.key]: value });
+  expect(receipts.get()?.n).toBe(2);
+});

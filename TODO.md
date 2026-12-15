@@ -217,6 +217,13 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Proof: the gate in four runs, each exit 0. An Opus reviewer said READY. `ci` 49502479965 and `mutation` 49502479945 are green on `16566301`, the release on top of it.
   Not shown: a green run on a box that busy. Left: the 30 ms sleep after `app.close` in the same test.
 
+- **ui/discover**. The [same test file](docs/roadmap/ui-v1/discovery/README.md)
+  checks commands, confirmation and feedback without a view.
+  Both CLI checks and all 32 app tests passed.
+  A partial list hides a draft.
+  The board still keeps some choices in React.
+  No package change.
+
 - **ui/view-parts**. The ui-v1 lead owns this private trial.
   The [nested worklist](docs/roadmap/ui-v1/nested/README.md)
   uses one kit for purchases, repair and the canvas.
