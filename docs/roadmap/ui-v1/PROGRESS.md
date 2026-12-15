@@ -458,6 +458,50 @@ before trying a second view.
 The apps still carry the common tests.
 The trial sets no public names.
 
+## Tasks in clouds
+
+Private canvas trial, 2026-12-15.
+Duke asked for nested tasks, drag, two tabs and a choice of host.
+The app imports `desk as worklist`.
+The name is a proposal.
+The private UI source stayed the same.
+
+The view draws the clouds on canvas.
+The cards use buttons so a keyboard can edit a task.
+Switching from Stage to Owner moves the cards on this tab.
+Dropping a card writes the one field for that group.
+The app keeps a stable task id and a separate parent id.
+It allows one level of subtasks.
+
+In both a SharedWorker and a WebSocket room,
+a held move showed only on the first tab.
+The second tab saved a different move.
+The first tab released its move and the newer version won.
+A stale edit kept the typed text.
+A nested create, edit and delete updated the other tab.
+Each host starts with its own temporary copy.
+The trial has no sign-in or durable store.
+
+What the package cannot do yet:
+
+- Two installs in one scope give `DuplicateCapsule`.
+  There is one create draft.
+  Separate scopes give separate drafts.
+- A second send for one pending form returns `busy`.
+  Two rows can save at once.
+- Joining the row id and action with a slash can target the wrong row.
+  The pairs `todo`, `a/move` and `todo/a`, `move`
+  both give `todo/a/move`.
+  Slashes in row ids alone do not cause this case.
+- The flat list has no typed parent, grouping or pending projection.
+  The app supplies all three.
+  The desk inspector cannot explain which cloud holds a task.
+
+Try a structured form address before freezing the API.
+Keep the list instance, item id and action separate.
+The app decides which field a drop can change.
+The view decides how to animate it.
+
 ## Read the screen without a browser
 
 The [agent trial](screen/README.md) ran on 2026-12-15.

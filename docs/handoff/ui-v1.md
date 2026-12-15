@@ -71,7 +71,12 @@ The caller chooses the view. Public names are still open.
 The same page records the marker trial.
 The CLI writes the facts today.
 The extra field checks ran only in a scratch copy.
-Check the screen decision before the second view.
+Read [Tasks in clouds](../roadmap/ui-v1/PROGRESS.md#tasks-in-clouds).
+See the clouds leg for the runnable archive.
+A slash in an action key exposed a wrong-target bug in the draft.
+Keep worklist as a local name while we try nested form addresses.
+Keep the split proof receipt 65417df4 for the next shared push.
+The screen and form address decisions stay open.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 
