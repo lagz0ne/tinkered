@@ -52,9 +52,9 @@ The app builds the issue editor with them.
 ## In flight
 
 Use `../tinkered-ui-v1` for the UI branch.
-The board holds the Done card for the five fixes.
-Carry it with the next UI push after the Core hold ends.
-Check the ledger for the hold before pushing.
+Carry the Done cards for the five fixes and the three fixes
+with the next UI push.
+Check the ledger for any new push hold.
 See the ledger for checks still running.
 
 In the ledger:
