@@ -161,7 +161,7 @@ export const queue = resource({
           (records.length >= 64 || queueBytes >= batchLimit) &&
           !owned.waiting()
         ) {
-          draining = !browser;
+          draining = true;
           pending ??= owned.flush();
         }
       },
