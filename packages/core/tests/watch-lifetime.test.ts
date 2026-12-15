@@ -144,17 +144,25 @@ test.each(["stopped", "closed"])(
       depends: { slow },
       factory: ({ slow }) => slow,
     });
-    const read = async () => {
-      const child = scope.createSession();
+    /** Keep the reader out of the frame that waits for close. */
+    const watch = (child: Scope.Handle) => {
       const reader = child.resolve(item);
       const stop = reader.watch(() => undefined);
       if (mode === "stopped") stop();
-      else await child.close();
       return new WeakRef(reader);
     };
+    const read = async () => {
+      const child = scope.createSession();
+      const ref = watch(child);
+      if (mode === "closed") await child.close();
+      return ref;
+    };
     const old = await Promise.all(Array.from({ length: 8 }, read));
-    await turn();
-    gc();
+    /** End the job that created the weak targets before checking them on Bun. */
+    for (let i = 0; i < 3; i++) {
+      await turn();
+      gc();
+    }
 
     const kept = old.filter((ref) => ref.deref()).length;
     gate.resolve(1);
