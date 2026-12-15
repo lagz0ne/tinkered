@@ -351,6 +351,41 @@ test("tab: with a hide's second request out and the first loop ended, one new sp
   await app.close();
 });
 
+test("tab: after a hide, a 503 on one request and a 202 on the other start nothing until the wait ends, and the next wait is twice as long (ADR 0206 d7)", async () => {
+  reply = "held";
+  const { app, clock } = await open();
+  await spans(app, 200);
+  fire();
+  await spans(app, 0);
+
+  posts[0]?.answer(503);
+  await spans(app, 0);
+  posts[1]?.answer(202);
+  await spans(app, 0);
+  const answered = posts.length;
+  reply = 503;
+  clock.advance(499);
+  await spans(app, 1);
+  const at499 = posts.length;
+  clock.advance(501);
+  await spans(app, 1);
+  const at1000 = posts.length;
+  clock.advance(999);
+  await spans(app, 1);
+  const at1999 = posts.length;
+  clock.advance(1001);
+  await spans(app, 1);
+
+  expect({ answered, at499, at1000, at1999, at3000: posts.length }).toEqual({
+    answered: 2,
+    at499: 2,
+    at1000: 3,
+    at1999: 3,
+    at3000: 4,
+  });
+  await app.close();
+});
+
 test("with no document the default page hide does nothing, and a tab with no hide opens, sends what it holds at close, and closes (ADR 0206 d6)", async () => {
   const app = createScope();
   const calls: string[] = [];

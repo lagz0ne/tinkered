@@ -63,6 +63,10 @@ export const queue = resource({
     let retryAt = 0;
     /** The backoff step: 1 s, twice as long at each retry answer, at most 60 s. */
     let step = 1000;
+    /** How many requests have started; each request's number is its place in this count. */
+    let requests = 0;
+    /** `requests` when the last retry answer came: an older request cannot end its wait. */
+    let failedAt = 0;
     let healthDue = false;
 
     /**
@@ -263,6 +267,7 @@ export const queue = resource({
       },
       async sendBatch() {
         const retained = owned.takeBatch();
+        const id = ++requests;
         if (publishing) health.set({ kind: "sending", pending: records.length, dropped: dropped });
 
         const request = new AbortController();
@@ -288,7 +293,7 @@ export const queue = resource({
         }
 
         owned.release(retained, result);
-        owned.backoff(result);
+        owned.backoff(result, id);
 
         if (publishing) {
           health.set(
@@ -330,15 +335,22 @@ export const queue = resource({
        * Sets the wait after a retry answer: the step with jitter (half the step to all of it), or
        * the longest `Retry-After` when that is longer; at most 60 s. A floor of the step keeps a
        * `Retry-After` of 0 or a past date from sending back to back, as OTel's Go exporter does
-       * ("the greater of the backoff or throttle delay"). No retry answer resets the step.
+       * ("the greater of the backoff or throttle delay"). No retry answer resets the step and
+       * ends the wait, unless request `id` started before the last retry answer: with two
+       * requests after a hide, the older one's accept says nothing about the storage now.
        */
-      backoff(result: Telemetry.Delivery) {
+      backoff(result: Telemetry.Delivery, id: number) {
         const answers = [result.traces, result.logs];
-        failed = answers.some((answer) => answer.kind === "retry");
-        if (!failed) {
-          step = 1000;
+        if (!answers.some((answer) => answer.kind === "retry")) {
+          if (id > failedAt) {
+            failed = false;
+            step = 1000;
+          }
           return;
         }
+
+        failed = true;
+        failedAt = requests;
 
         const jittered = step / 2 + (ctx.random.next() * step) / 2;
         const wait = Math.max(
