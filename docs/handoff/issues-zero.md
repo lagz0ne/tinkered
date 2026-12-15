@@ -192,11 +192,12 @@ In the ledger:
 - No issue is open (2026-12-15, 15:48 UTC).
 - `mission/bugee` sent two Core findings on
   2026-12-15. Card `core/export-out-of-read`
-  is Doing: writer `c9895008` in
+  is in Review: writer `c9895008` in
   `../tinkered-export-read`, brief
   `brief-wir.md`. Card `core/set-many`
-  (ADR 0211, Duke picked B) is Ready, for the
-  next writer. Both go out in one release.
+  (ADR 0211, Duke picked B) is Doing: writer
+  `081fd267` in `../tinkered-set-many`,
+  brief `brief-sm.md`. Both go out in one release.
   The probes and spikes: `wt-exp`,
   `wt-exp-fix`, `wt-put`, `wt-putb` in the
   hub folder; `wir-check.sh` is the check of
@@ -391,8 +392,11 @@ D=~/work/tmp/2026-12-08-tinkered-issues
 bash $D/gate-split.sh <worktree> <log prefix>
 ```
 
-It starts four runs, each under 10 min:
-`cli1`, `cli2`, `tests` and `checks`.
+It is one `offload --host vibea2` run: one
+install and build, then the parts `cli1`,
+`cli2`, `tests` and `checks` in turn
+(`PART=seq`; the perf lead, 2026-12-15
+17:24 UTC). Its log is `<prefix>-seq.log`.
 One part alone:
 
 ```bash

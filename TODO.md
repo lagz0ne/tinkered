@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
-  Owner: issues-zero lead; Opus writer, after `core/export-out-of-read` is in Review.
-  Next: brief the writer: red tests for each decision of ADR 0211, the served keyed cell, the caps, the data skill and the README.
-  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `vp check` and the Core and React tests green; both caps raised to the measured size.
-
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -140,10 +135,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/export-out-of-read** — from `mission/bugee` (an app on Core 0.48), not a GitHub issue. A keyed resource's build closes its span while the reading marker is still set (`fresh` in `packages/core/src/index.ts`). So an observer's `export` that writes a cell gets `WriteInRead`, and the export wrapper swallows it. Fix: put the marker back before the span closes. The lead's trial: 1681 Core tests green, Core alone 24,673 B.
-  Owner: issues-zero lead; Opus writer in `../tinkered-export-read`.
-  Next: the writer's red tests, the fix, the `keyed-resource` check.
-  Verify: a test where an export writes a cell after a keyed build, red on main; `vp check` and the Core tests green; Core under its cap with no cap change; the `keyed-resource` check with 0 breaks.
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
+  Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
+  Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.
+  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `vp check` and the Core and React tests green; both caps raised to the measured size.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -151,6 +146,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **core/export-out-of-read** — from `mission/bugee` (an app on Core 0.48), not a GitHub issue. A keyed resource's build closes its span while the reading marker is still set (`fresh` in `packages/core/src/index.ts`). So an observer's `export` that writes a cell gets `WriteInRead`, and the export wrapper swallows it. Fix: put the marker back before the span closes. The lead's trial: 1681 Core tests green, Core alone 24,673 B.
+  Owner: issues-zero lead; Opus writer in `../tinkered-export-read`.
+  Next: the reviewer (104a3bee) reads head `c0a56bc5`; then the lead's gate and the landing. The writer's gate: one run on vibea2, fail=0; Core 1683 tests; Core alone 24,673 B.
+  Verify: a test where an export writes a cell after a keyed build, red on main; `vp check` and the Core tests green; Core under its cap with no cap change; the `keyed-resource` check with 0 breaks.
 
 - **ui/wiring**. Owner: ui-v1 lead.
   The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught a missing service in 17 tests.
