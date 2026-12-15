@@ -135,6 +135,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
+- **core/watch-stop** — Release the listener and cell after a stop.
+  Owner is core-react-review.
+  Next, reproduce all three cases on main.
+  Verify with `watch-lifetime.test.ts`, the Core ticket, CI and mutation.
+
 - **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
   Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
   Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.

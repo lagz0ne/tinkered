@@ -76,3 +76,12 @@ Duke asked for more rounds until the review finds no high issue.
 Follow the [review card](../roadmap/sweep/TODO.md).
 Recheck retained values and repeated work on built Core and React.
 Keep the public API and the size caps.
+
+## Stopped cell watchers
+
+Duke approved the small Core fix.
+Keep the React trial private.
+A used stop must release the listener and the cell.
+The last stop must release the old value even inside `eq`.
+Run `vp test tests/watch-lifetime.test.ts` in `packages/core`.
+Check the Core ticket and both hosted runs.
