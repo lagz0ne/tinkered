@@ -224,6 +224,35 @@ test("a client's invalidate asks again and resolves with the fresh members in", 
   expect(app.asks).toContainEqual({ read: "where", part: { project: "p1" } });
 });
 
+test("a full refresh keeps an earlier refresh waiting for an open row", async () => {
+  const app = await boot();
+  const tab = await app.client();
+  const rows = where(tab, "p1");
+  await until(() => rows.get().length > 0);
+  const refresh = (id?: string) =>
+    tab.run(board.invalidate, { input: { tasks: id ? { project: "p1", id } : { project: "p1" } } });
+
+  const project = app.hold();
+  let done = false;
+  const first = refresh().then(() => {
+    done = true;
+  });
+  await until(() => project.reached);
+  const member = app.hold();
+  const row = refresh("a");
+  await until(() => member.reached);
+
+  await refresh();
+  project.release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const waiting = !done;
+  member.release();
+  await Promise.all([first, row]);
+
+  expect(waiting).toBe(true);
+  expect(done).toBe(true);
+});
+
 test("an invalidate asks only for the share of each part in use", async () => {
   const app = await boot();
   const tab = await app.client();

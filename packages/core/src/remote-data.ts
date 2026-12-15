@@ -345,20 +345,6 @@ const steps = resource({
   label: "remoteData.steps",
   target: "scope",
   factory: () => {
-    /** A value that arrives: checked by the cell's own parse, when it has one. */
-    const fits = (
-      def: Def,
-      key: string,
-      value: unknown,
-    ): { ok: true; value: unknown } | { ok: false; why: string } => {
-      const check = def.cells[key]!.parse;
-      try {
-        return { ok: true, value: check ? parse(check, value) : value };
-      } catch (error) {
-        return { ok: false, why: String(Object(error).kind ?? error) };
-      }
-    };
-
     /** Serve: the app writes the cells; this root holds them. */
     const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
       const controls = (cells: Cells) =>
@@ -528,20 +514,21 @@ const steps = resource({
       /** Check given and streamed values once. A bad initial value waits for the stream
        * (ADR 0184). A bad push sets the key's fault. */
       const set = (key: string, value: unknown, initial: boolean, traceId?: string) => {
-        const checked = fits(def, key, value);
-        if (checked.ok) {
-          load(def.made[key]!, meta).set(checked.value);
-          if (!initial) mark(key, null);
-          return true;
+        const check = def.cells[key]!.parse;
+        try {
+          if (check) value = parse(check, value);
+        } catch (error) {
+          const detail = { address: key, why: String(Object(error).kind ?? error) };
+          if (initial) log.warn("remoteData initial value refused", detail);
+          else {
+            log.error("remoteData value refused", detail);
+            mark(key, def.wire.fault.make(key, "invalid", { side: "client" }, traceId));
+          }
+          return false;
         }
-
-        const detail = { address: key, why: checked.why };
-        if (initial) log.warn("remoteData initial value refused", detail);
-        else {
-          log.error("remoteData value refused", detail);
-          mark(key, def.wire.fault.make(key, "invalid", { side: "client" }, traceId));
-        }
-        return false;
+        load(def.made[key]!, meta).set(value);
+        if (!initial) mark(key, null);
+        return true;
       };
 
       /** One round of a key's stream, until it ends: the fault it ended with, or null. */
@@ -727,16 +714,20 @@ const steps = resource({
         pending.delete(entry);
         if (!signal.aborted && !newer(part)) {
           const parts = [...joined.values()].filter((j) => narrowed(j.ask, part));
-          if (parts.length) apply(entry.ask, got, parts);
+          if (parts.length) apply(entry, got, parts);
         }
 
         finish(owner, entry);
         await Promise.all(entry.later.splice(0).map((l) => l.done));
-        /** Keep each wait and one marker per finished part. */
-        for (const p of pending) {
-          if (p.later.includes(entry)) p.later = p.later.filter((l) => l.done || l.at !== entry.at);
-        }
         entry.done = undefined;
+        /** A later read of the same part covers every row. Keep all unfinished waits. */
+        for (const p of pending) {
+          if (!p.later.includes(entry)) continue;
+          const whole = p.later.find((l) => l.at === p.at);
+          p.later = p.later.filter(
+            (l) => l.done || (whole ? l === whole : l === entry || l.at !== entry.at),
+          );
+        }
       };
 
       /**
@@ -747,7 +738,11 @@ const steps = resource({
        * it wakes them and their streams open again. Any other answer leaves them waiting (ADR 0139
        * 4, 0141).
        */
-      const apply = (asked: Ask, got: (() => void) | { error: unknown }, parts: Joined[]) => {
+      const apply = (
+        { ask: asked, at }: Asking,
+        got: (() => void) | { error: unknown },
+        parts: Joined[],
+      ) => {
         const parked = parts.every((j) => j.rides || j.wake);
         try {
           if ("error" in got) throw got.error;
@@ -756,7 +751,6 @@ const steps = resource({
           mark(key, null);
           stand(asked, { status: "ready" });
         } catch (error) {
-          const at = partSlot(key, asked);
           const fault = def.wire.fault.is(error)
             ? error
             : def.wire.fault.make(at, "invalid", { side: "client" }, undefined);
@@ -1324,7 +1318,7 @@ export function remoteData<const D extends Cells>(cells: D) {
      * no one holds the part. The part and the window pass the key rule first: a watch asks for
      * the part, and JSON would drop an `undefined` field (ADR 0202). */
     status: (read: Data.Read<unknown>) => {
-      const key = Object.keys(made).find((k) => made[k] === read.cell)!;
+      const key = keys.find((k: string) => made[k] === read.cell)!;
       const { label } = cells[key]!;
       keyText(label, read.part);
       if (read.window) keyText(label, read.window);

@@ -8629,20 +8629,21 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   where(part: Data.Part<Data.Key>, window?: KeyWindow): Data.Reader<readonly unknown[]> {
     const key = part as Data.Key;
     const text = window ? this.windowText(key, window) : `w${this.spec.text(key)}`;
-    // A window holds what the store gave, in its order; a part holds each member it names.
-    const find = window
-      ? (index: KeyedIndex) =>
-          (this.spec.windows.get(this.root)?.get(text) ?? []).flatMap((t) => {
-            const slot = index.slots.get(t);
-            return slot ? [slot.member] : [];
-          })
-      : (index: KeyedIndex) => {
-          const members: unknown[] = [];
-          for (const slot of index.slots.values()) {
-            if (matches(slot.key, key)) members.push(slot.member);
-          }
-          return members;
-        };
+    const find = (index: KeyedIndex) => {
+      /** A window follows store order. A filter follows cell order. */
+      const found: unknown[] = [];
+      if (window) {
+        for (const at of this.spec.windows.get(this.root)?.get(text) ?? []) {
+          const slot = index.slots.get(at);
+          if (slot) found.push(slot.member);
+        }
+      } else {
+        for (const slot of index.slots.values()) {
+          if (matches(slot.key, key)) found.push(slot.member);
+        }
+      }
+      return found;
+    };
     let missed: number | undefined;
     return this.reader("where", key, window, text, (value) => {
       if (!value.length) return NO_ITEMS;
