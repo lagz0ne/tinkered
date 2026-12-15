@@ -9,6 +9,15 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+- `@tinkered/core`: an observer's `export`
+  may write a cell when a keyed resource's
+  build ends. Before, the build's own span
+  ended while the build still counted as a
+  read, so the write raised `WriteInRead`,
+  and the hose dropped it.
+
 ## 0.48.1
 
 `@tinkered/react` frees a closed provider's

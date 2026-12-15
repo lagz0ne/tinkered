@@ -12,6 +12,7 @@ import {
   tag,
   type Data,
   type Operation,
+  type Scope,
 } from "@/main";
 
 type Pr = { viewer: string; id: string; amount: number };
@@ -685,6 +686,88 @@ test("a failed compute closes its span as failed, with the cause", async () => {
 
   expect(() => scope.resolve(broken).get()).toThrow(cause);
   expect(spans).toEqual([{ status: "failed", error: cause }]);
+  await scope.close();
+});
+
+const seen = data({ label: "keyed.seen", initial: 0 });
+
+/** A scope whose observer counts each span that ends in `keyed.seen`, a cell write, and names
+ * each span whose write was refused, with the build it was refused in. */
+const counting = () => {
+  const refused: string[] = [];
+  const scope: Scope.Handle = createScope({
+    observe: {
+      export: (span) => {
+        try {
+          const count = scope.controller(seen);
+          count.set(count.get() + 1);
+        } catch (error) {
+          if (!isError(error, "WriteInRead")) throw error;
+          refused.push(`${span.name} in ${error.payload.resource}`);
+        }
+      },
+    },
+  });
+  return { refused, scope };
+};
+
+test("an observer's export writes a cell when a keyed build ends, on a reader's build and a source's", async () => {
+  const { scope } = counting();
+  const { total } = counted();
+  const reader = scope.resolve(total({ viewer: "a" }));
+
+  const stop = reader.watch(() => undefined);
+  scope.controller(rate).set(2);
+  stop();
+
+  expect(scope.controller(seen).get()).toBe(2);
+  await scope.close();
+});
+
+test("an observer's export writes a cell when a keyed build fails", async () => {
+  const { scope } = counting();
+  const cause = new Error("no");
+  const broken = resource({
+    label: "keyed.export.broken",
+    config: {},
+    factory: () => {
+      throw cause;
+    },
+  });
+
+  expect(() => scope.resolve(broken).get()).toThrow(cause);
+
+  expect(scope.controller(seen).get()).toBe(1);
+  await scope.close();
+});
+
+test("a span that ends inside a reader's build may not write: its export's write raises WriteInRead", async () => {
+  const { refused, scope } = counting();
+  const inner = resource({
+    label: "keyed.export.inner",
+    config: {},
+    depends: { rate },
+    factory: ({ rate }) => rate * 2,
+  });
+  const look = operation({
+    label: "keyed.export.look",
+    depends: { inner },
+    run: ({ inner }) => inner.get(),
+  });
+  const outer = resource({
+    label: "keyed.export.outer",
+    config: {},
+    depends: { look },
+    factory: ({ look }) => look.run() + 1,
+  });
+
+  expect(scope.resolve(outer).get()).toBe(3);
+
+  expect(refused).toEqual([
+    "keyed.export.inner in keyed.export.outer",
+    "keyed.export.look in keyed.export.outer",
+  ]);
+  expect(scope.controller(seen).get()).toBe(1);
   await scope.close();
 });
 

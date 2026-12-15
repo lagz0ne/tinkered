@@ -9198,12 +9198,12 @@ class BuiltEntry implements Data.Reader<unknown> {
       this.end("rebuild");
       this.value = this.def.factory(deps, this.ctx);
       this.fault = undefined;
+      computing = outer;
       closeSpan(obs, span, "ok");
     } catch (error) {
+      computing = outer;
       this.fault = { error };
       closeSpan(obs, span, "failed", error);
-    } finally {
-      computing = outer;
     }
   }
 

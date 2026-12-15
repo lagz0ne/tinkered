@@ -1246,9 +1246,11 @@ No tap makes no spans.
 One tap is called directly; two or more use a loop.
 A throwing sink does not stop the other sinks.
 The hose drops what a sink throws.
-A sink can run while a keyed resource builds for a reader.
+A keyed resource's build ends its own span after the build, so that sink may write a cell.
+A span that ends inside a reader's build reaches the sink during the build.
+That is an operation the factory runs, or a keyed resource built inside it.
 A cell write there raises `WriteInRead`, so the write is lost.
-Queue a sink's cell write with `queueMicrotask` (#123).
+Queue such a write with `queueMicrotask` (#123).
 
 ```ts
 const telemetry = capsule({
