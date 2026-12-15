@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
+  Owner: issues-zero lead; Opus writer, after `core/export-out-of-read` is in Review.
+  Next: brief the writer: red tests for each decision of ADR 0211, the served keyed cell, the caps, the data skill and the README.
+  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `vp check` and the Core and React tests green; both caps raised to the measured size.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.

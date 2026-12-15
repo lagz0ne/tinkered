@@ -7,6 +7,8 @@ Adds: `batch`, a function of
 Replaces: "No batch API" in ADR 0152, under
 "Where ours is simpler". The rest of ADR
 0152 stands.
+Decision 10 is replaced by ADR 0211:
+`setMany`.
 From: GitHub #137.
 
 ## What the user said

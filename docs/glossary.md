@@ -50,6 +50,7 @@
 - **keyed resource** — A `resource` with a `config`: `resource({ config, depends, factory })`. The call with values is the read, and its config is the key: one build per key, shared by every reader. It builds again when a source changes, each build is a span, and `defer` gives it an end. With no required key the bare unit reads. It was `derived` before 0.27.0 (ADR 0150, 0157).
 - **round** — The telling of one write: its watchers hear it together. A write made in a round keeps its value at once; its own round runs after the rounds before it (ADR 0152).
 - **batch** — `batch(work)`: runs `work` now as one round. The readers of its writes hear once, when it ends: each cell with its value from before and its last. Not a transaction: a throw takes no write back (ADR 0207, as Preact Signals' `batch`).
+- **setMany** — `setMany(members)` on a keyed controller: writes many members as one write, with one copy of the cell. The last of a repeated key wins (ADR 0211, as Redux Toolkit's `setMany`).
 - **operation (command)** — An action run on demand, with typed input, dependencies, and a result.
 - **resource** — A reusable value built once per owner, with cleanup tied to its lifetime.
 - **defer** — `ctx.defer((end) => ...)` on an operation or resource ctx: the one lifetime hook (replaced `cleanup`+`onOutcome`, ADR 0024). Runs in reverse-registration LIFO when the owning layer closes/releases; `end.status` (`success`/`failed`/`cancelled`/`released`) drives commit vs rollback.
