@@ -69,7 +69,7 @@ export function matches(key: Data.Key, part: Data.Key): boolean {
   const row = key as Record<string, unknown>;
   const filter = part as Record<string, unknown>;
   for (const f in filter) {
-    if (Object.hasOwn(filter, f) && (row[f] !== filter[f] || !Object.hasOwn(row, f))) return false;
+    if (Object.hasOwn(filter, f) && (!Object.hasOwn(row, f) || row[f] !== filter[f])) return false;
   }
   return true;
 }

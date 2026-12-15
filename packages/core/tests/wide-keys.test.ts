@@ -61,3 +61,21 @@ test("wide remote writes update a field in the last word of the key", async () =
   await server.close();
   expect(seen).toEqual([1, 0]);
 });
+
+test("a missing filter field does not read the member's prototype", async () => {
+  const scope = createScope();
+  const items = scope.controller(rows);
+  let reads = 0;
+  const key = { f0: 1 };
+  Object.setPrototypeOf(key, {
+    get f1() {
+      reads++;
+      return 1;
+    },
+  });
+
+  items.set(key);
+  expect(items.where({ f1: 1 }).get()).toEqual([]);
+  await scope.close();
+  expect(reads).toBe(0);
+});
