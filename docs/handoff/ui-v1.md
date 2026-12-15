@@ -105,8 +105,10 @@ Duke approved the two tasks.
 ADR 0210 stays proposed.
 The trial does not settle the public API.
 Keep field and action inside the trial for now.
-The Tailwind class decision is separate.
-Wait for Duke before building that API.
+Duke wants more discovery on classes.
+See the [three runs](../roadmap/ui-v1/parts/README.md).
+Check a stable part name across views before
+settling how the app supplies classes.
 The template and first publish still need Duke.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
@@ -137,6 +139,13 @@ to the Core names on 2026-12-12 10:22 UTC.
   The repo's PROOFS.md holds the results.
 
 ## How
+
+Check the styling trial in the worktree.
+
+```bash
+cd docs/roadmap/ui-v1/parts
+bash setup.sh ../proof/materialize.sh
+```
 
 Run the two tasks in a fresh folder.
 

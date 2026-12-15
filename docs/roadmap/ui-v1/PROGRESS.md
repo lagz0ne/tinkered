@@ -458,6 +458,18 @@ before trying a second view.
 The apps still carry the common tests.
 The trial sets no public names.
 
+## One button in Tailwind
+
+The [three browser runs](parts/README.md) on 2026-12-15
+compare the plain sheet, the components layer
+and a rule in the app.
+A class on the button needed the layer for its colour.
+The app rule worked with the plain sheet.
+It depends on the HTML inside the form.
+The review button stayed the same in all three runs.
+Try one stable part name across views next.
+No public API changed.
+
 ## Binding trial
 
 The app supplied a title, an edit op and a save op.

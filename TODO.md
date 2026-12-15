@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **ui/parts-trial**. [Three browser runs](docs/roadmap/ui-v1/parts/README.md).
+  Tailwind changed one action with the components layer.
+  An app rule matched it without changing the package.
+  Next, land the proof with ui/capsules.
+
 - **ui/capsules**. Private [two-task proof](docs/roadmap/ui-v1/PROGRESS.md#two-tasks-with-one-ui).
   The same UI passed requests and repair, digest `eb274f19`.
   All 38 tests, both browser restarts and both CLIs passed.
