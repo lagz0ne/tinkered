@@ -135,11 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/watch-stop** — Release the listener and cell after a stop.
-  Owner is core-react-review.
-  Next, reproduce all three cases on main.
-  Verify with `watch-lifetime.test.ts`, the Core ticket, CI and mutation.
-
 - **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
   Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
   Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.
@@ -151,6 +146,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **core/watch-stop** — Release the listener and cell after a stop.
+  Owner is core-react-review.
+  All three cases failed on `8e01b850` and passed on `83666303`.
+  Next, verify the Core ticket, CI and mutation.
+  Read the [memory checks](docs/roadmap/performance-revisit/PROGRESS.md).
 
 - **core/export-out-of-read** — from `mission/bugee` (an app on Core 0.48), not a GitHub issue. A keyed resource's build closes its span while the reading marker is still set (`fresh` in `packages/core/src/index.ts`). So an observer's `export` that writes a cell gets `WriteInRead`, and the export wrapper swallows it. Fix: put the marker back before the span closes. The lead's trial: 1681 Core tests green, Core alone 24,673 B.
   Owner: issues-zero lead; Opus writer in `../tinkered-export-read`.
