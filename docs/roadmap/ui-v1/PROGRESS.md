@@ -271,7 +271,8 @@ Removing the form kept the toolbar pending.
 A failed reply kept the text on reopening.
 The toolbar could then retry and save.
 An empty title showed the app's refusal.
-This used a simulated reply and Core 0.47.2.
+This used a simulated reply and the workspace
+build of Core 0.47.2.
 It did not exercise a real server or a deadline.
 
 For a single HTML form, a button with a `form`

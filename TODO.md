@@ -152,7 +152,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
-- **ui/form-primitive** — Mission `ui-v1`, ADR 0200.
+- **ui/bindings** — Mission `ui-v1`, ADR 0200.
   The `ui-v1` lead owns this card.
   The [binding trial](docs/roadmap/ui-v1/PROGRESS.md#binding-trial) passed.
   A form and a toolbar shared one call.

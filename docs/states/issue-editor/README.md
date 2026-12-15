@@ -8,7 +8,7 @@ the editor's call to the save rpc,
 and the server half's answers.
 
 It models the [issue editor design](../../roadmap/ui-v1/PROGRESS.md#issue-editor)
-as one use of the form on card `ui/form-primitive`.
+as one use of the form on card `ui/bindings`.
 Tests must check the code against the model.
 The design follows the template's `issue.move`
 (`b5854e44`) and the draft in

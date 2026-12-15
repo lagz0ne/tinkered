@@ -56,13 +56,13 @@ Duke's goals, 2026-12-09 and 2026-12-12.
    (ADR 0200, decision 9).
    One build under two themes gives two
    looks.
-4. The same form works with two app actions.
+4. Build two forms with the same bindings.
    One app edits an issue in a dialog.
    A second example edits a profile on a page.
    Fields, guards and writes belong to the app.
    A test with no DOM reaches each form exit.
    A browser test covers the view.
-5. A second view draws the same form
+5. A second view draws one of these forms
    from public exports only.
    Both views pass the same behavior checks.
 6. The template app uses the component:

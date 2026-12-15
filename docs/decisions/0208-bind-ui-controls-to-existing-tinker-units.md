@@ -83,7 +83,7 @@ The class rule in ADR 0200 is a separate decision.
 
 ## App example
 
-The article capsule already exports its title,
+In the trial, an article capsule exports its title,
 edit op and save op.
 Bind them once outside the view.
 
