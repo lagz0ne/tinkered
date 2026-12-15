@@ -53,4 +53,4 @@ capsule notes.board exports{drop=remoteData.drop,faults=remoteData.faults,invali
 capsule notes.board.wire exports{answer=remoteData.answer,list.ask=notes.board.wire/list.ask,list=notes.board.wire/list,stream=remoteData.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule worklist exports{discard=worklist.discard,edit=worklist.edit,forms=worklist.forms,open=worklist.open,pick=worklist.pick,query=worklist.query,readFailed=worklist.readFailed,refresh=worklist.refresh,retry=worklist.retry,screen=worklist.screen,search=worklist.search,selected=worklist.selected,send=worklist.send} governs{} config{preview,read,submit} hooks{}
 outside . files{1} lines{51}
-outside tests files{8} lines{1579}
+outside tests files{11} lines{2300}

@@ -72,6 +72,32 @@ in `.ts`.
 It skips the React view in `.tsx`.
 The view has markup tests and the two browser tasks.
 
+### Worklist on Tinker 0.48.1
+
+All three apps installed the same private UI tarball.
+Each loaded the same Core as the package.
+The headless install ran without React.
+The 43 app tests and 32 discovery tests passed.
+Requests and repair passed after a restart.
+The board passed all three checks with both hosts.
+
+[CI](https://github.com/lagz0ne/tinkered/actions/runs/49506484978)
+passed on `c9c29753`.
+The first [UI mutation check](https://github.com/lagz0ne/tinkered/actions/runs/49506485620/job/152409889771)
+scored 74 percent.
+Of 877 changes, 228 survived.
+The contract alone had 20 survivors.
+The floor stays at 85 percent.
+
+The fix adds 38 tests through the public entries.
+They cover raw input, draft and row locks, faults,
+late replies and what an agent can read.
+All 99 UI tests passed.
+In scratch copies, the new tests caught 145 distinct
+changes from the first run.
+Only the hosted run gives the package score.
+The package source and mutation settings did not change.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

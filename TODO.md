@@ -135,14 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **ui/worklist-tests**. Owner is the ui-v1 lead.
-  On `c9c29753`, 228 changes survived the UI tests.
-  [The run](https://github.com/lagz0ne/tinkered/actions/runs/49506485620)
-  scored 74 percent.
-  Next, test the public contract, drafts, locks and screen reads.
-  Verify the UI score reaches 85 with the same files and rules.
-  The workspace tests and both hosted checks must pass.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -150,14 +142,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **ui/worklist-tests**. Owner is the ui-v1 lead.
+  On `c9c29753`, 228 changes survived the UI tests.
+  [The run](https://github.com/lagz0ne/tinkered/actions/runs/49506485620)
+  scored 74 percent.
+  The reviewer cleared 38 new tests of the public entries.
+  All 99 UI tests passed.
+  Verify the UI score reaches 85 with the same files and rules.
+  The workspace tests and both hosted checks must pass.
+
 - **ui/worklist**. Owner is the ui-v1 lead.
   Duke accepted ADR 0210 for the private package.
   The public names stay open.
   The [installed package](docs/roadmap/ui-v1/packed/README.md)
   passed 61 package tests and 43 app tests.
   Both models held and the reviewer cleared the fixes.
-  Check that all three apps load the same Core as the package.
-  Next, verify CI and mutation on the UI push.
+  All three apps loaded the same Core as the package.
+  CI passed. The UI test card above owns the mutation fix.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
