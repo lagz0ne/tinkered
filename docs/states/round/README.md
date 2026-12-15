@@ -67,7 +67,7 @@ TLC reached 7,260 states.
   nor at the end of a batch inside it.
   Each hears before `batch` returns:
   EveryWatcherTold, at rest.
-- **BatchTellsOnce** — holds. ADR 0207 d4, d5.
+- **BatchTellsOnce** — holds. ADR 0207 d4.
   In the batch's own rounds
   a watcher hears its cell once at most.
 - **BatchTellsLastOnly** — holds. ADR 0207 d4.
@@ -324,7 +324,8 @@ the second test. It passes today.
   a throw there only fails that write.
 - Keyed cells, their parts,
   and the keyed resources that read them
-  (ADR 0207 d5): Core's tests pin them.
+  (ADR 0207 d5): Core's tests pin them,
+  `resource-keyed.test.ts` :728 and :746.
 - An `async` work (ADR 0207 d9):
   a write after its first `await`
   is a plain write.
