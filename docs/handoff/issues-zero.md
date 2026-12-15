@@ -192,11 +192,11 @@ In the ledger:
 - No issue is open (2026-12-15, 15:48 UTC).
 - No stream is open in the ledger, and no
   background job runs.
-- The lead moves to Mission's daemon on
-  2026-12-15. The lead of `mission/embed`
-  passed on the human's yes. The move ends
-  the sweep heartbeat: make it again, as
-  "The sweep heartbeat" below says.
+- The lead runs on Mission's daemon since
+  2026-12-15. Its sweep heartbeat is
+  `7b9f278f`, made 16:04 UTC. A new lead
+  makes it again, as "The sweep heartbeat"
+  below says.
 - The review's leftovers for #136 are the
   Ready card `site/telemetry-loop-error`.
 - Another lead (`core-react-review`) pushes
@@ -256,8 +256,6 @@ In the ledger:
 
 ## Next steps
 
-1. Make the sweep heartbeat again: "The sweep
-   heartbeat", under "How".
 1. The sweep: `gh issue list --state open`. A
    new issue gets a leg and goes through
    `docs/issue-triage.md`.
