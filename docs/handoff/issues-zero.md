@@ -174,18 +174,22 @@ Keep the open issues of `lagz0ne/tinkered` at 0.
 - Card `repo/tests-under-load` landed as
   `53bc4cc0`: a 20 s limit for the site's
   server tests and for bun's tests.
+- #139 (`tinker check` in shards) is closed,
+  2026-12-15, class exists. The app's lead
+  (`mission/bugee`) set `maxWorkers` to the
+  CPUs its run has: the whole check then took
+  438 s in one run, from 15 to 19 min.
+  The issue keeps a shard recipe that needs
+  no change to Tinker, tried on the template
+  only. A `--shard` flag would change
+  ADR 0159: that is Duke's call.
 
 ## In flight
 
 In the ledger:
 `mission ledger tinkered/issues-zero --verify`.
 
-- #139 is open: `tinker check` in shards.
-  Its first comment holds a recipe that needs
-  no change to Tinker. It waits for the run
-  times of the app's lead (`mission/bugee`).
-  A `--shard` flag would change ADR 0159:
-  that is Duke's call.
+- No issue is open (2026-12-15, 10:43 UTC).
 - The review's leftovers for #136 are the
   Ready card `site/telemetry-loop-error`.
 - Another lead (`core-react-review`) pushes
