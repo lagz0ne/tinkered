@@ -1,5 +1,7 @@
 import { createScope, type Scope } from "@tinkered/core";
 import { Activity, useEffect, useLayoutEffect } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { expect, test } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";
 import { render } from "vitest-browser-react";
@@ -99,3 +101,26 @@ test.each(providers)(
     }
   },
 );
+
+test("a live provider releases the first factory and session options after new props", async () => {
+  const inputs: WeakRef<object>[] = [];
+  function tree() {
+    const create = () => createScope();
+    const options = {};
+    inputs.push(new WeakRef(create), new WeakRef(options));
+    return (
+      <ScopeProvider create={create}>
+        <SessionProvider options={options}>{null}</SessionProvider>
+      </ScopeProvider>
+    );
+  }
+
+  const root = createRoot(document.createElement("div"));
+  try {
+    for (let i = 0; i < 4; i++) flushSync(() => root.render(tree()));
+    await cdp().send("HeapProfiler.collectGarbage");
+    expect(inputs.slice(0, 2).map((input) => input.deref())).toEqual([undefined, undefined]);
+  } finally {
+    root.unmount();
+  }
+});

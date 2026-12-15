@@ -95,117 +95,95 @@ function bump(n: number): number {
   return n + 1;
 }
 
-type CreateScope = () => Scope.Handle | Scope.Starting;
-type Owned = Bound | { error: unknown } | undefined;
+type Provider<T> = {
+  value?: T | undefined;
+  rendered?: T | undefined;
+  release?: (() => void) | undefined;
+  starting?: Promise<void> | undefined;
+};
 
-/** The provider owns the snapshot. React only queues a revision number. A queued
- * handle would stay alive after unmount until the next render. */
-class Provider {
-  private readonly notify: () => void;
-  source: CreateScope | Scope.Options | undefined;
-  parent: Bound | undefined;
-  rendered: Owned;
-  value: Owned;
-  private scope: Scope.Handle | Scope.Starting | undefined;
-  private starting: Promise<void> | undefined;
-  private released = false;
+type Start<T, S> = (scope: S, publish: (value: T) => void, owner: Provider<T>) => void;
 
-  constructor(notify: () => void) {
-    this.notify = notify;
-  }
+/** Keep the cleanup outside the render so it cannot hold the first render's inputs. */
+function mountProvider<T, S extends Scope.Handle | Scope.Starting>(
+  owner: Provider<T>,
+  show: (f: typeof bump) => void,
+  create: () => S,
+  start: Start<T, S>,
+): () => void {
+  const replay = owner.release;
+  owner.release = undefined;
+  if (replay) return replay;
 
-  open = (): (() => void) => {
-    if (this.released) this.released = false;
-    else this.start();
-    return this.release;
-  };
+  const scope = create();
+  start(
+    scope,
+    (value) => {
+      owner.value = value;
+      show(bump);
+    },
+    owner,
+  );
 
-  private start(): void {
-    const source = this.source;
-    if (typeof source === "function") {
-      const scope = source();
-      this.scope = scope;
-      if (isStarting(scope)) {
-        const work: Promise<void> = scope.ready.then(
-          (started) => this.settle(work, bind(started)),
-          (error: unknown) => this.settle(work, { error }),
-        );
-        this.starting = work;
-        return;
-      }
-      this.value = bind(scope);
-    } else {
-      const parent = this.parent!;
-      const session = parent.scope.createSession(source);
-      this.scope = session;
-
-      const ns = source?.ns;
-      let head: Namespace | undefined;
-      if (ns === undefined) head = parent.ns;
-      else if ("tags" in ns) head = ns;
-      else [head] = ns;
-      this.value = bind(session, head);
-    }
-
-    this.notify();
-  }
-
-  private settle(work: Promise<void>, value: Owned): void {
-    if (this.starting !== work) return;
-    this.starting = undefined;
-    this.value = value;
-    this.notify();
-  }
-
-  /** A StrictMode replay after a Suspense reveal takes the rendered handle
-   * back before the microtask. An unused handle closes immediately (ADR 0031). */
-  private release = (): void => {
-    if (!this.value || this.rendered !== this.value) return this.close();
-    this.released = true;
-    queueMicrotask(() => {
-      if (this.released) this.close();
-    });
-  };
-
-  /** A hidden Activity keeps the provider. Drop its snapshot before closing
-   * so that a later render waits for a fresh handle. Close owns its errors (ADR 0027). */
-  private close(): void {
-    const scope = this.scope!;
-    this.released = false;
-    this.scope = undefined;
-    this.starting = undefined;
-    this.value = this.rendered = undefined;
-
-    this.notify();
+  function close(): void {
+    owner.release = owner.starting = owner.rendered = owner.value = undefined;
+    show(bump);
     return void scope.close();
   }
+
+  /** A replay can reclaim a rendered handle before the microtask (ADR 0031). */
+  function release(): void {
+    if (!owner.rendered) return close();
+    owner.release = release;
+    queueMicrotask(() => {
+      if (owner.release === release) close();
+    });
+  }
+
+  return release;
 }
 
-function useOwned(
-  children: ReactNode,
-  source: CreateScope | Scope.Options | undefined,
-  parent?: Bound,
-): ReactNode {
-  const [, notify] = useReducer(bump, 0);
-  const [owner] = useState(() => new Provider(notify));
-  owner.source = source;
-  owner.parent = parent;
+/** Queue a number, never a scope. React holds the last state until another render. */
+function useOwned<T, S extends Scope.Handle | Scope.Starting>(
+  create: () => S,
+  start: Start<T, S>,
+): T | undefined {
+  const [, show] = useState(0);
+  const [owner] = useState<Provider<T>>(() => ({}));
 
-  useEffect(owner.open, [owner]);
+  useEffect(() => mountProvider(owner, show, create, start), [owner]);
 
-  const owned = owner.value;
-  owner.rendered = owned;
-
-  if (owned === undefined) return null;
-  if ("error" in owned) throw owned.error;
-  return provide(owned, children);
+  owner.rendered = owner.value;
+  return owner.value;
 }
+
+type Owned = Bound | { error: unknown };
 
 function OwnedScopeProvider(props: {
-  readonly create: CreateScope;
+  readonly create: () => Scope.Handle | Scope.Starting;
   readonly children: ReactNode;
 }): ReactNode {
-  return useOwned(props.children, props.create);
+  const value = useOwned<Owned, Scope.Handle | Scope.Starting>(
+    props.create,
+    (scope, publish, owner) => {
+      if (isStarting(scope)) {
+        const settle = (next: Owned): void => {
+          if (owner.starting !== work) return;
+          owner.starting = undefined;
+          publish(next);
+        };
+        const work: Promise<void> = scope.ready.then(
+          (started) => settle(bind(started)),
+          (error: unknown) => settle({ error }),
+        );
+        owner.starting = work;
+      } else publish(bind(scope));
+    },
+  );
+
+  if (!value) return null;
+  if ("error" in value) throw value.error;
+  return provide(value, props.children);
 }
 
 /** Put a `@tinkered/core` scope on React context for the subtree. Hooks resolve against the nearest
@@ -244,7 +222,23 @@ export function SessionProvider(props: {
   readonly children: ReactNode;
   readonly options?: Scope.Options;
 }): ReactNode {
-  return useOwned(props.children, props.options, useBound("useScope"));
+  const parent = useBound("useScope");
+  const { options } = props;
+  const value = useOwned<Bound, Scope.Handle>(
+    () => parent.scope.createSession(options),
+    (session, publish) => {
+      const ns = options?.ns;
+      let head = parent.ns;
+      if (ns !== undefined) {
+        if ("tags" in ns) head = ns;
+        else [head] = ns;
+      }
+
+      publish(bind(session, head));
+    },
+  );
+
+  return value ? provide(value, props.children) : null;
 }
 
 /** Read the nearest scope `Handle`. Raises `NoProvider` when used outside a {@link ScopeProvider}. */
