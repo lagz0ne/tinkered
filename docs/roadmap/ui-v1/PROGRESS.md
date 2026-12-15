@@ -98,6 +98,14 @@ changes from the first run.
 Only the hosted run gives the package score.
 The package source and mutation settings did not change.
 
+The [next run](https://github.com/lagz0ne/tinkered/actions/runs/49513457661/job/152433931823)
+reused all 877 results.
+The command runner sees one test, the command itself.
+It cannot see which files that command runs.
+See [ADR 0170](../../decisions/0170-the-mutation-gate-runs-on-the-change-in-ci.md).
+The UI cache key now includes the test files and config.
+A change there must cause a fresh run.
+
 ## Core type names
 
 Duke approved the 12 names on 2026-12-12.

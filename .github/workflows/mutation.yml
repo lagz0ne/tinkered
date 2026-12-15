@@ -141,6 +141,7 @@ jobs:
           - { lane: flight-trial, dir: tools/flight-trial, config: stryker.config.json }
     env:
       CI: "true"
+      BASE_PREFIX: mutation/${{ matrix.lane }}/
       BASE: reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
     steps:
@@ -167,13 +168,22 @@ jobs:
       - name: Build
         run: vp run -r build
 
+      # Stryker sees only the command. A test edit must select a fresh base.
+      - name: Include UI tests in the cache key
+        if: matrix.lane == 'ui-command'
+        env:
+          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vite.config.ts') }}
+        run: |
+          test -n "$UI_HASH"
+          echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"
+
       - name: Restore the newest base
         if: env.FORCE != 'true'
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ matrix.dir }}/${{ env.BASE }}
-          key: mutation/${{ matrix.lane }}/${{ github.sha }}
-          restore-keys: mutation/${{ matrix.lane }}/
+          key: ${{ env.BASE_PREFIX }}${{ github.sha }}
+          restore-keys: ${{ env.BASE_PREFIX }}
 
       - name: Mutation
         working-directory: ${{ matrix.dir }}
@@ -209,7 +219,7 @@ jobs:
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ matrix.dir }}/${{ env.BASE }}
-          key: mutation/${{ matrix.lane }}/${{ github.sha }}-${{ github.run_id }}
+          key: ${{ env.BASE_PREFIX }}${{ github.sha }}-${{ github.run_id }}
 
   # The cli floor, on all its shards together (ADR 0170 d4).
   cli-score:
