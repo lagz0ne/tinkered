@@ -2227,19 +2227,20 @@ function presetFor(layer: Layer, node: unknown): unknown {
 function addWatcher(
   layer: Layer,
   target: Data.Cell<unknown>,
-  rec: NodeState,
+  record: NodeState,
   fn: (next: unknown, prev: unknown) => void,
 ): () => void {
   ensureOpen(layer);
+  let rec: NodeState | undefined = record;
   /** The first watcher measures against the value at subscribe time; `prev` may still be unset. */
   if (!rec.watch?.size) rec.prev = readCell(layer, target);
 
   markWatched(layer);
-  let w: (Watcher & { rec: NodeState }) | undefined = { fn, id: ++lastWatcher, rec };
+  let w: Watcher | undefined = { fn, id: ++lastWatcher };
   (rec.watch ??= new Set()).add(w);
   return () => {
-    if (w?.rec.watch?.delete(w) && !w.rec.watch.size) w.rec.prev = undefined;
-    w = undefined;
+    if (rec && w && rec.watch?.delete(w) && rec.watch.size === 0) rec.prev = undefined;
+    rec = w = undefined;
   };
 }
 
@@ -8834,9 +8835,9 @@ type Watcher = Listener & { id: number };
 let lastWatcher = 0;
 
 function notify(watchers: Set<Watcher>, next: unknown, prev: unknown, last = lastWatcher): void {
-  for (const { id, fn } of watchers) {
-    if (id > last) break;
-    fn(next, prev);
+  for (const watcher of watchers) {
+    if (watcher.id > last) break;
+    watcher.fn(next, prev);
   }
 }
 
