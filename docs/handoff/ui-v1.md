@@ -58,9 +58,8 @@ The issue editor stays an app example.
 ## In flight
 
 Use `../tinkered-ui-v1` for the UI branch.
-The two Core Done cards are on the UI branch.
-The Core lead has the next push for fix/idle.
-Wait for its hosted checks before pushing UI.
+The Core lead released the hold after both idle checks.
+The UI branch includes the three Core Done cards.
 Check the ledger for any new push hold.
 See the ledger for checks still running.
 

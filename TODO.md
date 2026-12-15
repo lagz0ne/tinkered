@@ -145,13 +145,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **ui/parts-trial**. [Three browser runs](docs/roadmap/ui-v1/parts/README.md).
   Tailwind changed one action with the components layer.
   An app rule matched it without changing the package.
-  Next, land the proof with ui/capsules.
+  Next, check the hosted runs with ui/capsules.
 
 - **ui/capsules**. Private [two-task proof](docs/roadmap/ui-v1/PROGRESS.md#two-tasks-with-one-ui).
   The same UI passed requests and repair, digest `eb274f19`.
   All 38 tests, both browser restarts and both CLIs passed.
   The submit model reached 14 states with no broken rule.
-  Next, land the proof after the Core push.
+  Next, check CI and mutation on the UI push.
   Keep the API open.
 
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
