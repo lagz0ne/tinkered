@@ -7,6 +7,7 @@ import { run as runCell, timer } from "./state";
 import type { Gap, Measure, Report } from "./state";
 import { N, subjects } from "./subjects";
 import type { Lib } from "./subjects";
+import { versions } from "./versions";
 
 // The measurement. Samples are taken in interleaved rounds with a rotating start, so each library
 // sees the same machine state. Each sample times a batch well above the timer's ~100 µs clamp;
@@ -49,10 +50,39 @@ export const mount = operation({
   input: (raw) => raw as Lib,
   run: (_deps, { input: lib }): Root => {
     const root = createRoot(document.createElement("div"));
-    flushSync(() => root.render(lib.App()));
-    return root;
+    try {
+      flushSync(() => root.render(lib.App()));
+      return root;
+    } catch (error) {
+      root.unmount();
+      throw error;
+    }
   },
 });
+
+/** Check every row outside the timer. A render count alone can hide a write to the wrong slot. */
+function matchesRows(lib: Lib, shared: number) {
+  for (let i = 0; i < N; i++) {
+    const row = lib.read(i);
+    if (row.slice !== (i === 0 ? -1 : 0) || row.shared !== shared) return false;
+  }
+  return true;
+}
+
+function checkWrites(lib: Lib) {
+  lib.reset();
+  flushSync(() => lib.update(0, -1));
+  const rerenders = lib.renders();
+  if (rerenders !== (lib.fine ? 1 : N) || !matchesRows(lib, 0)) return;
+
+  lib.reset();
+  flushSync(() => lib.updateShared(-2));
+  if (lib.renders() !== N || !matchesRows(lib, -2)) return;
+
+  flushSync(() => lib.update(0, 0));
+  flushSync(() => lib.updateShared(0));
+  return rerenders;
+}
 
 /** The exact re-render count of one update, warm-up, and a live tree for update samples. */
 export const prepare = operation({
@@ -61,15 +91,17 @@ export const prepare = operation({
   depends: { mount: mount.controller },
   run: ({ mount }, { input: lib, raise }): Sampler => {
     const first = mount.run({ input: lib });
-    lib.reset();
-    flushSync(() => lib.update(0, -1));
-    const rerenders = lib.renders();
-    first.unmount();
-    if (rerenders < 1) {
-      raise("HarnessInvariant", {
-        library: lib.name,
-        reason: "an update did not render inside flushSync",
-      });
+    let rerenders;
+    try {
+      rerenders = checkWrites(lib);
+      if (!rerenders) {
+        return raise("HarnessInvariant", {
+          library: lib.name,
+          reason: "a slice or shared write gave the wrong values or render count",
+        });
+      }
+    } finally {
+      first.unmount();
     }
 
     for (let w = 0; w < batches.mount; w++) mount.run({ input: lib }).unmount();
@@ -82,8 +114,13 @@ export const prepare = operation({
       fanout: [],
       mount: [],
     };
-    for (let w = 0; w < batches.update; w++) flushSync(() => lib.update(++s.k % N, s.k));
-    return s;
+    try {
+      for (let w = 0; w < batches.update; w++) flushSync(() => lib.update(++s.k % N, s.k));
+      return s;
+    } catch (error) {
+      s.live?.unmount();
+      throw error;
+    }
   },
 });
 
@@ -118,8 +155,8 @@ export const writeBatch = operation({
     }
     const elapsed = timer.now() - t0;
 
-    const want = fan ? count * N : count;
-    if (lib.renders() < want) {
+    const want = fan || !lib.fine ? count * N : count;
+    if (lib.renders() !== want) {
       raise("HarnessInvariant", {
         library: lib.name,
         reason: `${lib.renders()} renders for ${count} writes, expected ${want}`,
@@ -268,6 +305,7 @@ export const report = operation({
       .toSorted((a, b) => a.stats.update.median - b.stats.update.median)
       .map((r) => ({
         name: r.lib.name,
+        version: r.lib.version,
         kind: r.lib.control
           ? ("control" as const)
           : r.lib.fine
@@ -285,7 +323,7 @@ export const report = operation({
       }));
 
     const tinker = results.find((r) => r.lib.name.includes("tinker"));
-    if (!tinker) return { rows, takeaway: null };
+    if (!tinker) return { versions, rows, takeaway: null };
     const naive = results.find((r) => !r.lib.fine);
     const others = results.filter((r) => r !== tinker && !r.lib.control);
     const [update, fanout] = (["update", "fanout"] as const).map((phase) => {
@@ -298,6 +336,7 @@ export const report = operation({
       return { text, spread, gaps };
     });
     return {
+      versions,
       rows,
       takeaway: {
         rerenders: tinker.rerenders,
@@ -351,14 +390,26 @@ export const runBench = operation({
     release: release.controller,
   },
   run: async ({ subjects, state, prepare, rounds, report, release }, { clock, signal }) => {
+    const libs: Lib[] = [];
     const samplers: Sampler[] = [];
     try {
       state.set({ kind: "running", step: "Preparing…" });
       await clock.sleep(0, signal);
-      for (const lib of subjects) samplers.push(prepare.run({ input: lib }));
+      for (const create of subjects) {
+        const lib = create();
+        libs.push(lib);
+        samplers.push(prepare.run({ input: lib }));
+      }
 
       await rounds.run({ input: { samplers, phase: "update" } });
       await rounds.run({ input: { samplers, phase: "fanout" } });
+      /** Local state resets on remount. Give external stores the same initial values. */
+      for (const { lib } of samplers) {
+        flushSync(() => {
+          for (let i = 0; i < N; i++) lib.update(i, 0);
+          lib.updateShared(0);
+        });
+      }
       release.run({ input: samplers });
       await rounds.run({ input: { samplers, phase: "mount" } });
       state.set({ kind: "done", report: report.run({ input: samplers }) });
@@ -370,7 +421,11 @@ export const runBench = operation({
       if (kind !== "HarnessInvariant" || !payload) throw error;
       state.set({ kind: "stopped", reason: `${payload.library}: ${payload.reason}` });
     } finally {
-      release.run({ input: samplers });
+      try {
+        release.run({ input: samplers });
+      } finally {
+        for (const lib of libs) await lib.close?.();
+      }
     }
   },
 });

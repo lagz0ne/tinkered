@@ -4,6 +4,7 @@ import { gapFloor, runBench, samples } from "./harness";
 import { run } from "./state";
 import type { Gap, Measure, Report, Row } from "./state";
 import { N } from "./subjects";
+import { versions } from "./versions";
 
 // The benchmark page. It holds no state: the run op writes `bench.run`, the page draws it.
 
@@ -28,7 +29,9 @@ function ResultRow({ row }: { row: Row }) {
   return (
     <article className={row.tinker ? "result tinker" : "result"}>
       <header>
-        <h3>{row.name}</h3>
+        <h3>
+          {row.name} <span>{row.version}</span>
+        </h3>
         <span>{kind[row.kind]}</span>
         <span className={row.rerenders <= 1 ? "renders ideal" : "renders"}>
           {row.rerenders}× re-render
@@ -106,10 +109,14 @@ function Results({ report }: { report: Report }) {
         <summary>How to read these numbers</summary>
         <p>
           Median of {samples.update} update, {samples.fanout} fan-out and {samples.mount} mount
-          samples, taken in interleaved rounds; ± is half the interquartile range. "N× slower" is
-          against the column's fastest, and only when the gap is at least {gapFloor}× and the two
-          spreads do not overlap. The control row is plain per-component useState: the floor for one
-          synchronous re-render.
+          samples. The libraries take turns going first. The ± value shows half the range of the
+          middle 50% of samples. We show a speed gap only when it reaches {gapFloor}× and the middle
+          ranges do not overlap.
+        </p>
+        <p>
+          Each component reads its own number and one shared number. Zustand uses one store per
+          number. Jotai uses numeric atoms. Both Legend versions use observer. React Context puts
+          all numbers in one value. The useState control uses Context for the shared number.
         </p>
       </details>
     </>
@@ -149,9 +156,35 @@ export function BenchPage() {
           </li>
         </ol>
         <p className="libs">
-          @tinkered/react, Zustand, Jotai, Legend State v2 and v3, Preact Signals, a naive React
-          Context, and a plain useState control. Each in its own best setup.
+          React {versions.react} and React DOM {versions.reactDom}. Each run starts with fresh
+          stores. We check both values and the render counts before timing.
         </p>
+        <ul className="bench-versions" aria-label="Library versions">
+          <li>
+            @tinkered/react <b>{versions.tinker}</b>
+          </li>
+          <li>
+            @tinkered/core <b>{versions.core}</b>
+          </li>
+          <li>
+            Zustand <b>{versions.zustand}</b>
+          </li>
+          <li>
+            Jotai <b>{versions.jotai}</b>
+          </li>
+          <li>
+            Legend <b>{versions.legend2}</b>
+          </li>
+          <li>
+            Legend <b>{versions.legend3}</b>
+          </li>
+          <li>
+            Preact Signals <b>{versions.preact}</b>
+          </li>
+          <li>
+            React Context and useState <b>{versions.react}</b>
+          </li>
+        </ul>
         <div className="actions">
           <button type="button" className="run" disabled={busy} onClick={() => start.run()}>
             {busy ? "Running…" : state.kind === "done" ? "Run again" : "Run benchmark"}

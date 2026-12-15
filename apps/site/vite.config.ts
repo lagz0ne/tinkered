@@ -5,10 +5,12 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
+import { benchVersions } from "./scripts/bench-versions";
 import { clientMeta } from "./scripts/client-meta";
 import { textImport } from "./scripts/text-import";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const define = { __BENCH_VERSIONS__: JSON.stringify(benchVersions) };
 
 /**
  * `@pkg` reaches the workspace packages' sources: the playground shows them read only.
@@ -30,6 +32,7 @@ export default defineConfig({
   // The browser half: the page and its modules, with React Fast Refresh. Bun runs the server.
   root: at("cmds"),
   plugins: [react(), clientMeta(at(".")), textImport()],
+  define,
   resolve: { alias },
   // public/ holds the play preview's modules and esbuild.wasm (scripts/vendor.ts writes them).
   publicDir: at("public"),
@@ -50,6 +53,7 @@ export default defineConfig({
       {
         // The server half and the scripts, on the Bun runtime (`bun --bun vp test`).
         plugins: [textImport()],
+        define,
         resolve: { alias },
         test: {
           name: "server",
@@ -61,6 +65,7 @@ export default defineConfig({
       {
         // The page's modules, in a real Chromium.
         plugins: [react()],
+        define,
         resolve: { alias },
         // Found up front, so a first run does not reload the page mid-test.
         optimizeDeps: {

@@ -391,6 +391,21 @@ li {
   font-size: 13px;
 }
 
+.bench-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  list-style: none;
+  padding: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-versions b {
+  color: var(--mute);
+  font-weight: 400;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

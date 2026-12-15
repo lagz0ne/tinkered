@@ -1,5 +1,7 @@
 import { data, tag } from "@tinkered/core";
 
+import type { versions } from "./versions";
+
 // The bench page's state: what the run is doing, and what it found. Only the run writes them.
 
 /** One measured column for one library, ready to draw. */
@@ -17,6 +19,7 @@ export type Measure = {
 
 export type Row = {
   name: string;
+  version: string;
   kind: "control" | "fine" | "naive";
   tinker: boolean;
   rerenders: number;
@@ -36,7 +39,7 @@ export type Takeaway = {
   fanout: { text: string; spread: number; gaps: Gap[] };
 };
 
-export type Report = { rows: Row[]; takeaway: Takeaway | null };
+export type Report = { versions: typeof versions; rows: Row[]; takeaway: Takeaway | null };
 
 export type Run =
   | { kind: "idle" }

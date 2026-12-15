@@ -16,6 +16,8 @@ const lib = (name: string, per = 1): Lib => {
   let renders = 0;
   return {
     name,
+    version: name === "slow store" ? "3.1.4" : "1.2.3",
+    read: () => ({ slice: 0, shared: 0 }),
     fine: true,
     App: () => null,
     update: () => void (renders += per),
@@ -92,6 +94,7 @@ test("the report sorts by update, says each gap, and puts @tinkered/react in con
   });
 
   expect(out.rows.map((r) => r.name)).toEqual(["@tinkered/react", "slow store"]);
+  expect(out.rows.map((r) => r.version)).toEqual(["1.2.3", "3.1.4"]);
   expect(out.rows[1]!.update).toMatchObject({ text: "4.00", compare: "2.0× slower", bar: 100 });
   expect(out.rows[0]!.update).toMatchObject({ text: "2.00", compare: "≈ fastest", fastest: true });
   expect(out.takeaway?.update.gaps).toEqual([{ name: "slow store", words: "2.0× faster than" }]);
