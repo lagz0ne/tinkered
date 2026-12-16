@@ -39,11 +39,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: a red test for the loop error first. Then one test for each other point, or a line that says why not.
   Verify: each point has a test that was red before its fix, or a reason on the card. `vp check` and the site tests green.
 
-- **repo/nightly-cli-7** — found on the 0.47.1 bump. The nightly `mutation` run (`--force`) has not finished since 2026-11-28. The 12 runs since then ended cancelled. In the two that were read (48961502758, 48757227696), the lane `cli-7` passed the job limit of 300 minutes. A cancelled lane saves nothing, so `cli-7` gets no new base, and `cli-score` is skipped. `Trunk status` skips a cancelled run, so no issue opens. Push runs are not touched: they are incremental and have their own queue.
-  Owner: none yet.
-  Next: find which files of `cli-7` take the time, from the lane's log of a nightly run. Then give the slow files their own lanes, as `cli-1` to `cli-12` did before.
-  Verify: one nightly run ends green, and its `cli-score` job ran. The card also says whether a cancelled nightly run should open a red issue.
-
 - **cli/fix-text-order** — From the reviews of `cli/closure-pass`. `fixOf` picks a skill section by a part of its title first. "a plain function" is a part of the adapter finding's words, so only the order of the sections keeps the adapter's fix right. Pick by the code in backticks first, then by the title.
   Owner: none yet.
   Next: a brief. The change moves the pick for every rule, so list each rule's fix before and after.
@@ -146,6 +141,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
 
 ## Review
+
+- **repo/nightly-cli-7** — Split the CLI mutation checks from 12 jobs to 25.
+  Owner is core-react-review.
+  [The 0.49.0 push](https://github.com/lagz0ne/tinkered/actions/runs/49736287883/job/153224112761) hit the same five-hour limit as the nightly runs.
+  The new jobs split whole files by count.
+  New files go to `cli-7-rest`.
+  A fresh cache keeps 2,395 moved results out of that job.
+  The local replay of [12 reports](https://github.com/lagz0ne/tinkered/actions/runs/49724177585) kept all 8,880 results and the score of 88.45%.
+  Next, get Duke's approval to push.
+  Let the push fill 14 empty caches and the next nightly run check all files.
+  Verify that both runs pass with 25 reports and a CLI score of at least 85%.
+  A timeout should open an issue.
+  A person who stops a run should get no issue.
+  Leave that change for a separate card.
 
 - **react/group-release** — Ship grouped reads in 0.49.0.
   Owner is core-react-review.
