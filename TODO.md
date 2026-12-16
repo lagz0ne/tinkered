@@ -153,7 +153,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next, verify the Core ticket, CI and mutation.
   Read the [memory checks](docs/roadmap/performance-revisit/PROGRESS.md).
 
-
 - **ui/wiring**. Owner: ui-v1 lead.
   The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught a missing service in 17 tests.
   Next: Duke picks the template rule on the road.
