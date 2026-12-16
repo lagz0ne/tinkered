@@ -5,7 +5,7 @@
 # Each night (and on demand) every lane runs --force: the new base, and
 # the check for what incremental cannot see (deps, config, env).
 # Step 2 (ADR 0170 d7): the release waits for this workflow, as for ci.
-# ubuntu-24.04: ubuntu-latest is 26.04, which Playwright 1.55 lacks.
+# The repo is private: the lanes run on the box runner, one at a time.
 name: mutation
 
 on:
@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   lane:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, tinkered-box]
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -225,7 +225,7 @@ jobs:
   cli-score:
     needs: lane
     if: success() || failure()
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, tinkered-box]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
