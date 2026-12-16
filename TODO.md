@@ -153,10 +153,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next, verify the Core ticket, CI and mutation.
   Read the [memory checks](docs/roadmap/performance-revisit/PROGRESS.md).
 
-- **core/export-out-of-read** — from `mission/bugee` (an app on Core 0.48), not a GitHub issue. A keyed resource's build closes its span while the reading marker is still set (`fresh` in `packages/core/src/index.ts`). So an observer's `export` that writes a cell gets `WriteInRead`, and the export wrapper swallows it. Fix: put the marker back before the span closes. The lead's trial: 1681 Core tests green, Core alone 24,673 B.
-  Owner: issues-zero lead; Opus writer in `../tinkered-export-read`.
-  Next: the reviewer (104a3bee) reads head `c0a56bc5`; then the lead's gate and the landing. The writer's gate: one run on vibea2, fail=0; Core 1683 tests; Core alone 24,673 B.
-  Verify: a test where an export writes a cell after a keyed build, red on main; `vp check` and the Core tests green; Core under its cap with no cap change; the `keyed-resource` check with 0 breaks.
 
 - **ui/wiring**. Owner: ui-v1 lead.
   The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught a missing service in 17 tests.
@@ -233,6 +229,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/export-out-of-read** — done 2026-12-16 (from `mission/bugee`, not a GitHub issue). A keyed resource's build ends its span after it puts the reading marker back. So an observer's `export` may write a cell when a keyed build ends or fails. A span that ends inside a reader's build still may not write (a test pins it; the open question is in `core-feedback.md`).
+  Owner: issues-zero lead; Opus writer c9895008; Opus reviewer 104a3bee.
+  Proof: 3 new tests in `resource-keyed.test.ts`; the first two failed on main (`WriteInRead`). The reviewer said READY with 2 nits, both done by the lead. The lead's gate on `9cdb5afe`, on vibea2, exited 0: Core 1686 tests, `vp check`, prose, skills, the release check, the site and the size check. Core alone 24,677 B of 24,684, no cap change. `keyed-resource` with `watch.cfg`: 6 rules in 24,044 states, 0 breaks. ci and mutation: named in the release card.
 
 - **ui/worklist-cache**. On `6b4f8f69` the UI cache uses the tests and config.
   [CI](https://github.com/lagz0ne/tinkered/actions/runs/49514732628) passed all 3 jobs.
