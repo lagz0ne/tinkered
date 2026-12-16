@@ -1,5 +1,39 @@
 # Core feedback from authoring
 
+## An export runs inside whatever read is going on — 2026-12-16
+
+Found on `core/export-out-of-read` (mission/bugee).
+
+A span that ends inside a reader's build
+reaches the export during that build.
+An operation the factory runs is one.
+A keyed resource built inside it is another.
+A cell write from that export raises
+`WriteInRead`.
+The hose drops the error, so the app sees
+nothing.
+
+```ts
+const outer = resource({
+  label: "outer",
+  config: {},
+  depends: { look },
+  factory: ({ look }) => look.run(),
+});
+```
+
+Here `look` is an operation.
+Its span ends inside `outer`'s factory.
+An export that writes a cell there is refused.
+
+Workaround: `queueMicrotask` (Core README).
+
+First asker.
+The ask: none yet. No ADR says what an export
+may do. Two ideas need one: give the export
+the marker's state, or queue exports to the
+round's end. Both change `endSpan`.
+
 ## A span gives its trace id only as hex text — 2026-12-13
 
 Found on `site/telemetry-sample` (GitHub #124).
