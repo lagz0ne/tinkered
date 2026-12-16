@@ -35,6 +35,18 @@ bun add -d @tinkered/cli
 Then the skills, the check config and the lint
 rules: [docs/start.md](docs/start.md).
 
+## Read two values in React
+
+Read both cells with one React subscription.
+The list can mix cells and keyed reads.
+
+```tsx
+const [price, unit] = useData([priceCell, unitCell]);
+```
+
+See the [React guide](packages/react/README.md)
+or run the [playground benchmark](https://playground.tini.works/bench).
+
 ## Capsule patterns
 
 An app is capsules. A capsule is one feature:

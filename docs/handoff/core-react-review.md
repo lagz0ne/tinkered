@@ -93,3 +93,25 @@ Include the keyed build fix on main.
 Keep the React trial private.
 Run `node scripts/release-check.mjs 0.48.2`.
 Check all six packages on npm after CI and mutation pass.
+
+## Release grouped reads
+
+Duke requested release and continued trials on 2026-12-16.
+Target 0.49.0 for the new read form.
+Keep the size caps and use the current release workflow.
+
+### Impact
+
+The React hook accepts fixed tuples of two or more sources.
+Each position has its own value type.
+Existing single reads keep their signatures.
+The CLI graph must follow each source it can name.
+The site can read both cells during render.
+Core may expose an internal check only if it fits the size caps and passes review.
+The release check covers all six packages.
+
+Use the grouped read in ADR 0213.
+The CLI follows lists in the call, including lists wrapped in a type check.
+The release keeps the earlier Core.
+The counter missed both caps.
+Run future trials in a pinned tree with the same playground subjects.

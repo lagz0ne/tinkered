@@ -147,6 +147,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **react/group-release** — Ship grouped reads in 0.49.0.
+  Owner is core-react-review.
+  [ADR 0213](docs/decisions/0213-grouped-use-data.md) covers React and the CLI graph.
+  The 179 React tests passed.
+  The scope model reached 36 states with no breaks.
+  Verify CI, mutation, the six npm packages and the playground.
+
 - **core/watch-stop** — Release the listener and cell after a stop.
   Owner is core-react-review.
   All three cases failed on `8e01b850` and passed on `83666303`.

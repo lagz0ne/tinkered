@@ -9,6 +9,17 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.49.0
+
+- React can read a fixed list of cells or keyed reads in one call.
+  For example, `const [price, unit] = useData([priceCell, unitCell])`.
+  The result is read-only.
+  You can select a value from the list and compare it with the last one.
+  Single reads keep their setter option.
+- The CLI graph follows each source you name in a list inside `useData`.
+  It prints `?` for a list held in a variable or for a spread.
+- The playground now uses the grouped call for its two reads per row.
+
 ## 0.48.2
 
 Two fixes in `@tinkered/core`.

@@ -15,7 +15,7 @@ metadata:
   type: framework
   framework: react
   library: '@tinkered/react'
-  library_version: '0.48.2'
+  library_version: '0.49.0'
 requires:
   - '@tinkered/core#core'
 sources:
@@ -98,6 +98,25 @@ createRoot(document.body).render(
   `useRun(tally.add)`.
 
 ## Core patterns
+
+### Read cells together
+
+Use a fixed list of two or more sources.
+Keep the same length when a key changes.
+Use a single cell when you need a setter.
+
+```tsx
+import { data } from "@tinkered/core";
+import { useData } from "@tinkered/react";
+
+const price = data({ label: "price", initial: 3 });
+const unit = data({ label: "unit", initial: "EUR" });
+
+function Quote() {
+  const [n, u] = useData([price, unit]);
+  return <p>{n.toFixed(2)} {u}</p>;
+}
+```
 
 ### Read a part of a cell
 

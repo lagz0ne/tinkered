@@ -96,6 +96,28 @@ function App() {
 - `useSpans` reads the scope's span history when observation is on.
 - `isError` checks errors from this package.
 
+## Read several values together
+
+Pass a fixed list of at least two sources.
+The result is a read-only tuple in the same order.
+Keep the same number of sources at each call.
+A position can change its cell or key.
+
+```tsx
+const [price, unit] = useData([priceCell, unitCell]);
+const label = useData(
+  [priceCell, unitCell],
+  ([n, u]) => n.toFixed(2) + u,
+);
+```
+
+The selector takes the whole tuple.
+An optional third argument compares two selected values.
+One React subscription watches the group.
+Core still watches each distinct source.
+Use a single cell for a writable pair.
+Write the list inside the call so the CLI graph can see each read.
+
 ## Project keys and reset
 
 Declare a namespace once and reuse its identity.
