@@ -126,12 +126,106 @@ jobs:
               shard: cli,
               mutate: "src/upgrade.ts,src/notice.ts,src/version.ts",
             }
+          # cli-13..25 split cli-7, which ran past 5 hours on a push
+          # (job 153224112761). Groups follow the mutant counts in artifact
+          # 16966473960 (run 49724177585).
+          - {
+              lane: cli-13,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/weight.ts",
+            }
+          - {
+              lane: cli-14,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/config.ts",
+            }
+          - {
+              lane: cli-15,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/outside.ts",
+            }
+          - {
+              lane: cli-16,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/help.ts",
+            }
+          - {
+              lane: cli-17,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/pins.ts",
+            }
+          - {
+              lane: cli-18,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/typed.ts",
+            }
+          - {
+              lane: cli-19,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/marks.ts",
+            }
+          - {
+              lane: cli-20,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/spread.ts",
+            }
+          - {
+              lane: cli-21,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/watch.ts,src/vite.ts",
+            }
+          - {
+              lane: cli-22,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/module-state.ts,src/core-code.ts",
+            }
+          - {
+              lane: cli-23,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/module.ts,src/barrel.ts",
+            }
+          - {
+              lane: cli-24,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph-rules.ts,src/budget.ts,src/mutant.ts",
+            }
+          - {
+              lane: cli-25,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/effects.ts,src/lazy.ts",
+            }
           - {
               lane: cli-7,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -233,6 +327,6 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 12
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 25
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
