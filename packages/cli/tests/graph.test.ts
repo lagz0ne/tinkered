@@ -2063,8 +2063,9 @@ test("a view names a remote board's member by its cell, bare or through a capsul
 });
 
 /**
- * Grouped reads: a tuple written in place, bare or with a selector, names each of its cells. A
- * tuple held in a name, or spread into one, is a read the graph cannot name.
+ * Grouped reads: a tuple written in place, bare or with a selector, names each of its cells, also
+ * under `as const`, parentheses or `satisfies`. A tuple held in a name, or spread into one, is a
+ * read the graph cannot name.
  */
 const groupViews = [
   `import { useData } from "@tinkered/react";`,
@@ -2083,6 +2084,21 @@ const groupViews = [
   `  return <p>{count}</p>;`,
   `}`,
   ``,
+  `export function Cast() {`,
+  `  const [seen] = useData([logins, codes] as const);`,
+  `  return <p>{seen.length}</p>;`,
+  `}`,
+  ``,
+  `export function Bracketed() {`,
+  `  const [seen] = useData(([logins, codes.where({})]));`,
+  `  return <p>{seen.length}</p>;`,
+  `}`,
+  ``,
+  `export function Checked() {`,
+  `  const [seen] = useData([logins, codes] satisfies readonly unknown[]);`,
+  `  return <p>{seen.length}</p>;`,
+  `}`,
+  ``,
   `export function Loose() {`,
   `  const [seen] = useData(both);`,
   `  const [first] = useData([logins, ...both]);`,
@@ -2099,6 +2115,9 @@ test(
     const out = main(["graph", folder], "/").out;
 
     expect(out.split("\n").filter((line) => line.startsWith("view "))).toEqual([
+      "view src/home/home.tsx#Bracketed reads{access.codes.where,access.logins.get} runs{}",
+      "view src/home/home.tsx#Cast reads{access.codes.get,access.logins.get} runs{}",
+      "view src/home/home.tsx#Checked reads{access.codes.get,access.logins.get} runs{}",
       "view src/home/home.tsx#Loose reads{?,access.logins.get} runs{}",
       "view src/home/home.tsx#Pair reads{access.codes.where,access.logins.get} runs{}",
       "view src/home/home.tsx#Picked reads{access.codes.get,access.logins.get} runs{}",

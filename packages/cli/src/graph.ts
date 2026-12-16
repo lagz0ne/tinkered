@@ -20,6 +20,7 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
   isBindingElement,
   isCallExpression,
   isClassDeclaration,
@@ -31,8 +32,10 @@ import {
   isMethodDeclaration,
   isObjectBindingPattern,
   isObjectLiteralExpression,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
@@ -847,14 +850,23 @@ function unitFact(checker: Typed.Checker, { made, kind }: Hook, value: Expressio
 
 /**
  * The facts one hook call gives, from the unit its first argument names. A grouped hook's tuple
- * written in place gives one fact per item; a spread item gives `?`. A tuple held in a name is
- * one argument the graph cannot name, so it gives `?`.
+ * written in place gives one fact per item, also under `as const`, `satisfies` or parentheses; a
+ * spread item gives `?`. A tuple held in a name is one argument the graph cannot name, so it
+ * gives `?`.
  */
 function viewCallFacts(checker: Typed.Checker, hook: Hook, call: CallExpression) {
   const [first] = call.arguments;
   if (!first) return [unseen];
-  if (!hook.grouped || !isArrayLiteralExpression(first)) return [unitFact(checker, hook, first)];
-  return first.elements.map((item) => unitFact(checker, hook, item));
+  const tuple = hook.grouped ? bare(first) : first;
+  if (!isArrayLiteralExpression(tuple)) return [unitFact(checker, hook, first)];
+  return tuple.elements.map((item) => unitFact(checker, hook, item));
+}
+
+/** A tuple under `as const`, `satisfies` or parentheses is still written in place. */
+function bare(node: Expression): Expression {
+  const wrapped =
+    isAsExpression(node) || isSatisfiesExpression(node) || isParenthesizedExpression(node);
+  return wrapped ? bare(node.expression) : node;
 }
 
 /** The React hook a call names, by its symbol: `read(…)` is `useData` when it is an alias. */
