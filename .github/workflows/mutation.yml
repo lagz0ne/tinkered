@@ -44,7 +44,7 @@ jobs:
           # A new cache key keeps the Vitest runner results out of the command run.
           - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
           # cli runs as shards: one job ran past 5 hours. Whole files only, so
-          # no mutant falls between two shards. cli-7 takes every other file,
+          # no mutant falls between two shards. cli-7-rest takes every other file,
           # so a new file is always in one. The cli-score job checks the floor.
           - {
               lane: cli-1,
@@ -220,8 +220,11 @@ jobs:
               shard: cli,
               mutate: "src/effects.ts,src/lazy.ts",
             }
+          # Was cli-7. The new name gives a fresh cache: the old cli-7 base
+          # holds results for the files cli-13..25 took, and Stryker would
+          # restore them into this report as duplicates.
           - {
-              lane: cli-7,
+              lane: cli-7-rest,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
