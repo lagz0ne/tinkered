@@ -2,7 +2,7 @@
   "name": "@tinkered/entry",
   "version": "0.48.2",
   "description": "Tinker's backend entries: a command, a server, and the runtime under them.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lagz0ne/tinkered.git",

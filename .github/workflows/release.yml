@@ -114,6 +114,28 @@ jobs:
           jq -r '.assets[] | "\(.sha256)  fetched/\(.file)"' \
             ".release/$TAG/manifest.json" | sha256sum --check
 
+  # The public core repo (lagz0ne/tinkered-core) gets one commit and the
+  # tag for each release: packages/core alone, built and tested on its own.
+  core-mirror:
+    needs: publish
+    if: needs.publish.outputs.new == 'true'
+    runs-on: [self-hosted, tinkered-box]
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Push the core copy
+        env:
+          KEY: ${{ secrets.CORE_MIRROR_KEY }}
+        run: scripts/publish-core.sh "$VERSION"
+
   # npm accepts OIDC only from a GitHub-hosted runner, so this job runs there.
   # It builds nothing: it publishes the npm tarballs the box job attached.
   # A package npm does not know yet is skipped: its first publish and its

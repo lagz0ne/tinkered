@@ -5,12 +5,12 @@
   "keywords": [
     "tanstack-intent"
   ],
-  "homepage": "https://github.com/author/library#readme",
+  "homepage": "https://github.com/lagz0ne/tinkered-core#readme",
   "bugs": {
-    "url": "https://github.com/author/library/issues"
+    "url": "https://github.com/lagz0ne/tinkered-core/issues"
   },
   "license": "MIT",
-  "author": "Author Name <author.name@mail.com>",
+  "author": "Duke Dao",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lagz0ne/tinkered.git",
