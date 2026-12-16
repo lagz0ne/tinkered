@@ -81,7 +81,8 @@ const tinker = resource({
       const shared = scope.controller(sharedCell);
 
       const children = createRows(function Cell({ i }) {
-        return render(i, useData(cells[i]!), useData(sharedCell));
+        const [slice, common] = useData([cells[i]!, sharedCell]);
+        return render(i, slice, common);
       });
       return {
         name: "@tinkered/react",

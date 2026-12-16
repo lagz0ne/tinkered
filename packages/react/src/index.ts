@@ -46,6 +46,7 @@ type Bound = {
   /** One number for each Bound. A provider keys its subtree with it, so a new Bound mounts the
    * subtree again and a `useData` call may hold its Bound for the life of its component. */
   readonly key: number;
+  probe: Data.Cell<unknown> | undefined;
 };
 
 let serial = 0;
@@ -53,7 +54,12 @@ let serial = 0;
 const ScopeContext = createContext<Bound | undefined>(undefined);
 
 /** An independent scope clears an outer React session's reset key. */
-const bind = (scope: Scope.Handle, ns?: Namespace): Bound => ({ scope, ns, key: ++serial });
+const bind = (scope: Scope.Handle, ns?: Namespace): Bound => ({
+  scope,
+  ns,
+  key: ++serial,
+  probe: undefined,
+});
 
 /** Provide a Bound to a subtree. The key makes React mount the subtree again for a new Bound
  * (ADR 0144). The owning providers did that before the key: they render nothing between two
@@ -265,6 +271,20 @@ export declare namespace UseData {
   export type Pair<T, S> = readonly [value: S, set: (value: T) => void];
 }
 
+type Sources = readonly [Source<unknown>, Source<unknown>, ...Source<unknown>[]];
+type Fixed<G extends Sources> = number extends G["length"] ? never : G;
+type Values<G> = { readonly [K in keyof G]: G[K] extends Source<infer V> ? V : never };
+
+/** Read a fixed tuple with one React subscription. Each position may change its source. */
+export function useData<const G extends Sources>(sources: Fixed<G>): Values<G>;
+
+/** Select from the current values of a fixed tuple. */
+export function useData<const G extends Sources, S>(
+  sources: Fixed<G>,
+  selector: (values: Values<G>) => S,
+  isEqual?: (a: S, b: S) => boolean,
+): S;
+
 /** Reactively read a `data` cell: returns its current value and re-renders when it changes. */
 export function useData<T>(cell: Data.Cell<T>): T;
 
@@ -309,39 +329,193 @@ export function useData<T, S>(
 ): UseData.Pair<T, S>;
 
 export function useData<T, S>(
-  cell: Source<T>,
+  cell: Source<T> | Sources,
   a?: ((value: T) => S) | UseData.Options<T>,
   b?: ((a: S, b: S) => boolean) | UseData.Options<S>,
 ): T | S | UseData.Pair<T, T | S> {
-  return IS_SERVER ? readData(useScope(), cell, a, b) : useStoreData(cell, a, b);
+  if (!IS_SERVER) return useStoreData(cell, a, b);
+  const scope = useScope();
+  if (!isGroup(cell)) return readData(scope, cell, a, b);
+  const values = cell.map((source) => readData(scope, source, undefined, undefined)) as T;
+  return typeof a === "function" ? a(values) : values;
+}
+
+function isGroup(cell: unknown): cell is Sources {
+  return Array.isArray(cell);
 }
 
 function useStoreData<T, S>(
-  cell: Source<T>,
+  cell: Source<T> | Sources,
   a: ((value: T) => S) | UseData.Options<T> | undefined,
   b: ((a: S, b: S) => boolean) | UseData.Options<S> | undefined,
 ): T | S | UseData.Pair<T, T | S> {
   const selector = typeof a === "function" ? a : undefined;
   const options = typeof a === "function" ? (typeof b === "function" ? undefined : b) : a;
   const isEqual = typeof b === "function" ? b : options?.isEqual;
-  const writable = wantsPair(cell, options);
 
-  const { scope } = useHeld();
-  const store = rawStoreOf(scope, cell, readableOf(scope, cell));
-  const read = useMemo(
-    () =>
-      selector || isEqual
-        ? createSliceReader(
-            store.read,
-            selector ?? (identity as (value: T) => S),
-            isEqual as ((a: S, b: S) => boolean) | undefined,
-          )
-        : store.read,
-    [store, selector, isEqual],
-  );
-  const value = useSyncExternalStore<T | S>(store.subscribe, read, read);
+  const store = useSource(cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
+  const value = useSyncExternalStore<T | S>(store.subscribe, store.read, store.read);
+  return !isGroup(cell) && wantsPair(cell, options) ? [value, store.set] : value;
+}
 
-  return writable ? [value, store.set] : value;
+/** Only plain cells have a controller for the whole lifetime of this provider. */
+function plain<T>(cell: Source<T> | Sources, selector: unknown, equal: unknown) {
+  if (selector || equal) return undefined;
+  if (!isGroup(cell)) return isView(cell) ? undefined : cell;
+  const [left, right] = cell;
+  if (cell.length === 2 && !isView(left) && !isView(right)) return cell;
+  return undefined;
+}
+
+function useSource<T, S>(
+  cell: Source<T> | Sources,
+  selector: ((value: T) => S) | undefined,
+  equal: ((a: S, b: S) => boolean) | undefined,
+) {
+  const bound = useHeld();
+  const inputs = plain(cell, selector, equal);
+  const selected = inputs ? undefined : Group.readerFor(bound.scope, cell);
+  let first: Data.Cell<unknown> | undefined;
+  let second: Data.Cell<unknown> | undefined;
+  if (isGroup(inputs)) {
+    [first, second] = inputs as readonly [Data.Cell<unknown>, Data.Cell<unknown>];
+  } else first = inputs;
+
+  let cached = first;
+  const store = useMemo(() => {
+    if (!selected) {
+      cached = undefined;
+      return bindCells(bound.scope, first as Data.Cell<T>, second);
+    }
+    if (!selector && !equal) return selected;
+    const read = createSliceReader(selected.read, selector ?? (identity as (value: T) => S), equal);
+    return { read, subscribe: selected.subscribe, set: selected.set };
+  }, [first ?? selected, second, selector, equal]);
+
+  /** The scope must still raise Disposed on a cache hit. Reuse the first
+   * mounted cell so sibling reads share the scope's last controller lookup. */
+  if (cached) bound.scope.controller((bound.probe ??= cached));
+  return store;
+}
+
+function bindCells<T>(
+  scope: Scope.Handle,
+  first: Data.Cell<T>,
+  second?: Data.Cell<unknown>,
+): Store<T> {
+  const left = scope.controller(first);
+  if (!second) return rawStoreOf(scope, first, left);
+
+  const right = scope.controller(second);
+  let current: unknown[] | undefined;
+  let closed = false;
+  const read = () => {
+    if (closed) return current;
+    const a = left.get();
+    const b = right.get();
+
+    if (current) {
+      const [priorLeft, priorRight] = current;
+      if (Object.is(a, priorLeft) && Object.is(b, priorRight)) return current;
+    }
+    current = [a, b];
+    return current;
+  };
+
+  const subscribe = (notify: () => void) => {
+    let stop: () => void = noop;
+    try {
+      stop = left.watch(notify);
+      if (left === right) return stop;
+      const end = right.watch(notify);
+      return () => {
+        stop();
+        end();
+      };
+    } catch (error) {
+      stop();
+      if (!isError(error, "Disposed")) throw error;
+      closed = true;
+      return noop;
+    }
+  };
+  return { read: read as () => T, subscribe, set: noop };
+}
+
+type Store<T> = Pick<DataStore<T>, "read" | "subscribe" | "set">;
+
+/** Each prefix lives only as long as its readers. A group must not keep stale
+ * values alive while other components still read the same cells separately. */
+type Prefix = {
+  next?: WeakMap<object, Prefix>;
+  store?: WeakRef<Store<unknown>>;
+};
+
+/** Share a reader by its ordered source stores. The plain pair bypasses this cache. */
+class Group {
+  private static readonly root: Prefix = {};
+
+  static readerFor<T>(scope: Scope.Handle, cell: Source<T> | Sources): Store<T> {
+    if (!isGroup(cell)) return rawStoreOf(scope, cell, readableOf(scope, cell));
+
+    const stores = cell.map((source) => rawStoreOf(scope, source, readableOf(scope, source)));
+    return Group.grouped(stores) as Store<T>;
+  }
+
+  private static grouped(stores: Store<unknown>[]): Store<unknown> {
+    let at = Group.root;
+    for (const store of stores) {
+      const next = (at.next ??= new WeakMap<object, Prefix>());
+      let entry = next.get(store);
+      if (!entry) next.set(store, (entry = {}));
+      at = entry;
+    }
+
+    const prior = at.store?.deref();
+    if (prior) return prior;
+    const group = Group.combine(stores);
+    at.store = new WeakRef(group);
+    return group;
+  }
+
+  /** Share one snapshot until at least one source changes. Only copy on change. */
+  private static combine(stores: Store<unknown>[]) {
+    let last: unknown[] = [];
+    const read = () => {
+      let next = last;
+      for (let i = 0; i < stores.length; i++) {
+        const value = stores[i]!.read();
+        if (i < last.length && Object.is(value, last[i])) continue;
+        if (next === last) next = last.slice();
+        next[i] = value;
+      }
+      return (last = next);
+    };
+    const unique = [...new Set(stores)];
+    return { read, subscribe: (notify: () => void) => Group.joinStores(unique, notify), set: noop };
+  }
+
+  private static joinStores(stores: Store<unknown>[], notify: () => void) {
+    const stops: (() => void)[] = [];
+    const stop = () => {
+      let failure: { error: unknown } | undefined;
+      for (const leave of stops) {
+        try {
+          leave();
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+      if (failure) throw failure.error;
+    };
+    try {
+      for (const store of stores) stops.push(store.subscribe(notify));
+    } catch (error) {
+      stop();
+      throw error;
+    }
+    return stop;
+  }
 }
 
 /** A server read: no controller and no store. `set` is built here and finds its controller only
