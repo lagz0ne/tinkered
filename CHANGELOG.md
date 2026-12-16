@@ -9,14 +9,23 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.48.2
 
-- `@tinkered/core`: an observer's `export`
+Two fixes in `@tinkered/core`.
+
+- After you stop watching a plain cell,
+  keeping the stop function no longer keeps
+  the listener or the cell alive.
+  If the last watcher stops inside `eq`,
+  the cell also releases the old value.
+- An observer's `export`
   may write a cell when a keyed resource's
   build ends. Before, the build's own span
   ended while the build still counted as a
   read, so the write raised `WriteInRead`,
   and the hose dropped it.
+  If an outer build is still running, queue
+  the write with `queueMicrotask`.
 
 ## 0.48.1
 

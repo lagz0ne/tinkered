@@ -169,6 +169,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: check CI and the UI mutation job.
   Verify: both views pass the same task and control checks in both apps.
 
+- **release/0.48.2** — Ship the two Core fixes.
+  Owner is core-react-review.
+  The local checks and tests passed on the packed Core fixes.
+  Next, verify CI, mutation and the release on GitHub.
+  Check that npm serves all six packages at `0.48.2`.
+
 - **core/mutation-seeded-random** — Core's mutation run loads its own source and replays seeded ids.
   Owner: Codex lead; Haiku writer.
   Review: [code READY on d188bacb](/home/paseo/plans/mutation-fix-review.md).

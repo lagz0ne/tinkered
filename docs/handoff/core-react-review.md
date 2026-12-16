@@ -85,3 +85,11 @@ A used stop must release the listener and the cell.
 The last stop must release the old value even inside `eq`.
 Run `vp test tests/watch-lifetime.test.ts` in `packages/core`.
 Check the Core ticket and both hosted runs.
+
+## Release 0.48.2
+
+Duke approved the patch release for stopped cell watchers.
+Include the keyed build fix on main.
+Keep the React trial private.
+Run `node scripts/release-check.mjs 0.48.2`.
+Check all six packages on npm after CI and mutation pass.
