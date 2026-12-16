@@ -18,6 +18,7 @@ import type {
   VariableDeclaration,
 } from "typescript-api/ast";
 import {
+  isArrayLiteralExpression,
   isArrowFunction,
   isBindingElement,
   isCallExpression,
@@ -34,6 +35,7 @@ import {
   isPropertyAssignment,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
+  isSpreadElement,
   isStringLiteral,
   isVariableDeclaration,
   isVariableStatement,
@@ -797,14 +799,15 @@ const listed = (name: string, items: readonly string[]) => `${name}{${items.join
 
 /**
  * A React hook a view line reads: the part it adds to, the Core function that makes the unit its
- * first argument names, and the call on that unit whose fact it gives.
+ * first argument names, and the call on that unit whose fact it gives. A grouped hook also takes
+ * a tuple of units as its first argument.
  */
-type Hook = { part: "reads" | "runs"; made: string; kind: string };
+type Hook = { part: "reads" | "runs"; made: string; kind: string; grouped: boolean };
 
 /** The hooks of `@tinkered/react` a view line reads, by their own names. */
 const viewHooks = new Map<string, Hook>([
-  ["useData", { part: "reads", made: "data", kind: "get" }],
-  ["useRun", { part: "runs", made: "operation", kind: "run" }],
+  ["useData", { part: "reads", made: "data", kind: "get", grouped: true }],
+  ["useRun", { part: "runs", made: "operation", kind: "run", grouped: false }],
 ]);
 
 /** Each hook a file imports from `@tinkered/react`, by the symbol of its name in the file. */
@@ -835,15 +838,23 @@ function declarationsIn(source: SourceFile) {
   });
 }
 
-/**
- * The fact one hook call gives: the read a `get` makes on the cell or part its first argument
- * names, or the op it runs. An argument the graph cannot name gives `?`.
- */
-function hookFact(checker: Typed.Checker, { made, kind }: Hook, call: CallExpression) {
-  const [first] = call.arguments;
-  const unit = first && unitOf(checker, first);
+/** The fact one unit gives a hook: the read a `get` makes on it, or the op it runs; else `?`. */
+function unitFact(checker: Typed.Checker, { made, kind }: Hook, value: Expression) {
+  const unit = isSpreadElement(value) ? undefined : unitOf(checker, value);
   const fact = unit?.made === made ? touchesOf(unit).get(kind)?.fact : undefined;
   return fact ?? unseen;
+}
+
+/**
+ * The facts one hook call gives, from the unit its first argument names. A grouped hook's tuple
+ * written in place gives one fact per item; a spread item gives `?`. A tuple held in a name is
+ * one argument the graph cannot name, so it gives `?`.
+ */
+function viewCallFacts(checker: Typed.Checker, hook: Hook, call: CallExpression) {
+  const [first] = call.arguments;
+  if (!first) return [unseen];
+  if (!hook.grouped || !isArrayLiteralExpression(first)) return [unitFact(checker, hook, first)];
+  return first.elements.map((item) => unitFact(checker, hook, item));
 }
 
 /** The React hook a call names, by its symbol: `read(…)` is `useData` when it is an alias. */
@@ -858,7 +869,7 @@ function viewFacts(checker: Typed.Checker, hooks: Map<TsSymbol, Hook>, node: Nod
   const facts = { reads: new Set<string>(), runs: new Set<string>() };
   const see = (call: CallExpression) => {
     const hook = hookAt(checker, hooks, call);
-    if (hook) facts[hook.part].add(hookFact(checker, hook, call));
+    if (hook) for (const fact of viewCallFacts(checker, hook, call)) facts[hook.part].add(fact);
   };
   const visit = (child: Node) => {
     if (isCallExpression(child)) see(child);
