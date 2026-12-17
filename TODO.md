@@ -205,6 +205,22 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
+- **repo/gate-fixes** — Keep the 0.49.0 checks and split the work.
+  Owner is core-react-review.
+  Private commits `1a5ef224` and `6e57fc79` split two CLI jobs into 14 jobs.
+  Each of the 51 CLI files under test has one job.
+  All 3,012 mutations in the two jobs remain.
+  The score check rejects 36 reports and a score below 85%.
+  Only the first runner can deploy.
+  Only the second runner takes nightly checks.
+  One nightly run can wait while another runs.
+  Build, lint and all 430 CLI tests passed.
+  Blocked on `vp run -r test`.
+  The check for two quick edits timed out at `apps/site/tests/play.test.ts:158`.
+  All 208 site tests passed alone on both `50662441` and `6e57fc79`.
+  Next, get a clean full run and Duke's approval before changing labels or pushing.
+  Verify both labels, CI, deployment and 37 CLI reports on the push and the next nightly run.
+
 ## Parked
 
 - **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module. The report of ADR 0199 says which units use a package, so this waits.
