@@ -154,12 +154,28 @@ jobs:
               shard: cli,
               mutate: "src/tools.ts",
             }
+          # cli-four-* split cli-4: three files in one job ran past 5 hours
+          # (job 153286780677). Fresh names, so no old cli-4 base is restored.
           - {
-              lane: cli-4,
+              lane: cli-four-main,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/main.ts,src/test.ts,src/closure.ts",
+              mutate: "src/main.ts",
+            }
+          - {
+              lane: cli-four-test,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/test.ts",
+            }
+          - {
+              lane: cli-four-closure,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/closure.ts",
             }
           - {
               lane: cli-5,
@@ -421,6 +437,6 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 35
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 37
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
