@@ -142,6 +142,26 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **repo/hosted-mutation** — Run mutation checks on GitHub again.
+  Owner is core-react-review.
+  The repo is public again.
+  Local commit `37c35294` uses GitHub Ubuntu 24.04 for mutation jobs and the CLI score.
+  All 133 local checks on the workflow passed.
+  Next, get approval for the new commit and label only the first runner for deployment.
+  Verify the push and the next nightly run on GitHub.
+  Each must have all 37 CLI reports and a score of at least 85%.
+
+- **repo/gate-fixes** — Keep the 0.49.0 checks and split the work.
+  Owner is core-react-review.
+  Commits `1a5ef224` and `6e57fc79` split two CLI jobs into 14 jobs.
+  Each of the 51 CLI files under test has one job.
+  All 3,012 mutations in the two jobs remain.
+  The score check rejects 36 reports and a score below 85%.
+  The full test run passed on `c23ee46b` after the site test timed out on an earlier run.
+  The hosted workflow keeps the same tests and allows one waiting nightly run.
+  Next, run the full checks on the new commit before the push.
+  Verify CI, mutation, deployment on the first runner and the next nightly run.
+
 - **repo/nightly-cli-7** — Split the CLI mutation checks from 12 jobs to 25.
   Owner is core-react-review.
   [The 0.49.0 push](https://github.com/lagz0ne/tinkered/actions/runs/49736287883/job/153224112761) hit the same five-hour limit as the nightly runs.
@@ -204,22 +224,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
 ## Blocked
-
-- **repo/gate-fixes** — Keep the 0.49.0 checks and split the work.
-  Owner is core-react-review.
-  Private commits `1a5ef224` and `6e57fc79` split two CLI jobs into 14 jobs.
-  Each of the 51 CLI files under test has one job.
-  All 3,012 mutations in the two jobs remain.
-  The score check rejects 36 reports and a score below 85%.
-  Only the first runner can deploy.
-  Only the second runner takes nightly checks.
-  One nightly run can wait while another runs.
-  Build, lint and all 430 CLI tests passed.
-  Blocked on `vp run -r test`.
-  The check for two quick edits timed out at `apps/site/tests/play.test.ts:158`.
-  All 208 site tests passed alone on both `50662441` and `6e57fc79`.
-  Next, get a clean full run and Duke's approval before changing labels or pushing.
-  Verify both labels, CI, deployment and 37 CLI reports on the push and the next nightly run.
 
 ## Parked
 
