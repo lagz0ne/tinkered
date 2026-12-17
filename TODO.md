@@ -142,6 +142,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **repo/public-build** — Run the public build on GitHub.
+  Owner is core-react-review.
+  Commit `85eba4a8` restores the public CI jobs and moves release, the Core copy, status and the site build to GitHub.
+  The server makes the Docker image and deploys it.
+  All 48 workflow checks passed.
+  The two site files matched after unpacking and the server file could still run.
+  Next, check the full tree and get approval for one push.
+  Verify CI, all 37 CLI reports, the score floor of 85%, both release checks and the live playground.
+
 - **repo/hosted-mutation** — Run mutation checks on GitHub again.
   Owner is core-react-review.
   The repo is public again.
