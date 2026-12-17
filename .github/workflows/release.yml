@@ -25,7 +25,7 @@ concurrency:
 jobs:
   publish:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    runs-on: [self-hosted, tinkered-box]
+    runs-on: ubuntu-24.04
     outputs:
       new: ${{ steps.version.outputs.new }}
       version: ${{ steps.version.outputs.version }}
@@ -33,9 +33,6 @@ jobs:
       SHA: ${{ github.event.workflow_run.head_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The box runner is not the hosted image: add the CLI this job needs when it lacks it.
-      - name: Tools
-        run: command -v gh >/dev/null || { apt-get update -qq && apt-get install -y -qq gh; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -119,7 +116,7 @@ jobs:
   core-mirror:
     needs: publish
     if: needs.publish.outputs.new == 'true'
-    runs-on: [self-hosted, tinkered-box]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     env:
@@ -137,7 +134,7 @@ jobs:
         run: scripts/publish-core.sh "$VERSION"
 
   # npm accepts OIDC only from a GitHub-hosted runner, so this job runs there.
-  # It builds nothing: it publishes the npm tarballs the box job attached.
+  # It builds nothing: it publishes the npm tarballs the publish job attached.
   # A package npm does not know yet is skipped: its first publish and its
   # trust are Duke's one-time step: npm-first.yml from a phone, or
   # scripts/npm-setup.sh from a laptop (ADR 0146). The job publishes the
