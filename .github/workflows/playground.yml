@@ -1,9 +1,9 @@
 name: playground
 
 # Continuous deployment (trunk-based): every green ci run on main goes live at
-# playground.tini.works. It runs on the self-hosted runner on the Dokploy box
-# (`tinkered-box`), builds the site binary and its image there, and rolls
-# the Dokploy compose app to it. There is no pull-request trigger.
+# playground.tini.works. It runs on the self-hosted box runner that has the
+# `tinkered-deploy` label, builds the site binary and its image there, and
+# rolls the Dokploy compose app to it. There is no pull-request trigger.
 
 on:
   workflow_run:
@@ -24,7 +24,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push'
-    runs-on: [self-hosted, tinkered-box]
+    runs-on: [self-hosted, tinkered-box, tinkered-deploy]
     timeout-minutes: 30
     env:
       CI: "true"

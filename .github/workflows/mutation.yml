@@ -1,11 +1,14 @@
-# Mutation on the change (ADR 0170). Each lane is one Stryker config, on
-# its own GitHub-hosted runner, side by side. A push runs --incremental
+# Mutation on the change (ADR 0170). Each lane is one Stryker config, one
+# job in the lane matrix. A push runs --incremental
 # from the newest base in the Actions cache: only mutants whose code or
 # tests changed run again; the score is still the whole package's.
 # Each night (and on demand) every lane runs --force: the new base, and
 # the check for what incremental cannot see (deps, config, env).
 # Step 2 (ADR 0170 d7): the release waits for this workflow, as for ci.
-# The repo is private: the lanes run on the box runner, one at a time.
+# The repo is private: the jobs run on the self-hosted box runners.
+# A push or a manual run may use both runners (`tinkered-box`), two lanes
+# at a time. The nightly run sends one lane at a time, only to the
+# `tinkered-nightly` runner, so nightly jobs stay off the deploy runner.
 name: mutation
 
 on:
@@ -25,16 +28,27 @@ permissions:
 
 # Never cut a run short: a cancelled lane saves nothing. Pushes queue,
 # one queue per branch, and GitHub keeps only the newest one waiting.
+# Every nightly run has one fixed group, so a nightly that runs past 24
+# hours does not stack up with the next ones. The active nightly runs to
+# its end; only the newest pending nightly waits. A manual run has a group
+# of its own.
 concurrency:
-  group: lanes-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  group: lanes-${{ github.event_name == 'push' && github.ref || github.event_name == 'schedule' && 'nightly' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   lane:
-    runs-on: [self-hosted, tinkered-box]
+    runs-on:
+      [
+        self-hosted,
+        "${{ github.event_name == 'schedule' && 'tinkered-nightly' || 'tinkered-box' }}",
+      ]
     timeout-minutes: 300
     strategy:
       fail-fast: false
+      # GitHub sends at most 1 lane at a time at night (one runner), and 2
+      # otherwise (both runners). It sends the next lane when one ends.
+      max-parallel: ${{ github.event_name == 'schedule' && 1 || 2 }}
       # tools/blueprint is out until card tools/blueprint-mutation-lane:
       # its dry run finds no test (vitest related), on main too.
       matrix:
@@ -53,12 +67,85 @@ jobs:
               shard: cli,
               mutate: "src/plain.ts",
             }
+          # cli-graph-* replace cli-2: one whole graph file per lane. Fresh
+          # names, so no old cli-2 base is restored into them. cli-7-rest
+          # names each file, so a new graph file goes to it.
           - {
-              lane: cli-2,
+              lane: cli-graph-main,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
               mutate: "src/graph.ts",
+            }
+          - {
+              lane: cli-graph-capsules,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/capsules.ts",
+            }
+          - {
+              lane: cli-graph-deps,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/deps.ts",
+            }
+          - {
+              lane: cli-graph-file,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/file.ts",
+            }
+          - {
+              lane: cli-graph-hooks,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/hooks.ts",
+            }
+          - {
+              lane: cli-graph-made-rows,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/made-rows.ts",
+            }
+          - {
+              lane: cli-graph-reader,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/reader.ts",
+            }
+          - {
+              lane: cli-graph-unit-of,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/unit-of.ts",
+            }
+          - {
+              lane: cli-graph-units,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/units.ts",
+            }
+          - {
+              lane: cli-graph-uses,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/uses.ts",
+            }
+          - {
+              lane: cli-graph-views,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/views.ts",
             }
           - {
               lane: cli-3,
@@ -228,7 +315,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -322,7 +409,11 @@ jobs:
   cli-score:
     needs: lane
     if: success() || failure()
-    runs-on: [self-hosted, tinkered-box]
+    runs-on:
+      [
+        self-hosted,
+        "${{ github.event_name == 'schedule' && 'tinkered-nightly' || 'tinkered-box' }}",
+      ]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -330,6 +421,6 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 25
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 35
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json

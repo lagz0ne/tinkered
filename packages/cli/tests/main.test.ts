@@ -22,20 +22,24 @@ const core = realpathSync(
 /** The CLI's own entry, run in a child process. */
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
+/** The CLI's own `src/`, as a URL: where an `@/` import points (ADR 0112). */
+const source = new URL("../src/", import.meta.url).href;
+
 /**
- * Lets plain Node run the CLI's source: it adds the `.ts` ending the source leaves out, as Vite
- * does for the tests. A child process is the only way to set `NODE_PATH`: Node reads it once,
- * at start.
+ * Lets plain Node run the CLI's source: it adds the `.ts` ending the source leaves out, and maps
+ * `@/` to the CLI's own `src/`, as Vite does for the tests. A child process is the only way to
+ * set `NODE_PATH`: Node reads it once, at start.
  */
 const tsEndings = `data:text/javascript,${encodeURIComponent(`
 import { registerHooks } from "node:module";
 registerHooks({
   resolve(specifier, context, next) {
+    const local = specifier.startsWith("@/") ? new URL(specifier.slice(2), "${source}").href : specifier;
     try {
-      return next(specifier, context);
+      return next(local, context);
     } catch (error) {
-      if (!specifier.startsWith(".")) throw error;
-      return next(\`\${specifier}.ts\`, context);
+      if (!local.startsWith(".") && !local.startsWith("file:")) throw error;
+      return next(\`\${local}.ts\`, context);
     }
   },
 });
