@@ -192,28 +192,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   The scope model reached 36 states with no breaks.
   Verify CI, mutation, the six npm packages and the playground.
 
-- **core/watch-stop** — Release the listener and cell after a stop.
-  Owner is core-react-review.
-  All three cases failed on `8e01b850` and passed on `83666303`.
-  Next, verify the Core ticket, CI and mutation.
-  Read the [memory checks](docs/roadmap/performance-revisit/PROGRESS.md).
-
-- **ui/wiring**. Owner: ui-v1 lead.
-  The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught a missing service in 17 tests.
-  Next: Duke picks the template rule on the road.
-  Verify: the same omission passes with separate lists.
-
-- **ui/base**. Owner: ui-v1 lead.
-  `5fc7b128` keeps the same agent read with Base UI Input.
-  Next: wait for the swap checks, then land.
-  Verify: the same browser tasks and a separate install without React.
-
-- **ui/swap**. Owner: ui-v1 lead.
-  The [register](docs/roadmap/ui-v1/swap/README.md) uses only public reads and ops.
-  The agent sees both ways to recover a draft on `269ffb7c`.
-  Next: check CI and the UI mutation job.
-  Verify: both views pass the same task and control checks in both apps.
-
 - **release/0.48.2** — Ship the two Core fixes.
   Owner is core-react-review.
   The local checks and tests passed on the packed Core fixes.
@@ -279,6 +257,28 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **ui/service-check**. Duke accepted [ADR 0214](docs/decisions/0214-check-services-on-a-socket.md).
+  The app capsule checks local installs.
+  On `40c6dc6c`, [both apps](docs/roadmap/ui-v1/wiring/README.md#check-the-server-command) passed all 58 tests on Tinker 0.48.1.
+  Both server command tests caught `team.read: missing` when the socket left out the service.
+  No CLI change.
+
+- **core/watch-stop**. On `6397574f`, a used stop releases the listener and cell.
+  The last stop inside `eq` releases the old value.
+  All three tests failed on `8e01b850`.
+  The Core ticket and all 22 local checks passed.
+  [CI](https://github.com/lagz0ne/tinkered/actions/runs/49676321527) passed all 3 jobs.
+  [Mutation](https://github.com/lagz0ne/tinkered/actions/runs/49676321667) passed all 22 jobs.
+  Read the [memory checks](docs/roadmap/performance-revisit/PROGRESS.md).
+
+- **ui/base** and **ui/wiring**. Both layouts passed the browser checks.
+  The [shared list](docs/roadmap/ui-v1/wiring/README.md) caught the missing service in 17 tests.
+  On `2b4e47b7`, CI 49540519799 and mutation 49540519970 passed.
+  The service check has its own card.
+
+- **ui/swap**. Both layouts passed the [same checks](docs/roadmap/ui-v1/swap/README.md).
+  On `6756ce17`, CI 49528801416 and mutation 49528801310 passed.
 
 - **core/export-out-of-read** — done 2026-12-16 (from `mission/bugee`, not a GitHub issue). A keyed resource's build ends its span after it puts the reading marker back. So an observer's `export` may write a cell when a keyed build ends or fails. A span that ends inside a reader's build still may not write (a test pins it; the open question is in `core-feedback.md`).
   Owner: issues-zero lead; Opus writer c9895008; Opus reviewer 104a3bee.
