@@ -1,0 +1,412 @@
+--- a/cmds/client.tsx
++++ b/cmds/client.tsx
+@@ -6,5 +6,7 @@
+ import { worklist } from "@tinkered/ui";
+ import { Worklist } from "@tinkered/ui/view";
+-import { api, changes, session, identify } from "../src/team";
++import { session, identify } from "../src/team";
++
++import { team } from "../src/startup";
+
+ const live = capsule({
+@@ -14,5 +16,5 @@
+       await next();
+       const meta = { role: "worker", explain: "Refresh the scoped list on a change" } as const;
+-      const stop = load(changes.revision, meta).watch(() => {
++      const stop = load(team.services.changes.revision, meta).watch(() => {
+         run(worklist.refresh, {}, meta).catch((error) => {
+           if (!closing.aborted) globalThis.reportError(error);
+@@ -27,9 +29,14 @@
+   tags: [session(location.hash.slice(1))],
+   capsules: [
++    team,
+     live,
+-    ws.client({ url: "ws://" + location.host + "/rpc", meta: identify }),
+-    api({ remote: ws.client }),
+-    changes({ read: ws.client }),
+-    worklist({ read: api["team.read"], preview: api["team.preview"], submit: api["team.submit"] }),
++    ws.client({ url: "ws://" + location.host + team.socket.path, meta: identify }),
++    team.services.api({ remote: ws.client }),
++    team.services.changes({ read: ws.client }),
++    worklist({
++      read: team.services.api["team.read"],
++      preview: team.services.api["team.preview"],
++      submit: team.services.api["team.submit"],
++    }),
+   ],
+ }).ready;
+--- a/src/serve.server.ts
++++ b/src/serve.server.ts
+@@ -56,9 +56,14 @@
+   },
+ });
+-export const installs = [
+-  changes({ serve: true, onStart: [guard] }),
+-  api({
++type Server = { implement: unknown } | { serve: true };
++const config = {
++  changes: { serve: true, onStart: [guard] },
++  api: {
+     onStart: [guard],
+     implement: { "team.read": read, "team.preview": preview, "team.submit": submit },
+-  }),
+-] as const;
++  },
++} satisfies {
++  api: Extract<Parameters<typeof api>[0], Server>;
++  changes: Extract<Parameters<typeof changes>[0], Server>;
++};
++export const installs = [changes(config.changes), api(config.api)] as const;
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -9,6 +9,7 @@
+     "noEmit": true,
+     "skipLibCheck": true,
+-    "jsx": "react-jsx"
++    "jsx": "react-jsx",
++    "types": ["bun", "node"]
+   },
+-  "include": ["src", "cmds", "tests", "vite.config.ts"]
++  "include": ["src", "cmds", "tests", "vite.config.ts", "wire.bun.ts"]
+ }
+--- a/tests/conformance.test.ts
++++ b/tests/conformance.test.ts
+@@ -1,2 +1,3 @@
++import { team as contract } from "../src/startup";
+ import { createScope } from "@tinkered/core";
+ import { memory } from "@tinkered/core/testing";
+@@ -19,5 +20,5 @@
+     ),
+   ],
+-  capsules: [...installs, memory.server({ services: [api, changes] })],
++  capsules: [...installs, memory.server({ services: contract.socket.services })],
+ }).ready;
+ server.run(prepare);
+--- /dev/null
++++ b/src/mount.server.ts
+@@ -0,0 +1,6 @@
++import { ws } from "@tinkered/bun";
++import { team } from "./startup";
++import { installs } from "./serve.server";
++
++export const socket = ws.server(team.socket);
++export const host = [team, installs, socket] as const;
+--- /dev/null
++++ b/src/startup.ts
+@@ -0,0 +1,24 @@
++import type { transport } from "@tinkered/core";
++import { capsule, operation } from "@tinkered/core";
++import { api, changes } from "./team";
++
++const services = { api, changes };
++const depends: Record<string, transport.Service["answer"]> = {};
++for (const [name, service] of Object.entries(services)) depends[name] = service.answer;
++
++const check = operation({
++  label: "team.check",
++  depends,
++  run: () => undefined,
++});
++
++export const team = capsule({
++  label: "team",
++  exports: { services, socket: { path: "/rpc", services: Object.values(services) } },
++  hooks: {
++    async start({ run, next }) {
++      await run(check, {}, { role: "setup", explain: "Check local service installs" });
++      await next();
++    },
++  },
++});
+--- /dev/null
++++ b/tests/capsule.test.ts
+@@ -0,0 +1,125 @@
++import { capsule, createScope, isError } from "@tinkered/core";
++import type { Scope } from "@tinkered/core";
++import { memory } from "@tinkered/core/testing";
++import { DatabaseSync } from "node:sqlite";
++import { expect, test } from "vite-plus/test";
++import { directory, store, prepare } from "../src/access.server";
++import { api, changes, identify, session } from "../src/team";
++import { installs } from "../src/serve.server";
++
++/** One wrapper capsule that exports the team units and their socket list. */
++const team = capsule({
++  label: "team.wrap",
++  exports: { api, changes, services: [api, changes] as const },
++});
++const tab = [api({ remote: memory.client }), changes({ read: memory.client })] as const;
++type Services = Parameters<typeof memory.server>[0]["services"];
++type Capsules = Extract<Scope.Options["capsules"], readonly unknown[]>;
++
++/** Opens one server root and one signed-in tab root, both awaited to ready. */
++async function open(server: Capsules, services: Services, client: Capsules) {
++  const db = new DatabaseSync(":memory:");
++  const host = await createScope({
++    tags: [store(db), directory(new Map([["one", "Mia"]]))],
++    capsules: [...server, memory.server({ services })],
++  }).ready;
++  host.run(prepare);
++  const user = await createScope({
++    tags: [session("one")],
++    capsules: [memory.client({ peer: host, meta: identify }), ...client],
++  }).ready;
++  const close = async () => {
++    await user.close();
++    await host.close();
++    db.close();
++  };
++  return { user, close };
++}
++const read = { input: null };
++
++test("Valid wiring: ready, then the first read answers", { timeout: 5000 }, async () => {
++  const { user, close } = await open([...installs], [api, changes], [...tab]);
++  expect((await user.run(api["team.read"], read)).rows).toEqual([]);
++  await close();
++});
++test(
++  "No api remote on the tab: ready, then the first read throws CapsuleMissing on the tab",
++  { timeout: 5000 },
++  async () => {
++    const { user, close } = await open(
++      [...installs],
++      [api, changes],
++      [changes({ read: memory.client })],
++    );
++    let error: unknown;
++    try {
++      const call = user.run(api["team.read"], read);
++      await call;
++      expect.fail("Missing client install allowed a read");
++    } catch (thrown) {
++      error = thrown;
++    }
++    if (!isError(error, "CapsuleMissing"))
++      return expect.fail("Expected a sync CapsuleMissing, got " + String(error));
++    expect(error.payload).toEqual({ unit: "team.read", capsule: "rpc" });
++    await close();
++  },
++);
++test(
++  "Socket omits api: ready, then the first read fails from the server as missing",
++  { timeout: 5000 },
++  async () => {
++    const { user, close } = await open([...installs], [changes], [...tab]);
++    await expect(user.run(api["team.read"], read)).rejects.toMatchObject({
++      message: "team.read: missing",
++      address: "team.read",
++      fault: "missing",
++      from: "server",
++    });
++    await close();
++  },
++);
++test(
++  "Socket lists api with no server implement: ready, then the first read fails from the server",
++  { timeout: 5000 },
++  async () => {
++    const [changesInstall] = installs;
++    const { user, close } = await open([changesInstall], [api, changes], [...tab]);
++    await expect(user.run(api["team.read"], read)).rejects.toMatchObject({
++      message: "team.read: failed",
++      address: "team.read",
++      fault: "failed",
++      from: "server",
++    });
++    await close();
++  },
++);
++test("The wrapper exports the same handles and list", () => {
++  expect(team.api).toBe(api);
++  expect(team.changes).toBe(changes);
++  expect(team.services).toEqual([api, changes]);
++  expect(team.services[0]).toBe(api);
++});
++test(
++  "The wrapper alone installs no implement: ready, then the first read fails from the server",
++  { timeout: 5000 },
++  async () => {
++    const { user, close } = await open([team()], team.services, [...tab]);
++    await expect(user.run(api["team.read"], read)).rejects.toMatchObject({
++      message: "team.read: failed",
++      address: "team.read",
++      fault: "failed",
++      from: "server",
++    });
++    await close();
++  },
++);
++test(
++  "The wrapper's list serves the real installs: the first read answers",
++  { timeout: 5000 },
++  async () => {
++    const { user, close } = await open([...installs], team.services, [...tab]);
++    expect((await user.run(api["team.read"], read)).rows).toEqual([]);
++    await close();
++  },
++);
+--- /dev/null
++++ b/tests/entry.test.ts
+@@ -0,0 +1,43 @@
++import { spawn } from "node:child_process";
++import { once } from "node:events";
++import { createInterface } from "node:readline";
++import { ws } from "@tinkered/bun/client";
++import { createScope } from "@tinkered/core";
++import { expect, test } from "vite-plus/test";
++import { identify, session } from "../src/team";
++import { team } from "../src/startup";
++
++test("Mia can read through the app's server command", async () => {
++  const app = spawn("bun", ["cmds/server.ts"], {
++    env: { ...process.env, DEMO_PORT: "0", DEMO_STORE: ":memory:" },
++    stdio: ["ignore", "pipe", "inherit"],
++  });
++  const closed = once(app, "close");
++  const lines = createInterface({ input: app.stdout });
++  try {
++    const [first] = await once(lines, "line", { signal: AbortSignal.timeout(3000) });
++    if (typeof first !== "string" || !first.startsWith("Mia ")) return expect.fail("No Mia tab");
++    const home = new URL(first.slice(4));
++    const url = "ws://" + home.host + team.socket.path;
++    const { api, changes } = team.services;
++    const client = await createScope({
++      tags: [session(home.hash.slice(1))],
++      capsules: [
++        team,
++        ws.client({ url, meta: identify }),
++        api({ remote: ws.client }),
++        changes({ read: ws.client }),
++      ],
++    }).ready;
++    try {
++      const page = await client.run(api["team.read"], { input: null });
++      expect(page.caption).toContain("Mia");
++    } finally {
++      await client.close();
++    }
++  } finally {
++    lines.close();
++    app.kill();
++    await closed;
++  }
++});
+--- /dev/null
++++ b/tests/socket.test.ts
+@@ -0,0 +1,23 @@
++import { exits } from "@tinkered/cli/test";
++import { createScope } from "@tinkered/core";
++import { expect, test } from "vite-plus/test";
++import { host, socket } from "../src/mount.server";
++import { team } from "../src/startup";
++
++test("the installed socket serves each service in the shared contract", async () => {
++  const server = await createScope({ capsules: [exits({ file: process.env.TINKER_EXITS }), host] })
++    .ready;
++  try {
++    const route = server.capsules.find(
++      (entry) => entry.label === socket.label && entry.config.path === team.socket.path,
++    );
++    for (const service of team.socket.services) {
++      const name = service.addresses[0];
++      expect(route?.config.services, "Missing " + name + " on " + team.socket.path).toContain(
++        service,
++      );
++    }
++  } finally {
++    await server.close();
++  }
++});
+--- /dev/null
++++ b/wire.bun.ts
+@@ -0,0 +1,89 @@
++import { createScope, isError } from "@tinkered/core";
++import { ws } from "@tinkered/bun";
++import { ws as tab } from "@tinkered/bun/client";
++import { serve } from "bun";
++import { expect, test } from "bun:test";
++import { DatabaseSync } from "node:sqlite";
++import { team } from "./src/startup";
++import { api, changes, identify, session } from "./src/team";
++import { directory, prepare, store } from "./src/access.server";
++import { host, socket as actual } from "./src/mount.server";
++import { installs } from "./src/serve.server";
++
++for (const side of ["client", "server"]) {
++  for (const missing of ["api", "changes"]) {
++    test(side + " fails at startup without " + missing, async () => {
++      const socket = ws.server(team.socket);
++      const rpc = api({ remote: tab.client });
++      const live = changes({ read: tab.client });
++      const local = side === "server" ? installs : ([live, rpc] as const);
++      const kept = missing === "api" ? local[0] : local[1];
++      const transport = side === "server" ? socket : tab.client({ url: "ws://127.0.0.1:1/rpc" });
++      const start = createScope({ capsules: [team, kept, transport] });
++      const problem = await start.ready.then(
++        async (scope) => {
++          await scope.close();
++          return null;
++        },
++        (error: unknown) => error,
++      );
++      expect(isError(problem, "CapsuleMissing")).toBe(true);
++      if (isError(problem, "CapsuleMissing"))
++        expect(problem.payload.capsule).toBe(missing === "api" ? "rpc" : "remoteData");
++    });
++  }
++}
++
++for (const mode of ["normal", "omitted", "wrong role"]) {
++  test("actual socket /rpc: " + mode, async () => {
++    const db = new DatabaseSync(":memory:");
++    const socket = mode === "omitted" ? ws.server({ ...team.socket, services: [changes] }) : actual;
++    const local = mode === "wrong role" ? [installs[0], api({ remote: tab.client })] : installs;
++    const owner = await createScope({
++      tags: [store(db), directory(new Map([["one", "Mia"]]))],
++      capsules: mode === "normal" ? host : [team, local, socket],
++    }).ready;
++    owner.run(prepare);
++    const link = owner.resolve(socket);
++    const server = serve({
++      hostname: "127.0.0.1",
++      port: 0,
++      websocket: link.websocket,
++      fetch(req, server) {
++        const upgraded = link.upgrade(req, owner, server);
++        return upgraded === null
++          ? undefined
++          : (upgraded ?? new Response("Missing", { status: 404 }));
++      },
++    });
++    try {
++      const url = "ws://127.0.0.1:" + server.port + team.socket.path;
++      const client = await createScope({
++        tags: [session("one")],
++        capsules: [
++          team,
++          tab.client({ url, meta: identify }),
++          api({ remote: tab.client }),
++          changes({ read: tab.client }),
++        ],
++      }).ready;
++      try {
++        const response = await client.run(api["team.read"], { input: null }).then(
++          (screen) => screen.title,
++          (error: unknown) => {
++            if (api.fault.is(error)) return error.fault;
++            throw error;
++          },
++        );
++        if (mode === "normal") expect(response).toMatch(/^(Purchase requests|Equipment repair)$/);
++        else expect(response).toBe("missing");
++      } finally {
++        await client.close();
++      }
++    } finally {
++      await server.stop(true);
++      await owner.close();
++      db.close();
++    }
++  });
++}

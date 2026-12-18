@@ -202,8 +202,14 @@ it is the error, and the type here is its kind.
 
 Asked by the `ui-v1` research
 ([proof 2](ui-v1/PROOFS.md#proof-2-one-install-line-per-side)).
-Status: first asker. An ask on `tinker check` as
-much as on Core.
+Duke answered on 2026-12-16.
+[ADR 0214](../decisions/0214-check-services-on-a-socket.md)
+uses a shared app capsule and a real server test.
+Core checks the local dependencies at start.
+The [two apps](ui-v1/wiring/README.md#check-the-server-command)
+test what the server command serves.
+Defer `serviceLinks`.
+The earlier notes example below has no such check.
 
 A packaged component needs three lines: one in each
 cmd's `capsules`, and one entry in the socket's
@@ -225,10 +231,8 @@ The first call then says:
 line for a component in `node_modules` or in
 `tinker/components/`.
 
-Wanted: a check that reads each cmd's `capsules`
-and each socket's `services`. A contract that one
-side serves, and that the other side does not
-read or the socket does not list, is a finding.
+The first proposal checked each command before tests.
+Revisit it if a missing service escapes the app checks.
 
 ## An install helper is `tinker/plain` in app code — 2026-12-09
 

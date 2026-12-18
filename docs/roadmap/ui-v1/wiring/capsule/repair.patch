@@ -1,0 +1,35 @@
+--- a/cmds/server.ts
++++ b/cmds/server.ts
+@@ -1,8 +1,6 @@
+ import { createScope } from "@tinkered/core";
+-import { ws } from "@tinkered/bun";
+ import { DatabaseSync } from "node:sqlite";
+-import { api, changes } from "../src/team";
+ import { store, directory, prepare } from "../src/access.server";
+-import { installs } from "../src/serve.server";
++import { host, socket } from "../src/mount.server";
+
+ const db = new DatabaseSync(process.env.DEMO_STORE ?? ":memory:");
+@@ -12,8 +10,7 @@
+   users.set(ticket, person);
+ }
+-const socket = ws.server({ path: "/rpc", services: [api, changes] });
+ const owner = await createScope({
+   tags: [store(db), directory(users)],
+-  capsules: [...installs, socket],
++  capsules: host,
+ }).ready;
+ owner.run(prepare);
+--- a/tests/repair.test.ts
++++ b/tests/repair.test.ts
+@@ -1,2 +1,3 @@
++import { team as contract } from "../src/startup";
+ import { createScope } from "@tinkered/core";
+ import { worklist } from "@tinkered/ui";
+@@ -18,5 +19,5 @@
+ const server = await createScope({
+   tags: [store(db), directory(people)],
+-  capsules: [record, ...installs, memory.server({ services: [api, changes] })],
++  capsules: [record, ...installs, memory.server({ services: contract.socket.services })],
+ }).ready;
+ server.run(prepare);

@@ -39,7 +39,7 @@ cd docs/roadmap/ui-v1/wiring
 bash check.sh "$run"
 ```
 
-The [test](check.sh) copies only the purchase app.
+The [first check](check.sh) copies the purchase app.
 It tries three cases.
 
 - Remove `api` from the socket alone.
@@ -55,3 +55,38 @@ It tries three cases.
 The tests must call the service to catch this mistake.
 An app can still give the socket a different list.
 Keep a real browser check for the connection.
+
+## Check the server command
+
+Duke chose [ADR 0214](../../../decisions/0214-check-services-on-a-socket.md)
+for the purchase and repair apps.
+Run the [capsule check](capsule/check.sh) from this folder
+with the same packed folder as above.
+
+```sh
+bash capsule/check.sh "$run"
+```
+
+The script makes a copy of each installed app.
+The [shared patch](capsule/team.patch) adds the capsule
+and the same tests to both.
+The [requests](capsule/requests.patch) and
+[repair](capsule/repair.patch) patches connect each command.
+The script writes the graph and effects in the copies.
+It runs the CLI again and saves the test reports
+in the folder it prints.
+
+- Remove either service from either side.
+  The capsule check makes `ready` fail with `CapsuleMissing`.
+- Give the server config a client install.
+  TypeScript refuses it.
+- Check the shared host against the service list.
+  Start `bun cmds/server.ts` on a free local port.
+  Sign in as Mia and read through `/rpc`.
+- Give only that command a socket with just `changes`.
+  The types and the other app tests still pass.
+  The command test must fail with `team.read: missing`.
+
+The test starts Bun and uses a local database in memory.
+It does not need a browser.
+Keep the browser check for the tab.

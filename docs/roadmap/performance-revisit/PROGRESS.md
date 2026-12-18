@@ -54,3 +54,13 @@ We saw no clear speed change.
 Core grew by 6 bytes after gzip.
 Core alone uses 24,683 bytes of 24,684.
 Core with RPC uses 35,510 bytes of 35,531.
+
+## Checks on `6397574f`
+
+The Core ticket passed.
+Core passed 1,683 tests on source and 1,927 on built files.
+React passed 168 tests.
+All 22 checks in `pnpm validate` passed.
+
+- [CI](https://github.com/lagz0ne/tinkered/actions/runs/49676321527) passed all 3 jobs.
+- [Mutation](https://github.com/lagz0ne/tinkered/actions/runs/49676321667) passed all 22 jobs.

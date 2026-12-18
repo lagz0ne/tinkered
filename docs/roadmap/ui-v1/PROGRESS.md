@@ -1,5 +1,64 @@
 # UI v1 progress
 
+## Check the real socket
+
+Duke chose [ADR 0214](../../decisions/0214-check-services-on-a-socket.md)
+on 2026-12-16.
+Use the app capsule and test the server command.
+Defer `serviceLinks`.
+The CLI, Core and template stay as they are.
+
+The [capsule check](wiring/README.md#check-the-server-command)
+uses one service list in requests and repair.
+On 0.48.1, the setup operation caught a missing
+local install on either side before the first read.
+The typed config refused a client role on the server.
+A direct install can skip the type check.
+A local install alone cannot prove what the socket serves.
+
+All 58 tests passed on 0.48.1.
+Requests passed 26 app tests and repair passed 18.
+Each passed seven Bun tests.
+Both commands answered Mia on `/rpc`.
+We replaced only the socket in each command.
+The types and the other app tests passed.
+Only the command test caught `team.read: missing`.
+The test covers one read on a local server.
+Keep the browser check and the package private.
+
+### Earlier CLI trial
+
+In copies of requests and repair, we took `api`
+out of the socket and left the tests intact.
+CLI 0.48.1 reached the graph with no finding
+in both apps under `tinker check --no-tests`.
+It stopped before tests as requested.
+
+A separate trial read both apps with TypeScript.
+It ran no app code.
+We made one edit per copy.
+All 11 cases gave the expected result in each app.
+
+- Pass the original, an imported list, a renamed
+  import and a list with a spread.
+- Catch a missing tab install, a missing server
+  install, a missing rpc on the socket and a
+  missing board in the imported list.
+  Catch a board called `api` in place of the rpc.
+- Stop on two scopes in one command or a list
+  made by a call. Neither proves a missing service.
+
+The first trial pooled two scopes.
+It also missed the missing tab install.
+The next run counted scopes and read direct
+uses such as `read: api["team.read"]`.
+
+The trial used fixed command files and a URL
+ending in `/rpc`.
+It did not read the proposed config.
+A future rule would need checks for the site,
+package helpers, both type tools and the messages.
+
 ## One list of services
 
 The [purchase app check](wiring/README.md) on CLI 0.48.1
@@ -12,7 +71,7 @@ Removing the service from that list failed all 17 tests.
 The types still passed.
 The test log named read, preview and submit as missing.
 The trial needs no new rule for plain functions.
-Duke decides the next step before the template.
+Duke asked us to check the socket itself.
 
 ## Base UI in the worklist
 

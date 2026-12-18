@@ -1,7 +1,7 @@
 # Handoff: ui-v1
 
 Written 2026-12-09 by paseo-b47849a.
-Updated 2026-12-15.
+Updated 2026-12-18.
 Repo: `/home/lagz0ne/dev/tinkered`.
 Mission page: `docs/missions/ui-v1.md`.
 Current lead: `mission status tinkered/ui-v1`.
@@ -139,18 +139,21 @@ mission road tinkered/ui-v1
    It did not prove two separate package APIs.
    Hold proposed ADR 0208.
    Keep the editor model as an example only.
-   Do not edit the template without Duke.
-3. Use a Core release with the new names
-   before the template step.
-   Duke approved one for the names.
+   Keep template changes on the local trial branch.
+3. Use Tinker 0.49.0 for the private template trial.
+
+## Service checks
+
+Duke chose [ADR 0214](../decisions/0214-check-services-on-a-socket.md)
+on 2026-12-16.
+Use one app capsule to check local installs.
+Test the real server command in each app.
+Keep the browser check for the tab.
+The [proof](../roadmap/ui-v1/wiring/README.md#check-the-server-command)
+shows why a test of the shared host alone can pass.
+Defer the CLI setting `serviceLinks`.
 
 ## Waiting on the human
-
-The [service check](../roadmap/ui-v1/wiring/README.md)
-uses one list in the socket and tests.
-Duke decides whether that is enough with the browser check
-or whether to ask for a CLI change.
-Keep the template repo untouched until Duke approves it.
 
 ADR 0209 describes only the example.
 Duke approved the two tasks.
@@ -160,7 +163,7 @@ Duke wants more discovery on classes.
 See the [three runs](../roadmap/ui-v1/parts/README.md).
 Check a stable part name across views before
 settling how the app supplies classes.
-The template and first publish still need Duke.
+Duke ruled out publishing this trial.
 Duke said yes to the page, to ADR 0200 and
 to the Core names on 2026-12-12 10:22 UTC.
 
@@ -209,6 +212,7 @@ From the root, check the same actions without a view.
 ```sh
 bash docs/roadmap/ui-v1/discovery/check.sh "$run"
 bash docs/roadmap/ui-v1/wiring/check.sh "$run"
+bash docs/roadmap/ui-v1/wiring/capsule/check.sh "$run"
 bash docs/roadmap/ui-v1/swap/check.sh "$run" --browser
 ```
 
