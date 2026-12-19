@@ -6,7 +6,7 @@ you and an AI agent write together.
 - **App logic** is capsules (`@tinkered/core`).
   The page reads their cells
   (`@tinkered/react`). The server runs on Bun
-  (`@tinkered/bun`).
+  (`@tinkered/bun`; CI tests Bun 1.5).
 - **The check** is the `tinker` command
   (`@tinkered/cli`). It prints the fix for each
   finding.

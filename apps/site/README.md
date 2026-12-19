@@ -4,7 +4,7 @@ The Tinker site: the guide and the playground in one app.
 It replaces `apps/website` and `apps/playground`.
 
 It is a tinker-app template app on the workspace packages.
-Bun runs the server and the socket.
+Bun 1.5 runs the server and the socket.
 Vite bundles the page.
 The build is one binary.
 

@@ -9,6 +9,21 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+CI and the site run on Bun 1.5. No package code changes.
+
+- Every Bun job in CI (`ci`, `release`,
+  `mutation`, `playground`) installs Bun 1.5.x.
+- `@tinkered/bun` tests: the stop-during-start
+  fixture holds a timer while it waits, as a
+  real start holds a socket. Bun 1.5, as Node,
+  ends a process at a stuck top-level `await`
+  with exit 13 when nothing keeps it alive.
+- On Bun 1.5: Core 1,686, React 179, Bun 157
+  and site 208 tests pass; the built-dist smoke
+  passes.
+
 ## 0.49.0
 
 - React can read a fixed list of cells or keyed reads in one call.

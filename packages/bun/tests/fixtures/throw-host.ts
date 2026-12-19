@@ -11,9 +11,16 @@ const mode = process.env.THROW ?? "root";
 
 const fault = (kind: string, payload: object) => Object.assign(new Error(kind), { kind, payload });
 
+/**
+ * A start that waits for the stop. A real start waits on a socket or a timer, and that keeps
+ * the process alive; here a timer stands in. With nothing to wait on, Bun 1.5 (as Node) ends
+ * the process at the stuck top-level `await` with exit 13, before the signal comes.
+ */
 const stopped = async (signal: AbortSignal) => {
   console.log("starting");
+  const held = setInterval(() => undefined, 60_000);
   await new Promise((resolve) => signal.addEventListener("abort", resolve));
+  clearInterval(held);
 };
 
 const root = (closed: object) => ({ closed: Promise.resolve(closed as never) });
