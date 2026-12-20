@@ -216,7 +216,7 @@ catalogs:
       specifier: ^19.3.0
       version: 19.3.0
     typescript:
-      specifier: ^7.0.2
+      specifier: ~7.0.2
       version: 7.0.2
     vite:
       specifier: npm:@voidzero-dev/vite-plus-core@1.0.0
@@ -240,7 +240,7 @@ catalogs:
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@1.0.0
   vitest@*: 5.0.1
-  '@voidzero-dev/vite-plus-core>typescript': ^7.0.2
+  '@voidzero-dev/vite-plus-core>typescript': ~7.0.2
 
 patchedDependencies:
   typescript@7.1.0-beta: 40201d7f59d432d8a0ebbf5570f92018cf11f21a8828b013525b81937042d703
@@ -571,7 +571,7 @@ importers:
         specifier: ^11.1.0
         version: 11.1.0
       typescript:
-        specifier: ^7.0.2
+        specifier: ~7.0.2
         version: 7.0.2
       vite:
         specifier: 'catalog:'
@@ -2599,7 +2599,7 @@ packages:
       sugarss: ^5.0.0
       terser: ^5.16.0
       tsx: ^4.8.1
-      typescript: ^7.0.2
+      typescript: ~7.0.2
       unplugin-unused: '>=0.5.0'
       unrun: '*'
       yaml: ^2.4.2
