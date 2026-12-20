@@ -369,6 +369,16 @@ jobs:
           test -n "$UI_HASH"
           echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"
 
+      # A static mutant (a label, a default) runs every test and keeps no
+      # test list, so incremental reuses its old result after a test edit.
+      - name: Include the Bun tests in the cache key
+        if: matrix.lane == 'bun'
+        env:
+          BUN_HASH: ${{ hashFiles('packages/bun/tests/**') }}
+        run: |
+          test -n "$BUN_HASH"
+          echo "BASE_PREFIX=$BASE_PREFIX$BUN_HASH/" >> "$GITHUB_ENV"
+
       - name: Restore the newest base
         if: env.FORCE != 'true'
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
