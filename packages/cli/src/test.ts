@@ -151,6 +151,17 @@ function placeOf() {
   return where;
 }
 
+/**
+ * Set while the scope starts. A run then is a start hook's, never a test's call: a test's own
+ * call waits for `ready`, so it runs after (ADR 0176 point 2).
+ */
+let start: AsyncLocalStorage<true> | undefined;
+
+function startOf() {
+  start ??= new (process.getBuiltinModule("node:async_hooks").AsyncLocalStorage)();
+  return start;
+}
+
 /** The trace lines each file has: a fact goes once to a file. */
 const noted = new Set<string>();
 
@@ -209,7 +220,8 @@ const frame = /^\s*at (async )?.*?(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+\)?$/;
  * root: no `node_modules`, no file outside the root, and not this capsule. An `at async` frame
  * waits on the run, and did not start it, so it counts only when no frame started the run: a
  * call made before the scope is ready runs from a promise, and Node shows its test only as
- * `at async` (vitest 5.1 keeps the test's own async function).
+ * `at async` (vitest 5.1 keeps the test's own async function). A start hook's run never gets
+ * here: {@link startOf} marks it.
  */
 function ownFrames() {
   const limit = Error.stackTraceLimit;
@@ -294,7 +306,7 @@ const held = new Set<string>();
 function factsOf(to: string, up: Run | undefined, given: Given | undefined): Facts {
   session ??= `${process.pid}.${process.getBuiltinModule("node:worker_threads").threadId}`;
   const id = `${session}:${++runs}`;
-  const at = up ? undefined : testLine();
+  const at = up || startOf().getStore() ? undefined : testLine();
   const execution = executionOf(given);
   const { call, serve } = linksOf(up);
 
@@ -541,6 +553,7 @@ export const exits = capsule({
         ? out.then(say, (error: unknown) => thrown(run, error))
         : say(out);
     },
+    start: reads ? ({ next }) => startOf().run(true, next) : undefined,
     write: writes
       ? (event) => {
           const run = placeOf().getStore();
