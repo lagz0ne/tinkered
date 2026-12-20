@@ -11,6 +11,26 @@ They move to one version together.
 
 ## Unreleased
 
+## 0.51.0
+
+`tinker check` runs content mappers, such as
+Reylo's for `.sql` files (ADR 0216).
+
+Upgrade:
+
+- No step is needed for most apps.
+- An app whose `tsconfig.json` lists
+  `contentMappers` adds this to `tinker.json`:
+
+```json
+{ "runExternalCode": true }
+```
+
+- An app on `"types": "tsrs"` moves to
+  `tsrs` 7.1.0.
+
+Changes:
+
 - `tinker check` runs TypeScript 7.1 content
   mappers, such as Reylo's for `.sql`, when
   `tinker.json` says `"runExternalCode": true`.
