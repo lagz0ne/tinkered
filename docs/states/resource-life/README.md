@@ -59,7 +59,9 @@ So they still show 3 rules break.
   ADR 0063 d6.
   Close unlinks every instance
   with the close's end.
-- **CloseResolves** — holds, since `e9242ca7`
+- **CloseResolves** — breaks again: bug 19
+  (card `core/resource-cycle-twice`).
+  The fix `e9242ca7` holds for one resolve
   (card `core/resource-cycle-holds-close`).
   ADR 0027 (close always resolves),
   ADR 0011 (close is total).
@@ -302,8 +304,48 @@ Since `336a2885` that release
 reaches A too: A keeps its edge to B.
 A close after it resolves.
 
+## Bug 19: a second resolve closes the loop
+
+Found 2026-12-20, on `a851ad5`.
+Rule: CloseResolves.
+Card `core/resource-cycle-twice`.
+
+The bug 7 fix covers one resolve.
+A second resolve, of the other resource,
+makes the loop of holds again.
+
+### Path 4: a cycle, two resolves, then a close
+
+1. You resolve A. A's instance holds B's.
+   B's build reads A, and A is busy: no hold.
+   `CircularResource` throws.
+   A failed instance keeps its holds
+   (ADR 0063 d4).
+2. You resolve B. B builds again.
+   It reads A. A is not busy now,
+   and A still holds B.
+   So `needsHold(A)` is true,
+   and B's instance holds A's.
+   `CircularResource` throws again.
+3. You call `close()`.
+   A holds B and B holds A.
+   The close never resolves.
+
+The same path breaks with three resources:
+A reads B, B reads C, C reads A.
+
+The ResourceLife spec does not show this path.
+It describes `c9c8817`,
+where one resolve already made the loop.
+A model of the real code found it:
+the tool is `tla` 0.0.23 (tla-ts),
+which runs the Core source itself.
+
 ## Path tests
 
+- `paths/resource-cycle-twice.test.ts.txt` —
+  path 4, with two and with three resources.
+  Both cases fail today: that shows bug 19.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.
@@ -316,7 +358,6 @@ A close after it resolves.
 - Path 3 is in `resource-life-paths.test.ts` now.
   It passes since `e9242ca7`.
   It failed before: that showed bug 7.
-  The `paths/` folder is gone.
 
 Run:
 

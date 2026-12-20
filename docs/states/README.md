@@ -109,8 +109,10 @@ so main stays green.
   and `batch` (ADR 0207).
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
-- **resource-life** — 0 rules break now
-  (fixes `b9bec7b5`, `e9242ca7`);
+- **resource-life** — 1 rule breaks: bug 19
+  (card `core/resource-cycle-twice`).
+  Bugs 6 and 7 are fixed
+  (`b9bec7b5`, `e9242ca7`);
   the spec still shows 3.
   Cards: `core/resource-failed-stays`,
   `core/resource-cycle-holds-close`.
@@ -224,6 +226,11 @@ The cards on `TODO.md` use these numbers.
 18. A watch after the close joins an entry
     another reader still watches.
     [keyed-resource](keyed-resource/README.md).
+19. A reads B, B reads A, and you resolve both:
+    the second resolve adds the hold
+    the bug 7 fix left out,
+    and `close()` stays open.
+    [resource-life](resource-life/README.md).
 
 The session loop under StrictMode is
 [session-provider](session-provider/README.md).
