@@ -288,6 +288,22 @@ reads types through `tsrs`. Each comes from the app's own
 check: 43.9 s to 23.6 s, median
 (`benchctl ab`: b is faster).
 
+**Let it run content mappers.** A TypeScript
+7.1 content mapper types a file that is not
+code, such as Reylo's `.sql` queries. It is a
+program, so TypeScript runs it only when told.
+Tell the check in `tinker.json`:
+
+```json
+{ "runExternalCode": true }
+```
+
+The types stage then passes `--runExternalCode`
+to `tsc` or `tsrs`, and the graph reads the
+mapped types. Without it, a `tsconfig.json`
+that lists `contentMappers` fails with TS18068
+(ADR 0216).
+
 **Read a finding.** One line,
 `<file>:<line> <rule id> <what is there>`, then
 the fix from the skill. The last line says what

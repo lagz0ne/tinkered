@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
+  Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
+  Next: the reviewer's verdict, then land.
+  Verify: `tests/content-mapper.test.ts` 4/4, 3 red on main, the graph test red without the API option; cli tests 435/435; `vp check` and `vp run prose` green.
+
 - **repo/public-build** — Run the public build on GitHub.
   Owner is core-react-review.
   Commit `85eba4a8` restores the public CI jobs and moves release, the Core copy, status and the site build to GitHub.

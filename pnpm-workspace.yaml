@@ -33,6 +33,7 @@ catalog:
   "@vitest/browser-playwright": 5.0.1
   "@tanstack/intent": 0.5.6
   "@stackblitz/sdk": 1.11.1
+  tsrs: 7.1.0
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
@@ -47,4 +48,4 @@ peerDependencyRules:
 allowBuilds:
   esbuild: true
 patchedDependencies:
-  typescript@7.1.0-beta: patches/typescript@7.1.0-beta.patch
+  typescript@7.1.2: patches/typescript@7.1.2.patch

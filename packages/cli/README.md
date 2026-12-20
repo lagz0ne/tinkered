@@ -1747,6 +1747,12 @@ Each exception carries its reason as text.
   (`tsrs/sync`), all from the app's own
   `tsrs` package. The findings stay the same
   (ADR 0190).
+- `runExternalCode`: `true` lets the check run
+  the content mappers `tsconfig.json` lists,
+  such as Reylo's for `.sql` files. The types
+  stage passes `--runExternalCode`, and the
+  graph reads the mapped types. Default
+  `false` (ADR 0216).
 
 ## Gaps: a finding you cannot fix yet
 
