@@ -214,9 +214,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolves. The fix of bug 7 (`e9242ca7`) covers one resolve. On the second resolve, B's build reads A while A is not busy and still holds B, so `needsHold` is true and B holds A. The same path breaks with three resources. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
   Path test: `docs/states/resource-life/paths/resource-cycle-twice.test.ts.txt`, 2 cases, both fail on `a851ad5`.
-  Blocked on: Duke picks the fix, and the no-rpc cap needs room. It has 7 B left (24,677 of 24,684 B).
-  - A: `holdDependency` adds no hold that closes a loop (one walk of the dependency's holds). +47 B: the cap goes up 40 B. No ADR change.
-  - B: a failed instance with no ends drops its holds. +26 B: the cap goes up 19 B. It changes ADR 0063 d4.
+  Blocked on: Duke picks the fix, and the caps need room. The no-rpc entry has 7 B left (24,677 of 24,684 B), the rpc entry 27 B (35,504 of 35,531 B).
+  - A: `holdDependency` adds no hold that closes a loop (one walk of the dependency's holds). +47 B: the no-rpc cap goes up 40 B (24,724 B), the rpc cap 20 B (35,551 B). No ADR change.
+  - B: a failed instance with no ends drops its holds. +26 B: the no-rpc cap goes up 19 B (24,703 B); the rpc entry fits (35,530 B). It changes ADR 0063 d4.
   - Seen for both: the path test passes; Core 1,688 tests pass; the resource-life code model holds all 9 rules in a full search (A 5,149 states, B 5,111 states). Not measured: speed.
     Next, after the pick: a writer brief; the path test moves into `packages/core/tests/statechart/`, red first.
     Verify: the path test passes, and fails without the fix; `vp check` and the Core tests green; `scripts/ticket.sh` exit 0; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference; both sizes on the card.
