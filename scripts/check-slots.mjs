@@ -410,12 +410,24 @@ function sourceName(map, at) {
   return `${m ? m[1] : "?"} (${map.sources[at.source].replace("../", "")}:${at.line})`;
 }
 
-/** Check the promoted helpers even if a later edit changes the block boundary. */
+/** Whether Core's source still declares `name`: a helper with no slot was then inlined. */
+function declared(map, source, name) {
+  return new RegExp(`\\bfunction ${name}\\(`).test(map.sourcesContent[source] ?? "");
+}
+
+/**
+ * Check the promoted helpers even if a later edit changes the block boundary. A helper the
+ * minifier inlined into its one caller has no call left, so it needs no slot (Vite+ 1.11).
+ */
 function checkHotNames(all, source, map) {
   for (const name of REQUIRED_HOT) {
     const found = all.find(
       (s) => s.at?.source === source && sourceName(map, s.at).startsWith(`${name} (`),
     );
+    if (!found && declared(map, source, name)) {
+      console.log(`ok   hot helper ${name}: inlined`);
+      continue;
+    }
     if (!found || found.slot > MAX_SLOT) {
       console.log(
         `FAIL hot helper ${name}: ${found ? `slot ${found.slot} > ${MAX_SLOT}` : "missing"}`,
