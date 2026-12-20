@@ -68,6 +68,13 @@ without the option. So an op that answers a
    to `7.1.0` with it: the CLI reads `tsrs`
    nodes with its own kinds, so the two move
    together.
+   An app's `tsrs` must be a release of the
+   CLI's line (`7.1.x`). A beta, an rc or
+   another line numbers its kinds otherwise:
+   225 of 386 kinds differ from the beta. The
+   graph then finds no operation and exits 0.
+   So `tinker graph` and `check` stop with
+   exit 2 and name the upgrade.
 5. Lint does not change. The template's
    type-aware lint passed with `.sql` imports.
 

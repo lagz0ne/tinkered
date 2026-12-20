@@ -348,6 +348,26 @@ test("a tsrs with no ./sync export is not called missing: Node's own error stand
   expect(graph).toThrow(expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }));
 });
 
+test("a tsrs that is no release of the CLI's TypeScript line exits 2 and names the upgrade", () => {
+  const app = (version: string) =>
+    appOf({
+      "src/a.ts": `export {};\n`,
+      "tinker.json": `{ "types": "tsrs" }`,
+      "node_modules/tsrs/package.json": JSON.stringify({
+        name: "tsrs",
+        version,
+        exports: { "./sync": "./sync.js" },
+      }),
+      "node_modules/tsrs/sync.js": "",
+    });
+  const upgrade = (version: string) =>
+    `tinker graph: no tsrs 7.1: the app has tsrs ${version}; the graph reads TypeScript 7.1's nodes, so upgrade tsrs to the latest 7.1.x\n`;
+
+  for (const version of ["7.1.0-beta.tsrs7", "7.1.0-rc.5", "7.2.0"]) {
+    expect(main(["graph", app(version)], "/")).toEqual({ code: 2, out: "", err: upgrade(version) });
+  }
+});
+
 test(
   "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
   { timeout: 60_000 },

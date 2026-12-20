@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
+import { versionMajorMinor } from "typescript-api";
 import type {
   Identifier,
   Node,
@@ -85,8 +86,19 @@ function tsrsAt(root: string) {
   const folder = inNodeModules(root, "tsrs");
   if (!folder) return undefined;
 
-  const require = createRequire(join(folder, "package.json"));
-  return { require, path: require.resolve("tsrs/sync") };
+  const manifest = join(folder, "package.json");
+  const { version } = JSON.parse(readFileSync(manifest, "utf8"));
+  const require = createRequire(manifest);
+  return { require, path: require.resolve("tsrs/sync"), version: String(version) };
+}
+
+/**
+ * Whether a `tsrs` reads nodes with the kinds of the CLI's TypeScript line (`7.1`): only a
+ * release of that line does. A beta, an rc or another line numbers its kinds otherwise, so
+ * the graph would find no operation and still exit 0 (ADR 0216).
+ */
+function onOurLine(version: string) {
+  return version.startsWith(`${versionMajorMinor}.`) && !version.includes("-");
 }
 
 /**
@@ -94,12 +106,17 @@ function tsrsAt(root: string) {
  * the app's, when `types` in `tinker.json` names `tsrs`. `tsrs` ships TS 7.1's API files
  * as they are, kinds and flags too, so the CLI reads its nodes with its own `typescript-api`.
  *
- * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`.
+ * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`, or a `tsrs` that
+ * is no release of the CLI's TypeScript line.
  */
 function apiOf(root: string, types: Check.Types) {
   if (types === "tsc") return API;
   const tsrs = tsrsAt(root);
   if (!tsrs) return raise("MissingTool", { tool: "tsrs", reason: tsrsWhy });
+  if (!onOurLine(tsrs.version)) {
+    const reason = `the app has tsrs ${tsrs.version}; the graph reads TypeScript ${versionMajorMinor}'s nodes, so upgrade tsrs to the latest ${versionMajorMinor}.x`;
+    return raise("MissingTool", { tool: `tsrs ${versionMajorMinor}`, reason });
+  }
 
   const engine: { API: typeof API } = tsrs.require(tsrs.path);
   return engine.API;

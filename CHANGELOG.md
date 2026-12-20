@@ -20,7 +20,9 @@ They move to one version together.
   `tsconfig.json` lists `contentMappers`.
 - The CLI reads types through TypeScript 7.1.2
   (was 7.1.0-beta). An app on `"types": "tsrs"`
-  moves to `tsrs` 7.1.0.
+  moves to `tsrs` 7.1.0. An older `tsrs` now
+  stops the check with exit 2 and names the
+  upgrade; before, its graph came out empty.
 - `tinker check` names no test for a run a
   start hook makes while the scope starts,
   even when the hook is in a test file.
