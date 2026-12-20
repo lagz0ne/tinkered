@@ -1,4 +1,4 @@
-import { serve, ws } from "@tinkered/bun";
+import { http, serve, ws } from "@tinkered/bun";
 import { createScope } from "@tinkered/core";
 
 import { guide } from "@/guide";
@@ -42,11 +42,10 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
       ? telemetry.thread({ ...sends, worker: new URL("./telemetry-worker.js", import.meta.url) })
       : telemetry.server(sends);
 
-  const socket = ws.server({
-    path: "/rpc",
-    services: [guide.api, sea.board, sea.api],
-    origin,
-  });
+  // One rpc path, two wires (ADR 0215): HTTP owns the path and the routes, and the socket
+  // attaches to it. The guide is read over HTTP; the sea stays live on the socket.
+  const rpc = http.server({ path: "/rpc", services: [guide.api, sea.board, sea.api], origin });
+  const socket = ws.server({ server: rpc });
   const table = routes({
     stop: signal,
     table: {
@@ -63,7 +62,7 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
         pages,
         paths: guidePaths,
         websocket: socket,
-        handlers: [table],
+        handlers: [rpc, table],
         development: env.NODE_ENV !== "production",
         stdout,
       }),
@@ -73,6 +72,7 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
       // The shared sea: each room's waves in memory; a press is a call.
       sea.board({ serve: true }),
       sea.api({ implement: seaOps }),
+      rpc,
       socket,
       table,
     ],

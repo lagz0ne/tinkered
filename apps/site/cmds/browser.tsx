@@ -1,5 +1,5 @@
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { ws } from "@tinkered/bun/client";
+import { http } from "@tinkered/bun/client";
 import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
 import { createRoot } from "react-dom/client";
@@ -21,8 +21,10 @@ const app = createScope({
   signal: stop.signal,
   capsules: [
     telemetry.browser({ service: "tinker-site-browser", console }),
-    ws.client({ url: `${location.origin.replace(/^http/, "ws")}/rpc` }),
-    guide.api({ remote: ws.client }),
+    // The guide is read by plain POST (ADR 0215): a page of the guide opens no socket.
+    // The sea page opens its own socket, in its own scope.
+    http.client({ url: `${location.origin}/rpc` }),
+    guide.api({ remote: http.client }),
     bench({ timer: performance }),
     play({ storage: localStorage, debounce: 250, wasm: "/esbuild.wasm", inbox: window }),
     stackblitz(),

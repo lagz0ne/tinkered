@@ -1,13 +1,17 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
-import type { Scope } from "@tinkered/core";
+import type { Capsule, Data, Scope } from "@tinkered/core";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 
 import { frameMax } from "./client";
 import { given, idOff, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
+import type { HttpDoor, HttpTable } from "./http-server";
 import { Tools } from "./tools";
 
 const { kept, protocol, request, requestStop, traceparentOf } = transport;
+
+/** Where an attached socket reads its HTTP server's table. */
+const attached = { role: "handler", explain: "The HTTP server the socket attaches to" } as const;
 
 type BytesLimit = transport.BytesLimit;
 type Codec = transport.Codec;
@@ -78,11 +82,11 @@ function answerOf(reply: string | null, body: { over: boolean; drained: boolean 
  */
 const compressFrom = 1024;
 
-type ServerConfig = {
-  path: string;
-  services: readonly Service[];
-  codec?: Codec;
-  origin?: string | null;
+/** Standalone: its own path and services. Attached: `server`, an `http.server` (ADR 0215). */
+type ServerConfig = (
+  | { path: string; services: readonly Service[]; codec?: Codec; origin?: string | null }
+  | { server: Capsule.Binding<HttpDoor> }
+) & {
   maxPayload?: number;
   maxWatches?: number;
   maxUploads?: number;
@@ -114,8 +118,15 @@ type Socket = {
 /** Makes one WebSocket server. */
 export function createWs() {
   const path = tag<string>({ label: "ws.path" });
+  /**
+   * The HTTP rpc server the socket attaches to (ADR 0215): its path, route table, codec and
+   * origin, as the `ws` package's `new WebSocketServer({ server })` attaches to an HTTP server.
+   */
+  const attach = tag<Capsule.Binding<HttpDoor, { table: Data.Cell<HttpTable | null> }>>({
+    label: "ws.server.server",
+  }).optional;
   const codec = tag<Codec>({ label: "ws.codec", default: json });
-  const services = tag<readonly Service[]>({ label: "ws.services" }).required;
+  const services = tag<readonly Service[]>({ label: "ws.services" }).optional;
   const strict = tag<boolean>({ label: "ws.strict", default: true });
   /** The public origin a socket comes from. Unset, it is the request URL's own origin; behind a
    * TLS proxy that is `http://<host>`, so the app binds its public `https` origin here. */
@@ -241,7 +252,8 @@ export function createWs() {
     label: "ws.server",
     govern: { serve, serveStream },
     config: {
-      path: path.required,
+      path: path.optional,
+      server: attach,
       origin,
       codec,
       services,
@@ -253,20 +265,44 @@ export function createWs() {
     },
     hooks: {
       async start({ config, load, next, raise, log }) {
-        const allowed = config.origin === null ? "" : String(URL.parse(config.origin)?.origin);
-        if (!/^(https?:\/\/|$)/.test(allowed)) {
-          raise("MissingConfig", { label: "ws.server", key: "origin" });
-        }
         const p = await load(protocol, kept);
-        const routesOf = p.routesOf(config.services, raise as never, log, config.strict);
-        /** The addresses that take bytes, with their limits, from the service that owns each. */
-        const uploadsAt = new Map(
-          [...routesOf].flatMap(([address, one]) => {
-            const limit = one.uploads?.[address];
-            return limit ? [[address, limit] as const] : [];
-          }),
-        );
-        load(held, kept).set({ side: { routes: routesOf }, codec: config.codec, protocol: p });
+        const side = load(held, kept);
+        /** The route table, path, codec and origin: the socket's own, or its HTTP server's. */
+        const tableOf = (base: Omit<HttpTable, "protocol">) => {
+          const routes = base.side.routes;
+          side.set({ side: base.side, codec: base.codec, protocol: p });
+          return {
+            path: base.path,
+            allowed: base.origin,
+            routes,
+            /** The addresses that take bytes, with their limits, from the service that owns each. */
+            uploadsAt: new Map(
+              [...routes].flatMap(([address, one]) => {
+                const limit = one.uploads?.[address];
+                return limit ? [[address, limit] as const] : [];
+              }),
+            ),
+          };
+        };
+        const alone = (at: string, list: readonly Service[]) => {
+          const allowed = config.origin === null ? "" : String(URL.parse(config.origin)?.origin);
+          if (!/^(https?:\/\/|$)/.test(allowed)) {
+            raise("MissingConfig", { label: "ws.server", key: "origin" });
+          }
+          const routes = p.routesOf(list, raise as never, log, config.strict);
+          return tableOf({ side: { routes }, codec: config.codec, path: at, origin: allowed });
+        };
+
+        const { server: base, path: at, services: list } = config;
+        if (!base.present && !(at.present && list.present)) {
+          raise("MissingConfig", { label: "ws.server", key: at.present ? "services" : "path" });
+        }
+        let table = at.present && list.present ? alone(at.value, list.value) : null;
+        /** Attached: the HTTP server has started once a request comes, so it is read then. */
+        // Attached: the load checks at once that its HTTP server is installed (CapsuleMissing),
+        // in any order; the table is read at the first request, once that server has started.
+        const door = base.present ? load(base.value.table, attached) : null;
+        const now = () => (table ??= tableOf(door!.get()!));
         await next();
 
         /** Aborts at `serve`'s close: each watch ends, and its socket's 1001 ends it as link. */
@@ -284,10 +320,12 @@ export function createWs() {
           bun: Server<Socket>,
         ): Response | null | undefined => {
           const url = new URL(req.url);
-          if (url.pathname !== config.path) return undefined;
+          const { path: where, allowed } = now();
+          if (url.pathname !== where) return undefined;
           if (![null, new URL(allowed, url).origin].includes(req.headers.get("origin"))) {
             return new Response(null, { status: 403 });
           }
+
           // Per socket: its request, scope, live watches, this tick's frame, and its steps.
           const own: Socket = {
             req,
@@ -375,9 +413,12 @@ export function createWs() {
          */
         const post = async (req: Request, scope: Scope.Handle): Promise<Response | undefined> => {
           const url = new URL(req.url);
-          const address = decodeURIComponent(url.pathname.slice(config.path.length + 1));
+          const { path: where, allowed, uploadsAt } = now();
+          const address = decodeURIComponent(url.pathname.slice(where.length + 1));
           const limit = uploadsAt.get(address);
-          if (req.method !== "POST" || !url.pathname.startsWith(`${config.path}/`)) return;
+          if (req.method !== "POST" || !url.pathname.startsWith(`${where}/`)) return;
+          // Attached, a key with no bytes is its HTTP server's call: `serve` asks that next.
+          if (!limit && door) return;
 
           const busy = uploading >= config.maxUploads;
           const origin = new URL(allowed, url).origin;
@@ -436,12 +477,13 @@ export function createWs() {
           },
         };
         /** The largest body any key takes: `serve` caps the socket handler's body at it. */
-        const maxBody = Math.max(
-          0,
-          ...[...routesOf.values()]
-            .flatMap((one) => Object.values(one.uploads ?? {}))
-            .map((l) => l.max),
-        );
+        const maxBodyOf = () =>
+          Math.max(
+            0,
+            ...[...now().routes.values()]
+              .flatMap((one) => Object.values(one.uploads ?? {}))
+              .map((l) => l.max),
+          );
         /** The handler `serve` asks: the socket's path, then a bytes POST; else not ours. */
         const fetch = async (req: Request, scope: Scope.Handle, bun: Server<never>) => {
           const upgraded = upgrade(req, scope, bun as never);
@@ -449,7 +491,16 @@ export function createWs() {
         };
         /** Ends every watch at `serve`'s close; the calls in flight still answer. */
         const close = () => going.abort();
-        return { upgrade, post, fetch, websocket, maxBody, close };
+        return {
+          upgrade,
+          post,
+          fetch,
+          websocket,
+          close,
+          get maxBody() {
+            return maxBodyOf();
+          },
+        };
       },
       /** Every run of the scope passes here: one that is not this transport's reads `target` only. */
       run(event): unknown {

@@ -4,10 +4,11 @@ The parts of a Tinker app that run on Bun
 (ADR 0130).
 
 - `@tinkered/bun`: `serve`, `Bun.serve` as a
-  capsule; `run`, the host; and
-  `ws.server`, rpc over one WebSocket.
-- `@tinkered/bun/client`: `ws.client`, the
-  browser half of that socket.
+  capsule; `run`, the host; `http.server`,
+  rpc over HTTP; and `ws.server`, rpc over
+  one WebSocket.
+- `@tinkered/bun/client`: `http.client` and
+  `ws.client`, the browser halves.
 - `@tinkered/bun/sql`: `bunSql`, Postgres on
   `Bun.SQL`, with a pool.
 - `@tinkered/bun/sqlite`: `bunSqlite`, SQLite
@@ -224,6 +225,68 @@ link as data:
 - the fault clears when the fresh value is in.
 
 The `core/rpc` skill has the code.
+
+## HTTP, and the socket attached
+
+`http.server` answers rpc over HTTP
+(ADR 0215). It owns the path and the route
+table. The socket attaches to it, as the
+`ws` package's `{ server }` option does:
+
+```ts
+const rpc = http.server({
+  path: "/rpc",
+  services: [api, board],
+});
+const socket = ws.server({ server: rpc });
+
+serve({ port, websocket: socket, handlers: [rpc] });
+```
+
+- One path: `GET /rpc` upgrades;
+  `POST /rpc/<address>` is a call.
+- One services list: the socket reads the
+  HTTP server's route table.
+- A page with no live data installs
+  `http.server` alone.
+- An attached socket whose `http.server`
+  is not installed fails the start with
+  `CapsuleMissing`, in any order.
+
+The wire:
+
+- a call: the body is the value's text;
+  `x-meta` holds the meta;
+- a watch: the same POST with
+  `accept: text/event-stream`; one `data:`
+  event per push, then `event: end`;
+- a stream cut before its end is a `link`
+  fault; remoteData asks again.
+
+Guards, before the body is read:
+
+- 403: a foreign Origin;
+- 400: no `x-meta` (a cross-site form
+  cannot set it);
+- 431: `x-meta` over 2 KiB;
+- 413: a body over `maxBody` (1 MiB).
+
+The client picks the wire per feature:
+
+```ts
+import { http, ws } from "@tinkered/bun/client";
+
+createScope({
+  capsules: [
+    http.client({ url: "https://host/rpc" }),
+    ws.client({ url: "wss://host/rpc" }),
+    guide.api({ remote: http.client }),
+    todo.board({ read: ws.client }),
+  ],
+});
+```
+
+Bytes stay on the socket server's own POST.
 
 ## Databases
 

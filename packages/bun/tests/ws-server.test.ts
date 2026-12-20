@@ -419,9 +419,13 @@ test("an origin that is not http(s), or no URL, stops the start: MissingConfig o
   }
 });
 
-test("no path stops the start: MissingConfig path", () => {
+test("no path stops the start: MissingConfig path", async () => {
+  const scope = createScope({ capsules: [wsServer.server({ services: [] } as never)] });
   expect(
-    caught(() => createScope({ capsules: [wsServer.server({ services: [] } as never)] })),
+    await scope.ready.then(
+      () => null,
+      (error: unknown) => error,
+    ),
   ).toMatchObject({
     kind: "MissingConfig",
     payload: { label: "ws.server", key: "path" },

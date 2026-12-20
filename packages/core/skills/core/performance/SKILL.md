@@ -19,7 +19,7 @@ metadata:
     socket.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.49.0'
+  library_version: '0.50.0'
 requires:
   - core
   - operation
@@ -377,7 +377,7 @@ ws.client({
 ```
 
 The `@tinkered/bun` README shows the head
-script.
+script. No live data: [read over HTTP](references/http-link.md).
 
 ## Render while the scope starts
 

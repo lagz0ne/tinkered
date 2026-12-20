@@ -1,8 +1,10 @@
 import { serve } from "@tinkered/bun";
+import { http } from "@tinkered/bun/client";
 import { createScope } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { afterAll, expect, test } from "vite-plus/test";
 
+import { guide } from "@/guide";
 import { telemetry } from "~/components/telemetry/index.server";
 
 type Server = typeof import("../cmds/server");
@@ -68,6 +70,32 @@ async function askOver(root: Root, origin: string) {
 test("PUBLIC_ORIGIN reaches rpc: a socket from the public origin passes behind a TLS proxy", async () => {
   expect(await askOver(started, "https://app.example")).toBe("answered");
   expect(await askOver(started, "https://evil.example")).not.toBe("answered");
+});
+
+test("the guide is read over HTTP on /rpc, as the tab reads it (ADR 0215)", async () => {
+  const tab = await createScope({
+    capsules: [
+      http.client({
+        url: `${urlOf(started).origin}/rpc`,
+        headers: { origin: "https://app.example" },
+      }),
+      guide.api({ remote: http.client }),
+    ],
+  }).ready;
+
+  const page = await tab.run(guide.api["guide.page"], { input: { slug: "rpc" } });
+  expect(page).toMatchObject({ kind: "found", title: "rpc" });
+  await tab.close();
+});
+
+test("PUBLIC_ORIGIN reaches HTTP rpc: a call from another origin is refused", async () => {
+  const foreign = await fetch(new URL("/rpc/guide.list", urlOf(started)), {
+    method: "POST",
+    headers: { origin: "https://evil.example", "x-meta": "{}" },
+    body: "null",
+  });
+
+  expect(foreign.status).toBe(403);
 });
 
 test("PUBLIC_ORIGIN reaches telemetry: a tab batch from the public origin is taken", async () => {

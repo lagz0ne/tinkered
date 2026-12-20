@@ -398,6 +398,13 @@ to its section of the
   socket open took 1.2 to 2.6 s:
   `ws.client({ url, connect: "eager" })`.
   [Skill](packages/core/skills/core/performance/SKILL.md#open-the-socket-early).
+- **Read over HTTP when no socket is needed.**
+  `http.client` sends a call as one POST and
+  a watch as one SSE stream (ADR 0215). The
+  socket attaches to `http.server`: one path,
+  one services list. The playground's guide
+  opens no socket.
+  [Skill](packages/core/skills/core/performance/references/http-link.md).
 - **Render while the scope starts.** Do not wait
   for `ready`. On a route with its own opening
   view, set `pendingMs: 0, pendingMinMs: 0`.

@@ -9,20 +9,55 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.50.0
 
-CI and the site run on Bun 1.5. No package code changes.
+rpc over HTTP, beside the socket (ADR 0215).
+A page with no live data needs no socket now.
+CI and the playground run on Bun 1.5.
 
-- Every Bun job in CI (`ci`, `release`,
-  `mutation`, `playground`) installs Bun 1.5.x.
-- `@tinkered/bun` tests: the stop-during-start
-  fixture holds a timer while it waits, as a
-  real start holds a socket. Bun 1.5, as Node,
-  ends a process at a stuck top-level `await`
-  with exit 13 when nothing keeps it alive.
-- On Bun 1.5: Core 1,686, React 179, Bun 157
-  and site 208 tests pass; the built-dist smoke
-  passes.
+Upgrade:
+
+- No step is needed. `ws.server({ path,
+services })` works as before.
+- To add HTTP, give the path and services
+  to `http.server`, and attach the socket:
+
+```ts
+const rpc = http.server({ path: "/rpc", services });
+serve({
+  websocket: ws.server({ server: rpc }),
+  handlers: [rpc],
+});
+```
+
+- List `rpc` in the scope's `capsules` too.
+- A `ws.server` with no `path` or `services`
+  now fails at start, not at `createScope`.
+  The fault is still `MissingConfig`.
+
+Changes:
+
+- `@tinkered/bun`: `http.server` answers a
+  call as `POST <path>/<address>` and a watch
+  as one SSE stream (ADR 0215). It owns the
+  path and the route table.
+- `@tinkered/bun`: `ws.server({ server })`
+  attaches the socket to an `http.server`:
+  one path, one services list. A missing
+  `http.server` fails the start with
+  `CapsuleMissing`, in any order.
+- `@tinkered/bun/client`: `http.client`, with
+  the same config as `ws.client`. Pick the
+  wire per feature at install.
+- Skill `core/performance`: "Read over HTTP
+  when no socket is needed".
+- Playground: the guide is read over HTTP, so
+  a guide page opens no socket. The sea stays
+  on the socket.
+- CI: every Bun job installs Bun 1.5.x. The
+  stop-during-start test fixture holds a
+  timer: Bun 1.5, as Node, ends a process at
+  a stuck top-level `await` with exit 13.
 
 ## 0.49.0
 
