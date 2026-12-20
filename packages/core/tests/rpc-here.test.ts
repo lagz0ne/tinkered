@@ -114,7 +114,7 @@ test("a stream key runs here: each send is read in turn, with its meta", async (
 test("a stream key here: a refusal throws refused, a throw is failed", async () => {
   const { scope } = await here();
   const drain = async (to: number) => {
-    for await (const _ of await scope.run(api.ticks, { input: { to } })) void _;
+    for await (const _ of await scope.run(api.ticks, { input: { to } })) _;
   };
 
   expect(await caught(() => drain(9))).toEqual({ fault: "refused", payload: { why: "nine" } });

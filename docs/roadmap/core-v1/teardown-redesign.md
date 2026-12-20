@@ -335,7 +335,7 @@ lt3 REDESIGN — `close()` is a shutdown MODE, not a wished outcome (ADR 0028, s
     known before the cascade rolls back the remaining child"; "a failure collected from an earlier
     child rolls back the next child".
   - **3 (ancestor abort ignored by a child's own graceful close):** `forced = force ||
-layer.abort.signal.aborted` — a layer already aborted by an ancestor's forced close is force-torn
+    layer.abort.signal.aborted` — a layer already aborted by an ancestor's forced close is force-torn
     down whatever its own close mode. Regression: "a first graceful child close after an ancestor abort
     still rolls its resource back".
   - Verified: all 81 of the reviewer's `/tmp` repros pass; gate green (check, core 185, root 191,

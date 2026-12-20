@@ -206,7 +206,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   closers.push(() => scope.close());
 
   const drain = async () => {
-    for await (const n of await scope.run(api.ticks, { input: null })) void n;
+    for await (const n of await scope.run(api.ticks, { input: null })) n;
   };
   const error = await drain().then(
     () => null,
@@ -234,7 +234,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   }).ready;
   closers.push(() => tab.close());
   const never = await (async () => {
-    for await (const n of await tab.run(api.ticks, { input: null })) void n;
+    for await (const n of await tab.run(api.ticks, { input: null })) n;
   })().catch((e: unknown) => e);
   expect(api.fault.is(never) && [never.fault, never.sent]).toEqual(["link", false]);
 
@@ -249,7 +249,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   }).ready;
   closers.push(() => other.close());
   const passed = await (async () => {
-    for await (const n of await other.run(api.ticks, { input: null })) void n;
+    for await (const n of await other.run(api.ticks, { input: null })) n;
   })().then(
     () => null,
     (e: unknown) => e,

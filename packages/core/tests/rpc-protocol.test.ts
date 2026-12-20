@@ -301,7 +301,7 @@ test("a peer with no memory server is link, sent: false: nothing ran", async () 
   const failed = await tab.run(api.echo, { input: { n: 1 } }).catch((e: unknown) => e);
   expect(api.fault.is(failed) && [failed.fault, failed.sent]).toEqual(["link", false]);
   const drain = async () => {
-    for await (const n of await tab.run(api.count, { input: null })) void n;
+    for await (const n of await tab.run(api.count, { input: null })) n;
   };
   const ended = await drain().catch((e: unknown) => e);
   expect(api.fault.is(ended) && [ended.fault, ended.sent]).toEqual(["link", false]);
@@ -322,7 +322,7 @@ test("a closed peer is link with sent: false: nothing ran", async () => {
     false,
   ]);
   const drain = async () => {
-    for await (const n of await tab.run(api.count, { input: null })) void n;
+    for await (const n of await tab.run(api.count, { input: null })) n;
   };
   const ended = await drain().catch((e: unknown) => e);
   expect(api.fault.is(ended) && [ended.fault, ended.sent]).toEqual(["link", false]);
@@ -373,7 +373,7 @@ test("a stream whose meta throws an AbortError, with no caller signal, is a bug:
   const values = await tab.run(api.count, { input: null });
   const ended = await faultOf(
     (async () => {
-      for await (const _ of values) void _;
+      for await (const _ of values) _;
     })(),
   );
 

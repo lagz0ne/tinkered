@@ -445,7 +445,7 @@ test("a watch that ended sends no stop, and its open span is ws.open", async () 
   const spans: string[] = [];
   const client = await tab(url, {}, { export: (s) => void spans.push(s.name) });
 
-  for await (const n of await client.run(api.count, { input: null })) void n;
+  for await (const n of await client.run(api.count, { input: null })) n;
   await tick(50);
 
   expect(frames.messages()).toEqual([expect.objectContaining({ i: 1, a: "count", w: 1 })]);
@@ -470,7 +470,7 @@ test("a watch the server answers with a status fails as link", async () => {
   const client = await tab(`ws://localhost:${bun.port}/rpc`);
 
   const drain = async () => {
-    for await (const n of await client.run(api.count, { input: null })) void n;
+    for await (const n of await client.run(api.count, { input: null })) n;
   };
   expect(await faultOf(drain())).toMatchObject({ fault: "link" });
 });
@@ -482,7 +482,7 @@ test("a socket that drops fails its watch as link, and the tab's close skips the
 
   const values = await client.run(api.ticks, { input: null });
   const drain = async () => {
-    for await (const n of values) void n;
+    for await (const n of values) n;
   };
   const failed = faultOf(drain());
   await tick();
@@ -538,7 +538,7 @@ test("a watch takes the next id and carries the traceparent; a call after it tak
   const frames = spy();
   const client = await tab(url, {}, { export: () => undefined });
 
-  for await (const n of await client.run(api.count, { input: null })) void n;
+  for await (const n of await client.run(api.count, { input: null })) n;
   await client.run(api.echo, { input: { n: 1 } });
 
   const [watch, call] = frames.messages();

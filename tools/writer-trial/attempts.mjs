@@ -91,7 +91,7 @@ export const cleanupReady = (workers, round) => {
   workers.forEach((w, i) => {
     const rows = (w.attempts ?? []).filter((a) => a.round === round && a.archive);
     const latest = rows.at(-1);
-    void latest;
+    latest;
     if (!rows.length || w.pending?.round === round || w.status !== "saved") missing.push(i + 1);
   });
   if (missing.length)

@@ -38,7 +38,7 @@ their place when a real caller needs one, not before (YAGNI).
    — core stays behavior-neutral (ADR 0009). The off path is unchanged: no sink, no allocation.
 4. **Words stay with the package; the level is the one new axis core owns.** The reference sink
    (`jsonLines`) writes `level` on every line. The clear failures move to `error` — `http request
-failed`, `sync wire failed`, `publish failed`, and the unmapped-handler `request failed`. Normal
+   failed`, `sync wire failed`, `publish failed`, and the unmapped-handler `request failed`. Normal
    events (`db query`, `http request`, `harness turn`, `mcp tool`, …) stay `info`.
 
 ## Consequences

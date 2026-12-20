@@ -2606,7 +2606,7 @@ function isolate(run: () => unknown): void {
     const result = run();
     if (isThenable(result)) ignoreRejection(Promise.resolve(result));
   } catch (error) {
-    void error;
+    error;
   }
 }
 
@@ -2619,7 +2619,7 @@ function markExit(span: SpanImpl, value: object | null): void {
   try {
     exit = refusedBrand in value ? "refused" : (value as { kind?: unknown }).kind;
   } catch (error) {
-    void error;
+    error;
     return;
   }
 
@@ -6363,7 +6363,7 @@ function runStartChain(
         }, noop),
       );
     } catch (error) {
-      void error;
+      error;
     }
   }
   ignoreRejection(

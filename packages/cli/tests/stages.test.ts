@@ -270,7 +270,7 @@ test("a clean app with types: tsrs has tsrs on the ran line", { timeout: 60_000 
 });
 
 test(
-  "types: tsrs runs the type-aware lint on the app's tsrs-lint (ADR 0190)",
+  "types: the type-aware lint runs on tsc and on the app's tsrs-lint alike (ADR 0190)",
   { timeout: 60_000 },
   () => {
     const lint = configs["vite.config.ts"].replace(
@@ -288,8 +288,10 @@ test(
     const tsc = main(["check", byTsc], "/");
     const tsrs = main(["check", byTsrs], "/");
 
+    // Since Vite+ 1.11 (oxlint 1.98 on TypeScript 7.1), oxlint checks types itself: the tsc
+    // path finds the same as tsrs-lint, where it found nothing before.
     expect({ tsc: heads(tsc.out), tsrs: heads(tsrs.out) }).toEqual({
-      tsc: [],
+      tsc: ["src/a.ts:2 typescript/no-meaningless-void-operator"],
       tsrs: ["src/a.ts:2 typescript/no-meaningless-void-operator"],
     });
   },

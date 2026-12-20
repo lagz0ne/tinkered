@@ -48,11 +48,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "5.1.1",
-    "@vitest/browser-playwright": "5.0.1",
+    "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.55.0",
     "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
-    "vite-plus": "1.0.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
   },
   "tinkerApp": "0.24.6"
 }

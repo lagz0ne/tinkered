@@ -101,7 +101,7 @@ Spans nest by construction: a userland operation → the endpoint operation (a s
   (`bodyJson`, `bodyText`, `bodyBytes`, `bodyFormData`, `bodyUrlParams`) and `modify(req, opts)`.
   Data-first, no `pipe`. `prependUrl` is string concatenation (Effect's semantics; `new URL`
   would drop a base path). The endpoint applies the merged config with `applyConfig(request,
-config)` = `prependUrl` + header merge, request headers winning over config headers; the same
+  config)` = `prependUrl` + header merge, request headers winning over config headers; the same
   function serves a custom operation that calls `execute` directly.
 - **Response record**: a base every backend fills (`status`, `headers`, `request`, body readers
   `text/json/arrayBuffer/formData/stream`) plus `source`: the adapter's own object (the web
@@ -113,8 +113,8 @@ config)` = `prependUrl` + header merge, request headers winning over config head
   `response` runs — Effect's `filterStatusOk` applied once on the client, expressed as config, so
   endpoints do not repeat it.
 - **Errors** (`packages/http/src/errors.ts`, ADR 0004): `RequestFailed { request, reason:
-"Transport" | "Encode" | "InvalidUrl", cause? }` and `ResponseFailed { request, response,
-reason: "StatusCode" | "Decode" | "EmptyBody", cause? }` — Effect's unions.
+  "Transport" | "Encode" | "InvalidUrl", cause? }` and `ResponseFailed { request, response,
+  reason: "StatusCode" | "Decode" | "EmptyBody", cause? }` — Effect's unions.
 - **Retry** is a frame slot: `httpClient({ label, retry: { times, delay?: (n) => ms } })` —
   `times` extra attempts after the first (default 0), `delay(n)` the wait before retry `n`
   (1-based; default no wait). Transient only: `RequestFailed/Transport`, status 408, 429, 5xx.

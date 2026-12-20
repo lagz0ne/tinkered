@@ -77,7 +77,7 @@ test("encode on the client: a value the codec cannot carry is encode, side clien
   }).ready;
   closers.push(() => client.close());
   const watched = async () => {
-    for await (const n of await client.run(api.ticks, { input: { n: 1n } })) void n;
+    for await (const n of await client.run(api.ticks, { input: { n: 1n } })) n;
   };
 
   const call = await faultOf(client.run(api.echo, { input: { n: 1n } }));

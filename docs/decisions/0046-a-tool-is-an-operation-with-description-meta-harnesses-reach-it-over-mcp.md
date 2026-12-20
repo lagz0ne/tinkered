@@ -37,14 +37,14 @@ themselves), and the list is scope config read by a driver (`scope.resolve(tools
    reads `scope.resolve(tools.all)`. Nothing new in core: the driver holds the scope, exactly like
    Hono and the CLI.
 3. **Harnesses reach tools over MCP through a driver, `@tinker/mcp`.** `mcpServer(scope, { name,
-version })` returns the MCP SDK's own `McpServer` with every bound operation registered
+   version })` returns the MCP SDK's own `McpServer` with every bound operation registered
    (`registerTool(name = the op's label, { description, inputSchema }, cb)`). Each call runs as
    a session with an inline operation `mcp <name>` (span, one `mcp tool` log line, the operation as
    its subflow); the value goes back through `respond` (default: one JSON text content), a failure
    as `{ isError: true, content: [text] }`; the session settles success/failed (ADR 0028). Transport
    is the SDK's (`server.connect(new StdioServerTransport())`); the CLI recipe is an entry command.
    The harness side is the SDK's own config: `claudeCode.options({ mcpServers: { coder: { command,
-args } } })`, Codex `config.mcp_servers`, a Paseo plugin entry.
+   args } } })`, Codex `config.mcp_servers`, a Paseo plugin entry.
 4. **The in-process path stays Claude's fast path, re-based on the same meta** (harness/t06): the
    adapter reads `tool.read(op)` and registers `createSdkMcpServer` from it; the builder goes.
 5. **The CLI follows the same rule** (cli/t04): a command is an operation with `command` meta

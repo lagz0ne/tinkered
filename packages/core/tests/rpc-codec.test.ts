@@ -33,8 +33,10 @@ async function pair() {
     observe: {
       export: () => undefined,
       log: (l) =>
-        void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
-        (traces[`server ${l.message}`] = l.span?.traceId)),
+        void (
+          lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
+          (traces[`server ${l.message}`] = l.span?.traceId)
+        ),
     },
     capsules: [api({ implement: { big, echo } }), memory.server({ services: [api] })],
   }).ready;
@@ -43,8 +45,10 @@ async function pair() {
     observe: {
       export: (x) => void spans.push(x),
       log: (l) =>
-        void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
-        (traces[`client ${l.message}`] = l.span?.traceId)),
+        void (
+          lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
+          (traces[`client ${l.message}`] = l.span?.traceId)
+        ),
     },
     capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;

@@ -4457,7 +4457,7 @@ test("release during dependency resolution waits for the operation's cleanup", a
     /** `trigger`'s lazy build releases `conn` mid-run. The op's borrow on `conn` was registered
      * up front, so that release still waits for the op's cleanup. */
     run: ({ conn, trigger }, { defer }) => {
-      void trigger;
+      trigger;
       defer(async () => {
         await gate.promise;
         order.push(conn.open ? "op-clean-open" : "op-clean-closed");

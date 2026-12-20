@@ -259,7 +259,7 @@ test("close with a tab open: the call in flight gets its answer, a later call is
 
   const pushes = await tab.run(swapApi.ticks, { input: null });
   const watched = (async () => {
-    for await (const n of pushes) void n;
+    for await (const n of pushes) n;
   })().then(
     () => "a clean end",
     (e: { fault?: string; sent?: boolean }) => ({ fault: e.fault, sent: e.sent }),

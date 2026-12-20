@@ -19,7 +19,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { SyntaxKind, type Node as TsNode } from "typescript/unstable/ast";
+import { SyntaxKind, type Node as TsNode } from "typescript/ast";
 import {
   API,
   type Checker,
@@ -31,7 +31,7 @@ import {
   type Type,
   type TypeReference,
   TypeFlags,
-} from "typescript/unstable/sync";
+} from "typescript/sync";
 import { minifySync, parseSync, Visitor } from "vite-plus";
 import type { ESTree, Rolldown } from "vite-plus";
 
@@ -1706,7 +1706,7 @@ function typedReads(files: string[], names: string[], home: string): Map<string,
   try {
     writeFileSync(config, JSON.stringify({ compilerOptions, files }));
     api = new API({ cwd: dir });
-    const project = api.updateSnapshot({ openProjects: [config] }).getProjects()[0];
+    const project = api.createSnapshot({ openProjects: [config] }).getProjects()[0];
     if (project === undefined) throw new Error(`the checker opened no project for ${config}`);
 
     const isLib: LibTest = (declaration) =>

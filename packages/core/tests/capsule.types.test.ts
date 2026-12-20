@@ -264,14 +264,14 @@ test("a run or write event has no op, cell or is: target and isEventFor replace 
   const hooks = {
     run: (event: core.Capsule.Events["run"]) => {
       // @ts-expect-error 0.37.0 removes op: read target
-      void event.op;
+      event.op;
       // @ts-expect-error 0.37.0 removes is: call isEventFor(event, op)
-      void event.is;
+      event.is;
       return event.next();
     },
     write: (event: core.Capsule.Events["write"]) => {
       // @ts-expect-error 0.37.0 removes cell: read target
-      void event.cell;
+      event.cell;
       event.next();
     },
   };
@@ -284,13 +284,13 @@ test("a run or write event has no op, cell or is: target and isEventFor replace 
       run: (event) => {
         expectTypeOf(event.target).toEqualTypeOf<typeof press>();
         // @ts-expect-error a governed run event has no op either
-        void event.op;
+        event.op;
         return event.next();
       },
       write: (event) => {
         expectTypeOf(event.target).toEqualTypeOf<core.Data.Cell<number>>();
         // @ts-expect-error a governed write event has no cell either
-        void event.cell;
+        event.cell;
         event.next();
       },
     },

@@ -45,9 +45,9 @@ harness({ label, adapter })               a dedicated capability, generic over t
 - **The adapter is a resource** whose factory imports the SDK — and the imported module is itself
   a resource (`claudeCode.sdk`, ADR 0042: a lazy module is a resource), so the adapter's backend
   resource depends on it and a test presets the module (`preset(claudeCode.sdk, async () => ({
-query: fakeQuery }))`) to feed recorded SDK messages through the REAL adapter code. The one
+  query: fakeQuery }))`) to feed recorded SDK messages through the REAL adapter code. The one
   interface we own, kept minimal: `Backend.start(options, hooks) → Thread`, `Thread.run(turn) →
-Promise<Result>`, `Thread.close()`, plus `hooks` — the thread's `signal` and the cell writers
+  Promise<Result>`, `Thread.close()`, plus `hooks` — the thread's `signal` and the cell writers
   (`emit(event)` for the raw SDK event stream, `text`, `item`, `usage`, `id`). No `interrupt`
   method: the signal is the interrupt (below). The real SDKs run in examples only (auth + a
   binary). Each adapter's event → cell mapping is a pure function proven through the seam with
@@ -64,7 +64,7 @@ Promise<Result>`, `Thread.close()`, plus `hooks` — the thread's `signal` and t
   an abort (a cell write would throw `Disposed`); `status: failed` is for a turn the SDK failed,
   and the `harness turn` log line says `cancelled` for an aborted one.
 - **Ambient state is data.** The frame declares cells per harness: `status` (`idle | running |
-done | failed`), `text` (the assistant text of the current turn, streamed), `items` (tool calls,
+  done | failed`), `text` (the assistant text of the current turn, streamed), `items` (tool calls,
   commands, file changes as the SDK reports them), `usage` (input/cached/output tokens, cost
   when the SDK reports it — Claude does, Codex does not), `id` (session/thread id once known),
   `events` (the raw SDK events, the `source`). The thread writes them (write-mode deps); any
@@ -80,7 +80,7 @@ done | failed`), `text` (the assistant text of the current turn, streamed), `ite
   `hooks.resume`; each adapter continues its own way (Claude spreads it into `Options.resume`,
   Codex calls `resumeThread(id)`) — no frame-level "resume key" is invented.
 - **Approvals and tools are operations attached at frame construction** (t03/t04): `harness({
-label, adapter, approve?, tools? })` — like `httpClient`'s policy slots — so the turn op can
+  label, adapter, approve?, tools? })` — like `httpClient`'s policy slots — so the turn op can
   DEPEND on them and each runs as a subflow of the turn (its span nests, it sees the session's
   bindings and the frame's cells). The adapter carries a type-level `Harness.Calls` record naming
   its SDK's own request/decision and tool-result types; the turn op hands the subflow controllers

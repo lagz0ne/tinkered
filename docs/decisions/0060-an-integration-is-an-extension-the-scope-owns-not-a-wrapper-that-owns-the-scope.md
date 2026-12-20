@@ -28,7 +28,7 @@ on `scope.close()`. Systemd runs many daemons on one machine; one scope runs man
    target's language (routes, commands, tools) and translates to operations; it does not enforce a
    lifecycle -- the extension onion does.
 2. **The scope is the one root; integrations compose as a list.** `createScope({ extensions: [clock,
-appServer, adminServer] })`. Because the scope owns the extensions rather than the reverse, a
+   appServer, adminServer] })`. Because the scope owns the extensions rather than the reverse, a
    single process runs two servers on two ports, an app server beside an admin server, or several MCP
    servers -- each its own bridge, all sharing one scope. A probe ran two servers on one scope: each
    its own routes, shared state visible to both, `scope.close()` tearing down both through the onion.

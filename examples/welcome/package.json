@@ -20,8 +20,8 @@
   "devDependencies": {
     "@tinkered/cli": "workspace:*",
     "@types/node": "^26.1.1",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
-    "vite-plus": "1.0.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
   },
   "engines": {
     "node": ">=22.18.0"

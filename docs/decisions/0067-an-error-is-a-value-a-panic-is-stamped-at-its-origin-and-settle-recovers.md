@@ -29,7 +29,7 @@ with a `Cause` that is a `Fail` or a `Die`).
   throwing and rejecting as today.
 - **The Result** mirrors session close:
   `{ status: "success", value } | { status: "failed", error, kind: "error" | "panic", origin }
-| { status: "cancelled", reason }`.
+  | { status: "cancelled", reason }`.
 - **The origin** is stamped once, where the error was first thrown (the innermost run wins):
   `{ label, span?, path }`. `.run` stamps it for a sync throw and an async rejection alike.
   `originOf(error)` reads it; `cause` chains are followed. A primitive throw cannot be stamped:

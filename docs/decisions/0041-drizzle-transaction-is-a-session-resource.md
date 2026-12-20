@@ -31,12 +31,12 @@ drizzleStore({ label, open, close? })        the frame (dedicated capability)
   frame's `open(config, tools)` once and registers `close(db)` with `defer`, so the entrypoint's
   `scope.close()` closes the pool — the same ownership as every other resource. `open` receives
   `tools.logger`, a Drizzle `Logger` bound to the resource ctx's `log`, so `drizzle(client, {
-schema, logger })` makes every statement a `db query` log line (`{ sql }` only — params are
+  schema, logger })` makes every statement a `db query` log line (`{ sql }` only — params are
   data, never logged). The driver import lives in `open`, at module level, once.
 - **The transaction is owned by the session.** `store.tx` is `target: "session"`, depends on
   `store.db`; its factory starts `db.transaction(cb)` and resolves the `tx` handle from inside
   the callback, holding the callback open on a promise the `defer` settles: `end.status ===
-"success"` returns from the callback (commit); anything else throws inside it (rollback). The
+  "success"` returns from the callback (commit); anything else throws inside it (rollback). The
   `defer` awaits the transaction's own promise, so a graceful close resolves only after the
   commit is durable. Operations depend on `store.tx` and just write; the request decides.
 - **At the root scope** (no session) `tx` builds at the root and follows the scope's close mode:

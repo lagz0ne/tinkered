@@ -202,12 +202,14 @@ function isHook(op: object) {
 const testFile = /(?:^|\/)tests\/|\.test\./;
 
 /** A frame of a stack that names a file: a path, or a `file://` URL, then its line and column. */
-const frame = /^\s*at (?!async ).*?(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+\)?$/;
+const frame = /^\s*at (async )?.*?(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+\)?$/;
 
 /**
  * The frames of the app's and its tests' own files on the stack now, as paths from the app's
  * root: no `node_modules`, no file outside the root, and not this capsule. An `at async` frame
- * waits on the run, and did not start it: a start hook's run has the test only there.
+ * waits on the run, and did not start it, so it counts only when no frame started the run: a
+ * call made before the scope is ready runs from a promise, and Node shows its test only as
+ * `at async` (vitest 5.1 keeps the test's own async function).
  */
 function ownFrames() {
   const limit = Error.stackTraceLimit;
@@ -217,11 +219,13 @@ function ownFrames() {
 
   const root = `${process.cwd()}/`;
   const self = new URL(import.meta.url).pathname;
-  return stack.split("\n").flatMap((line) => {
-    const [, path = "", at = ""] = frame.exec(line) ?? [];
-    const own = path.startsWith(root) && !path.includes("/node_modules/") && path !== self;
-    return own ? [{ path: path.slice(root.length), line: at }] : [];
+  const own = stack.split("\n").flatMap((line) => {
+    const [, waits, path = "", at = ""] = frame.exec(line) ?? [];
+    const mine = path.startsWith(root) && !path.includes("/node_modules/") && path !== self;
+    return mine ? [{ path: path.slice(root.length), line: at, waits: waits !== undefined }] : [];
   });
+  const started = own.filter(({ waits }) => !waits);
+  return started.length > 0 ? started : own;
 }
 
 /**
