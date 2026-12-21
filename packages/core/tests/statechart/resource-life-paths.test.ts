@@ -3,7 +3,7 @@
 // reproduces on the real code.
 import { expect, test } from "vite-plus/test";
 
-import { createScope, isError, resource, type Resource } from "@/index";
+import { createScope, isError, namespace, resource, type Resource } from "@/index";
 
 /** A reads B. Both factories take ctx and defer one end. A's first build throws. */
 function pair(ended: string[]) {
@@ -82,3 +82,41 @@ test("CloseResolves path: A and B read each other; close() resolves (ADR 0027)",
   const late = new Promise((resolve) => setTimeout(() => resolve("still open after 500 ms"), 500));
   expect(await Promise.race([closed, late])).not.toBe("still open after 500 ms");
 });
+
+test.each(["scope", "namespace"] as const)(
+  "CloseResolves path 6: a %s client released before its first hold; its pool ends at the close (ADR 0027)",
+  async (target) => {
+    const ended: string[] = [];
+    const scope = createScope();
+    const ns = namespace();
+    const trigger = resource({
+      label: "late.trigger",
+      target,
+      factory: () => {
+        if (target === "scope") scope.release(client);
+        else scope.releaseNs(client, ns);
+        return 1;
+      },
+    });
+    const pool = resource({
+      label: "late.pool",
+      target,
+      factory: (_deps, ctx) => {
+        ctx.defer(() => void ended.push("pool"));
+        return 1;
+      },
+    });
+    const client: Resource.Handle<number> = resource({
+      label: "late.client",
+      target,
+      depends: { trigger, pool },
+      factory: () => 1,
+    });
+
+    scope.resolve(client, { ns });
+    scope.release(pool);
+    await scope.close();
+
+    expect(ended).toEqual(["pool"]);
+  },
+);

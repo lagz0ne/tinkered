@@ -27,6 +27,12 @@ They move to one version together.
   longer wait for a run that borrowed the
   failed resource (ADR 0063, as built).
   Nothing to change in an app.
+- `close()` resolves when a dependency
+  releases a resource during that resource's
+  own build. The resource has a factory with
+  no `ctx` and a second dependency that has
+  an end. Before, the release of that second
+  dependency and `close()` never resolved.
 - `tinker check` runs TypeScript 7.1 content
   mappers, such as Reylo's for `.sql`, when
   `tinker.json` says `"runExternalCode": true`.

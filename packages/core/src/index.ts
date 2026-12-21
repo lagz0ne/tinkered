@@ -4116,10 +4116,17 @@ function buildTrackedResource<T>(
     owned = startBuildInstance(owner, target, rec, fn.length >= 2);
     kept = holdCount(owned);
 
+    /** A factory with no `ctx` gets its instance at its first hold. A release during this build
+     * came before that and found no instance to unlink, so the late instance is unlinked here:
+     * no later release could reach it, and `close()` would never resolve (ADR 0027). */
     const hold: Selection =
       owned ??
       ((depOwner, depTarget, depState) => {
         owned = holdSelectedDependency(owned, owner, target, rec, depOwner, depTarget, depState);
+        if (owned && rec.gen !== gen && rec.owned === owned) {
+          rec.owned = undefined;
+          unlinkInstance(owned, RELEASED);
+        }
       });
     const deps =
       override === undefined
