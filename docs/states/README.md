@@ -109,8 +109,9 @@ so main stays green.
   and `batch` (ADR 0207).
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
-- **resource-life** — 1 rule breaks: bug 19
-  (card `core/resource-cycle-twice`).
+- **resource-life** — 0 rules break
+  with the fix of bug 19
+  (card `core/resource-cycle-twice`, in Review).
   Bugs 6 and 7 are fixed
   (`b9bec7b5`, `e9242ca7`);
   the spec still shows 3.

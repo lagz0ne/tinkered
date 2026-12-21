@@ -216,17 +216,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: Core 920, dist 1164, ticket exit 0; size 16,360 B within the 16,384 B cap.
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
-## Blocked
+- **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolved. The fix of bug 7 (`e9242ca7`) covered one resolve. On the second resolve, B's build read A while A was not busy and still held B, so B held A too. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
+  Owner: Claude lead (thread "Formally verify Core with tla-ts"); a Codex agent on the box checks each round (Duke, 2026-12-21: "fix check loop").
+  The fix: `holdDependency` adds no hold that closes a loop. `holdsOn` skips the search when no one holds the dependent; else a set visits each instance once. No ADR change: a failed instance keeps its holds (ADR 0063 d4).
+  - Rejected: a plain walk (exponential on a diamond-shaped graph of holds: one read took 26 ms at 20 diamonds deep, against 0.006 ms on main).
+  - Rejected: a failed instance with no ends drops its holds. It ends a pool before the run that borrows its failed client (ADR 0063 d4). The code model did not see it: it held all 9 rules.
+  - Size: +55 B. No-rpc 24,732 B (cap 24,684 B: 48 B over), rpc 35,559 B (cap 35,531 B: 28 B over). The caps are not raised: that waits on Duke.
+    Next: the Codex check on the box, with the bench; then Duke's go for the caps and for main.
+    Verify: `tests/statechart/resource-cycle-paths.test.ts` 10 of 10, and 7 fail without the fix; the 3 order tests fail on the rejected second fix; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; `scripts/ticket.sh` exit 0 once the caps have room; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference.
 
-- **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolves. The fix of bug 7 (`e9242ca7`) covers one resolve. On the second resolve, B's build reads A while A is not busy and still holds B, so `needsHold` is true and B holds A. The same path breaks with three resources. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
-  Path tests, in `docs/states/resource-life/paths/`: `resource-cycle-twice.test.ts.txt` (2 cases), `resource-cycle-more.test.ts.txt` (rings of 4 and 12, an outside reader, an async factory, session resources) and `resource-cycle-order.test.ts.txt` (the order a fix must keep, ADR 0063 d4). On `a851ad5`, 8 of the 21 tests fail.
-  Blocked on: Duke picks the fix, and the caps need room. The no-rpc entry has 7 B left (24,677 of 24,684 B), the rpc entry 27 B (35,504 of 35,531 B).
-  - F (the pick of both checkers): `holdDependency` adds no hold that closes a loop. The search is skipped when nothing holds the dependent; else a set visits each instance once. `docs/states/code-models/fix-f.diff.txt`. +57 B: the no-rpc cap goes up 50 B (24,734 B), the rpc cap 30 B (35,561 B). All 21 path tests pass; the Core tests pass. No ADR change.
-  - A, rejected: the same rule with a plain walk. +47 B. Correct, but the walk is exponential on a diamond-shaped graph of holds: one read takes 26 ms at 20 diamonds deep, against 0.006 ms on main (rough, in process).
-  - B, rejected: a failed instance with no ends drops its holds. +26 B. It ends a pool before the run that borrows its failed client (ADR 0063 d4); 5 of the 21 tests fail. The code model did not see it: it held all 9 rules.
-  - A Codex agent checked the bug, the cause and the model counts on the box, 2026-12-21, and found the flaws of A and B. Not measured: speed on the bench queue.
-    Next, after the pick: a writer brief; the three path files move into `packages/core/tests/statechart/`, red first.
-    Verify: the path tests pass, and the 8 fail without the fix; `vp check` and the Core tests green; `scripts/ticket.sh` exit 0; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference; both sizes on the card.
+## Blocked
 
 ## Parked
 

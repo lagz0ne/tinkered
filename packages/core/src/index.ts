@@ -3844,8 +3844,23 @@ function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: Resour
   return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
 }
 
+/** True when `from` holds `to`, directly or through other instances. An instance that no one
+ * holds is at the end of no chain, so the usual build stops here with no search. The set
+ * visits each instance once: a plain walk takes each shared branch again. */
+function holdsOn(from: ResourceInstance, to: ResourceInstance): boolean {
+  if (from !== to && !to.users) return false;
+  const seen = new Set([from]);
+  for (const each of seen) {
+    if (each === to) return true;
+    if (each.needs) for (const next of each.needs) seen.add(next);
+  }
+  return false;
+}
+
+/** A hold that closes a loop is left out: no finish breaks a loop of holds, and `close()` would
+ * never resolve (ADR 0027). */
 function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
-  if (dependent === dependency || dependent.needs?.has(dependency)) return;
+  if (dependent.needs?.has(dependency) || holdsOn(dependency, dependent)) return;
   (dependent.needs ??= new Set()).add(dependency);
   dependent.layer.holds++;
   dependency.users++;

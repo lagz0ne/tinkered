@@ -11,6 +11,15 @@ They move to one version together.
 
 ## Unreleased
 
+- `close()` resolves after a resource cycle
+  when you resolve two of its members.
+  A reads B and B reads A: each resolve throws
+  `CircularResource`, as before. The second
+  one left each instance with a hold on the
+  other, and `close()` never resolved.
+  A session with such a cycle stopped its
+  parent's close too. Nothing to change in
+  an app.
 - `tinker check` runs TypeScript 7.1 content
   mappers, such as Reylo's for `.sql`, when
   `tinker.json` says `"runExternalCode": true`.

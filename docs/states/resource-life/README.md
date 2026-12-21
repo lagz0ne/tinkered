@@ -59,9 +59,9 @@ So they still show 3 rules break.
   ADR 0063 d6.
   Close unlinks every instance
   with the close's end.
-- **CloseResolves** — breaks again: bug 19
-  (card `core/resource-cycle-twice`).
-  The fix `e9242ca7` holds for one resolve
+- **CloseResolves** — holds, with the fix
+  of bug 19 (card `core/resource-cycle-twice`).
+  The fix `e9242ca7` held for one resolve
   (card `core/resource-cycle-holds-close`).
   ADR 0027 (close always resolves),
   ADR 0011 (close is total).
@@ -308,7 +308,7 @@ A close after it resolves.
 
 Found 2026-12-20, on `a851ad5`.
 Rule: CloseResolves.
-Card `core/resource-cycle-twice`.
+Card `core/resource-cycle-twice` fixes it.
 
 The bug 7 fix covers one resolve.
 A second resolve, of the other resource,
@@ -341,21 +341,37 @@ A model of the real code found it:
 the tool is `tla` 0.0.23 (tla-ts),
 which runs the Core source itself.
 
+### The fix: no hold that closes a loop
+
+`holdDependency` asks one question first:
+does the dependency already hold the dependent,
+directly or through other instances?
+If yes, it adds no hold.
+So step 2 leaves B with no hold on A,
+and the close ends A, then B.
+
+- When no one holds the dependent,
+  the answer is no, with no search.
+  That is the usual build.
+- Else a set visits each instance once.
+  A plain walk takes each shared branch again:
+  one read took 26 ms at 20 diamonds deep.
+- A failed instance keeps its holds
+  (ADR 0063 d4): a pool still ends
+  after the run that borrows its failed client.
+
 ## Path tests
 
-- `paths/resource-cycle-twice.test.ts.txt` —
-  path 4, with two and with three resources.
-  Both cases fail today: that shows bug 19.
-- `paths/resource-cycle-more.test.ts.txt` —
-  more paths of bug 19:
-  rings of 4 and 12, an outside reader,
+- `resource-cycle-paths.test.ts` — path 4,
+  in `packages/core/tests/statechart/`.
+  Rings of 2, 3, 4 and 12, an outside reader,
   an async factory, session resources.
-  Those fail today. The others in the file pass.
-- `paths/resource-cycle-order.test.ts.txt` —
-  the order a fix must keep (ADR 0063 d4):
-  a run that borrows a resource
+  Those 7 failed before the fix:
+  that showed bug 19.
+  3 more check the order a fix must keep
+  (ADR 0063 d4): a run that borrows a resource
   ends before the pool under it.
-  They pass today, but for the session cycle.
+  They pass before and after.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.
