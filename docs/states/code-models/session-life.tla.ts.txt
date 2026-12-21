@@ -32,6 +32,8 @@ let hookRuns = 0;
 let hookMode: Mode = "none";
 /** Each defer that ran, in order: g, s, r2, r1. */
 let defers: string[] = [];
+/** Each defer that was registered. */
+let registered: string[] = [];
 /** The end each root defer saw. */
 let rootEnds: Status[] = [];
 /** What the app's first close() resolved to. */
@@ -139,10 +141,12 @@ export const begin = async (closes: boolean, child: boolean, catching: boolean) 
   const root = createScope({ capsules: [hook], startTimeout: 0 });
   await root.ready;
   root.resolve(rootWork);
+  registered = ["r1", "r2"];
   world.close = (options) => root.close(options);
   root
     .session(async (s) => {
       world.leaked = s;
+      registered = [...registered, "s"];
       s.onClose(() => {
         defers = [...defers, "s"];
         if (deferCloses) void closeRoot("forced");
@@ -151,6 +155,7 @@ export const begin = async (closes: boolean, child: boolean, catching: boolean) 
       try {
         if (opensChild) {
           const inner = s.session(async (g) => {
+            registered = [...registered, "g"];
             g.onClose(() => {
               defers = [...defers, "g"];
             });
@@ -272,6 +277,11 @@ export const childrenCloseFirst = () =>
 
 /** ADR 0024, ADR 0029 d5: each defer runs once. */
 export const eachDeferOnce = () => new Set(defers).size === defers.length;
+
+/** ADR 0011, ADR 0024: close is total: once the root's close resolved, each registered
+ * defer ran. */
+export const everyDeferRan = () =>
+  rootResult === "pending" || registered.every((name) => defers.includes(name));
 
 /** ADR 0026 d1, ADR 0011: in one layer the last defer runs first. */
 export const lastDeferFirst = () => before("r2", "r1");

@@ -28,6 +28,8 @@ let readyReason: Reason = "none";
 let settled: "pending" | "success" | "cancelled" | "failed" = "pending";
 let settledReason: Reason = "none";
 let closed: "pending" | "success" | "cancelled" | "failed" = "pending";
+/** The cause `closed` carries: its `error` when failed, its `reason` when cancelled. */
+let closedReason: Reason = "none";
 /** How many errors `closed` carries in `teardownErrors`. */
 let teardown = 0;
 /** The close hooks that ran, in order, and the mode each one saw. */
@@ -176,6 +178,8 @@ export const scopeStarts = async (pre: boolean, holds: "none" | "both") => {
   });
   scope.closed.then((result) => {
     closed = result.status;
+    if (result.status === "failed") closedReason = reasonOf(result.error);
+    if (result.status === "cancelled") closedReason = reasonOf(result.reason);
     teardown = result.teardownErrors?.length ?? 0;
   });
   await turns();
@@ -301,9 +305,16 @@ export const laterErrorDropped = () =>
  * `teardownErrors`. The close's mode picks cancelled or success (ADR 0028). */
 export const closedFollowsFirstCause = () => {
   if (firstStop === "none" || closed === "pending") return true;
-  if (failedCause()) return closed === "failed";
+  if (failedCause()) return closed === "failed" && closedReason === reasonOfCause();
   return closed === (closeMode === "forced" ? "cancelled" : "success") && teardown === 0;
 };
+
+/** ADR 0165 d2, one reading of "`closed` names the same first cause": after a stop signal,
+ * `closed.reason` is the signal's reason, as `settled.reason` is. The ADR's own example speaks
+ * of the status only, so a break here is a question for the ADR, not a bug. */
+export const closedReasonIsTheSignal = () =>
+  !(closed === "cancelled" && (firstStop === "pre" || firstStop === "signal")) ||
+  closedReason === "signal";
 
 /** ADR 0134 d3: a signal that is already aborted runs no hook. */
 export const preAbortedRunsNoHook = () => !preAborted || (h1 === "idle" && h2 === "idle");

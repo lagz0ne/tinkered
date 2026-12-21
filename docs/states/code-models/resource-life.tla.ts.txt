@@ -31,6 +31,8 @@ let uses: string[] = [];
 let ended: string[] = [];
 /** The good builds that a release unlinked, and the step's own picks. */
 let released: string[] = [];
+/** Each good build that any release unlinked. */
+let everReleased: string[] = [];
 /** The good builds in each resource's instance now (since its last release). */
 let currentA: string[] = [];
 let currentB: string[] = [];
@@ -131,6 +133,7 @@ export const release = (which: Name) => {
   if (releases >= RELEASES || closeAsked) return;
   releases += 1;
   released = which === "A" ? [...currentA] : [...currentB, ...currentA];
+  everReleased = [...everReleased, ...released];
   if (which === "B") currentB = [];
   currentA = [];
   scope.release(which === "A" ? world.a : world.b);
@@ -156,14 +159,14 @@ const statusOf = (build: string) =>
 /** ADR 0063 d3, ADR 0026 Q4: a release fixes the end to `released`. Each good build the
  * release unlinked ends `released`, in the release: no run holds it here (d4). */
 export const goodBuildReleaseEndsReleased = () =>
-  cycle || released.every((build) => statusOf(build) === "released");
+  released.every((build) => statusOf(build) === "released");
 
 /** ADR 0063 d6: close unlinks every instance with the close's end. */
 export const goodBuildCloseEndsWithClose = () =>
   closed === "pending" ||
   good.every((build) => {
     const status = statusOf(build);
-    return status === "released" || status === closed;
+    return status === closed || (status === "released" && everReleased.includes(build));
   });
 
 /** ADR 0027, ADR 0011: close resolves. Every end here is sync, so it resolves in its step. */
@@ -175,7 +178,6 @@ export const hookRunsOnce = () =>
 
 /** ADR 0063 d4: a dependent finishes before its dependency. */
 export const dependentFinishesFirst = () =>
-  cycle ||
   uses.every((pair) => {
     const [dependent, dependency] = pair.split(">");
     if (dependent === undefined || dependency === undefined) return false;

@@ -35,6 +35,8 @@ let inWorkWrites = 0;
 let told: Told[] = [];
 /** The first watcher error of the last call, by the watcher's name. */
 let firstThrow = "";
+/** The work of the last batch threw. */
+let workThrew = false;
 /** The watcher whose error the last call threw. */
 let thrownBy = "";
 /** A read right after a write gave another value (ADR 0152 d2, ADR 0207 d2). */
@@ -93,6 +95,7 @@ b.watch((next, prev) => {
 const begin = (): void => {
   calls += 1;
   threw = "none";
+  workThrew = false;
   depth = 0;
   began = [a.get(), b.get()];
   made = [];
@@ -146,6 +149,7 @@ export const batchTwo = (
         // A batch inside the work is part of it (ADR 0207 d7): its end tells no one.
         batch(() => put(second, two));
         inWorkWrites = made.length;
+        workThrew = throws;
         if (throws) throw workBug;
       } finally {
         working = false;
@@ -273,9 +277,10 @@ export const batchOrder = () => {
 /** ADR 0207 d8: when the work throws, its writes stay, their readers are told, then the
  * error goes to the caller. Checked where no watcher throws and no chain passes the limit. */
 export const workErrorToCaller = () => {
-  if (threw !== "work") return true;
+  if (!workThrew) return true;
   if (!noWatcherThrows()) return true;
   if (!quietPlan()) return true;
+  if (threw !== "work") return false;
   return (["A", "B"] as const).every((cell) =>
     watchersOf(cell).every((watcher) => same(heardBy(watcher), owed(cell))),
   );
