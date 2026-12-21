@@ -111,8 +111,9 @@ so main stays green.
   2 cases with no rule yet.
 - **resource-life** — bug 19 has a fix
   (card `core/resource-cycle-twice`, in Review:
-  it waits for the landing). Bug 20 breaks CloseResolves
-  (card `core/release-before-first-hold`).
+  it waits for the landing). Bug 20 has a fix too
+  (card `core/release-before-first-hold`,
+  Blocked on 25 B of size-cap room).
   Bugs 6 and 7 are fixed
   (`b9bec7b5`, `e9242ca7`);
   the spec still shows 3.

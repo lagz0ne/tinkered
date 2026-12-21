@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/release-before-first-hold** — bug 20, [resource-life](docs/states/resource-life/README.md) (ADR 0027, ADR 0063 d3). No cycle. A factory with no `ctx` gets its instance at its first hold. Its first dependency releases it before that; the instance is then made for the replaced build, holds the pool, and no release reaches it. The pool's release and `close()` never end. The same with a named resource and `releaseNs`. Found 2026-12-21 by the Codex check of bug 19; it fails on main `5354ac4`.
-  Owner: none yet.
-  Next: a brief. The path test moves into `packages/core/tests/statechart/`, red first. Codex's scratch fix unlinks the late instance in the hold callback of `buildTrackedResource` (6 lines).
-  Verify: `docs/states/resource-life/paths/release-before-first-hold.test.ts.txt` passes, both cases, and fails without the fix; `vp check` and the Core tests green; the sizes on the card.
-
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -235,6 +230,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
     Verify: `tests/statechart/resource-cycle-paths.test.ts` 10 of 10, and 9 fail without the fix; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; the size check passes at both caps; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference.
 
 ## Blocked
+
+- **core/release-before-first-hold** — bug 20, [resource-life](docs/states/resource-life/README.md) (ADR 0027, ADR 0063 d3). No cycle. A factory with no `ctx` gets its instance at its first hold. Its first dependency releases it before that; the instance is then made for the replaced build, holds the pool, and no release reaches it. The pool's release and `close()` never end. The same with a named resource and `releaseNs`. Found 2026-12-21 by the Codex check of bug 19; it fails on main `5354ac4`.
+  Owner: Claude lead (thread "Formally verify Core with tla-ts").
+  The fix: the hold callback of `buildTrackedResource` unlinks the late instance as `released` when the build is no longer the current one, and clears it from the record. 4 lines of code. A release does the same to an instance that exists.
+  Blocked on: 25 B of size-cap room, on top of the caps of `core/resource-cycle-twice`. No-rpc 24,780 B (cap 24,755 B), rpc 35,607 B (cap 35,582 B). Duke picks.
+  Next: Duke's go for the caps; then one Codex check round on the box and the bench (`lifecycle`, `taggedres`).
+  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `vp check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; 6,000 random graphs with releases from inside factories close, and none ends a dependency early; the resource-life code model shows 0 breaks; the size check passes once the caps have room.
 
 ## Parked
 

@@ -438,6 +438,14 @@ Card `core/release-before-first-hold`.
 The same path breaks with a named resource
 and `releaseNs`.
 
+The fix: the hold callback of the build
+unlinks the late instance as `released`,
+when the build is no longer the current one.
+That is what the release does to an instance
+that exists. The instance then ends
+when its build settles, and gives back the pool.
+A later build gets a new instance.
+
 ## Path tests
 
 - `resource-cycle-paths.test.ts` — paths 4 and 5,
@@ -451,9 +459,9 @@ and `releaseNs`.
   (ADR 0063 d4): a run that borrows a client
   whose factory fails ends before its pool.
   It passes before and after.
-- `paths/release-before-first-hold.test.ts.txt`
-  — bug 20, default and named.
-  Both cases fail today.
+- Path 6 is in `resource-life-paths.test.ts`:
+  bug 20, default and named.
+  Both cases failed before the fix.
 - The last test of `resource-cycle-paths.test.ts`
   pins the order of the new ADR 0063 line:
   the pool ends before the run.
