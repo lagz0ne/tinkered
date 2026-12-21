@@ -110,8 +110,8 @@ so main stays green.
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
 - **resource-life** — bug 19 has a fix
-  (card `core/resource-cycle-twice`, Blocked
-  on one pick). Bug 20 breaks CloseResolves
+  (card `core/resource-cycle-twice`, in Review:
+  it waits for the landing). Bug 20 breaks CloseResolves
   (card `core/release-before-first-hold`).
   Bugs 6 and 7 are fixed
   (`b9bec7b5`, `e9242ca7`);

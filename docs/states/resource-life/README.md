@@ -409,12 +409,13 @@ the run got no value built on them.
 - One release that unlinks both
   (a release from inside a factory,
   or a release of a pool that still builds):
-  ADR 0063 "As built" says the release drains
+  ADR 0063 "As built" said the release drains
   once its borrowers settle.
-  `paths/release-waits-for-borrower.test.ts.txt`
-  passes on main and fails on the fix.
-  Duke picks: a release gate in the code,
-  or one ADR line.
+  Duke picked one ADR line (2026-12-21,
+  option A): a release does not wait for
+  the borrowers of an instance that was
+  never built. No release gate in the code.
+  A path test pins the new order.
 
 ## Bug 20: a release before the first hold
 
@@ -453,8 +454,10 @@ and `releaseNs`.
 - `paths/release-before-first-hold.test.ts.txt`
   — bug 20, default and named.
   Both cases fail today.
-- `paths/release-waits-for-borrower.test.ts.txt`
-  — the two cases that wait on Duke's pick.
+- The last test of `resource-cycle-paths.test.ts`
+  pins the order of the new ADR 0063 line:
+  the pool ends before the run.
+  It fails on main, where the run ends first.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.

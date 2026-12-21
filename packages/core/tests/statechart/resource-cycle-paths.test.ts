@@ -1,7 +1,7 @@
 /** Bug 19 of docs/states/resource-life: a build that failed in a resource cycle kept its holds,
  * a later build closed a loop with them, and `close()` never resolved (ADR 0027). A close that
- * stays open fails its test by the test timeout. The order tests at the end pin what a fix must
- * keep (ADR 0063 d4). */
+ * stays open fails its test by the test timeout. The order tests at the end pin what the fix
+ * keeps (ADR 0063 d4) and the one order it changes (ADR 0063, as built). */
 import { expect, test } from "vite-plus/test";
 
 import {
@@ -202,4 +202,48 @@ test("DependentFinishesFirst: a run borrows a client whose build fails; the rele
   await scope.close();
 
   expect(log).toEqual(["run", "pool"]);
+});
+
+test("a release does not wait for a borrowed client that was never built (ADR 0063, as built)", async () => {
+  const log: string[] = [];
+  const offline = new Error("the lookup is offline");
+  let release = (): void => undefined;
+  const pool = resource({
+    label: "pool",
+    factory: (_deps, ctx) => {
+      ctx.defer(() => void log.push("pool"));
+      return 1;
+    },
+  });
+  const lookup = resource({
+    label: "lookup",
+    factory: () => {
+      release();
+      throw offline;
+    },
+  });
+  const client = resource({
+    label: "client",
+    depends: { pool, lookup },
+    factory: (_deps, _ctx) => 1,
+  });
+  const lender = capsule({
+    label: "lender",
+    governance: true,
+    hooks: {
+      run: async (event) => {
+        event.defer(() => void log.push("run"));
+        const load = event.load(client, { role: "handler", explain: "Borrow the client" });
+        await expect(load).rejects.toBe(offline);
+        return event.next();
+      },
+    },
+  });
+
+  const scope = await createScope({ capsules: [lender] }).ready;
+  release = () => scope.release(pool);
+  await scope.run(operation({ label: "task", run: async () => 1 }));
+  await scope.close();
+
+  expect(log).toEqual(["pool", "run"]);
 });

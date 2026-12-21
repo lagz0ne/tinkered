@@ -55,6 +55,11 @@ invalidated at once, the resource is finalized when its last holder lets go.
 - A release drains the instances it unlinked together, once that release's borrowers settle
   (ADR 0026 Q2), dependents before dependencies and reverse registration otherwise. An instance
   nothing holds does not finish ahead of the rest of its release.
+- An instance whose build failed before its factory ran holds nothing: the failed build gave back
+  the holds it took. A release that unlinks it does not wait for that instance's borrowers. So a
+  dependency that build reached can end before a run that borrowed the failed instance. The run
+  got no value from it, so it cannot use the dependency through it (Duke, 2026-12-21: option A;
+  bug 19 in `docs/states/resource-life/`).
 - A resource that cannot register a hook stays off the lifetime bookkeeping: its factory takes no
   `ctx`, none of its resource dependencies can hook, and no layer carries a preset. It builds and
   closes on the fast path, as before this decision. `factory.length >= 2` is the same signal core

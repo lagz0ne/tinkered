@@ -119,7 +119,10 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // less, so the cap moved down by as much, 24792 to 24762.
 // One defer drain at close in place of two (triage three, 2026-12-03) read 78 B less: 24762 to
 // 24684.
-const coreCap = 24684;
+// A build that fails in its resolve gives back its holds (bug 19, card core/resource-cycle-twice,
+// ADR 0063): +78 B on a main of 24677 B, so the cap goes 24684 to 24755 (Duke 2026-12-21 08:54
+// UTC card: option A).
+const coreCap = 24755;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -137,7 +140,9 @@ const coreCap = 24684;
 // readStart lost a guard that could not fire (triage three, 2026-12-03): 35538 to 35513.
 // `batch` (ADR 0207 d12) costs 30 B on e61783fb, 35501 to 35531; the cap goes 35513 to 35531
 // (Duke 2026-12-15: option B).
-const runtimeCap = 35531;
+// The bug 19 fix moved it by the same Core code: +78 B on a main of 35504 B, so the cap goes
+// 35531 to 35582 (Duke 2026-12-21 08:54 UTC card: option A).
+const runtimeCap = 35582;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
