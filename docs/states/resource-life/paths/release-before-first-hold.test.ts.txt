@@ -1,0 +1,41 @@
+/** Bug 20 of docs/states/resource-life: fails on main, with no cycle (ADR 0027, ADR 0063 d3).
+ * A factory with no ctx gets its instance at its first hold. Its first dependency releases the
+ * client before that. The instance is then made for the superseded build: it takes a hold on the
+ * pool and never hears of the release, so the pool's release and the close never end. */
+import { expect, test } from "vite-plus/test";
+
+import { createScope, namespace, resource, type Resource } from "@/index";
+
+test.each([false, true])("ReleaseEnds: a client released before its first hold, named=%s; its pool ends at the close", async (named) => {
+  const s = createScope();
+  const k = namespace();
+  const log: string[] = [];
+  const target = named ? "namespace" : "scope";
+  const trigger = resource({
+    label: "trigger",
+    target,
+    factory: () => {
+      if (named) s.releaseNs(client, k);
+      else s.release(client);
+      return 1;
+    },
+  });
+  const pool = resource({
+    label: "pool",
+    target,
+    factory: (_deps, ctx) => {
+      ctx.defer(() => void log.push("pool"));
+      return 1;
+    },
+  });
+  const client: Resource.Handle<number> = resource({
+    label: "client",
+    target,
+    depends: { trigger, pool },
+    factory: () => 1,
+  });
+  expect(s.resolve(client, { ns: k })).toBe(1);
+  s.release(pool);
+  await s.close();
+  expect(log).toEqual(["pool"]);
+});

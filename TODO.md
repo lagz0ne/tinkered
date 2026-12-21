@@ -226,7 +226,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   - Rejected: a plain walk (exponential on a diamond-shaped graph of holds), and a failed instance with no ends drops its holds (it ends a pool before the run that borrows its failed client).
   - Size: +78 B. No-rpc 24,755 B, rpc 35,582 B. Both caps moved to those numbers (Duke, 2026-12-21 08:54 UTC, option A).
   - Codex round 3 on `c99d5b6`: no loop and no hang in 1,400 graphs with tags, named buckets, sessions and presets; `lifecycle`, `taggedres` and two shared cases show no difference; 256 failed retries are 4.2% slower.
-    Next: Duke's go for main.
+    Next: the green `mutation` run on main, then Done (Duke's go for main: 2026-12-21 09:15 UTC).
     Verify: `tests/statechart/resource-cycle-paths.test.ts` 10 of 10, and 9 fail without the fix; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; the size check passes at both caps; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference.
 
 ## Blocked
