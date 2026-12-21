@@ -213,13 +213,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 - **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolves. The fix of bug 7 (`e9242ca7`) covers one resolve. On the second resolve, B's build reads A while A is not busy and still holds B, so `needsHold` is true and B holds A. The same path breaks with three resources. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
-  Path test: `docs/states/resource-life/paths/resource-cycle-twice.test.ts.txt`, 2 cases, both fail on `a851ad5`.
+  Path tests, in `docs/states/resource-life/paths/`: `resource-cycle-twice.test.ts.txt` (2 cases), `resource-cycle-more.test.ts.txt` (rings of 4 and 12, an outside reader, an async factory, session resources) and `resource-cycle-order.test.ts.txt` (the order a fix must keep, ADR 0063 d4). On `a851ad5`, 8 of the 21 tests fail.
   Blocked on: Duke picks the fix, and the caps need room. The no-rpc entry has 7 B left (24,677 of 24,684 B), the rpc entry 27 B (35,504 of 35,531 B).
-  - A: `holdDependency` adds no hold that closes a loop (one walk of the dependency's holds). +47 B: the no-rpc cap goes up 40 B (24,724 B), the rpc cap 20 B (35,551 B). No ADR change.
-  - B: a failed instance with no ends drops its holds. +26 B: the no-rpc cap goes up 19 B (24,703 B); the rpc entry fits (35,530 B). It changes ADR 0063 d4.
-  - Seen for both: the path test passes; Core 1,688 tests pass; the resource-life code model holds all 9 rules in a full search (A 5,149 states, B 5,111 states). Not measured: speed.
-    Next, after the pick: a writer brief; the path test moves into `packages/core/tests/statechart/`, red first.
-    Verify: the path test passes, and fails without the fix; `vp check` and the Core tests green; `scripts/ticket.sh` exit 0; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference; both sizes on the card.
+  - F (the pick of both checkers): `holdDependency` adds no hold that closes a loop. The search is skipped when nothing holds the dependent; else a set visits each instance once. `docs/states/code-models/fix-f.diff.txt`. +57 B: the no-rpc cap goes up 50 B (24,734 B), the rpc cap 30 B (35,561 B). All 21 path tests pass; the Core tests pass. No ADR change.
+  - A, rejected: the same rule with a plain walk. +47 B. Correct, but the walk is exponential on a diamond-shaped graph of holds: one read takes 26 ms at 20 diamonds deep, against 0.006 ms on main (rough, in process).
+  - B, rejected: a failed instance with no ends drops its holds. +26 B. It ends a pool before the run that borrows its failed client (ADR 0063 d4); 5 of the 21 tests fail. The code model did not see it: it held all 9 rules.
+  - A Codex agent checked the bug, the cause and the model counts on the box, 2026-12-21, and found the flaws of A and B. Not measured: speed on the bench queue.
+    Next, after the pick: a writer brief; the three path files move into `packages/core/tests/statechart/`, red first.
+    Verify: the path tests pass, and the 8 fail without the fix; `vp check` and the Core tests green; `scripts/ticket.sh` exit 0; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference; both sizes on the card.
 
 ## Parked
 

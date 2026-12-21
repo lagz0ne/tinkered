@@ -1,0 +1,26 @@
+--- a/packages/core/src/index.ts	2026-12-20 16:15:01.413076704 +0000
++++ b/packages/core/src/index.ts	2026-12-21 02:50:59.412960801 +0000
+@@ -3844,8 +3844,22 @@
+   return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
+ }
+ 
++/** True when `from` holds `to`, directly or through other instances. */
++function holdsOn(from: ResourceInstance, to: ResourceInstance): boolean {
++  if (from === to) return true;
++  if (!to.users || !from.needs) return false;
++  const seen = new Set(from.needs);
++  for (const item of seen) {
++    if (item === to) return true;
++    if (item.needs) for (const next of item.needs) seen.add(next);
++  }
++  return false;
++}
++
++/** A hold that closes a loop is left out: no finish breaks a loop of holds, and `close()` would
++ * never resolve (ADR 0027). */
+ function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
+-  if (dependent === dependency || dependent.needs?.has(dependency)) return;
++  if (dependent.needs?.has(dependency) || holdsOn(dependency, dependent)) return;
+   (dependent.needs ??= new Set()).add(dependency);
+   dependent.layer.holds++;
+   dependency.users++;

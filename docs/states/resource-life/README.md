@@ -346,6 +346,16 @@ which runs the Core source itself.
 - `paths/resource-cycle-twice.test.ts.txt` —
   path 4, with two and with three resources.
   Both cases fail today: that shows bug 19.
+- `paths/resource-cycle-more.test.ts.txt` —
+  more paths of bug 19:
+  rings of 4 and 12, an outside reader,
+  an async factory, session resources.
+  Those fail today. The others in the file pass.
+- `paths/resource-cycle-order.test.ts.txt` —
+  the order a fix must keep (ADR 0063 d4):
+  a run that borrows a resource
+  ends before the pool under it.
+  They pass today, but for the session cycle.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.
