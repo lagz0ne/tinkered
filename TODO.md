@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/release-before-first-hold** — bug 20, [resource-life](docs/states/resource-life/README.md) (ADR 0027, ADR 0063 d3). No cycle. A factory with no `ctx` gets its instance at its first hold. Its first dependency releases it before that; the instance is then made for the replaced build, holds the pool, and no release reaches it. The pool's release and `close()` never end. The same with a named resource and `releaseNs`. Found 2026-12-21 by the Codex check of bug 19; it fails on main `5354ac4`.
+  Owner: none yet.
+  Next: a brief. The path test moves into `packages/core/tests/statechart/`, red first. Codex's scratch fix unlinks the late instance in the hold callback of `buildTrackedResource` (6 lines).
+  Verify: `docs/states/resource-life/paths/release-before-first-hold.test.ts.txt` passes, both cases, and fails without the fix; `vp check` and the Core tests green; the sizes on the card.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -216,19 +221,22 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: Core 920, dist 1164, ticket exit 0; size 16,360 B within the 16,384 B cap.
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
 
+## Blocked
+
 - **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolved. The fix of bug 7 (`e9242ca7`) covered one resolve. On the second resolve, B's build read A while A was not busy and still held B, so B held A too. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
   Owner: Claude lead (thread "Formally verify Core with tla-ts"); a Codex agent on the box checks each round (Duke, 2026-12-21: "fix check loop").
   The fix: a build that fails while it resolves its dependencies gives back the holds it took (`giveBackHolds`). No factory ran, so nothing of that build must end before them (ADR 0063 d4). A build whose factory ran keeps its holds. No search, no ADR change.
+  Blocked on: Duke picks. `docs/states/resource-life/paths/release-waits-for-borrower.test.ts.txt` passes on main and fails on the fix: one release unlinks a pool and a borrowed client whose build failed before its factory ran, and the pool ends before the run (ADR 0063 "As built").
+  - A: one ADR line. A client that was never built holds nothing, so that release does not wait for its borrowers. No more code.
+  - B: a release gate. A release with borrowers keeps each held instance it unlinked until they settle (Codex round 3 diff, +54 B: 24,809 B and 35,636 B). Then a fourth check round and the bench.
   - Path 5, found by Codex round 2: a named pool fails in a cycle, then builds with another namespace fallback; the client then holds the built pool, and `close()` hangs. It hangs on main too.
   - Rejected: a search for a loop on each hold (Codex round 1: 16,512 visits in one build of 128 readers of one resource, 76% slower on the bench queue; on path 5 it ends the pool before its client).
   - Rejected: the same search only for a dependency whose build failed (Codex round 2: path 5 hangs; 55.7% slower when 256 clients retry one failed resource).
   - Rejected: a plain walk (exponential on a diamond-shaped graph of holds), and a failed instance with no ends drops its holds (it ends a pool before the run that borrows its failed client).
-  - One order changes, with no rule for it: a run borrows a resource whose resolve failed; the dependencies that resolve reached can now end before the run. Duke to confirm.
   - Size: +78 B. No-rpc 24,755 B (cap 24,684 B: 71 B over), rpc 35,582 B (cap 35,531 B: 51 B over). The caps are not raised: that waits on Duke.
-    Next: Codex round 3 on the box, with the bench; then Duke's go for the caps and for main.
+  - Codex round 3 on `c99d5b6`: no loop and no hang in 1,400 graphs with tags, named buckets, sessions and presets; `lifecycle`, `taggedres` and two shared cases show no difference; 256 failed retries are 4.2% slower.
+    Next: Duke's go for the caps and for main.
     Verify: `tests/statechart/resource-cycle-paths.test.ts` 9 of 9, and 8 fail without the fix; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; `scripts/ticket.sh` exit 0 once the caps have room; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference.
-
-## Blocked
 
 ## Parked
 

@@ -397,11 +397,45 @@ broke each (2026-12-21):
   whose build failed. Path 5 hung:
   the pool was built when the client held it.
 
-One order changes, with no rule for it:
+One order changes:
 a run borrows a resource whose resolve failed.
 On main the dependencies that resolve reached
 ended after the run. Now they can end before:
 the run got no value built on them.
+
+- Two releases, the borrowed resource
+  and then the pool: no ADR rule names
+  the old order.
+- One release that unlinks both
+  (a release from inside a factory,
+  or a release of a pool that still builds):
+  ADR 0063 "As built" says the release drains
+  once its borrowers settle.
+  `paths/release-waits-for-borrower.test.ts.txt`
+  passes on main and fails on the fix.
+  Duke picks: a release gate in the code,
+  or one ADR line.
+
+## Bug 20: a release before the first hold
+
+Found 2026-12-21 by the Codex check.
+It fails on main, with no cycle.
+Rule: CloseResolves (ADR 0027), ADR 0063 d3.
+Card `core/release-before-first-hold`.
+
+1. The client's factory takes no `ctx`,
+   so it has no instance yet.
+2. Its first dependency releases the client.
+3. Its second dependency is a pool.
+   The hold makes the client's instance now,
+   for a build the release already replaced.
+4. You release the pool, then call `close()`.
+   The instance still holds the pool,
+   and no release reaches it.
+   The close never resolves.
+
+The same path breaks with a named resource
+and `releaseNs`.
 
 ## Path tests
 
@@ -416,6 +450,11 @@ the run got no value built on them.
   (ADR 0063 d4): a run that borrows a client
   whose factory fails ends before its pool.
   It passes before and after.
+- `paths/release-before-first-hold.test.ts.txt`
+  — bug 20, default and named.
+  Both cases fail today.
+- `paths/release-waits-for-borrower.test.ts.txt`
+  — the two cases that wait on Duke's pick.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.
