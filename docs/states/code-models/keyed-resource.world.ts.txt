@@ -1,0 +1,21 @@
+// What the keyed-resource model keeps of Core between steps. It lives here, not in the
+// model, so a trace prints the model's own state and not these handles.
+import type { Scope } from "../src/main";
+
+export type Reader = { get(): number; watch(fn: () => void): () => void };
+
+type World = {
+  scope: Scope.Handle | undefined;
+  write: (value: number) => void;
+  read: (key: "A" | "B") => Reader | undefined;
+  held: (Reader | undefined)[];
+  stops: ((() => void) | undefined)[];
+};
+
+export const world: World = {
+  scope: undefined,
+  write: () => {},
+  read: () => undefined,
+  held: [undefined, undefined],
+  stops: [undefined, undefined],
+};

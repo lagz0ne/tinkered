@@ -1,0 +1,11 @@
+// What the resource-life model keeps of Core between steps. It lives here, not in the model,
+// so a trace prints the model's own state and not these handles.
+import type { Resource, Scope } from "../src/main";
+
+type World = {
+  a: Resource.Handle<number> | undefined;
+  b: Resource.Handle<number> | undefined;
+  scope: Scope.Handle | undefined;
+};
+
+export const world: World = { a: undefined, b: undefined, scope: undefined };

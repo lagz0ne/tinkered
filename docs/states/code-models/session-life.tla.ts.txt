@@ -1,0 +1,302 @@
+// A root, a session and a grandchild session, checked on the real Core code
+// (docs/states/session-life).
+// Rules: ADR 0071 d1, ADR 0104, ADR 0029 d1, ADR 0011, ADR 0024, ADR 0026, ADR 0027, ADR 0028.
+//
+// A root R with one capsule close hook and a resource with two defers (r1, then r2).
+// A session S runs a body, registers one defer, starts owned work and leaks its handle.
+// S's body may open a grandchild G and await it; G registers one defer.
+// Fixed per run: S's defer calls root.close() or not; S opens G or not; S catches G's
+// failure or not.
+// Each step is one event from outside. Core runs every microtask before the next step.
+import {
+  capsule,
+  createScope,
+  isError,
+  operation,
+  resource,
+  type Scope,
+} from "../src/main";
+
+type Status = "pending" | "success" | "cancelled" | "failed";
+type Mode = "none" | "forced" | "graceful";
+
+// ---- The plan --------------------------------------------------------------
+let begun = false;
+let deferCloses = false;
+let opensChild = false;
+let catches = false;
+
+// ---- What the model sees of Core -------------------------------------------
+/** How many times the root's close hook ran, and the mode it saw. */
+let hookRuns = 0;
+let hookMode: Mode = "none";
+/** Each defer that ran, in order: g, s, r2, r1. */
+let defers: string[] = [];
+/** Each defer that was registered. */
+let registered: string[] = [];
+/** The end each root defer saw. */
+let rootEnds: Status[] = [];
+/** What the app's first close() resolved to. */
+let rootResult: Status = "pending";
+/** What the session's flight did. */
+let flight: "running" | "returned" | "threw" = "running";
+let bodyEnded = false;
+/** A leaked handle took onClose, or ran its defer, after the body ended. */
+let lateTaken = false;
+let lateAsked = false;
+/** The leaked handle refused with something other than Disposed. */
+let lateOther = false;
+
+// ---- What the model did -----------------------------------------------------
+/** The mode of the first close() anyone called: the app's, or the session's defer (forced). */
+let firstMode: Mode = "none";
+let appCloses = 0;
+let hookHeld = true;
+let bodyHeld = true;
+let childHeld = false;
+let workHeld = true;
+let anyThrow = false;
+
+type Gate = { wait: Promise<void>; open: () => void; fail: (error: unknown) => void };
+
+const gate = (): Gate => {
+  const made: Gate = { wait: Promise.resolve(), open: () => {}, fail: () => {} };
+  made.wait = new Promise<void>((resolve, reject) => {
+    made.open = resolve;
+    made.fail = reject;
+  });
+  return made;
+};
+
+type World = {
+  hook: Gate;
+  body: Gate;
+  child: Gate;
+  work: Gate;
+  close: (options?: { graceful?: boolean }) => Promise<Scope.Result> | undefined;
+  leaked: Scope.Handle | undefined;
+};
+
+const world: World = {
+  hook: gate(),
+  body: gate(),
+  child: gate(),
+  work: gate(),
+  close: () => undefined,
+  leaked: undefined,
+};
+
+const bodyBug = new Error("the body throws");
+const childBug = new Error("the grandchild throws");
+
+const turns = async (n = 40): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+const hook = capsule({
+  label: "hook",
+  hooks: {
+    close: async (event) => {
+      hookRuns += 1;
+      hookMode = event.options.graceful === true ? "graceful" : "forced";
+      await world.hook.wait;
+      return event.next();
+    },
+  },
+});
+
+const rootWork = resource({
+  label: "root work",
+  factory: (_deps, ctx) => {
+    ctx.defer((end) => {
+      defers = [...defers, "r1"];
+      rootEnds = [...rootEnds, end.status];
+    });
+    ctx.defer((end) => {
+      defers = [...defers, "r2"];
+      rootEnds = [...rootEnds, end.status];
+    });
+    return 1;
+  },
+});
+
+const slow = operation({ label: "background", run: () => world.work.wait });
+
+const closeRoot = (mode: Mode): Promise<Scope.Result> | undefined => {
+  if (firstMode === "none") firstMode = mode;
+  return world.close({ graceful: mode === "graceful" });
+};
+
+// ---- Steps -------------------------------------------------------------------
+
+/** The root starts, and the session's body runs. */
+export const begin = async (closes: boolean, child: boolean, catching: boolean) => {
+  if (begun) return;
+  if (!child && catching) return;
+  begun = true;
+  deferCloses = closes;
+  opensChild = child;
+  catches = catching;
+  childHeld = child;
+  const root = createScope({ capsules: [hook], startTimeout: 0 });
+  await root.ready;
+  root.resolve(rootWork);
+  registered = ["r1", "r2"];
+  world.close = (options) => root.close(options);
+  root
+    .session(async (s) => {
+      world.leaked = s;
+      registered = [...registered, "s"];
+      s.onClose(() => {
+        defers = [...defers, "s"];
+        if (deferCloses) void closeRoot("forced");
+      });
+      void Promise.resolve(s.run(slow)).catch(() => {});
+      try {
+        if (opensChild) {
+          const inner = s.session(async (g) => {
+            registered = [...registered, "g"];
+            g.onClose(() => {
+              defers = [...defers, "g"];
+            });
+            await world.child.wait;
+          });
+          if (catches) await inner.catch(() => {});
+          else await inner;
+        }
+        await world.body.wait;
+      } finally {
+        bodyEnded = true;
+      }
+    })
+    .then(
+      () => {
+        flight = "returned";
+      },
+      () => {
+        flight = "threw";
+      },
+    );
+  await turns();
+};
+
+/** The app calls root.close(). A second call may ask the other mode. */
+export const appClosesRoot = async (mode: "forced" | "graceful") => {
+  if (!begun || appCloses >= 2) return;
+  appCloses += 1;
+  const closing = closeRoot(mode);
+  if (appCloses === 1) {
+    void closing?.then((result) => {
+      rootResult = result.status;
+    });
+  }
+  await turns();
+};
+
+/** The close hook calls next(). */
+export const hookCallsNext = async () => {
+  if (!hookHeld || hookRuns === 0) return;
+  hookHeld = false;
+  world.hook.open();
+  await turns();
+};
+
+/** The session's body returns, or throws. */
+export const bodyEnds = async (how: "returns" | "throws") => {
+  if (!begun || !bodyHeld || childHeld) return;
+  bodyHeld = false;
+  if (how === "throws") {
+    anyThrow = true;
+    world.body.fail(bodyBug);
+  } else world.body.open();
+  await turns();
+};
+
+/** The grandchild's body returns, or throws. */
+export const childEnds = async (how: "returns" | "throws") => {
+  if (!begun || !childHeld) return;
+  childHeld = false;
+  if (how === "throws") {
+    anyThrow = true;
+    world.child.fail(childBug);
+  } else world.child.open();
+  await turns();
+};
+
+/** The session's owned work ends. */
+export const workEnds = async () => {
+  if (!begun || !workHeld) return;
+  workHeld = false;
+  world.work.open();
+  await turns();
+};
+
+/** Code calls onClose on the handle the body leaked, after the body ended. */
+export const leakedOnClose = async () => {
+  if (!bodyEnded || lateAsked || world.leaked === undefined) return;
+  lateAsked = true;
+  try {
+    world.leaked.onClose(() => {
+      lateTaken = true;
+    });
+    lateTaken = true;
+  } catch (error) {
+    if (!isError(error, "Disposed")) lateOther = true;
+  }
+  await turns();
+};
+
+// ---- Rules (the names of docs/states/session-life) -----------------------------
+
+const before = (first: string, second: string) =>
+  !defers.includes(first) ||
+  !defers.includes(second) ||
+  defers.indexOf(first) < defers.indexOf(second);
+
+/** ADR 0104 (from ADR 0085): a root's close hook runs once, and cannot be skipped. */
+export const closeHookRunsOnce = () =>
+  hookRuns <= 1 &&
+  (rootResult === "pending" || hookRuns === 1) &&
+  (!defers.includes("r1") || hookRuns === 1);
+
+/** ADR 0029 d1: the first close's mode wins. */
+export const firstModeWins = () => {
+  if (hookRuns > 0 && hookMode !== firstMode) return false;
+  if (rootResult === "pending") return true;
+  if (firstMode === "graceful" && !anyThrow) return rootResult === "success";
+  if (firstMode === "forced") return rootResult !== "success";
+  return true;
+};
+
+/** ADR 0071 d1: a session's handle is dead once its body ended. */
+export const handleDeadAfterBody = () => !lateTaken && !lateOther;
+
+/** ADR 0011, ADR 0024: children close first. */
+export const childrenCloseFirst = () =>
+  before("g", "s") && before("s", "r2") && before("s", "r1") && before("g", "r2");
+
+/** ADR 0024, ADR 0029 d5: each defer runs once. */
+export const eachDeferOnce = () => new Set(defers).size === defers.length;
+
+/** ADR 0011, ADR 0024: close is total: once the root's close resolved, each registered
+ * defer ran. */
+export const everyDeferRan = () =>
+  rootResult === "pending" || registered.every((name) => defers.includes(name));
+
+/** ADR 0026 d1, ADR 0011: in one layer the last defer runs first. */
+export const lastDeferFirst = () => before("r2", "r1");
+
+/** ADR 0028 d3, ADR 0026 d5: the root's result and each of its defers' ends are equal. */
+export const outcomeIsReality = () =>
+  rootResult === "pending" || rootEnds.every((end) => end === rootResult);
+
+/** ADR 0027: close always ends, once nothing it waits for is held. */
+export const closeAlwaysEnds = () => {
+  if (firstMode === "none" || appCloses === 0) return true;
+  if (hookHeld || bodyHeld || childHeld || workHeld) return true;
+  return rootResult !== "pending" && defers.includes("r1") && flight !== "running";
+};
+
+/** ADR 0024, ADR 0028: a forced root close reaches the session: its body's flight ends. */
+export const cancelReachesChildren = () =>
+  !(rootResult !== "pending" && firstMode === "forced") || flight !== "running" || bodyHeld;

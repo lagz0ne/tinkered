@@ -1,0 +1,229 @@
+// A resource with config (a keyed resource), checked on the real Core code
+// (docs/states/keyed-resource).
+// Rules: ADR 0157 d4, d5 and ADR 0150 d5, d7.
+//
+// One keyed resource on one source cell, keys A and B, two readers.
+// A reader is what React's useData does:
+//   render    = scope.resolve(read), then reader.get()
+//   subscribe = reader.watch(fn)
+//   leave     = the stop that watch returned
+// A reader that left still holds its entry object, so it can subscribe again (StrictMode).
+// Each build defers two ends, then returns the source's value, or it throws before any defer.
+import { createScope, data, isError, resource, tag } from "../src/main";
+import { world, type Reader } from "./keyed-resource.world";
+
+type Key = "A" | "B";
+type Who = 0 | 1;
+type ReaderState = "idle" | "rendered" | "live" | "left";
+
+const BUILDS = 4;
+const MAX_SRC = 2;
+
+let begun = false;
+/** The plan: a reader may render again before it subscribes (React drops a render). */
+let abandons = false;
+/** Keys a reader rendered and then dropped with no subscribe. */
+let abandoned: Key[] = [];
+/** Factory runs so far, each as `key:source value:ok|threw`. Build 1 is the first entry. */
+let builds: string[] = [];
+/** Each end that ran, in order: `2.1` is the first end build 2 deferred. */
+let ends: string[] = [];
+let src = 0;
+let closed = false;
+let fail = false;
+let rs: ReaderState[] = ["idle", "idle"];
+let rk: Key[] = ["A", "A"];
+/** What each live reader's get() gives at rest: the value, `fault`, or `Disposed`. */
+let views: string[] = ["", ""];
+/** A factory ran while an end of an earlier build of its key still waited (ADR 0157 d5). */
+let endWaited = false;
+/** A render built again though the key's live build held the source's value (ADR 0157 d4). */
+let builtWithNoChange = false;
+/** A watch after the scope closed was taken (ADR 0157 As built). */
+let lateWatch = false;
+/** One source change built one key more than once (ADR 0150 d5). */
+let builtTwice = false;
+
+const keyOf = (build: number) => builds[build - 1]?.split(":")[0];
+const isGood = (build: number) => builds[build - 1]?.endsWith(":ok") === true;
+const hasEnded = (build: number) => ends.includes(`${build}.1`) && ends.includes(`${build}.2`);
+const numbers = () => builds.map((_, at) => at + 1);
+
+const turns = async (n = 30): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+/** The scope, the source and the keyed resource. */
+export const begin = (dropsRenders: boolean) => {
+  if (begun) return;
+  begun = true;
+  abandons = dropsRenders;
+  const key = tag<Key>({ label: "keyed.key" });
+  const source = data({ label: "keyed.src", initial: 0 });
+  const unit = resource({
+    label: "keyed.unit",
+    config: { k: key.required },
+    depends: { src: source },
+    factory: ({ src: value }, { config, defer }) => {
+      const mine = builds.length + 1;
+      if (
+        numbers().some((build) => keyOf(build) === config.k && isGood(build) && !hasEnded(build))
+      ) {
+        endWaited = true;
+      }
+      if (fail) {
+        builds = [...builds, `${config.k}:${value}:threw`];
+        throw new Error(`build ${mine} throws`);
+      }
+      builds = [...builds, `${config.k}:${value}:ok`];
+      defer(() => {
+        ends = [...ends, `${mine}.1`];
+      });
+      defer(() => {
+        ends = [...ends, `${mine}.2`];
+      });
+      return value;
+    },
+  });
+  const scope = createScope();
+  world.scope = scope;
+  world.write = (value) => scope.controller(source).set(value);
+  world.read = (which) => scope.resolve(unit({ k: which }));
+};
+
+/** What each live reader sees now. */
+const look = (): void => {
+  views = rs.map((state, who) => {
+    const reader = world.held[who];
+    if (state !== "live" || reader === undefined) return "";
+    try {
+      return String(reader.get());
+    } catch (error) {
+      return isError(error, "Disposed") ? "Disposed" : "fault";
+    }
+  });
+};
+
+/** A reader renders a key: resolve, then get. The build it starts may throw. */
+export const render = (who: Who, key: Key, throws: boolean) => {
+  if (!begun || rs[who] === "live" || builds.length >= BUILDS) return;
+  if (rs[who] === "rendered" && !abandons) return;
+  const dropped = rs[who] === "rendered" ? rk[who] : undefined;
+  const before = builds.length;
+  const fresh = numbers().some(
+    (build) =>
+      keyOf(build) === key &&
+      isGood(build) &&
+      !hasEnded(build) &&
+      builds[build - 1] === `${key}:${src}:ok`,
+  );
+  fail = throws;
+  let reader: Reader | undefined;
+  try {
+    reader = world.read(key);
+    reader?.get();
+  } catch {
+    // The entry holds a fault, or the scope closed: the reader shows it.
+  }
+  fail = false;
+  if (reader === undefined) return;
+  world.held[who] = reader;
+  if (dropped !== undefined && dropped !== key && !abandoned.includes(dropped)) {
+    abandoned = [...abandoned, dropped];
+  }
+  rs = rs.map((state, at) => (at === who ? "rendered" : state));
+  rk = rk.map((held, at) => (at === who ? key : held));
+  if (fresh && !closed && builds.length > before) builtWithNoChange = true;
+  look();
+};
+
+/** A reader subscribes to the entry it holds. */
+export const subscribe = (who: Who) => {
+  const reader = world.held[who];
+  if (reader === undefined || (rs[who] !== "rendered" && rs[who] !== "left")) return;
+  if (builds.length >= BUILDS) return;
+  try {
+    world.stops[who] = reader.watch(() => {});
+    if (closed) lateWatch = true;
+    rs = rs.map((state, at) => (at === who ? "live" : state));
+  } catch {
+    // Refused: the scope closed.
+  }
+  look();
+};
+
+/** A reader leaves: it calls the stop that watch returned. */
+export const leave = (who: Who) => {
+  if (rs[who] !== "live") return;
+  world.stops[who]?.();
+  world.stops[who] = undefined;
+  rs = rs.map((state, at) => (at === who ? "left" : state));
+  look();
+};
+
+/** The source cell changes. */
+export const sourceChanges = () => {
+  if (!begun || closed || src >= MAX_SRC || builds.length >= BUILDS) return;
+  const before = builds.length;
+  src += 1;
+  world.write(src);
+  const fresh = builds.slice(before).map((line) => line.split(":")[0]);
+  if (new Set(fresh).size !== fresh.length) builtTwice = true;
+  look();
+};
+
+/** The scope closes. */
+export const close = async () => {
+  if (!begun || closed || world.scope === undefined) return;
+  closed = true;
+  await world.scope.close();
+  await turns();
+  look();
+};
+
+// ---- Rules (the names of docs/states/keyed-resource) --------------------------
+
+const readersOf = (key: Key) =>
+  rs.some((state, who) => (state === "rendered" || state === "live") && rk[who] === key);
+
+/** ADR 0157 d5: an end runs before the next build of the same key. */
+export const endBeforeNextBuild = () => !endWaited;
+
+/** ADR 0157 d5: an end runs when the last reader leaves: a key with no reader has no end
+ * that waits. */
+export const endWhenLastReaderLeaves = () =>
+  (["A", "B"] as const).every(
+    (key) =>
+      readersOf(key) ||
+      numbers().every((build) => keyOf(build) !== key || !isGood(build) || hasEnded(build)),
+  );
+
+/** ADR 0157 d5: an end runs when the scope closes: after it, no end waits. */
+export const endsRunWhenScopeCloses = () =>
+  !closed || numbers().every((build) => !isGood(build) || hasEnded(build));
+
+/** ADR 0157 d5: ends run last first, each once. */
+export const endsRunLastFirst = () =>
+  new Set(ends).size === ends.length &&
+  numbers().every(
+    (build) =>
+      !ends.includes(`${build}.1`) || ends.indexOf(`${build}.2`) < ends.indexOf(`${build}.1`),
+  ) &&
+  numbers().every((build) => !ends.includes(`${build}.2`) || ends.includes(`${build}.1`));
+
+/** ADR 0157 d4: a read with no change makes no build. */
+export const noChangeNoBuild = () => !builtWithNoChange;
+
+/** ADR 0150 d5: one entry per key: the live readers of one key see one value, and one
+ * source change builds a key once. */
+export const oneEntryPerKey = () =>
+  !builtTwice &&
+  !(rs[0] === "live" && rs[1] === "live" && rk[0] === rk[1] && views[0] !== views[1]);
+
+/** ADR 0150 d7: a source change computes the entry again: a live reader sees the source. */
+export const liveReaderIsCurrent = () =>
+  closed ||
+  views.every((view, who) => rs[who] !== "live" || view === String(src) || view === "fault");
+
+/** ADR 0157 As built: a held reader's watch after the scope closed raises Disposed. */
+export const watchAfterCloseRefused = () => !lateWatch;

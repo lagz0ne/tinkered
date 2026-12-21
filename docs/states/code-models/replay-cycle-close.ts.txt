@@ -1,0 +1,47 @@
+import { createScope, isError, resource, type Resource } from "/tmp/tla-work/core/src/main";
+
+const run = async (order: ("A" | "B")[], mode: "forced" | "graceful") => {
+  const ended: string[] = [];
+  const depends: Record<string, Resource.Handle<unknown>> = {};
+  let aBuilds = 0;
+  let bBuilds = 0;
+  const b = resource({
+    label: "life.b",
+    depends,
+    factory: (_deps, ctx) => {
+      const build = `b${++bBuilds}`;
+      ctx.defer((end) => void ended.push(`${build}:${end.status}`));
+      return bBuilds;
+    },
+  });
+  const a = resource({
+    label: "life.a",
+    depends: { b },
+    factory: (_deps, ctx) => {
+      const build = `a${++aBuilds}`;
+      ctx.defer((end) => void ended.push(`${build}:${end.status}`));
+      return aBuilds;
+    },
+  });
+  depends.a = a;
+  const scope = createScope();
+  const got: string[] = [];
+  for (const which of order) {
+    try {
+      got.push(String(scope.resolve(which === "A" ? a : b)));
+    } catch (error) {
+      got.push(isError(error, "CircularResource") ? "CircularResource" : `threw ${String(error)}`);
+    }
+  }
+  const closed = scope.close({ graceful: mode === "graceful" }).then((result) => result.status);
+  const late = new Promise<string>((resolve) => setTimeout(() => resolve("STILL OPEN after 500 ms"), 500));
+  console.log(order.join(","), mode, "->", got.join(" | "), "=> close:", await Promise.race([closed, late]), "ended:", ended.join(" "));
+};
+
+await run(["A"], "forced");
+await run(["B"], "forced");
+await run(["A", "B"], "forced");
+await run(["B", "A"], "forced");
+await run(["A", "A"], "forced");
+await run(["A", "B"], "graceful");
+process.exit(0);

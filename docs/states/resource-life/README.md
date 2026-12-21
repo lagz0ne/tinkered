@@ -59,7 +59,9 @@ So they still show 3 rules break.
   ADR 0063 d6.
   Close unlinks every instance
   with the close's end.
-- **CloseResolves** — holds, since `e9242ca7`
+- **CloseResolves** — holds, with the fix
+  of bug 19 (card `core/resource-cycle-twice`).
+  The fix `e9242ca7` held for one resolve
   (card `core/resource-cycle-holds-close`).
   ADR 0027 (close always resolves),
   ADR 0011 (close is total).
@@ -302,8 +304,160 @@ Since `336a2885` that release
 reaches A too: A keeps its edge to B.
 A close after it resolves.
 
+## Bug 19: a second resolve closes the loop
+
+Found 2026-12-20, on `a851ad5`.
+Rule: CloseResolves.
+Card `core/resource-cycle-twice` fixes it.
+
+The bug 7 fix covers one resolve.
+A build that failed in a cycle kept its holds.
+A later build could close a loop with them.
+
+### Path 4: a cycle, two resolves, then a close
+
+1. You resolve A. A's instance holds B's.
+   B's build reads A, and A is busy: no hold.
+   `CircularResource` throws.
+   A failed instance keeps its holds
+   (ADR 0063 d4).
+2. You resolve B. B builds again.
+   It reads A. A is not busy now,
+   and A still holds B.
+   So `needsHold(A)` is true,
+   and B's instance holds A's.
+   `CircularResource` throws again.
+3. You call `close()`.
+   A holds B and B holds A.
+   The close never resolves.
+
+The same path breaks with three resources:
+A reads B, B reads C, C reads A.
+
+The ResourceLife spec does not show this path.
+It describes `c9c8817`,
+where one resolve already made the loop.
+A model of the real code found it:
+the tool is `tla` 0.0.23 (tla-ts),
+which runs the Core source itself.
+
+### Path 5: a named pool, another fallback
+
+Found 2026-12-21 by the Codex check.
+No `depends` record changes here:
+a tag picks what the pool reads,
+and a namespace fallback picks the tag.
+
+1. You resolve the pool with `[head, loop]`.
+   Its tag picks the client.
+   The client reads the pool: `CircularResource`.
+   The pool keeps its hold on the client.
+2. You resolve the pool with `[head, safe]`.
+   The tag picks a leaf.
+   The same pool instance builds.
+3. You resolve the client at `head`.
+   It reads the built pool and holds it.
+4. You call `close()`.
+   The pool holds the client
+   and the client holds the pool.
+   The close never resolves.
+
+### The fix: a failed resolve gives back its holds
+
+A build first resolves its dependencies,
+then runs its factory.
+When the resolve fails, no factory ran.
+So nothing of that build must end
+before its dependencies (ADR 0063 d4).
+The build gives back the holds it took.
+
+- Path 4: after each failed resolve,
+  no ring member holds another.
+- Path 5: the pool's failed build
+  gives back its hold on the client.
+  The close ends the client, then the pool.
+- A build whose factory ran keeps its holds,
+  also when the factory throws:
+  a pool still ends after the run
+  that borrows its failed client.
+- The holds an instance had before the build
+  stay. They are those of earlier builds
+  whose factory ran.
+
+Two forms came before, and the Codex check
+broke each (2026-12-21):
+
+- A search for a loop on each new hold.
+  A root with 256 readers of one resource
+  that reads 256 leaves made 65,792 visits;
+  that build was 76% slower than main.
+  On path 5 it closed, but it ended
+  the pool before its client.
+- The same search, only for a dependency
+  whose build failed. Path 5 hung:
+  the pool was built when the client held it.
+
+One order changes:
+a run borrows a resource whose resolve failed.
+On main the dependencies that resolve reached
+ended after the run. Now they can end before:
+the run got no value built on them.
+
+- Two releases, the borrowed resource
+  and then the pool: no ADR rule names
+  the old order.
+- One release that unlinks both
+  (a release from inside a factory,
+  or a release of a pool that still builds):
+  ADR 0063 "As built" said the release drains
+  once its borrowers settle.
+  Duke picked one ADR line (2026-12-21,
+  option A): a release does not wait for
+  the borrowers of an instance that was
+  never built. No release gate in the code.
+  A path test pins the new order.
+
+## Bug 20: a release before the first hold
+
+Found 2026-12-21 by the Codex check.
+It fails on main, with no cycle.
+Rule: CloseResolves (ADR 0027), ADR 0063 d3.
+Card `core/release-before-first-hold`.
+
+1. The client's factory takes no `ctx`,
+   so it has no instance yet.
+2. Its first dependency releases the client.
+3. Its second dependency is a pool.
+   The hold makes the client's instance now,
+   for a build the release already replaced.
+4. You release the pool, then call `close()`.
+   The instance still holds the pool,
+   and no release reaches it.
+   The close never resolves.
+
+The same path breaks with a named resource
+and `releaseNs`.
+
 ## Path tests
 
+- `resource-cycle-paths.test.ts` — paths 4 and 5,
+  in `packages/core/tests/statechart/`.
+  Rings of 2, 3, 4 and 12, an outside reader,
+  a close during a pool build,
+  session resources, and path 5.
+  Those 8 failed before the fix:
+  that showed bug 19.
+  1 more checks the order a fix must keep
+  (ADR 0063 d4): a run that borrows a client
+  whose factory fails ends before its pool.
+  It passes before and after.
+- `paths/release-before-first-hold.test.ts.txt`
+  — bug 20, default and named.
+  Both cases fail today.
+- The last test of `resource-cycle-paths.test.ts`
+  pins the order of the new ADR 0063 line:
+  the pool ends before the run.
+  It fails on main, where the run ends first.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.
@@ -316,7 +470,6 @@ A close after it resolves.
 - Path 3 is in `resource-life-paths.test.ts` now.
   It passes since `e9242ca7`.
   It failed before: that showed bug 7.
-  The `paths/` folder is gone.
 
 Run:
 
