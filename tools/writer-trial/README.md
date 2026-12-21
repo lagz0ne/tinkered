@@ -41,8 +41,8 @@ From the repo root:
 
 ```bash
 vp install
-vp run core#build
-vp run react#build
+pnpm --filter @tinkered/core run build
+pnpm --filter @tinkered/react run build
 node tools/writer-trial/prepare.mjs --models --build
 node tools/writer-trial/workers.mjs \
   create trial-02 --suite stock

@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "prepare": "vp config --no-agent",
-    "ready": "vp check && vp run -r test && vp run -r mutate && vp run -r build",
-    "build": "vp run -r build",
+    "ready": "vp check && vp run -r test && vp run -r mutate && pnpm -r run build",
+    "build": "pnpm -r run build",
     "validate": "node scripts/validate.mjs",
     "prose": "node scripts/prose-lint.mjs",
     "skills": "intent validate && node scripts/skill-rules.mjs",

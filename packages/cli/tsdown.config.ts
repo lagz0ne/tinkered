@@ -1,0 +1,13 @@
+import { defineConfig } from "tsdown";
+
+export default defineConfig({
+  entry: {
+    index: "src/index.ts",
+    cli: "src/cli.ts",
+    config: "src/config.ts",
+    test: "src/test.ts",
+    vite: "src/vite.ts",
+  },
+  dts: { generator: "tsgo" },
+  exports: false,
+});

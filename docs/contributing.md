@@ -5,7 +5,7 @@ contributors are in [`CLAUDE.md`](../CLAUDE.md).
 
 ```bash
 vp install
-vp run -r build   # apps read the built dist
+pnpm -r run build   # apps read the built dist
 vp run -r test
 vp run dev        # the site
 ```

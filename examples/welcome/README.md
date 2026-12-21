@@ -37,7 +37,7 @@ One file per step, in `tests/`:
 ## Run
 
 From the repository root, after `vp install`
-and `vp run -r build`:
+and `pnpm -r run build`:
 
 ```bash
 cd examples/welcome

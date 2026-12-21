@@ -23,7 +23,7 @@ TAG="react/r${NN}"
 echo "== gate ${TAG}: vp check =="
 vp check
 echo "== gate ${TAG}: build core dist (react tests load @tinkered/core from dist) =="
-vp run core#build
+pnpm --filter @tinkered/core run build
 echo "== gate ${TAG}: vp run -r test =="
 vp run -r test
 echo "== gate ${TAG}: size budget =="

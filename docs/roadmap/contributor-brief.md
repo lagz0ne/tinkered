@@ -24,7 +24,7 @@ git worktree add ../tinkered-<task> \
 cd ../tinkered-<task>
 vp install
 git checkout -- pnpm-workspace.yaml
-vp run -r build
+pnpm -r run build
 ```
 
 ## Rules
@@ -39,7 +39,7 @@ Read [the fast-code rules](../fast-code.md) before writing hot paths.
   After a by-path commit that the hook reformatted, run `git add <file>`: the index keeps the old text.
 - Commit by explicit path after every green step. A dropped connection then
   loses one step at most.
-- `vp run -r build` before every check: a stale `dist` shows fake errors.
+- `pnpm -r run build` before every check: a stale `dist` shows fake errors.
 - A red check is "already on main" only after you run it on `main`
   (`git worktree add /tmp/main-check main`).
 - Mutation runs in CI on each push to main (ADR 0170). Run a full lane only when your
@@ -73,7 +73,7 @@ row without it is not covered. (Two lifts without this check left 47 of 60
 1. **The gate, by exit code.** One chain:
 
    ```bash
-   vp run -r build && vp check \
+   pnpm -r run build && vp check \
      && vp run <pkg>#test \
      && <each consumer's tests>
    echo EXIT $?

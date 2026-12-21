@@ -44,7 +44,7 @@ function collectLibraries(manifest) {
     names.add(dependency);
     const folder = libraries.get(dependency);
     if (!existsSync(join(folder, "dist"))) {
-      throw new Error(`Build the libraries first: vp run -r build (${dependency})`);
+      throw new Error(`Build the libraries first: pnpm -r run build (${dependency})`);
     }
     pending.push(...libraryDependencies(readPackage(folder)));
   }

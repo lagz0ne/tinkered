@@ -28,8 +28,8 @@
     "./style.css": "./dist/style.css"
   },
   "scripts": {
-    "build": "vp pack",
-    "dev": "vp pack --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "test": "vp test",
     "mutate": "stryker run",
     "check": "vp check"
@@ -49,6 +49,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "4.3.5",
+    "tsdown": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

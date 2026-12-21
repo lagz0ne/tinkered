@@ -10,7 +10,7 @@ const built = (file: string) => fileURLToPath(new URL(`./dist/${file}`, import.m
 /**
  * The build's lane (core/size-build): Core's tests against the built files, not the source, and
  * the guard tests in `build/`. The build renames private fields, so only this lane sees the code
- * users run. Run `vp pack` first.
+ * users run. Run `tsdown` first.
  */
 export default defineConfig({
   ...base,

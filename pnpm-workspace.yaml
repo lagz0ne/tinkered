@@ -21,7 +21,10 @@ catalog:
   mitata: ^1.0.34
   react: ^19.3.0
   react-dom: ^19.3.0
-  typescript: ~7.0.2
+  typescript: ~7.1.2
+  tsdown: 0.23.0
+  rolldown: 1.2.11
+  rolldown-plugin-dts: 0.30.5
   use-sync-external-store: ^1.7.0
   vite: npm:@voidzero-dev/vite-plus-core@1.0.0
   vite-plus: 1.0.0
@@ -35,6 +38,8 @@ catalog:
   "@stackblitz/sdk": 1.11.1
   tsrs: 7.1.0
 overrides:
+  rolldown@*: "catalog:"
+  rolldown-plugin-dts@*: "catalog:"
   vite@*: "catalog:"
   vitest@*: "catalog:"
   "@voidzero-dev/vite-plus-core>typescript": "catalog:"
@@ -47,5 +52,3 @@ peerDependencyRules:
     vitest: "*"
 allowBuilds:
   esbuild: true
-patchedDependencies:
-  typescript@7.1.2: patches/typescript@7.1.2.patch

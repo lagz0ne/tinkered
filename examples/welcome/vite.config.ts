@@ -7,11 +7,6 @@ const alias = { "@": fileURLToPath(new URL("src", import.meta.url)) };
 
 export default defineConfig({
   resolve: { alias },
-  pack: {
-    entry: ["cmds/server.ts"],
-    deps: { neverBundle: ["@tinkered/core", "@tinkered/devtools"] },
-    exports: false,
-  },
   test: {
     include: ["tests/**/*.test.ts"],
     server: { deps: { inline: ["vite-plus"] } },

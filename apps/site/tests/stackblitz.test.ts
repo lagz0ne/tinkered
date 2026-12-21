@@ -58,5 +58,5 @@ test("open sends the project: npm packages at Core's minor, vitest, and the Stac
   expect([...files.values()].join("\n")).not.toContain("vite-plus");
   expect(files.get("tests/1-signup.test.ts")).toContain('from "vitest"');
   expect(files.get("README.md")).toContain("This project runs on StackBlitz");
-  expect(files.get("README.md")).not.toContain("vp run -r build");
+  expect(files.get("README.md")).not.toContain("pnpm -r run build");
 });

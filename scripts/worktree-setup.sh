@@ -8,5 +8,5 @@ cd "$(git rev-parse --show-toplevel)"
 vp=$(command -v vp || echo "$HOME/.local/vp/bin/vp")
 echo "worktree-setup: $(pwd)"
 "$vp" install
-"$vp" run -r build
+pnpm -r run build
 echo "worktree-setup: ready"

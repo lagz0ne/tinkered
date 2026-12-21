@@ -31,12 +31,12 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
-    "dev": "vp pack --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "test": "bun --bun vp test",
     "mutate": "stryker run && stryker run stryker.run.config.mjs",
     "check": "vp check",
-    "prepublishOnly": "vp run build"
+    "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
     "@tinkered/bun": "workspace:*",
@@ -47,6 +47,7 @@
     "@stryker-mutator/core": "catalog:",
     "@types/bun": "^1.3.0",
     "@types/node": "^26.1.1",
+    "tsdown": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

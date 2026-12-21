@@ -15,9 +15,9 @@
   },
   "type": "module",
   "scripts": {
-    "build": "vp pack",
-    "size": "vp pack && node ../../scripts/check-size.mjs 20480 dist",
-    "dev": "vp pack --watch",
+    "build": "tsdown",
+    "size": "tsdown && node ../../scripts/check-size.mjs 20480 dist",
+    "dev": "tsdown --watch",
     "test": "vp test",
     "mutate": "stryker run",
     "check": "vp check"
@@ -35,6 +35,7 @@
     "@tinkered/core": "workspace:*",
     "@types/node": "^26.1.1",
     "bumpp": "^11.1.0",
+    "tsdown": "catalog:",
     "typescript": "^7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:",

@@ -1,20 +1,25 @@
 # tinkered
 
-## Toolchain: Vite+
+## Toolchain: leaving Vite+ (ADR 0217)
 
-`vp` is the one CLI: runtime, packages, dev, build, test, lint, format. It
-wraps Vite, Rolldown, Vitest, tsdown, Oxlint, and Oxfmt.
+We move off `vp` one step at a time.
 
-- `vp <name>` runs a built-in. `vp run <name>` runs a `package.json` script
-  or a `vite.config.ts` task. Check both files first; they can differ.
-- `vp help`, `vp <command> --help`, `vp toolchain` for versions.
-- Docs: `node_modules/vite-plus/docs`.
-- Setup looks wrong: run `vp env doctor` and share its output.
+- Pack: `tsdown` on Rolldown 1.2.11 (pinned).
+  Each package has a `tsdown.config.ts`.
+  Build with `pnpm -r run build`, never
+  `vp run ... build`: `vp run` swaps in its
+  own `tsdown`.
+- Do not move Rolldown past 1.2.11 without a
+  bench: a newer oxc minifier inlines Core's
+  hot helpers and slows it (ADR 0217).
+- Still on `vp` until their step lands: test,
+  lint, format, check, `vp run` tasks.
+- `vp help`, `vp <command> --help`.
 
 ## Checks before you call it done
 
 - `vp install` after a pull.
-- `vp run -r build` first: apps import the packages' built `dist`.
+- `pnpm -r run build` first: apps import the packages' built `dist`.
 - `vp check` and `vp run -r test` (every package with its own config; a bare root
   `vp test` runs them all under the root config and fails on react and the
   site).
@@ -31,7 +36,7 @@ so the gap never grows big.
   - before you start;
   - after each green commit, if main has moved;
   - before review, and again before landing.
-- Then run `vp install` and `vp run -r build`.
+- Then run `vp install` and `pnpm -r run build`.
   `scripts/worktree-sync.sh` does all of it in one step.
 - A new worktree sets itself up: a git hook installs and builds it.
   `TINKER_SETUP=0 git worktree add …` skips that.

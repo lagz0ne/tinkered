@@ -44,7 +44,7 @@ jobs:
         run: pnpm --dir packages/react exec playwright install --with-deps chromium
 
       - name: Build
-        run: vp run -r build
+        run: pnpm -r run build
 
       # perf/session-slots: Core's hot names keep one-byte V8 context slots.
       # It ran only in `pnpm validate`, so a broken path went unseen from 0.13 to 0.14.1.
@@ -110,7 +110,7 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Build
-        run: vp run -r build
+        run: pnpm -r run build
 
       - name: Validate
         run: pnpm validate
@@ -143,7 +143,7 @@ jobs:
         run: pnpm --dir packages/react exec playwright install --with-deps chromium
 
       - name: Build Core and React
-        run: vp run --filter "@tinkered/react..." build
+        run: pnpm --filter "@tinkered/react..." run build
 
       - name: Core tests on Bun
         working-directory: packages/core

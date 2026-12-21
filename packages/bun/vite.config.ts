@@ -8,17 +8,6 @@ export default defineConfig({
     /** Its own `src`, so Stryker's sandbox tests its own mutated copy, not the tree above it. */
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  pack: {
-    entry: {
-      index: "src/index.ts",
-      client: "src/client.ts",
-      sql: "src/sql.ts",
-      sqlite: "src/sqlite.ts",
-    },
-    deps: { resolveDepSubpath: true, neverBundle: ["bun", "bun:sqlite", /^drizzle-orm/] },
-    dts: { generator: "tsgo" },
-    exports: true,
-  },
   lint: { options: { typeAware: true, typeCheck: true } },
   fmt: {},
   test: {

@@ -8,28 +8,6 @@ export default defineConfig({
     /** Its own `src`, so Stryker's sandbox tests its own mutated copy, not the tree above it. */
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  pack: {
-    /** One entry for each part of a ui component (ADR 0200 2). */
-    entry: {
-      notes: "src/notes.ts",
-      "notes/server": "src/notes.server.ts",
-      index: "src/index.ts",
-      view: "src/view.tsx",
-      contract: "src/contract.ts",
-      inspect: "src/inspect.ts",
-      testing: "src/testing.ts",
-    },
-    deps: { resolveDepSubpath: true },
-    dts: { generator: "tsgo" },
-    /** The stylesheet ships as written: no build step, no layer (ADR 0200 8). */
-    copy: [{ from: "src/style.css", to: "dist" }],
-    exports: {
-      customExports(exports) {
-        exports["./style.css"] = "./dist/style.css";
-        return exports;
-      },
-    },
-  },
   lint: {
     options: { typeAware: true, typeCheck: true },
     /** The gates `tinker check` needs at error before it can say OK. */

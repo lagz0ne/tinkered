@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "build": "vp pack",
+    "build": "tsdown",
     "test": "vp test",
     "check": "vp check",
     "generate": "node scripts/generate.mjs",
@@ -28,6 +28,7 @@
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "catalog:",
+    "tsdown": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"

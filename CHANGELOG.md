@@ -11,6 +11,11 @@ They move to one version together.
 
 ## Unreleased
 
+- The packages are built by tsdown on
+  Rolldown 1.2.11, not by Vite+ (ADR 0217).
+  The JavaScript you install is the same,
+  byte for byte. The `.d.mts` files now come
+  from TypeScript 7.1.2. Nothing to change.
 - `close()` resolves after a resource cycle
   when you resolve two of its members.
   A reads B and B reads A: each resolve throws

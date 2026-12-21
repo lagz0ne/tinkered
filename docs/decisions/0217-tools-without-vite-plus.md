@@ -1,0 +1,84 @@
+# 0217 Tools without Vite+
+
+Accepted by Duke on 2026-12-21
+(15:10 UTC, "Yes, the full move").
+Replaces: `vp` as the one CLI (CLAUDE.md,
+"Toolchain: Vite+").
+
+## The need
+
+TypeScript 7.1 needs a newer dts plugin.
+Vite+ 1.0 ships rolldown-plugin-dts 0.28.6:
+it finds TypeScript Go only at "7.0".
+
+Vite+ 1.11 brings the new plugin, and with it
+a new Rolldown, oxc minifier, Vitest, oxlint
+and oxfmt, all at once.
+
+The new oxc minifier inlines Core's hot
+helpers (`openRun`, `freshEntry` and more).
+V8 then stops inlining others.
+The bench on the box, N=61:
+
+- opres +24%;
+- create +6%;
+- inline +3%;
+- run +2%.
+
+oxc has no setting to stop it.
+Core built by `Bun.build` was slower too:
+run +6%, op +4%, inline +16%.
+
+## Precedent
+
+- Vite+ is a wrapper: `vp pack` is tsdown on
+  Rolldown, `vp test` is Vitest, `vp lint` is
+  oxlint, `vp fmt` is oxfmt.
+- Each tool ships on its own. A project pins
+  each one, as with any npm dependency.
+- terser has `compress.inline`; oxc does not.
+  So the minifier version is the setting.
+
+## Decision
+
+1. Pack: tsdown 0.23.0 on Rolldown 1.2.11,
+   pinned in the catalog and in `overrides`.
+   This is the Rolldown inside Vite+ 1.0.
+2. Types: rolldown-plugin-dts 0.30.5, the
+   newest that takes Rolldown 1.2 and
+   TypeScript 7.1. TypeScript is 7.1.2.
+3. Each package keeps its pack options in
+   `tsdown.config.ts`, as they were.
+4. Type check, Node tests, format and lint
+   move to Bun 1.5 (`bun check`, `bun test`,
+   `bun fmt`, `bun lint`), each in its own
+   step.
+5. Browser tests stay on Vitest with
+   Playwright: `bun test` has no browser.
+6. The site page stays on Vite.
+7. Rolldown moves past 1.2.11 only when the
+   bench on the box says no difference.
+
+## Proof
+
+Step 1 (pack and TypeScript 7.1):
+
+- Every runtime `.mjs` of all 11 packages is
+  byte for byte the same as `vp pack` made.
+- Core: 38,089 B gzip, same chunk hashes as
+  npm 0.50.0. No bench is needed.
+- `.d.mts` now come from TypeScript 7.1.2.
+- Gates: `vp check`, every package's tests,
+  the Core dist lane (1,940), size caps.
+
+## Cost
+
+- One pin to watch: Rolldown 1.2.11.
+- The TypeScript 7.1.2 patch is gone: with
+  `typescript` and `typescript-api` on one
+  version, the second `tsc` bin is harmless.
+- `vp run` puts its own `tsdown` first on
+  PATH. So build steps run with
+  `pnpm -r run build`, not `vp run`.
+- Core's `tsconfig.json` allows `.ts` import
+  paths: Node loads `tsdown.config.ts` itself.

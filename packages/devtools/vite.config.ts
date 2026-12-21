@@ -8,12 +8,6 @@ export default defineConfig({
     /** Its own `src`, so Stryker's sandbox tests its own mutated copy, not the tree above it. */
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  pack: {
-    dts: {
-      generator: "tsgo",
-    },
-    exports: true,
-  },
   lint: {
     options: {
       typeAware: true,

@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "vp pack && node dist/server.mjs",
+    "start": "tsdown && node dist/server.mjs",
     "dev": "vp run start",
-    "build": "vp pack",
+    "build": "tsdown",
     "check": "vp check",
     "check:tinker": "tinker check",
     "graph": "tinker graph --write",
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@tinkered/cli": "workspace:*",
     "@types/node": "^26.1.1",
+    "tsdown": "catalog:",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
     "vite-plus": "1.0.0"
   },

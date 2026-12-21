@@ -29,13 +29,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
-    "size": "vp pack && node ../../scripts/check-size.mjs 10240",
-    "dev": "vp pack --watch",
+    "build": "tsdown",
+    "size": "tsdown && node ../../scripts/check-size.mjs 10240",
+    "dev": "tsdown --watch",
     "test": "vp test",
     "mutate": "stryker run",
     "check": "vp check",
-    "prepublishOnly": "vp run build"
+    "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
     "@tinkered/core": "workspace:*"
@@ -51,6 +51,7 @@
     "playwright": "1.55.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "tsdown": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",

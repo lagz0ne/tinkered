@@ -209,7 +209,7 @@ test-only API.
 Tests import `@tinkered/core` from its **built** `dist`, so build core first. From the workspace root:
 
 ```bash
-vp run core#build
+pnpm --filter @tinkered/core run build
 vp run -r test
 ```
 

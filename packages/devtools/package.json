@@ -25,19 +25,20 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
-    "size": "vp pack && node ../../scripts/check-size.mjs 2160",
-    "dev": "vp pack --watch",
+    "build": "tsdown",
+    "size": "tsdown && node ../../scripts/check-size.mjs 2160",
+    "dev": "tsdown --watch",
     "test": "vp test",
     "mutate": "stryker run",
     "check": "vp check",
-    "prepublishOnly": "vp run build"
+    "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
     "@tinkered/core": "workspace:*",
     "@types/node": "^26.1.1",
+    "tsdown": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   },
