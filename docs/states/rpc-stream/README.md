@@ -257,8 +257,8 @@ Run:
 
 ```sh
 cd packages/core
-vp test tests/rpc-lifecycle.test.ts
-vp test tests/statechart/rpc-stream-paths.test.ts
+bun test tests/rpc-lifecycle.test.ts
+bun test tests/statechart/rpc-stream-paths.test.ts
 ```
 
 ## What the spec leaves out

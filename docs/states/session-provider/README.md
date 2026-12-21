@@ -175,7 +175,7 @@ Run it:
 
 ```sh
 cd packages/react
-vp test --project browser \
+pnpm exec vitest run --project browser \
   tests/statechart/session-provider-loop.test.tsx
 ```
 

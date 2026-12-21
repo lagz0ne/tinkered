@@ -252,7 +252,7 @@ Run:
 
 ```sh
 cd packages/core
-vp test tests/statechart/scope-life-paths.test.ts
+bun test tests/statechart/scope-life-paths.test.ts
 ```
 
 ## What the spec leaves out

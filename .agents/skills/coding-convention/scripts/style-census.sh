@@ -111,18 +111,18 @@ for my $file (@ARGV) {
 '
 
 # T04: a test may import its own package's entries. `@/<name>` passes when `src/<name>.ts` is a
-# `pack.entry` in the nearest vite.config.ts above the test.
+# `entry` in the nearest tsdown.config.ts above the test.
 drop_entry_imports() {
   local hit file name root
   while IFS= read -r hit; do
     file=${hit%%:*}
     name=$(grep -oP 'from "@/\K[^"/]+(?=")' <<< "${hit#*:*:}" || true)
     root=$(dirname "$file")
-    while [[ "$root" != "." && "$root" != "/" && ! -f "$root/vite.config.ts" ]]; do
+    while [[ "$root" != "." && "$root" != "/" && ! -f "$root/tsdown.config.ts" ]]; do
       root=$(dirname "$root")
     done
-    if [[ -n "$name" && -f "$root/vite.config.ts" ]] \
-      && grep -q "\"src/$name.ts\"" "$root/vite.config.ts"; then
+    if [[ -n "$name" && -f "$root/tsdown.config.ts" ]] \
+      && grep -q "\"src/$name.ts\"" "$root/tsdown.config.ts"; then
       continue
     fi
     printf '%s\n' "$hit"

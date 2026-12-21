@@ -208,7 +208,7 @@ Run:
 
 ```sh
 cd packages/core
-vp test \
+bun test \
   tests/statechart/run-life-paths.test.ts
 ```
 

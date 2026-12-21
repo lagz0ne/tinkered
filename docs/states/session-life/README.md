@@ -305,7 +305,7 @@ Run:
 
 ```sh
 cd packages/core
-vp test \
+bun test \
   tests/statechart/session-life-paths.test.ts
 ```
 

@@ -219,7 +219,7 @@ Run it:
 
 ```sh
 cd packages/bun
-bun --bun vp test \
+bun test \
   tests/statechart-rpc-call.test.ts
 ```
 

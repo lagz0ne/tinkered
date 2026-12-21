@@ -1,6 +1,6 @@
 /** "No rule yet" cases from statechart/core3. Each test pins TODAY's behavior and passes.
  * No ADR decides these; Duke picks. */
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { capsule, createScope, operation, type Scope } from "@/index";
 

@@ -609,7 +609,7 @@ Once moved, run:
 
 ```sh
 cd packages/core
-vp test tests/statechart/remote-part-paths.test.ts \
+bun test tests/statechart/remote-part-paths.test.ts \
   tests/statechart/key-stream-paths.test.ts
 ```
 
