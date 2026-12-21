@@ -219,8 +219,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Formally verify Core with tla-ts").
   The fix: the hold callback of `buildTrackedResource` unlinks the late instance as `released` when the build is no longer the current one, and clears it from the record. 4 lines of code, the form the Codex agent ran through its attack tests in round 3. A release does the same to an instance that exists.
   Size: +29 B. No-rpc 24,784 B, rpc 35,611 B. Both caps moved to those numbers (Duke, 2026-12-21 12:38 UTC card: "Raise caps by 29 B").
-  Next: Duke's go for main. No fourth Codex round: its agent could not start a command in its sandbox on the box.
-  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `vp check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; the size check passes at both caps; 2,000 random graphs with releases from inside factories close on the final code, and none ends a dependency early; the resource-life code model shows 0 breaks. Not run: the bench queue.
+  Next: the green `mutation` run on main, then Done (Duke's go for main: 2026-12-21 23:42 UTC). No fourth Codex round: its agent could not start a command in its sandbox on the box.
+  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `vp check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; the size check passes at both caps; 2,000 random graphs with releases from inside factories close on the final code, and none ends a dependency early; the resource-life code model shows 0 breaks. Bench queue, main against the fix: `lifecycle` and `taggedres` (61 pairs each) and a case made only of the changed line say no difference we can see; the five fast-code lanes pass on Node 26.13.1.
 
 ## Blocked
 
