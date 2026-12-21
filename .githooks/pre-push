@@ -8,3 +8,7 @@ PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
 pnpm -r run build
 pnpm run check
 pnpm -r run test
+pnpm --filter site run typecheck
+pnpm --filter site run check:plain
+pnpm --filter site run check:style
+node --test packages/cli/tests/cell-write.node-test.mjs packages/entry/tests/page.node-test.mjs

@@ -3,6 +3,8 @@
   // Markdown fences keep the line breaks we wrote (docs/writing-style.md, 60-char rule).
   "embeddedLanguageFormatting": "off",
   "sortImports": true,
+  // The site has its own import groups: its `check:style` formats it.
+  "ignorePatterns": ["apps/site/**"],
   // Trial fixtures keep the import order their runs recorded.
   "overrides": [
     {

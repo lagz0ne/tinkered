@@ -4,8 +4,9 @@ import { createScope } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { guide } from "@/guide";
 import { telemetry } from "~/components/telemetry/index.server";
+
+import { guide } from "@/guide";
 
 type Server = typeof import("../cmds/server");
 

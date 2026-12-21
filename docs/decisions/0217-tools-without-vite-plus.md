@@ -104,8 +104,15 @@ Step 3 (format, lint, types):
 - `bun fmt` indents a list line that starts
   inside a code span. 38 `.md` files change;
   they show the same.
-- The site and the examples keep their own
-  `vp check` too.
+- The site keeps its own config. `vp check`
+  there had always read the root config, so
+  the site's stricter one never ran. With the
+  root config gone it ran, and CI went red:
+  4 files in another import order, and the
+  one cast that `gaps.md` lists. Now
+  `check:style` is the format alone, and
+  `tinker check` runs the lint: it knows the
+  gaps. The push hook runs both.
 - Found on the way: with TypeScript 7.1,
   Intent skipped the skill examples (it reads
   the 7.0 API paths). `@typescript/typescript6`
