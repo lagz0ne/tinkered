@@ -112,6 +112,30 @@ Step 3 (format, lint, types):
   beside it, as Intent says, brings the check
   back. A planted type error fails it.
 
+Step 2, finished later: its commit moved the
+runners but left 260 test files on
+`vite-plus/test`. A later commit moved them to
+`vitest`; the gates of step 4 ran on it.
+
+Step 4 (the rest):
+
+- Git hooks: plain `core.hooksPath
+  .githooks`, set by `pnpm install`, as
+  husky does. No `vp config`.
+- `pnpm pack` in place of `vp pm pack`: the
+  same tarball, file for file (core).
+- No `vite-plus` in the root or in core, bun,
+  entry, devtools, react, ui, blueprint,
+  flight-trial. The root `vite.config.ts` is
+  gone.
+- Stryker keeps each package's runner (Vitest
+  for core, cli, react, devtools; command for
+  ui; bun for bun and entry). Dry runs pass:
+  core 1,695, react 178, cli 434, devtools 24.
+- Gates: `pnpm run check` (96 warnings, 0
+  errors), `pnpm -r run test` (14 packages),
+  the Core dist lane (1,940), prose, skills.
+
 ## Cost
 
 - One pin to watch: Rolldown 1.2.11.

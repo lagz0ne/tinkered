@@ -1,3 +1,7 @@
+#!/bin/sh
+# Plain git hook (core.hooksPath, set by `pnpm install`; ADR 0217).
+set -e
+PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
 # A new worktree checks out from the null commit ($1 is all zeros): set it up once.
 # A branch switch in an existing tree does nothing. TINKER_SETUP=0 skips it.
 # The script comes from beside this hook, so a tree at an older commit is set up too.

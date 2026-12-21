@@ -88,7 +88,7 @@ export function exportExample(name, destination) {
   const overrides = { "vite@*": manifest.devDependencies.vite };
   for (const dependency of names) {
     const filename = `${dependency.replace("@", "").replace("/", "-")}.tgz`;
-    execFileSync("vp", ["pm", "pack", "--out", join(vendor, filename)], {
+    execFileSync("pnpm", ["pack", "--out", join(vendor, filename)], {
       cwd: libraries.get(dependency),
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -120,12 +120,12 @@ export function exportExample(name, destination) {
 if (import.meta.main) {
   const args = process.argv.slice(2).filter((argument) => argument !== "--");
   if (args.length !== 2) {
-    console.error("Usage: vp run example:export -- core /tmp/tinker-core");
+    console.error("Usage: pnpm run example:export core /tmp/tinker-core");
     process.exitCode = 1;
   } else {
     const folder = exportExample(args[0], args[1]);
     const command = readPackage(folder).scripts.start === undefined ? "dev" : "start";
     console.log(`Exported ${args[0]} to ${folder}`);
-    console.log(`cd ${folder}\nvp install\nvp run check\nvp run test\nvp run ${command}`);
+    console.log(`cd ${folder}\npnpm install\nvp run check\nvp run test\nvp run ${command}`);
   }
 }

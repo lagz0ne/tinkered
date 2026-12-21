@@ -16,6 +16,14 @@ They move to one version together.
   The JavaScript you install is the same,
   byte for byte. The `.d.mts` files now come
   from TypeScript 7.1.2. Nothing to change.
+- Contributors: the repo no longer runs on
+  `vp` (ADR 0217); the site and the examples
+  keep Vite+. After a pull:
+  1. `pnpm install` (it also moves the git
+     hooks to `.githooks/`);
+  2. `pnpm -r run build`;
+  3. `pnpm run check`, then
+     `pnpm -r run test`.
 - `close()` resolves after a resource cycle
   when you resolve two of its members.
   A reads B and B reads A: each resolve throws

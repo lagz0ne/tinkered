@@ -33,7 +33,7 @@ try {
   for (const name of releasePackages) {
     const source = join(root, "packages", name);
     const current = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
-    run("vp", ["pm", "pack", "--pack-destination", packDir], source);
+    run("pnpm", ["pack", "--pack-destination", packDir], source);
 
     const unpacked = join(scratch, name);
     await mkdir(unpacked);

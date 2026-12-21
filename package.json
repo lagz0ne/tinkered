@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "vp config --no-agent",
+    "prepare": "git config core.hooksPath .githooks",
     "ready": "pnpm run check && pnpm -r run test && pnpm -r run mutate && pnpm -r run build",
     "build": "pnpm -r run build",
     "check": "bun fmt --no-script --check && bun lint --no-script --type-aware --type-check",
@@ -15,7 +15,7 @@
     "skills": "intent validate && node scripts/skill-rules.mjs",
     "example:export": "node scripts/export-example.mjs",
     "example:check": "node scripts/check-examples.mjs",
-    "dev": "vp run site#dev",
+    "dev": "pnpm --filter site run dev",
     "lazy": "node scripts/check-lazy-modules.mjs --prove && node scripts/check-lazy-modules.mjs examples/core examples/react packages/react/src"
   },
   "devDependencies": {
@@ -34,7 +34,7 @@
     "typescript": "catalog:",
     "typescript-api": "npm:typescript@5.9.3",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
+    "vitest": "catalog:",
     "zod": "catalog:",
     "zustand": "catalog:"
   },

@@ -28,7 +28,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
-  Verify: the test passes, and fails when `batch` runs its work with no round; `vp check` and the React tests green.
+  Verify: the test passes, and fails when `batch` runs its work with no round; `pnpm run check` and the React tests green.
 
 - **site/telemetry-loop-error** — from the review of `site/telemetry-window` (#136, ADR 0206). The reviewer read these four points in the code. No run has shown one.
   One: nothing handles an error a send loop throws. Main had the same shape before. Only a browser with no `AbortSignal.any` can throw there. After such a throw the queue still counts the batch as held.
@@ -37,17 +37,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Four: no test covers the byte half of the full-batch trigger.
   Owner: none yet.
   Next: a red test for the loop error first. Then one test for each other point, or a line that says why not.
-  Verify: each point has a test that was red before its fix, or a reason on the card. `vp check` and the site tests green.
+  Verify: each point has a test that was red before its fix, or a reason on the card. `pnpm run check` and the site tests green.
 
 - **cli/fix-text-order** — From the reviews of `cli/closure-pass`. `fixOf` picks a skill section by a part of its title first. "a plain function" is a part of the adapter finding's words, so only the order of the sections keeps the adapter's fix right. Pick by the code in backticks first, then by the title.
   Owner: none yet.
   Next: a brief. The change moves the pick for every rule, so list each rule's fix before and after.
-  Verify: red without the change: with the two sections swapped, the adapter finding still prints the adapter's fix. `vp check`, `vp run skills` and the cli tests green.
+  Verify: red without the change: with the two sections swapped, the adapter finding still prints the adapter's fix. `pnpm run check`, `pnpm run skills` and the cli tests green.
 
 - **cli/pins-stryker-input** — ADR 0174. `tinker pins --json` adds `ops`: each changed op with `path`, `start`, `end` (its `run` body lines), `files` (traced files that reached it) and the shared `untraced` list. No new flag.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: after cli/tinker-pins lands.
-  Verify: on the lab fixture, `--since HEAD` after editing `dispatch.sendOne` lists one op with its body range and `tests/dispatch.test.ts`; Stryker with that range and the ADR 0174 mutator list runs on it; `vp check` and cli tests green.
+  Verify: on the lab fixture, `--since HEAD` after editing `dispatch.sendOne` lists one op with its body range and `tests/dispatch.test.ts`; Stryker with that range and the ADR 0174 mutator list runs on it; `pnpm run check` and cli tests green.
 
 - **tools/blueprint-mutation-lane** — found on `repo/mutation-in-ci`. `stryker run` in `tools/blueprint` stops in its dry run: "No tests were executed" (Vitest `related` finds no test for the mutated files). With `vitest.related: false`, one test fails under Stryker: "verify on the golden pair with no key prints zero findings" (`expected 1 to be +0`). Seen on main `721be1a0`. The lane is out of `mutation.yml` until this card is done.
   Verify: the lane's dry run passes; the lane clears 85; it is back in the `mutation.yml` matrix.
@@ -57,10 +57,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **core/paged-read** — GitHub #116, ADR 0195 (accepted 2026-12-09). A window whose `load` answers a page (`{ rows, next, more, total? }`) is a paged read: one list over its loaded pages, `board.more` for the next page, `page` on `board.status(read)`, and a reload of the loaded pages in order on a trigger. Core adds only `after` to `load`'s input.
   Next: measure both entries first. The rpc entry has 416 B of room (35097 of 35513 B) and the no-rpc entry 489 B (24195 of 24684 B). A need for more stops the card as Blocked, with the exact size.
-  Verify: one test per ADR 0195 decision 1 to 8, at the public seam, red without its code; `vp check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, both sizes on the card.
+  Verify: one test per ADR 0195 decision 1 to 8, at the public seam, red without its code; `pnpm run check` and the Core, React, bun and site tests green; `check-core-entries` within both caps, both sizes on the card.
 
 - **skills/paged-read** — ADR 0195. After core/paged-read lands. `core/data` and `core/performance` name `order`, `size`, `after` and the page answer; the Core README's keyed remote data rules gain the paged read; the changelog says it. The glossary rows (page, cursor) are in.
-  Verify: `vp run skills` and `vp run prose` pass; the skill's plain fence is a whole example.
+  Verify: `pnpm run skills` and `pnpm run prose` pass; the skill's plain fence is a whole example.
 
 - **cli/apps** — The template first: the cast-free board and todo pages with a `switch` per answer (project files `sure-right/union-cast-gate.diff`), the base config on `src/**`, scripts on `tinker`. Then Hedl (cast gate, 62 findings as gap rows) and acountee. Last, the site's `src/play/starter/**` (31 casts) leaves its gate exception. Needs 0.26.0 on npm.
   Verify: `tinker check: OK` in the template; its browser and server tests pass; Hedl's gap counts only go down.
@@ -69,7 +69,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: a planted case per rule prints its rule id and `read: <skill>`.
 
 - **skills/bun** — `@tinkered/bun` has no skill: `serve`, `ws`, `/client`, `/sql`, `/sqlite`.
-  Verify: `vp run skills` passes with a `packages/bun/skills/bun/SKILL.md`; the pack holds it.
+  Verify: `pnpm run skills` passes with a `packages/bun/skills/bun/SKILL.md`; the pack holds it.
 
 - **skills/hedl-move** — Hedl's six `.agents/skills/tinker-*` are app copies. Move what is library knowledge into the package skills; keep only Hedl's own rules in Hedl.
   Verify: Hedl's `AGENTS.md` points at the package skills; no fact is in two places.
@@ -112,7 +112,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   (1) No test has a server in another process or worker thread: 3 live mutants at `packages/cli/src/exits.ts:307` (the session check, the one-way check, the no-near-call path).
   (2) `place < own.place` at `packages/cli/src/exits.ts:312` has no test: two seeded calls in a row, the first leaves echo unread, the second reads ping; expect the echo finding.
   Next: after cli/answer-read lands.
-  Verify: each of the 4 mutants is red; `vp check` and the cli tests green.
+  Verify: each of the 4 mutants is red; `pnpm run check` and the cli tests green.
 
 - **eval/paired-conditions** — From the Hono v5 read (2026-12-09). Hono runs each agent aid with and without it, 5 to 15 runs a cell, and logs each CLI change against a run (`honojs/agent-dx`, the "Practical" suite; `honojs/cli` `docs/agent-dx-log.md`). Ours is not paired: ADR 0156 says the goal "is not measured", and `docs/roadmap/writer-trial/REPORT.md` says no group ran without Jev. So we do not know what `tinker check` and the skills each add.
   The suite: 3 change requests on the template (`lagz0ne/tinker-app`), graded by hidden checks, in 3 conditions that differ only in the named files.
@@ -126,19 +126,19 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: one results file with 45 rows, one per run, each with every field above; the three start trees differ only in the named files (the diff is on the card) and share one task text and one checker hash; in each condition's setup the golden app passes the hidden checks and a planted-bug app fails them; a report gives, for the check and for the skills, one of "helps", "costs" or "no difference we can see", with the pass counts and the median tokens beside it; the first entry of a dated log (Experiment, Findings, Change) is in the track's `PROGRESS.md`. A capped or crashed run counts as failed, never dropped.
 
 - **core/async-dep-words** — Core feedback "Async deps force an async body", second asker 2026-12-11. A sync body over an async dep fails with TS2322 or TS2769 ("Property 'then' is missing"), and the words do not name the async dep. The error says which dep is async and that the body must be `async`. Types only: no runtime change, 0 B.
-  Verify: a type test where the error text names the dep; `vp check` and the Core tests green; both entry sizes unchanged.
+  Verify: a type test where the error text names the dep; `pnpm run check` and the Core tests green; both entry sizes unchanged.
 
 ## Doing
 
 - **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
   Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
   Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.
-  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `vp check` and the Core and React tests green; both caps raised to the measured size.
+  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `pnpm run check` and the Core and React tests green; both caps raised to the measured size.
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
-  Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `vp check` and the cli tests green.
+  Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
 ## Review
 
@@ -146,7 +146,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
   Next: land.
-  Verify: `tests/content-mapper.test.ts` 4/4, 3 red on main, the graph test red without the API option; cli tests 436/436; `vp check` and `vp run prose` green.
+  Verify: `tests/content-mapper.test.ts` 4/4, 3 red on main, the graph test red without the API option; cli tests 436/436; `pnpm run check` and `pnpm run prose` green.
 
 - **repo/public-build** — Run the public build on GitHub.
   Owner is core-react-review.
@@ -220,7 +220,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   The fix: the hold callback of `buildTrackedResource` unlinks the late instance as `released` when the build is no longer the current one, and clears it from the record. 4 lines of code, the form the Codex agent ran through its attack tests in round 3. A release does the same to an instance that exists.
   Size: +29 B. No-rpc 24,784 B, rpc 35,611 B. Both caps moved to those numbers (Duke, 2026-12-21 12:38 UTC card: "Raise caps by 29 B").
   Next: the green `mutation` run on main, then Done (Duke's go for main: 2026-12-21 23:42 UTC). No fourth Codex round: its agent could not start a command in its sandbox on the box.
-  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `vp check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; the size check passes at both caps; 2,000 random graphs with releases from inside factories close on the final code, and none ends a dependency early; the resource-life code model shows 0 breaks. Bench queue, main against the fix: `lifecycle` and `taggedres` (61 pairs each) and a case made only of the changed line say no difference we can see; the five fast-code lanes pass on Node 26.13.1.
+  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `pnpm run check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; the size check passes at both caps; 2,000 random graphs with releases from inside factories close on the final code, and none ends a dependency early; the resource-life code model shows 0 breaks. Bench queue, main against the fix: `lifecycle` and `taggedres` (61 pairs each) and a case made only of the changed line say no difference we can see; the five fast-code lanes pass on Node 26.13.1.
 
 ## Blocked
 

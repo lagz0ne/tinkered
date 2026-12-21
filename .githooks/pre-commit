@@ -1,3 +1,7 @@
+#!/bin/sh
+# Plain git hook (core.hooksPath, set by `pnpm install`; ADR 0217).
+set -e
+PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
 # No backup stash: every worktree shares one stash list (refs/stash).
 # Without that backup, a failed task would leave a partly staged file's
 # unstaged lines only in .git/lint-staged_unstaged.patch. So refuse one.
@@ -13,7 +17,7 @@ fi
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -n "$staged" ] || exit 0
 bun fmt --no-script --staged
-bun lint --no-script --staged --type-aware --type-check --fix
+bun lint --no-script --quiet --staged --type-aware --type-check --fix
 echo "$staged" | xargs git add --
 md=$(echo "$staged" | grep -E '\.md$' || true)
 [ -z "$md" ] || echo "$md" | xargs node scripts/prose-lint.mjs

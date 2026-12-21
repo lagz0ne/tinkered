@@ -1,14 +1,14 @@
 # tinkered
 
-## Toolchain: leaving Vite+ (ADR 0217)
+## Toolchain (ADR 0217)
 
-We move off `vp` one step at a time.
+Each tool on its own, no `vp` in the repo root.
 
+- Install: `pnpm install` (it also sets the git
+  hooks: `.githooks/`).
 - Pack: `tsdown` on Rolldown 1.2.11 (pinned).
   Each package has a `tsdown.config.ts`.
-  Build with `pnpm -r run build`, never
-  `vp run ... build`: `vp run` swaps in its
-  own `tsdown`.
+  Build with `pnpm -r run build`.
 - Do not move Rolldown past 1.2.11 without a
   bench: a newer oxc minifier inlines Core's
   hot helpers and slows it (ADR 0217).
@@ -16,6 +16,7 @@ We move off `vp` one step at a time.
   `bun test` (core, bun, entry, ui, devtools,
   tools). The CLI runs on Node, and React has
   browser tests, so both use Vitest.
+  Test files import `vitest`.
 - Core's built-file lane: `vitest run --config
   vitest.dist.config.ts` (Node: the guard reads
   types through the TypeScript 7 API).
@@ -24,17 +25,19 @@ We move off `vp` one step at a time.
   --type-check` (format, lint, types).
   Configs: `.oxfmtrc.json`, `.oxlintrc.json`.
   `pnpm run fmt` writes the format.
-- Still on `vp`: the site, the examples, the
-  hook setup, the mutation runners.
-- `vp help`, `vp <command> --help`.
+- Mutation: Stryker, each package's own runner.
+- Still on Vite+, each with its own `vp`: the
+  site and the examples. They show an app's
+  setup. The CLI keeps `vite-plus`: it runs
+  `vp lint` on apps.
 
 ## Checks before you call it done
 
-- `vp install` after a pull.
+- `pnpm install` after a pull.
 - `pnpm -r run build` first: apps import the packages' built `dist`.
 - `pnpm run check` and `pnpm -r run test`.
-- `vp run prose` after editing any `.md` (it also runs on commit).
-- `vp run skills` after editing a `SKILL.md` or a public type
+- `pnpm run prose` after editing any `.md` (it also runs on commit).
+- `pnpm run skills` after editing a `SKILL.md` or a public type
   (ADR 0143). A skill's plain code fence is a whole example.
 
 ## Stay on latest main
@@ -46,7 +49,7 @@ so the gap never grows big.
   - before you start;
   - after each green commit, if main has moved;
   - before review, and again before landing.
-- Then run `vp install` and `pnpm -r run build`.
+- Then run `pnpm install` and `pnpm -r run build`.
   `scripts/worktree-sync.sh` does all of it in one step.
 - A new worktree sets itself up: a git hook installs and builds it.
   `TINKER_SETUP=0 git worktree add …` skips that.
