@@ -84,7 +84,7 @@ identity, and that was declared elsewhere.
    the user has no handle on). `askCommand` was deleted (nw/tinkerer-ask, 2026-09-24): it only used
    public frame parts. `gate()` does not pass, and goes.
 5. **An operation's input type may be declared by its slot.** `const g: Tinkerer.Gate =
-operation({ label, run })` types `ctx.input` with no parse and no cast, because the annotation
+   operation({ label, run })` types `ctx.input` with no parse and no cast, because the annotation
    flows into the generic. This is the supported way to write a unit whose input is built by a frame
    rather than parsed at an edge; it is documented in core's README so the next author does not
    reach for a cast or a builder.

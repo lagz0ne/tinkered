@@ -3,5 +3,5 @@
 # CI runs them again on main. Skip only in an emergency: --no-verify.
 set -e
 pnpm -r run build
-vp check
+pnpm run check
 pnpm -r run test

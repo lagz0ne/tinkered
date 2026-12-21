@@ -3,7 +3,7 @@ import { execSync } from "node:child_process";
 //
 // Jev is TypeSafe's evaluation model: typed probabilistic decisions in/out, no text.
 // We use it ONLY as an advisory triage — every script here always exits 0 (or 2 under
-// --strict, which is never wired into a gate). The truth stays vp check / tests / mutate /
+// --strict, which is never wired into a gate). The truth stays pnpm run check / tests / mutate /
 // SCIP / the human lead. Questions are framed as ANTI-GOALS (safety properties: "is this
 // bad thing present?") because a literal model is strong at narrow yes/no and weak at broad,
 // multi-hop, numeric, or date judgments.

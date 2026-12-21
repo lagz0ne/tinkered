@@ -38,7 +38,7 @@ its declaration.
   declared name, such as `com.acme.Move`.
   It has no second name as a string.
 - **Tinker's view line.** `view
-src/home.tsx#SignIn` names a view by its file
+  src/home.tsx#SignIn` names a view by its file
   and its name.
 
 ## Decision

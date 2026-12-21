@@ -35,7 +35,7 @@
     "dev": "tsdown --watch",
     "test": "bun test",
     "mutate": "stryker run && stryker run stryker.run.config.mjs",
-    "check": "vp check",
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check .",
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {

@@ -75,7 +75,7 @@ finding prints a rule id.
 ## Proof
 
 - The site runs the package: `no findings in 79
-files`. Its script copy and lint copy are gone.
+  files`. Its script copy and lint copy are gone.
 - On the template, with no config, the command
   prints the 16 entry functions. With the config,
   none.

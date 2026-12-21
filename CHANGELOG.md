@@ -67,7 +67,7 @@ CI and the playground run on Bun 1.5.
 Upgrade:
 
 - No step is needed. `ws.server({ path,
-services })` works as before.
+  services })` works as before.
 - To add HTTP, give the path and services
   to `http.server`, and attach the socket:
 
@@ -1908,7 +1908,7 @@ format goes to 3.
 
 - The line shape:
   `hook <capsule>#<hook> reads{} writes{}
-runs{} wraps{} uses{}`, after the view lines.
+  runs{} wraps{} uses{}`, after the view lines.
 - It names what the hook touches through Core:
   a `load` or `controller` call, a `run` or
   `settle`, each `event.is(op)`, and each
@@ -4227,11 +4227,11 @@ The three URLs:
 
 - `@tinker/bun`: `serve(main, pages)` is gone.
   - Put `serve({ port, pages, websocket,
-handlers })` first in `capsules`.
+    handlers })` first in `capsules`.
   - Call `run(main)` in the host file.
   - `main` answers its root: `createScope(...)`.
   - A handler's start returns `{ fetch,
-websocket? }`; `ws.server` does.
+    websocket? }`; `ws.server` does.
 - `@tinker/core/testing`: `testCapsule` is gone.
   Test tooling is a plain capsule in a
   `*.testing.ts` file.

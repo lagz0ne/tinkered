@@ -72,7 +72,7 @@ reaches it
 - **Read the test text for each kind.** A test
   can name a kind and not reach it.
 - **Read the last run's file** (`nyc
-check-coverage`). A stale file says OK for
+  check-coverage`). A stale file says OK for
   code that has changed.
 - **A global hook** (React DevTools). A scope is
   seen only when it lists the capsule. Nothing

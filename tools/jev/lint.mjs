@@ -149,7 +149,7 @@ console.log(
 );
 
 console.log(
-  "Advisory only — model ⚠ hits are fixed or explained, then labeled (a ~ hit: read it, no line owed); unitCouldBeModuleLevel (code) is deterministic and needs no label or calibration. vp check / tests / the lead decide.",
+  "Advisory only — model ⚠ hits are fixed or explained, then labeled (a ~ hit: read it, no line owed); unitCouldBeModuleLevel (code) is deterministic and needs no label or calibration. pnpm run check / tests / the lead decide.",
 );
 
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 2));

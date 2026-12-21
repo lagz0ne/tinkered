@@ -63,7 +63,7 @@ see if the code obeys the skill. Our checks can.
    `intent list` and `intent load`. The keyword
    `tanstack-intent` marks the package.
 3. **`intent validate` is a gate.** `vp run
-skills` runs it, and CI runs that. Each `ts`
+   skills` runs it, and CI runs that. Each `ts`
    and `tsx` fence is compiled against the
    package source.
    - A plain fence is a whole example with its

@@ -12,7 +12,7 @@ cap 10 kB gzip, no core change.
 - **SDK facts (read from the packages, 2026-09-18):** Claude Agent SDK 0.3.275 — `query({ prompt, options })`
   → `Query` (AsyncGenerator<SDKMessage>; `interrupt()`, `setPermissionMode()`, `setModel()`), options incl.
   `cwd, model, permissionMode, allowedTools, canUseTool, hooks, mcpServers, resume, abortController,
-systemPrompt, maxTurns, effort, thinking, maxBudgetUsd, includePartialMessages`; result message carries
+  systemPrompt, maxTurns, effort, thinking, maxBudgetUsd, includePartialMessages`; result message carries
   `session_id, total_cost_usd, usage, model_usage`. Codex SDK 0.155.0 — `new Codex(opts).startThread(threadOpts)`
   / `resumeThread(id)`, `thread.run(input, { signal, outputSchema })` → `Turn { finalResponse, items, usage }`,
   `thread.runStreamed()` → `ThreadEvent` (thread.started, turn.started/completed/failed, item.*, error).

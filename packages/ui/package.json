@@ -32,7 +32,7 @@
     "dev": "tsdown --watch",
     "test": "bun test",
     "mutate": "stryker run",
-    "check": "vp check"
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check ."
   },
   "dependencies": {
     "@tinkered/core": "workspace:*"

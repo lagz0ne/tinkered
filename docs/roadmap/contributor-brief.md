@@ -34,7 +34,7 @@ Read [the fast-code rules](../fast-code.md) before writing hot paths.
 - Work only in your worktree. Never push. Never `--no-verify`.
 - Never use `git stash`: every worktree shares one stash list, so another writer's stash or pop
   can take your work. Compare with main through a separate worktree or `git diff origin/main`.
-  The commit hook does not stash either: it runs `vp staged --no-stash`.
+  The commit hook does not stash either: it runs `bun fmt --staged` and `bun lint --staged`.
   It refuses a partly staged file: stage the whole file, or commit it by path.
   After a by-path commit that the hook reformatted, run `git add <file>`: the index keeps the old text.
 - Commit by explicit path after every green step. A dropped connection then
@@ -73,13 +73,13 @@ row without it is not covered. (Two lifts without this check left 47 of 60
 1. **The gate, by exit code.** One chain:
 
    ```bash
-   pnpm -r run build && vp check \
-     && vp run <pkg>#test \
+   pnpm -r run build && pnpm run check \
+     && pnpm --filter <pkg> run test \
      && <each consumer's tests>
    echo EXIT $?
    ```
 
-   `EXIT 0`, and no more `vp check` warnings than `main`.
+   `EXIT 0`, and no more `pnpm run check` warnings than `main`.
 
 2. **Jev.** Advisory: it points, it never blocks.
 

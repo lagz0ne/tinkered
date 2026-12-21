@@ -89,6 +89,29 @@ Step 2 (tests):
   `tinker check` reads (its lint stage runs
   `vp lint`).
 
+Step 3 (format, lint, types):
+
+- `pnpm run check` = `bun fmt --check` plus
+  `bun lint --type-aware --type-check`.
+- Configs move out of `vite.config.ts` into
+  `.oxfmtrc.json` and `.oxlintrc.json`. The
+  tinker rules still load as a JS plugin.
+- Same findings as `vp check`: 96 warnings,
+  0 errors. A planted type error and a
+  planted blank-line break fail both.
+- The repo lints in 2 s (`vp check`: about
+  8 s for the format pass alone).
+- `bun fmt` indents a list line that starts
+  inside a code span. 38 `.md` files change;
+  they show the same.
+- The site and the examples keep their own
+  `vp check` too.
+- Found on the way: with TypeScript 7.1,
+  Intent skipped the skill examples (it reads
+  the 7.0 API paths). `@typescript/typescript6`
+  beside it, as Intent says, brings the check
+  back. A planted type error fails it.
+
 ## Cost
 
 - One pin to watch: Rolldown 1.2.11.
@@ -100,6 +123,10 @@ Step 2 (tests):
   `pnpm -r run build`, not `vp run`.
 - Core's `tsconfig.json` allows `.ts` import
   paths: Node loads `tsdown.config.ts` itself.
+- `bun lint` lacks two oxlint rules that
+  found nothing here:
+  `no-meaningless-void-operator`,
+  `no-unused-private-class-members`.
 - Core's `bun test` preloads a plugin that maps
   `@tinkered/core` to its own source, as the
   Vitest alias did, so the backend kit runs

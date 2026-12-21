@@ -231,7 +231,7 @@ One line per ticket: tag — sha — tests — size (B gzip) — mutation — no
   `verify` with the five plain checks, the golden
   pair `packages/blueprint/blueprint.yaml` (11 nodes,
   `verify` prints `ok: 11 nodes, 11 units,
-0 findings`; real `check` on it: 10 `~` lines).
+  0 findings`; real `check` on it: 10 `~` lines).
   Lead: the golden-pair test finds the pair through
   the repo root — under Stryker the sandbox's `src`
   is instrumented, so `readUnits` saw no labels and

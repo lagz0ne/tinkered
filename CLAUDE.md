@@ -17,17 +17,22 @@ We move off `vp` one step at a time.
   tools). The CLI runs on Node, and React has
   browser tests, so both use Vitest.
 - Core's built-file lane: `vitest run --config
-vitest.dist.config.ts` (Node: the guard reads
+  vitest.dist.config.ts` (Node: the guard reads
   types through the TypeScript 7 API).
-- Still on `vp` until their step lands: lint,
-  format, check, the site, the examples.
+- Check: `pnpm run check` runs `bun fmt
+  --check` and `bun lint --type-aware
+  --type-check` (format, lint, types).
+  Configs: `.oxfmtrc.json`, `.oxlintrc.json`.
+  `pnpm run fmt` writes the format.
+- Still on `vp`: the site, the examples, the
+  hook setup, the mutation runners.
 - `vp help`, `vp <command> --help`.
 
 ## Checks before you call it done
 
 - `vp install` after a pull.
 - `pnpm -r run build` first: apps import the packages' built `dist`.
-- `vp check` and `pnpm -r run test`.
+- `pnpm run check` and `pnpm -r run test`.
 - `vp run prose` after editing any `.md` (it also runs on commit).
 - `vp run skills` after editing a `SKILL.md` or a public type
   (ADR 0143). A skill's plain code fence is a whole example.
@@ -129,7 +134,7 @@ scripts/scip.sh refs 'Handle#\w+:run\(\)\.$'
 
 When a public symbol changes across packages, the lead writes an impact block
 before the code and checks `refs` at review (ADR 0065). Inside one package,
-`vp check` and the tests are enough.
+`pnpm run check` and the tests are enough.
 
 ## The board: `TODO.md`
 
@@ -140,7 +145,7 @@ lanes. The rules:
 2. **One Doing card per lead.** Name the owner.
 3. **Saved is not done.** Saved work waits in Review.
 4. **Done needs proof you saw:**
-   - code: `vp check` and the right tests green; for `core`, also
+   - code: `pnpm run check` and the right tests green; for `core`, also
      `scripts/ticket.sh`;
    - a size or speed claim: `pnpm validate`; timing via
      `N=61 bench/queued.sh` (or more), never a bare `ab.sh`;

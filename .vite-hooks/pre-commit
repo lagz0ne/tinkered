@@ -8,4 +8,12 @@ if [ -n "$partly" ]; then
   echo "Stage the whole file (git add <file>) or commit it by path (git commit -- <file>)."
   exit 1
 fi
-vp staged --no-stash
+# Format, lint and type check what is staged, on Bun (ADR 0217); then the prose rules.
+# The guard above makes each staged file whole, so a fixed file is staged again as it is.
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+bun fmt --no-script --staged
+bun lint --no-script --staged --type-aware --type-check --fix
+echo "$staged" | xargs git add --
+md=$(echo "$staged" | grep -E '\.md$' || true)
+[ -z "$md" ] || echo "$md" | xargs node scripts/prose-lint.mjs

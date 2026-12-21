@@ -28,7 +28,7 @@ both kinds through one hook shape would misrepresent core's own semantics.
   gate rebuilds core first.
 - **`useResolve(op, options?)` is imperative, never suspends.** It is shaped like react-query's
   `useMutation`: `{ status, data, error, variables, isIdle, isPending, isSuccess, isError, resolve,
-resolveAsync, reset }`. `resolve(input)` fires and forgets from an event handler (the outcome lands in
+  resolveAsync, reset }`. `resolve(input)` fires and forgets from an event handler (the outcome lands in
   state, `variables` is the call); `resolveAsync(input)` also returns the value or rejects, for a handler
   that needs the result; `options.onSuccess/onError/onSettled` fire per run. Errors stay in `error` and do
   **not** throw to an error boundary. (Amended 2026-09-16: was `{ resolve, status, data, error, reset }`

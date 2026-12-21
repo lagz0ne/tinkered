@@ -79,7 +79,7 @@ middleware, and the view's subscriptions are per cell, so "projection" needs no 
   hid this by reloading every time.
 - **`isEqual` can express "my own echo".** A controlled editor re-renders on its own keystroke because
   the content it wrote comes back through the cell. `(prev, next) => prev === next || next ===
-lastEmitted` makes that a non-change while a reset or a tab switch still swaps the document. The
+  lastEmitted` makes that a non-change while a reset or a tab switch still swaps the document. The
   keystroke echo was the last "unhealthy" re-render, and it fell to the hook's existing surface.
 - **Tree-shaking is a dedupe too.** An appended unused `export` compiled to the identical bundle; the
   test had to add a side-effecting statement to force a reload. The headless suite is only honest when
@@ -87,7 +87,7 @@ lastEmitted` makes that a non-change while a reset or a tab switch still swaps t
 - **Hydrate before the first paint, from the root.** A resource that writes cells during a React
   render would notify subscribers mid-render. Resolving `persistence` in `main.tsx` before
   `createRoot` sidesteps the whole class of "setState during render" problems; `ScopeProvider
-create` (built in an effect, StrictMode-safe) is the right tool only when nothing must run before
+  create` (built in an effect, StrictMode-safe) is the right tool only when nothing must run before
   paint.
 - **A resource's frame handle must be the last thing mounted before it is used.** Both the `useState`
   control row in the benchmark and the game's engine capture something from "the latest mount";

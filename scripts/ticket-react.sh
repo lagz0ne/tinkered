@@ -20,8 +20,8 @@ NN="${1:?usage: scripts/ticket-react.sh <NN> \"<title>\"}"
 TITLE="${2:?usage: scripts/ticket-react.sh <NN> \"<title>\"}"
 TAG="react/r${NN}"
 
-echo "== gate ${TAG}: vp check =="
-vp check
+echo "== gate ${TAG}: pnpm run check (format, lint, types) =="
+pnpm run check
 echo "== gate ${TAG}: build core dist (react tests load @tinkered/core from dist) =="
 pnpm --filter @tinkered/core run build
 echo "== gate ${TAG}: pnpm -r run test =="

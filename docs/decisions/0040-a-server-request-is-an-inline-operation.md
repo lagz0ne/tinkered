@@ -52,7 +52,7 @@ session.run({ label: "GET /users/:id", depends: { op }, run })
 ## Consequences
 
 - **core/t28 (same day):** an operation's `parse` failure is now `DataValidationFailed { label,
-cause }` — the same registry error a data or tag parse raises — instead of the raw throw. The
+  cause }` — the same registry error a data or tag parse raises — instead of the raw throw. The
   400 mapping needs no knowledge of the parser; the raw error stays reachable as `cause`.
 - **Cancellation (as landed in hono/t02):** a cancelled request is logged with `status: 499` and
   the error is then rethrown, because Hono ends an aborted request itself (`app.request` rejects);

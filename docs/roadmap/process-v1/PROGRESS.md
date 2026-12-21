@@ -118,7 +118,7 @@ One line per ticket: tag — sha — tests — size (B gzip) — mutation — no
   `stopping` cell or its signal. Real stdio session
   (initialize, tools/list, EOF) exits 0; SIGINT
   exits 0. Usage text is now `usage: <name>
-<command>` with descriptions — one assertion
+  <command>` with descriptions — one assertion
   moved.
 - **process/t04 + t05** — see the landing sha —
   tinkerer 51 tests, process 23 — lead-built.

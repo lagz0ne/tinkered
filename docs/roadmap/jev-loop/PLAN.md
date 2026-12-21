@@ -421,7 +421,7 @@ convention and the floor did not collide on http.
 Five tooled cards in a day, zero fix rounds. Findings the writers handed back (all recorded as labels or below):
 
 - **`promises.mjs` bugs:** `chunksOf` drops README lines under 40 chars, so a short exact line (`A cascade re-runs no
-operation.`) reads as a gap; the pick question crashed twice with "did not select a highest-probability option"
+  operation.`) reads as a gap; the pick question crashed twice with "did not select a highest-probability option"
   (a tie — needs a fallback to `none` at low confidence). Both are tool fixes, card `jev/promises-fixes`.
 - **Test-title bugs found by writing promises:** titles that say what does not happen, "still"/"as before" titles,
   a title naming internals (`the settlement reducer handles a primitive body cause`), one vacuous assertion

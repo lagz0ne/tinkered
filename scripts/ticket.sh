@@ -46,8 +46,8 @@ node tools/jev/review.mjs HEAD || true
 # boolean per discrepancy. NEVER blocks (|| true) — advisory only, like review.mjs.
 node tools/jev/impact.mjs "${TAG}" || true
 
-echo "== gate ${TAG}: vp check =="
-vp check
+echo "== gate ${TAG}: pnpm run check (format, lint, types) =="
+pnpm run check
 echo "== gate ${TAG}: pnpm -r run test =="
 pnpm -r run test
 # core/size-build: the build renames Core's private fields, so Core's tests also run on the

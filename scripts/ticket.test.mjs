@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-// A stub that stands for both `vp` and `pnpm` and logs each call. It resolves names as they
+// A stub that stands for `pnpm` and logs each call. It resolves names as they
 // do, for the fixture's packages (core, react):
 //   name#task with an unknown name runs nothing and exits 0;
 //   -F or --filter with an unknown name exits 1 only with --fail-if-no-match.
@@ -71,7 +71,7 @@ function fixture() {
   copyFileSync(join(import.meta.dirname, "ticket.sh"), join(dir, "scripts", "ticket.sh"));
 
   mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
-  for (const name of ["vp", "pnpm"]) {
+  for (const name of ["pnpm"]) {
     const stub = join(dir, "node_modules", ".bin", name);
     writeFileSync(stub, fakeVp);
     chmodSync(stub, 0o755);

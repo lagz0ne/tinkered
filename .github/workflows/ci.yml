@@ -51,8 +51,8 @@ jobs:
       - name: Hot names at V8 slot 255 or lower
         run: node scripts/check-slots.mjs
 
-      - name: Check
-        run: vp check
+      - name: Check (format, lint, types on Bun)
+        run: pnpm run check
 
       - name: Test
         run: pnpm -r run test

@@ -2,14 +2,12 @@
 // (timing) run separately via `bench` in a sandbox; heap is a memory delta and runs here.
 import { execSync } from "node:child_process";
 
-// `pnpm validate` puts the workspace's own `vp` on PATH, on the box and in CI. Package scripts
-// run through pnpm: `vp run` puts its own `tsdown` first on PATH (ADR 0217).
-const VP = "vp";
+// Package scripts run through pnpm: `vp run` puts its own `tsdown` first on PATH (ADR 0217).
 const run = (pkg, script) => `pnpm --filter ${pkg} run ${script}`;
 const strip = "node --experimental-strip-types";
 
 const lanes = [
-  ["lint/types/format/complexity", `${VP} check`],
+  ["lint/types/format/complexity", "pnpm run check"],
   [
     "module endings in docs, registry JSON, and templates",
     "node --test scripts/strip-import-extensions.test.mjs scripts/check-import-extensions.test.mjs && node scripts/check-import-extensions.mjs",
