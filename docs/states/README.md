@@ -109,9 +109,8 @@ so main stays green.
   and `batch` (ADR 0207).
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
-- **resource-life** — bug 19 has a fix
-  (card `core/resource-cycle-twice`, in Review:
-  it waits for the landing). Bug 20 has a fix too
+- **resource-life** — bug 19 is fixed
+  (`abae29c`). Bug 20 has a fix
   (card `core/release-before-first-hold`,
   Blocked on 25 B of size-cap room).
   Bugs 6 and 7 are fixed
