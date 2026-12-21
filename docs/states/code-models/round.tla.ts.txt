@@ -1,0 +1,282 @@
+// The round machine, checked on the real Core code (docs/states/round).
+// Rules: ADR 0152 (a write in a round waits for the round) and ADR 0207 (batch).
+//
+// One scope, cells A and B. Watchers a1 and a2 hear A; b1 hears B.
+// The plan says what each watcher does; every plan is a start state.
+// The app makes at most CALLS calls: a plain write, or a batch of two writes.
+import { batch, createScope, data, isError } from "../src/main";
+
+type Cell = "A" | "B";
+type Told = [watcher: string, prev: number, next: number];
+
+const CALLS = 2;
+
+/** What each watcher does when it hears a write. Every combination is a start state. */
+let plan: {
+  /** a1 hears A. `writesB`: it writes the value on to B. */
+  a1: "quiet" | "writesB" | "throws";
+  a2: "quiet" | "throws";
+  /** b1 hears B. `capsA`: writes A one higher, up to 3. `loopsA`: writes A one higher, always. */
+  b1: "quiet" | "capsA" | "loopsA" | "throws";
+};
+
+let calls = 0;
+/** The last call, as the app saw it. */
+let threw: "none" | "UpdateDepth" | "watcher" | "work" | "other" = "none";
+/** UpdateDepth's `depth`, when the last call raised it. */
+let depth = 0;
+/** The values A and B held when the last call began. */
+let began: [number, number] = [0, 0];
+/** Each write of the last call that changed its cell, in the order it was made. */
+let made: [Cell, number][] = [];
+/** How many of `made` the batch's own work made. */
+let inWorkWrites = 0;
+/** Each telling of the last call, in order. */
+let told: Told[] = [];
+/** The first watcher error of the last call, by the watcher's name. */
+let firstThrow = "";
+/** The watcher whose error the last call threw. */
+let thrownBy = "";
+/** A read right after a write gave another value (ADR 0152 d2, ADR 0207 d2). */
+let stale = false;
+/** A watcher heard while a batch's work ran (ADR 0207 d3, d7). */
+let toldInWork = false;
+let working = false;
+
+const scope = createScope();
+const a = scope.controller(data({ label: "round.A", initial: 0 }));
+const b = scope.controller(data({ label: "round.B", initial: 0 }));
+const control = (cell: Cell) => (cell === "A" ? a : b);
+
+class WatcherBug extends Error {
+  constructor(readonly watcher: string) {
+    super(`${watcher} throws`);
+  }
+}
+
+/** One write, as a watcher or a batch's work makes it: it must land at once. */
+const put = (cell: Cell, value: number): void => {
+  const target = control(cell);
+  if (target.get() !== value) made = [...made, [cell, value]];
+  target.set(value);
+  if (target.get() !== value) stale = true;
+};
+
+const hears = (watcher: string, next: number, prev: number): void => {
+  if (working) toldInWork = true;
+  told = [...told, [watcher, prev, next]];
+};
+
+const fail = (watcher: string): never => {
+  if (firstThrow === "") firstThrow = watcher;
+  throw new WatcherBug(watcher);
+};
+
+a.watch((next, prev) => {
+  hears("a1", next, prev);
+  if (plan.a1 === "throws") fail("a1");
+  if (plan.a1 === "writesB") put("B", next);
+});
+
+a.watch((next, prev) => {
+  hears("a2", next, prev);
+  if (plan.a2 === "throws") fail("a2");
+});
+
+b.watch((next, prev) => {
+  hears("b1", next, prev);
+  if (plan.b1 === "throws") fail("b1");
+  if (plan.b1 === "loopsA") put("A", next + 1);
+  if (plan.b1 === "capsA" && next < 3) put("A", next + 1);
+});
+
+const begin = (): void => {
+  calls += 1;
+  threw = "none";
+  depth = 0;
+  began = [a.get(), b.get()];
+  made = [];
+  inWorkWrites = 0;
+  told = [];
+  firstThrow = "";
+  thrownBy = "";
+};
+
+const caught = (error: unknown): void => {
+  if (isError(error, "UpdateDepth")) {
+    threw = "UpdateDepth";
+    depth = error.payload.depth;
+  } else if (error instanceof WatcherBug) {
+    threw = "watcher";
+    thrownBy = error.watcher;
+  } else if (error === workBug) threw = "work";
+  else threw = "other";
+};
+
+const workBug = new Error("the work throws");
+
+/** The app writes one cell. */
+export const write = (cell: Cell, value: 1 | 2) => {
+  if (calls >= CALLS) return;
+  begin();
+  // The call's own write: it lands before its round runs.
+  if (control(cell).get() !== value) made = [[cell, value]];
+  try {
+    control(cell).set(value);
+  } catch (error) {
+    caught(error);
+  }
+};
+
+/** The app calls `batch`: its work writes two cells, and may throw at its end. */
+export const batchTwo = (
+  first: Cell,
+  one: 1 | 2,
+  second: Cell,
+  two: 0 | 1 | 2,
+  throws: boolean,
+) => {
+  if (calls >= CALLS) return;
+  begin();
+  try {
+    batch(() => {
+      working = true;
+      try {
+        put(first, one);
+        // A batch inside the work is part of it (ADR 0207 d7): its end tells no one.
+        batch(() => put(second, two));
+        inWorkWrites = made.length;
+        if (throws) throw workBug;
+      } finally {
+        working = false;
+      }
+    });
+  } catch (error) {
+    caught(error);
+  }
+};
+
+// ---- What the rules read --------------------------------------------------
+
+const watchersOf = (cell: Cell) => (cell === "A" ? ["a1", "a2"] : ["b1"]);
+const quietPlan = () => plan.a1 !== "writesB" && plan.b1 !== "capsA" && plan.b1 !== "loopsA";
+const noWatcherThrows = () => plan.a1 !== "throws" && plan.a2 !== "throws" && plan.b1 !== "throws";
+const index = (cell: Cell) => (cell === "A" ? 0 : 1);
+
+/** The tellings a cell's watchers must hear in the last call, as [prev, next], in order. */
+const owed = (cell: Cell): [number, number][] => {
+  const start = began[index(cell)];
+  const values: number[] = [];
+  if (inWorkWrites > 0) {
+    // A batch: one telling per cell, the last value, when it differs from the start (d4).
+    const work = made.slice(0, inWorkWrites).filter(([name]) => name === cell);
+    const last = work.at(-1);
+    if (last && last[1] !== start) values.push(last[1]);
+  }
+  for (const [name, value] of made.slice(inWorkWrites)) if (name === cell) values.push(value);
+  const pairs: [number, number][] = [];
+  let prev = start;
+  for (const value of values) {
+    pairs.push([prev, value]);
+    prev = value;
+  }
+  return pairs;
+};
+
+const heardBy = (watcher: string): [number, number][] =>
+  told.filter(([name]) => name === watcher).map(([, prev, next]) => [prev, next]);
+
+const same = (left: [number, number][], right: [number, number][]) =>
+  left.length === right.length &&
+  left.every(([p, n], at) => p === right[at]?.[0] && n === right[at]?.[1]);
+
+// ---- Rules ----------------------------------------------------------------
+
+/** ADR 0152 d1, d3: each watcher hears each write of the call, in the order made.
+ * ADR 0207 d4: a batch's own writes are one telling per cell, the last value.
+ * Checked where the call did not throw. For a batch, where no watcher writes. */
+export const everyWatcherTold = () => {
+  if (threw !== "none") return true;
+  if (inWorkWrites > 0 && !quietPlan()) return true;
+  return (["A", "B"] as const).every((cell) =>
+    watchersOf(cell).every((watcher) => same(heardBy(watcher), owed(cell))),
+  );
+};
+
+/** ADR 0152 d1: the watchers of one cell hear a write together: a2 right after a1. */
+export const watchersHearTogether = () => {
+  if (threw !== "none") return true;
+  return told.every(([name, prev, next], at) => {
+    if (name !== "a1") return true;
+    const after = told[at + 1];
+    return after !== undefined && after[0] === "a2" && after[1] === prev && after[2] === next;
+  });
+};
+
+/** ADR 0152 d2, ADR 0207 d2: a write keeps its value at once. */
+export const writeLandsAtOnce = () => !stale;
+
+/** ADR 0152 d5, d6: no chain runs past the limit. The first round is depth 0; 100 follow. */
+export const noRoundPastLimit = () =>
+  ["a1", "a2", "b1"].every((watcher) => heardBy(watcher).length <= 101);
+
+/** ADR 0152 d6: past depth 100 the first write raises UpdateDepth, with the depth. */
+export const depthRaises = () => {
+  // a2 may throw beside it: its error ends its own round only (d8), so the chain goes on.
+  const endless = plan.a1 === "writesB" && plan.b1 === "loopsA";
+  if (threw === "UpdateDepth") return endless && depth === 101;
+  // An endless chain that began must end in UpdateDepth.
+  if (endless && told.length > 0 && threw === "none") return false;
+  return true;
+};
+
+/** ADR 0152 d8: a watcher that throws ends its own round only; the first error goes to the
+ * first write. Checked where UpdateDepth is not also raised (no rule yet, case 1). */
+export const firstErrorToFirstWrite = () => {
+  if (threw === "UpdateDepth") return true;
+  if (firstThrow === "") return threw !== "watcher";
+  // ADR 0207 d8: the work's error is the first one.
+  if (threw === "work") return true;
+  return threw === "watcher" && thrownBy === firstThrow;
+};
+
+/** ADR 0152 d8: the rounds that wait still run. A cell none of whose watchers throws
+ * hears every write, even when another cell's watcher threw. */
+export const waitingRoundsStillRun = () => {
+  if (threw !== "watcher") return true;
+  if (inWorkWrites > 0 && !quietPlan()) return true;
+  const quietA = plan.a1 !== "throws" && plan.a2 !== "throws";
+  const quietB = plan.b1 !== "throws";
+  return (
+    (!quietA || watchersOf("A").every((watcher) => same(heardBy(watcher), owed("A")))) &&
+    (!quietB || watchersOf("B").every((watcher) => same(heardBy(watcher), owed("B"))))
+  );
+};
+
+/** ADR 0207 d3, d7: no watcher hears while the work runs, nor at the end of a batch in it. */
+export const noTellInWork = () => !toldInWork;
+
+/** ADR 0207 d6: two cells are told in the order of their first write. */
+export const batchOrder = () => {
+  if (inWorkWrites === 0 || threw === "UpdateDepth") return true;
+  const first = told.find(([name]) => true);
+  if (first === undefined) return true;
+  const work = made.slice(0, inWorkWrites);
+  const changed = work.find(
+    ([cell]) =>
+      owed(cell).length > 0 && work.findLast(([name]) => name === cell)?.[1] !== began[index(cell)],
+  );
+  if (changed === undefined) return true;
+  return watchersOf(changed[0]).includes(first[0]);
+};
+
+/** ADR 0207 d8: when the work throws, its writes stay, their readers are told, then the
+ * error goes to the caller. Checked where no watcher throws and no chain passes the limit. */
+export const workErrorToCaller = () => {
+  if (threw !== "work") return true;
+  if (!noWatcherThrows()) return true;
+  if (!quietPlan()) return true;
+  return (["A", "B"] as const).every((cell) =>
+    watchersOf(cell).every((watcher) => same(heardBy(watcher), owed(cell))),
+  );
+};

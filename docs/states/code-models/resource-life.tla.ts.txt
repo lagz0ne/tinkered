@@ -1,0 +1,202 @@
+// A resource instance's life, checked on the real Core code (docs/states/resource-life).
+// Rules: ADR 0063 (an instance is released like an unlinked file), ADR 0026 (ends run last
+// first, the first end wins), ADR 0011 (close is total), ADR 0027 (close always resolves).
+//
+// Two resources at one scope. A reads B. With `cycle`, B reads A too.
+// Each factory that runs defers one end, then returns its build number or throws.
+// The app resolves A or B, releases A or B, and closes, in any order.
+import { createScope, isError, resource, type Resource } from "../src/main";
+import { world } from "./resource-life.world";
+
+type Name = "A" | "B";
+type Status = "pending" | "success" | "cancelled" | "failed";
+
+const BUILDS = 3;
+const RELEASES = 2;
+
+let begun = false;
+let cycle = false;
+/** Factory runs so far. Build `a2` is A's second factory run. */
+let aBuilds = 0;
+let bBuilds = 0;
+/** What the factories of this step do. */
+let failA = false;
+let failB = false;
+/** Builds that returned a value, and builds that threw. */
+let good: string[] = [];
+let bad: string[] = [];
+/** Each A build that got a B value, with the B build it got: `a2>b1`. */
+let uses: string[] = [];
+/** Each end that ran, in order, with the status it saw: `a2:released`. */
+let ended: string[] = [];
+/** The good builds that a release unlinked, and the step's own picks. */
+let released: string[] = [];
+/** The good builds in each resource's instance now (since its last release). */
+let currentA: string[] = [];
+let currentB: string[] = [];
+let releases = 0;
+let closeAsked = false;
+let closed: Status = "pending";
+/** The last resolve: the build it gave, or the error it threw. */
+let got = "";
+/** A resolve gave a build whose end had run (ADR 0063 d3). */
+let gaveEnded = false;
+/** A factory ran after close() was called. */
+let builtAfterClose = false;
+
+const turns = async (n = 30): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+/** The scope and the two resources. With `loops`, B reads A: a cycle. */
+export const begin = (loops: boolean) => {
+  if (begun) return;
+  begun = true;
+  cycle = loops;
+  const depends: Record<string, Resource.Handle<unknown>> = {};
+  const b = resource({
+    label: "life.b",
+    depends,
+    factory: (_deps, ctx) => {
+      bBuilds += 1;
+      const build = `b${bBuilds}`;
+      if (closeAsked) builtAfterClose = true;
+      ctx.defer((end) => {
+        ended = [...ended, `${build}:${end.status}`];
+      });
+      if (failB) {
+        bad = [...bad, build];
+        throw new Error(`${build} fails`);
+      }
+      good = [...good, build];
+      currentB = [...currentB, build];
+      return bBuilds;
+    },
+  });
+  const a = resource({
+    label: "life.a",
+    depends: { b },
+    factory: (deps, ctx) => {
+      aBuilds += 1;
+      const build = `a${aBuilds}`;
+      if (closeAsked) builtAfterClose = true;
+      uses = [...uses, `${build}>b${deps.b}`];
+      ctx.defer((end) => {
+        ended = [...ended, `${build}:${end.status}`];
+      });
+      if (failA) {
+        bad = [...bad, build];
+        throw new Error(`${build} fails`);
+      }
+      good = [...good, build];
+      currentA = [...currentA, build];
+      return aBuilds;
+    },
+  });
+  if (loops) depends.a = a;
+  world.a = a;
+  world.b = b;
+  world.scope = createScope();
+};
+
+const hasEnded = (build: string) => ended.some((line) => line.startsWith(`${build}:`));
+
+/** The app resolves A or B. `fails` names the factory that throws in this step. */
+export const resolve = (which: Name, fails: "none" | Name) => {
+  const scope = world.scope;
+  if (!begun || scope === undefined || world.a === undefined || world.b === undefined) return;
+  if (aBuilds >= BUILDS || bBuilds >= BUILDS) return;
+  failA = fails === "A";
+  failB = fails === "B";
+  released = [];
+  try {
+    const value = scope.resolve(which === "A" ? world.a : world.b);
+    got = `${which === "A" ? "a" : "b"}${value}`;
+    if (hasEnded(got)) gaveEnded = true;
+  } catch (error) {
+    got = isError(error, "CircularResource")
+      ? "CircularResource"
+      : isError(error, "Disposed")
+        ? "Disposed"
+        : "threw";
+  }
+  failA = false;
+  failB = false;
+};
+
+/** The app releases A or B. A release of B cascades to the A built on it (ADR 0063 d3). */
+export const release = (which: Name) => {
+  const scope = world.scope;
+  if (!begun || scope === undefined || world.a === undefined || world.b === undefined) return;
+  if (releases >= RELEASES || closeAsked) return;
+  releases += 1;
+  released = which === "A" ? [...currentA] : [...currentB, ...currentA];
+  if (which === "B") currentB = [];
+  currentA = [];
+  scope.release(which === "A" ? world.a : world.b);
+};
+
+/** The app calls close(). */
+export const close = async (mode: "forced" | "graceful") => {
+  const scope = world.scope;
+  if (!begun || scope === undefined || closeAsked) return;
+  closeAsked = true;
+  released = [];
+  void scope.close({ graceful: mode === "graceful" }).then((result) => {
+    closed = result.status;
+  });
+  await turns();
+};
+
+// ---- Rules (the names of docs/states/resource-life) --------------------------
+
+const statusOf = (build: string) =>
+  ended.find((line) => line.startsWith(`${build}:`))?.slice(build.length + 1);
+
+/** ADR 0063 d3, ADR 0026 Q4: a release fixes the end to `released`. Each good build the
+ * release unlinked ends `released`, in the release: no run holds it here (d4). */
+export const goodBuildReleaseEndsReleased = () =>
+  cycle || released.every((build) => statusOf(build) === "released");
+
+/** ADR 0063 d6: close unlinks every instance with the close's end. */
+export const goodBuildCloseEndsWithClose = () =>
+  closed === "pending" ||
+  good.every((build) => {
+    const status = statusOf(build);
+    return status === "released" || status === closed;
+  });
+
+/** ADR 0027, ADR 0011: close resolves. Every end here is sync, so it resolves in its step. */
+export const closeResolves = () => !closeAsked || closed !== "pending";
+
+/** ADR 0026 Q4: an end runs once. */
+export const hookRunsOnce = () =>
+  new Set(ended.map((line) => line.split(":")[0])).size === ended.length;
+
+/** ADR 0063 d4: a dependent finishes before its dependency. */
+export const dependentFinishesFirst = () =>
+  cycle ||
+  uses.every((pair) => {
+    const [dependent, dependency] = pair.split(">");
+    if (dependent === undefined || dependency === undefined) return false;
+    const first = ended.findIndex((line) => line.startsWith(`${dependent}:`));
+    const second = ended.findIndex((line) => line.startsWith(`${dependency}:`));
+    return second === -1 || (first !== -1 && first < second);
+  });
+
+/** ADR 0063 d3: a released instance is out of selection at once: the next resolve builds. */
+export const noHookOnEndedInstance = () => !gaveEnded;
+
+/** ADR 0011: close runs every end, a failed build's too. */
+export const closeRunsEveryHook = () =>
+  closed === "pending" || [...good, ...bad].every((build) => hasEnded(build));
+
+/** ADR 0026 Q4: a failed build's end is `failed`. */
+export const failedBuildEndsFailed = () =>
+  bad.every((build) => {
+    const status = statusOf(build);
+    return status === undefined || status === "failed";
+  });
+
+/** ADR 0011: a closed scope builds nothing. */
+export const closedScopeBuildsNothing = () => !builtAfterClose;

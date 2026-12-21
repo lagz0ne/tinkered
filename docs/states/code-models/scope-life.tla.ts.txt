@@ -1,0 +1,322 @@
+// The root's start and close, checked on the real Core code (docs/states/scope-life).
+// Rules: ADR 0134 (a stop during start ends the start), ADR 0165 (settled is the twin of
+// ready), ADR 0085 d4, ADR 0028.
+//
+// A root with a stop signal and two capsules. Capsule 1 is outer, capsule 2 is inner.
+// Each start hook waits on a gate, calls next(), then opens its port.
+// Each close hook closes its port, and waits on a gate of its own.
+// Each step of the model is one event from outside: the app, the signal, the clock, or a
+// gate that opens. Core runs every microtask it has before the next step.
+import { capsule, createScope, isError } from "../src/main";
+import { makeTestClock } from "../src/testing";
+
+type Cause = "none" | "pre" | "signal" | "error" | "timeout" | "close";
+type Hook = "idle" | "before" | "waiting" | "done" | "out" | "threw";
+type Reason = "none" | "closing" | "signal" | "error" | "timeout" | "other";
+
+const TIMEOUT = 50;
+
+// ---- What the model sees of Core -----------------------------------------
+let started = false;
+let preAborted = false;
+let h1: Hook = "idle";
+let h2: Hook = "idle";
+let port1 = false;
+let port2 = false;
+let ready: "pending" | "resolved" | "rejected" = "pending";
+let readyReason: Reason = "none";
+let settled: "pending" | "success" | "cancelled" | "failed" = "pending";
+let settledReason: Reason = "none";
+let closed: "pending" | "success" | "cancelled" | "failed" = "pending";
+/** How many errors `closed` carries in `teardownErrors`. */
+let teardown = 0;
+/** The close hooks that ran, in order, and the mode each one saw. */
+let ranCloseHooks: (1 | 2)[] = [];
+let closeMode: "none" | "forced" | "graceful" = "none";
+
+// ---- What the model did (for the rules only) ------------------------------
+let sig = false;
+let closeAsked = false;
+let clockRan = false;
+let hold1 = false;
+let hold2 = false;
+/** The first of: signal, close, timeout, error, while ready was pending. */
+let firstStop: Cause = "none";
+/** A stop (close, signal, timeout) came while ready was pending. */
+let stopSeen = false;
+let badAfterWork = false;
+let badHookStart = false;
+
+const sigint = new Error("SIGINT");
+const startBug = new Error("start bug");
+
+type Gate = { wait: Promise<void>; open: () => void; fail: (error: unknown) => void };
+
+const gate = (): Gate => {
+  const made: Gate = { wait: Promise.resolve(), open: () => {}, fail: () => {} };
+  made.wait = new Promise<void>((resolve, reject) => {
+    made.open = resolve;
+    made.fail = reject;
+  });
+  return made;
+};
+
+const world = {
+  stop: new AbortController(),
+  clock: makeTestClock(),
+  start1: gate(),
+  start2: gate(),
+  close1: gate(),
+  close2: gate(),
+  close: (_options?: { graceful?: boolean }): unknown => undefined,
+};
+
+const turns = async (n = 30): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+const reasonOf = (error: unknown): Reason =>
+  error === sigint
+    ? "signal"
+    : error === startBug
+      ? "error"
+      : isError(error, "StartTimeout")
+        ? "timeout"
+        : typeof error === "object" && error !== null && "code" in error && error.code === 20
+          ? "closing"
+          : "other";
+
+const listener = (which: 1 | 2) =>
+  capsule({
+    label: `capsule ${which}`,
+    hooks: {
+      async start({ next }) {
+        if (stopSeen) badHookStart = true;
+        if (which === 1) h1 = "before";
+        else h2 = "before";
+        try {
+          await (which === 1 ? world.start1 : world.start2).wait;
+        } catch (error) {
+          if (which === 1) h1 = "threw";
+          else h2 = "threw";
+          throw error;
+        }
+        if (which === 1) h1 = "waiting";
+        else h2 = "waiting";
+        try {
+          await next();
+        } catch (error) {
+          if (which === 1) h1 = "out";
+          else h2 = "out";
+          throw error;
+        }
+        if (stopSeen) badAfterWork = true;
+        if (which === 1) {
+          h1 = "done";
+          port1 = true;
+        } else {
+          h2 = "done";
+          port2 = true;
+        }
+      },
+      async close({ next, options }) {
+        if (which === 1) port1 = false;
+        else port2 = false;
+        ranCloseHooks = [...ranCloseHooks, which];
+        const mode = options.graceful === true ? "graceful" : "forced";
+        if (closeMode === "none") closeMode = mode;
+        else if (closeMode !== mode) closeMode = "none";
+        if (which === 1 ? hold1 : hold2) await (which === 1 ? world.close1 : world.close2).wait;
+        return next();
+      },
+    },
+  });
+
+const stops = (cause: Cause): void => {
+  if (ready !== "pending") return;
+  if (firstStop === "none") firstStop = cause;
+};
+
+// ---- Steps ----------------------------------------------------------------
+
+/** createScope runs the start chain at once. The signal may be aborted before it.
+ * `holds`: which close hooks wait on a gate, so events can land between them. */
+export const scopeStarts = async (pre: boolean, holds: "none" | "both") => {
+  if (started) return;
+  started = true;
+  preAborted = pre;
+  hold1 = holds === "both";
+  hold2 = holds === "both";
+  if (pre) {
+    world.stop.abort(sigint);
+    sig = true;
+    firstStop = "pre";
+    stopSeen = true;
+  }
+  const scope = createScope({
+    signal: world.stop.signal,
+    clock: world.clock,
+    startTimeout: TIMEOUT,
+    capsules: [listener(1), listener(2)],
+  });
+  world.close = (options) => scope.close(options);
+  scope.ready.then(
+    () => {
+      ready = "resolved";
+    },
+    (error: unknown) => {
+      ready = "rejected";
+      readyReason = reasonOf(error);
+    },
+  );
+  scope.settled.then((outcome) => {
+    settled = outcome.status;
+    if (outcome.status === "cancelled") settledReason = reasonOf(outcome.reason);
+    if (outcome.status === "failed") settledReason = reasonOf(outcome.error);
+  });
+  scope.closed.then((result) => {
+    closed = result.status;
+    teardown = result.teardownErrors?.length ?? 0;
+  });
+  await turns();
+};
+
+/** A start hook's work before next() ends: it calls next(). */
+export const hookCallsNext = async (which: 1 | 2) => {
+  if ((which === 1 ? h1 : h2) !== "before") return;
+  (which === 1 ? world.start1 : world.start2).open();
+  await turns();
+};
+
+/** A start hook throws a real error before its next(). */
+export const hookThrows = async (which: 1 | 2) => {
+  if ((which === 1 ? h1 : h2) !== "before") return;
+  stops("error");
+  (which === 1 ? world.start1 : world.start2).fail(startBug);
+  await turns();
+};
+
+/** The clock passes the start limit. */
+export const startTimesOut = async () => {
+  if (!started || clockRan) return;
+  clockRan = true;
+  // The timer is cleared once the start is claimed: then this step changes nothing.
+  const armed = ready === "pending" && firstStop === "none";
+  if (armed) {
+    stops("timeout");
+    stopSeen = true;
+  }
+  world.clock.advance(TIMEOUT);
+  await turns();
+};
+
+/** The stop signal aborts. */
+export const signalAborts = async () => {
+  if (!started || sig) return;
+  sig = true;
+  stops("signal");
+  if (ready === "pending") stopSeen = true;
+  world.stop.abort(sigint);
+  await turns();
+};
+
+/** The app calls close(). A later close gives the first one's Result: one call is enough. */
+export const userCloses = async (mode: "forced" | "graceful") => {
+  if (!started || closeAsked) return;
+  closeAsked = true;
+  stops("close");
+  if (ready === "pending") stopSeen = true;
+  void world.close({ graceful: mode === "graceful" });
+  await turns();
+};
+
+/** A close hook that waits lets go. */
+export const closeHookEnds = async (which: 1 | 2) => {
+  if (!(which === 1 ? hold1 : hold2)) return;
+  if (!ranCloseHooks.includes(which)) return;
+  if (which === 1) hold1 = false;
+  else hold2 = false;
+  (which === 1 ? world.close1 : world.close2).open();
+  await turns();
+};
+
+// ---- Rules (the names of docs/states/scope-life) ---------------------------
+
+const failedCause = () => firstStop === "error" || firstStop === "timeout";
+
+const reasonOfCause = (): Reason =>
+  firstStop === "pre" || firstStop === "signal"
+    ? "signal"
+    : firstStop === "close"
+      ? "closing"
+      : firstStop === "none"
+        ? "none"
+        : firstStop;
+
+/** ADR 0134 d1: after a stop, next() rejects, so no hook does work after its next(). */
+export const noWorkAfterStop = () => !badAfterWork;
+
+/** ADR 0134 d1: a hook that has not started does not start after a stop. */
+export const noHookStartsAfterStop = () => !badHookStart;
+
+/** ADR 0134 d2: a stop signal during start forces the close, and the close hooks run. */
+export const signalForcesClose = () =>
+  !(firstStop === "signal" && closed !== "pending") ||
+  (closeMode === "forced" && ranCloseHooks.length === 2);
+
+/** ADR 0134 d2: then `closed` is `cancelled`. */
+export const signalClosedCancelled = () =>
+  !(firstStop === "signal" && closed !== "pending") || closed === "cancelled";
+
+/** ADR 0134 d2, kept by ADR 0165 d2: a start error that comes first wins. */
+export const firstErrorWins = () =>
+  !(firstStop === "error" && ready === "rejected") || readyReason === "error";
+
+/** ADR 0165 d2, ADR 0085 d4: `ready` rejects with the first cause. */
+export const firstCauseRejectsReady = () =>
+  (firstStop === "none" || ready !== "resolved") &&
+  (firstStop === "none" || ready !== "rejected" || readyReason === reasonOfCause());
+
+/** ADR 0165 d1, d2: `settled` names the same cause, and never rejects. */
+export const settledNamesFirstCause = () => {
+  if (settled === "pending") return true;
+  if (firstStop === "none") return settled === "success";
+  return settled === (failedCause() ? "failed" : "cancelled") && settledReason === reasonOfCause();
+};
+
+/** ADR 0165 d1: `settled` is the twin of `ready`: both end together, on the same outcome. */
+export const settledIsTwinOfReady = () =>
+  (ready === "pending") === (settled === "pending") &&
+  (ready === "resolved") === (settled === "success") &&
+  (ready !== "rejected" || settledReason === readyReason);
+
+/** ADR 0165 d2: a later error is dropped: only a first error or timeout fails the start. */
+export const laterErrorDropped = () =>
+  (!(firstStop === "pre" || firstStop === "signal" || firstStop === "close") ||
+    ready !== "rejected" ||
+    (readyReason !== "error" && readyReason !== "timeout")) &&
+  (settled !== "failed" || failedCause());
+
+/** ADR 0165 d2, amended: `closed` names the same first cause. A dropped error is not in
+ * `teardownErrors`. The close's mode picks cancelled or success (ADR 0028). */
+export const closedFollowsFirstCause = () => {
+  if (firstStop === "none" || closed === "pending") return true;
+  if (failedCause()) return closed === "failed";
+  return closed === (closeMode === "forced" ? "cancelled" : "success") && teardown === 0;
+};
+
+/** ADR 0134 d3: a signal that is already aborted runs no hook. */
+export const preAbortedRunsNoHook = () => !preAborted || (h1 === "idle" && h2 === "idle");
+
+/** ADR 0085 d4: `ready` rejects only after the forced close ends. */
+export const readyRejectsAfterClose = () =>
+  ready !== "rejected" || (closed !== "pending" && ranCloseHooks.length === 2);
+
+/** ADR 0134 Context and Results: once `closed` settles, no port stays open. */
+export const noPortAfterClosed = () => closed === "pending" || (!port1 && !port2);
+
+/** ADR 0121 hooks: close hooks run in reverse order, each once. */
+export const closeHooksReverseOnce = () =>
+  ranCloseHooks.length === 0 ||
+  (ranCloseHooks[0] === 2 &&
+    (ranCloseHooks.length === 1 || (ranCloseHooks.length === 2 && ranCloseHooks[1] === 1)));

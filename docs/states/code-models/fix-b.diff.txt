@@ -1,0 +1,33 @@
+--- /tmp/index.base.ts	2026-12-20 16:15:01.413076704 +0000
++++ /tmp/index.optB2.ts	2026-12-20 16:26:50.839962505 +0000
+@@ -3878,7 +3878,7 @@
+   }
+ }
+ 
+-function completeInstance(owned: ResourceInstance): void {
++function dropHolds(owned: ResourceInstance): void {
+   if (owned.needs) {
+     for (const dependency of owned.needs) {
+       dependency.users--;
+@@ -3887,6 +3887,10 @@
+     }
+   }
+   owned.needs = undefined;
++}
++
++function completeInstance(owned: ResourceInstance): void {
++  dropHolds(owned);
+   if (owned.done) owned.layer.pending.delete(owned.done);
+   owned.finish?.();
+   drainReady();
+@@ -3986,8 +3990,10 @@
+ ): void {
+   if (!owned) return;
+   if (status === "failed" && !owned.end) keepFailedEnds(owned, { status, error });
++  if (status === "failed" && !owned.hooks.length) dropHolds(owned);
+   owned.busy = false;
+   finishTracked(owned);
++  drainReady();
+ }
+ 
+ function publishSyncResource(
