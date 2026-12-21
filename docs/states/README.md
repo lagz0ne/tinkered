@@ -112,7 +112,7 @@ so main stays green.
 - **resource-life** — bug 19 is fixed
   (`abae29c`). Bug 20 has a fix
   (card `core/release-before-first-hold`,
-  Blocked on 25 B of size-cap room).
+  Blocked on 29 B of size-cap room).
   Bugs 6 and 7 are fixed
   (`b9bec7b5`, `e9242ca7`);
   the spec still shows 3.

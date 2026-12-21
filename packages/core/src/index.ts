@@ -4123,7 +4123,7 @@ function buildTrackedResource<T>(
       owned ??
       ((depOwner, depTarget, depState) => {
         owned = holdSelectedDependency(owned, owner, target, rec, depOwner, depTarget, depState);
-        if (owned && rec.gen !== gen) {
+        if (owned && rec.gen !== gen && rec.owned === owned) {
           rec.owned = undefined;
           unlinkInstance(owned, RELEASED);
         }
