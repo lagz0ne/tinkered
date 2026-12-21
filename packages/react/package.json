@@ -32,7 +32,7 @@
     "build": "tsdown",
     "size": "tsdown && node ../../scripts/check-size.mjs 10240",
     "dev": "tsdown --watch",
-    "test": "vp test",
+    "test": "vitest run",
     "mutate": "stryker run",
     "check": "vp check",
     "prepublishOnly": "pnpm run build"

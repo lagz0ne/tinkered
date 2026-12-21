@@ -9,25 +9,17 @@ export default defineConfig({
     /** Its own `src`, so Stryker's sandbox tests its own mutated copy, not the tree above it. */
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  lint: {
-    options: {
-      typeAware: true,
-      typeCheck: true,
-    },
-  },
-  fmt: {},
   test: {
     /** Preserve call history until older tests no longer rely on setup or earlier calls. */
     clearMocks: false,
     /** Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours). */
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**"],
-    server: { deps: { inline: ["vite-plus"] } },
     /** A server render has no DOM, so its tests run in Node, apart from the browser tests. */
     projects: [
       {
         extends: true,
         /** Load the heap test driver before any browser test starts, so Vite does not reload it. */
-        optimizeDeps: { include: ["vite-plus/test/browser"] },
+        optimizeDeps: { include: ["vitest/browser"] },
         test: {
           name: "browser",
           exclude: [

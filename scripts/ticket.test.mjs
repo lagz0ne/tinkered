@@ -14,10 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-// A stub `vp` logs each call. It resolves names as the real vp does, for the fixture's
-// packages (core, react):
+// A stub that stands for both `vp` and `pnpm` and logs each call. It resolves names as they
+// do, for the fixture's packages (core, react):
 //   name#task with an unknown name runs nothing and exits 0;
-//   -F with an unknown name exits 1 only with --fail-if-no-match.
+//   -F or --filter with an unknown name exits 1 only with --fail-if-no-match.
 // With FAIL_MUTATE set, every mutate call exits 1.
 // ticket.sh puts <repo>/node_modules/.bin first on PATH, so the stub wins.
 const fakeVp = `#!/usr/bin/env bash
@@ -31,10 +31,10 @@ for arg in "$@"; do
 done
 for arg in "$@"; do
   case "$prev" in
-    -F)
-      selected="$arg"
+    -F | --filter)
+      selected="\${arg##*/}"
       case "$known" in
-        *" $arg "*) ;;
+        *" $selected "*) ;;
         *)
           echo "error: No packages matched the filter: $arg" >&2
           [ "$strict" = 1 ] && exit 1
@@ -63,7 +63,7 @@ const identity = {
   GIT_COMMITTER_EMAIL: "ticket-test@example.invalid",
 };
 
-// A temp git repo with a copy of this ticket.sh and the stub vp. Kept outside the repo.
+// A temp git repo with a copy of this ticket.sh and the stubs. Kept outside the repo.
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "ticket-test-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
@@ -71,9 +71,11 @@ function fixture() {
   copyFileSync(join(import.meta.dirname, "ticket.sh"), join(dir, "scripts", "ticket.sh"));
 
   mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
-  const vp = join(dir, "node_modules", ".bin", "vp");
-  writeFileSync(vp, fakeVp);
-  chmodSync(vp, 0o755);
+  for (const name of ["vp", "pnpm"]) {
+    const stub = join(dir, "node_modules", ".bin", name);
+    writeFileSync(stub, fakeVp);
+    chmodSync(stub, 0o755);
+  }
 
   return dir;
 }
@@ -105,7 +107,7 @@ await test("ticket.sh runs only the named package's mutation lane", () => {
     const calls = readFileSync(join(dir, "vp.log"), "utf8").trim().split("\n");
     assert.deepEqual(
       calls.filter((call) => call.includes("mutate")),
-      ["run --fail-if-no-match -F core mutate"],
+      ["--fail-if-no-match --filter ./packages/core run mutate"],
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

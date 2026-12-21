@@ -38,7 +38,7 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "test": "vp test",
+    "test": "vitest run",
     "mutate": "stryker run",
     "check": "vp check",
     "prepublishOnly": "pnpm run build"

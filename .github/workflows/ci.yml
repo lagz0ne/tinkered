@@ -55,7 +55,7 @@ jobs:
         run: vp check
 
       - name: Test
-        run: vp run -r test
+        run: pnpm -r run test
 
       - name: Prose
         run: vp run prose
@@ -147,11 +147,11 @@ jobs:
 
       - name: Core tests on Bun
         working-directory: packages/core
-        run: bun --bun vp test
+        run: bun test ./tests
 
       - name: React tests on Bun
         working-directory: packages/react
-        run: bun --bun vp test
+        run: bun --bun vitest run
 
       - name: Smoke the built dist on Bun
         run: bun scripts/bun-smoke.mjs

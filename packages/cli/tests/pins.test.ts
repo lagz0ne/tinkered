@@ -159,7 +159,7 @@ export const welcome = capsule({ label: "welcome", exports: { greet, greeted } }
 `,
   "tests/dispatch.test.ts": `import { createScope } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { mail } from "@/mail";
 import { flakyMail } from "@/mail/flaky.server";
@@ -192,7 +192,7 @@ test("dispatch sends each letter and gives up on a host that is down", async () 
 });
 `,
   "tests/signup.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { signup } from "@/signup/index.server";
 import { welcome } from "@/welcome/index.server";
@@ -243,7 +243,7 @@ export const count = operation({
 });
 `,
   "tests/count.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { count } from "@/count";
 test("count adds", async () => {
@@ -291,7 +291,7 @@ test(
     const folder = appOf({
       ...lab,
       "tests/members.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { signup } from "@/signup/index.server";
 import { welcome } from "@/welcome/index.server";
 test("a member who joins is a member", async () => {
@@ -332,7 +332,7 @@ test("a test that checks an op's answers kills its swaps", slow, () => {
     join(folder, "tests/send-one.test.ts"),
     `import { createScope } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { flakyMail } from "@/mail/flaky.server";
 import { dispatch, sendOne } from "@/throttle/dispatch.server";
@@ -379,7 +379,7 @@ test("the text names each test file it could not trace", slow, () => {
   const folder = appOf({
     ...counted,
     "tests/plain.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { count } from "@/count";
 test("count adds, with no exits", async () => {
   const scope = createScope({});
@@ -431,7 +431,7 @@ export const at = operation({ label: "stamp.at", run: () => ({ kind: "stamped" a
 export const tally = operation({ label: "stamp.tally", run: () => ({ kind: "tallied" as const, total: 1n }) });
 `,
       "tests/stamp.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { at, tally } from "@/stamp";
 test("stamp answers", async () => {
@@ -467,7 +467,7 @@ export const guard = operation({
 });
 `,
     "tests/api.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { api, echo, guard } from "@/api";
 test("the guard refuses zero", async () => {
@@ -518,7 +518,7 @@ export const audit = capsule({
 });
 `,
     "tests/signup.test.ts": `import { createScope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { exits } from "${at("src/test")}";
 import { audit } from "@/audit.server";
 import { signup } from "@/signup/index.server";
@@ -543,7 +543,7 @@ test("a join is noted, greeted and kept", async () => {
 test("a test file that fails with no fault in stops the run with its output", slow, () => {
   const folder = appOf({
     ...lab,
-    "tests/broken.test.ts": `import { expect, test } from "vite-plus/test";
+    "tests/broken.test.ts": `import { expect, test } from "vitest";
 test("one is two", () => {
   expect(1).toBe(2);
 });

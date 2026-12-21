@@ -26,7 +26,7 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "test": "bun --bun vp test",
+    "test": "bun test",
     "mutate": "stryker run && stryker run stryker.run.config.mjs",
     "check": "vp check",
     "prepublishOnly": "pnpm run build"

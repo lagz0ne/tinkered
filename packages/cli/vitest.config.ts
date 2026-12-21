@@ -8,14 +8,10 @@ export default defineConfig({
     /** Its own `src`, so Stryker's sandbox tests its own mutated copy, not the tree above it. */
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  lint: {
-    options: {
-      typeAware: true,
-      typeCheck: true,
-    },
-  },
-  fmt: {},
   test: {
+    /** Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours). */
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**"],
+    /** No notice, and no fetch of npm, unless a test passes its own `self` to `main`. */
+    env: { NO_UPDATE_NOTIFIER: "1" },
   },
 });

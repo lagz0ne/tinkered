@@ -1,0 +1,4 @@
+[test]
+# Stryker copies and built files hold no tests of ours.
+pathIgnorePatterns = ["**/.stryker-tmp/**", "dist/**", "build/**"]
+preload = ["./tests/bun-core-alias.mjs"]

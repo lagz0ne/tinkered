@@ -48,23 +48,23 @@ node tools/jev/impact.mjs "${TAG}" || true
 
 echo "== gate ${TAG}: vp check =="
 vp check
-echo "== gate ${TAG}: vp run -r test =="
-vp run -r test
+echo "== gate ${TAG}: pnpm -r run test =="
+pnpm -r run test
 # core/size-build: the build renames Core's private fields, so Core's tests also run on the
 # built files, with the rename guard's tests.
 if [ "$PKG" = "core" ]; then
   echo "== gate ${TAG}: core tests on the built files =="
-  vp run core#test:dist
+  pnpm --filter @tinkered/core run test:dist
 fi
-# `vp run <pkg>#<task>` exits 0 and runs nothing when no package has that name.
-# `--fail-if-no-match -F <pkg>` exits 1 instead, so a typo cannot pass the gate.
+# A filter that names no package runs nothing and exits 0.
+# `--fail-if-no-match` exits 1 instead, so a typo cannot pass the gate.
 echo "== gate ${TAG}: size budget =="
-vp run --fail-if-no-match -F "${PKG}" size
+pnpm --fail-if-no-match --filter "./packages/${PKG}" run size
 if (( no_mutation )); then
   echo "== gate ${TAG}: mutation skipped by request =="
 else
   echo "== gate ${TAG}: mutation (${PKG} only) =="
-  vp run --fail-if-no-match -F "${PKG}" mutate
+  pnpm --fail-if-no-match --filter "./packages/${PKG}" run mutate
 fi
 
 if (( check_only )); then

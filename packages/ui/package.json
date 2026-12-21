@@ -30,7 +30,7 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "test": "vp test",
+    "test": "bun test",
     "mutate": "stryker run",
     "check": "vp check"
   },
@@ -50,6 +50,7 @@
     "react-dom": "catalog:",
     "tailwindcss": "4.3.5",
     "tsdown": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

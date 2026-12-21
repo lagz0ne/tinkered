@@ -27,7 +27,7 @@ await mkdir(assets, { recursive: true });
 const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, stdio: "inherit" });
 
 try {
-  run("vp", ["run", "-r", "build"]);
+  run("pnpm", ["-r", "run", "build"]);
   const manifest = { version, tag, assets: [] };
 
   for (const name of releasePackages) {

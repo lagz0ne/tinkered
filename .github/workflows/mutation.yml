@@ -364,7 +364,7 @@ jobs:
       - name: Include UI tests in the cache key
         if: matrix.lane == 'ui-command'
         env:
-          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vite.config.ts') }}
+          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vitest.config.ts') }}
         run: |
           test -n "$UI_HASH"
           echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"

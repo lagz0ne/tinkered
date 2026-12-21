@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import tailwind from "@tailwindcss/vite";
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
-import { build } from "vite-plus";
+import { build } from "vite";
 import { afterAll, afterEach, beforeAll, expect, test } from "vite-plus/test";
 
 /** A host app: one page, its own stylesheet, and an entry that imports the sheets in an order. */

@@ -12,13 +12,6 @@ export default defineConfig({
       "@tinkered/core": fileURLToPath(new URL("./src/main.ts", import.meta.url)),
     },
   },
-  lint: {
-    options: {
-      typeAware: true,
-      typeCheck: true,
-    },
-  },
-  fmt: {},
   test: {
     // Vitest v4 compatibility: preserve mock call history.
     // Remove after tests no longer rely on calls from setup or earlier tests.
@@ -27,9 +20,8 @@ export default defineConfig({
     clearMocks: false,
     /**
      * Skip Stryker's leftover sandbox copies of the tests (gitignored, not ours), and the build's
-     * guard tests: each packs Core, so they run in the dist lane (`vite.dist.config.ts`).
+     * guard tests: each packs Core, so they run in the dist lane (`vitest.dist.config.ts`).
      */
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**", "build/**"],
-    server: { deps: { inline: ["vite-plus"] } },
   },
 });

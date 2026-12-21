@@ -71,6 +71,24 @@ Step 1 (pack and TypeScript 7.1):
 - Gates: `vp check`, every package's tests,
   the Core dist lane (1,940), size caps.
 
+Step 2 (tests):
+
+- `bun test`: core (1,696), bun (187), entry
+  (59), ui (108), devtools (24), blueprint
+  (119), flight-trial (148). Each package has
+  a `bunfig.toml`.
+- Vitest, no Vite+: cli (436, Node), react
+  (179, browser), Core's dist lane (1,940).
+- Imports read `vitest`, not `vite-plus/test`.
+  `bun test` maps `vitest` to `bun:test`.
+- Stryker keeps its runners this step; each
+  dry run passes (core, cli, react, ui,
+  devtools).
+- The site and the examples stay on Vite+:
+  they show an app's own setup, which
+  `tinker check` reads (its lint stage runs
+  `vp lint`).
+
 ## Cost
 
 - One pin to watch: Rolldown 1.2.11.
@@ -82,3 +100,7 @@ Step 1 (pack and TypeScript 7.1):
   `pnpm -r run build`, not `vp run`.
 - Core's `tsconfig.json` allows `.ts` import
   paths: Node loads `tsdown.config.ts` itself.
+- Core's `bun test` preloads a plugin that maps
+  `@tinkered/core` to its own source, as the
+  Vitest alias did, so the backend kit runs
+  one Core.

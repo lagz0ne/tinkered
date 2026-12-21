@@ -38,8 +38,8 @@
     "size": "tsdown && node ../../scripts/check-core-entries.mjs",
     "fields": "CORE_PRIVATE_FIELDS=write tsdown && tsdown",
     "dev": "tsdown --watch",
-    "test": "vp test",
-    "test:dist": "tsdown && vp test --config vite.dist.config.ts",
+    "test": "bun test ./tests",
+    "test:dist": "tsdown && vitest run --config vitest.dist.config.ts",
     "mutate": "stryker run",
     "check": "vp check",
     "prepublishOnly": "pnpm run build"

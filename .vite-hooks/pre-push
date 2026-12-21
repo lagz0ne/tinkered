@@ -4,4 +4,4 @@
 set -e
 pnpm -r run build
 vp check
-vp run -r test
+pnpm -r run test

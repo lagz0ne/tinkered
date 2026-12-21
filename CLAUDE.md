@@ -12,17 +12,22 @@ We move off `vp` one step at a time.
 - Do not move Rolldown past 1.2.11 without a
   bench: a newer oxc minifier inlines Core's
   hot helpers and slows it (ADR 0217).
-- Still on `vp` until their step lands: test,
-  lint, format, check, `vp run` tasks.
+- Test: `pnpm -r run test`. Node tests run on
+  `bun test` (core, bun, entry, ui, devtools,
+  tools). The CLI runs on Node, and React has
+  browser tests, so both use Vitest.
+- Core's built-file lane: `vitest run --config
+vitest.dist.config.ts` (Node: the guard reads
+  types through the TypeScript 7 API).
+- Still on `vp` until their step lands: lint,
+  format, check, the site, the examples.
 - `vp help`, `vp <command> --help`.
 
 ## Checks before you call it done
 
 - `vp install` after a pull.
 - `pnpm -r run build` first: apps import the packages' built `dist`.
-- `vp check` and `vp run -r test` (every package with its own config; a bare root
-  `vp test` runs them all under the root config and fails on react and the
-  site).
+- `vp check` and `pnpm -r run test`.
 - `vp run prose` after editing any `.md` (it also runs on commit).
 - `vp run skills` after editing a `SKILL.md` or a public type
   (ADR 0143). A skill's plain code fence is a whole example.
