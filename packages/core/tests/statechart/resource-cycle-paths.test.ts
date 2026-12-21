@@ -1,9 +1,19 @@
-/** Bug 19 of docs/states/resource-life: a second resolve in a resource cycle made a loop of
- * holds, and `close()` never resolved (ADR 0027). A close that stays open fails its test by the
- * test timeout. The order tests at the end pin what a fix must keep (ADR 0063 d4). */
+/** Bug 19 of docs/states/resource-life: a build that failed in a resource cycle kept its holds,
+ * a later build closed a loop with them, and `close()` never resolved (ADR 0027). A close that
+ * stays open fails its test by the test timeout. The order tests at the end pin what a fix must
+ * keep (ADR 0063 d4). */
 import { expect, test } from "vite-plus/test";
 
-import { capsule, createScope, isError, operation, resource, type Resource } from "@/index";
+import {
+  capsule,
+  createScope,
+  isError,
+  namespace,
+  operation,
+  resource,
+  tag,
+  type Resource,
+} from "@/index";
 
 type Unit = Resource.Handle<unknown>;
 
@@ -114,54 +124,40 @@ test("CloseResolves: a ring of session resources; the session and its parent clo
   expect(closed.status).toBe("cancelled");
 });
 
-test.each([
-  ["a ring member", false],
-  ["a resource outside the ring", true],
-])(
-  "DependentFinishesFirst: a run borrows %s; the pool beside the ring ends after the run (ADR 0063 d4)",
-  async (_name, outside) => {
-    const log: string[] = [];
-    const pool = resource({
-      label: "pool",
-      factory: (_deps, ctx) => {
-        ctx.defer(() => void log.push("pool"));
-        return 1;
-      },
-    });
-    const back: Record<string, Unit> = { pool };
-    const b = resource({ label: "side.b", depends: back, factory: (_deps, _ctx) => 1 });
-    const a = resource({ label: "side.a", depends: { b }, factory: (_deps, _ctx) => 1 });
-    const x = resource({ label: "side.x", depends: { a }, factory: (_deps, _ctx) => 1 });
-    const borrowed = outside ? x : a;
-    const lender = capsule({
-      label: "lender",
-      governance: true,
-      hooks: {
-        run: async (event) => {
-          event.defer(() => void log.push("run"));
-          const load = event.load(borrowed, { role: "handler", explain: "Borrow the ring" });
-          const failed: unknown = await load.then(
-            () => undefined,
-            (error: unknown) => error,
-          );
-          if (!isError(failed, "CircularResource")) throw failed;
+test("DependentFinishesFirst: a named pool fails in a cycle, then builds with another fallback; its client ends first (ADR 0063 d4)", async () => {
+  const log: string[] = [];
+  const next = tag<Resource.Handle<number>>({ label: "next" });
+  const pool = resource({
+    label: "pool",
+    target: "namespace",
+    depends: { next },
+    factory: (_deps, ctx) => {
+      ctx.defer(() => void log.push("pool"));
+      return 1;
+    },
+  });
+  const client = resource({
+    label: "client",
+    target: "namespace",
+    depends: { pool },
+    factory: (deps, ctx) => {
+      ctx.defer(() => void log.push("client"));
+      return deps.pool + 1;
+    },
+  });
+  const leaf = resource({ label: "leaf", factory: () => 0 });
+  const head = namespace();
+  const loop = namespace({ tags: [next(client)] });
+  const safe = namespace({ tags: [next(leaf)] });
+  const scope = createScope();
 
-          return event.next();
-        },
-      },
-    });
+  circular(() => scope.resolve(pool, { ns: [head, loop] }));
+  scope.resolve(pool, { ns: [head, safe] });
+  scope.resolve(client, { ns: head });
+  await scope.close();
 
-    back.a = a;
-    const scope = await createScope({ capsules: [lender] }).ready;
-    const running = scope.run(operation({ label: "task", run: async () => 1 }));
-    scope.release(borrowed);
-    scope.release(pool);
-    await running;
-    await scope.close();
-
-    expect(log).toEqual(["run", "pool"]);
-  },
-);
+  expect(log).toEqual(["client", "pool"]);
+});
 
 test("DependentFinishesFirst: a run borrows a client whose build fails; the released pool ends after the run (ADR 0063 d4)", async () => {
   const log: string[] = [];

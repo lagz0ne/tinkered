@@ -311,8 +311,8 @@ Rule: CloseResolves.
 Card `core/resource-cycle-twice` fixes it.
 
 The bug 7 fix covers one resolve.
-A second resolve, of the other resource,
-makes the loop of holds again.
+A build that failed in a cycle kept its holds.
+A later build could close a loop with them.
 
 ### Path 4: a cycle, two resolves, then a close
 
@@ -341,55 +341,81 @@ A model of the real code found it:
 the tool is `tla` 0.0.23 (tla-ts),
 which runs the Core source itself.
 
-### The fix: no hold that closes a loop
+### Path 5: a named pool, another fallback
 
-`holdDependency` asks one question first:
-does the dependency already hold the dependent,
-directly or through other instances?
-If yes, it adds no hold.
-So step 2 leaves B with no hold on A,
-and the close ends A, then B.
+Found 2026-12-21 by the Codex check.
+No `depends` record changes here:
+a tag picks what the pool reads,
+and a namespace fallback picks the tag.
 
-Only a build that failed in its sync part
-can stand in such a loop.
-It keeps its holds (ADR 0063 d4),
-and a retry takes new ones.
-So the search runs for that dependency only:
+1. You resolve the pool with `[head, loop]`.
+   Its tag picks the client.
+   The client reads the pool: `CircularResource`.
+   The pool keeps its hold on the client.
+2. You resolve the pool with `[head, safe]`.
+   The tag picks a leaf.
+   The same pool instance builds.
+3. You resolve the client at `head`.
+   It reads the built pool and holds it.
+4. You call `close()`.
+   The pool holds the client
+   and the client holds the pool.
+   The close never resolves.
 
-- A dependency that is built,
-  or that builds or failed
-  after its dependencies resolved,
-  reads no cycle: no search.
-- A dependency that holds nothing,
-  or a dependent that no one holds,
-  is in no loop: no search.
-- Else a set visits each instance once.
-  A plain walk takes each shared branch again:
-  one read took 26 ms at 20 diamonds deep.
+### The fix: a failed resolve gives back its holds
 
-A search on each hold was the first form.
-A root with 256 readers of one resource
-that reads 256 leaves made 65,792 visits,
-and that build was 76% slower than main.
-With the rule above it makes none.
+A build first resolves its dependencies,
+then runs its factory.
+When the resolve fails, no factory ran.
+So nothing of that build must end
+before its dependencies (ADR 0063 d4).
+The build gives back the holds it took.
 
-A failed instance keeps its holds
-(ADR 0063 d4): a pool still ends
-after the run that borrows its failed client.
+- Path 4: after each failed resolve,
+  no ring member holds another.
+- Path 5: the pool's failed build
+  gives back its hold on the client.
+  The close ends the client, then the pool.
+- A build whose factory ran keeps its holds,
+  also when the factory throws:
+  a pool still ends after the run
+  that borrows its failed client.
+- The holds an instance had before the build
+  stay. They are those of earlier builds
+  whose factory ran.
+
+Two forms came before, and the Codex check
+broke each (2026-12-21):
+
+- A search for a loop on each new hold.
+  A root with 256 readers of one resource
+  that reads 256 leaves made 65,792 visits;
+  that build was 76% slower than main.
+  On path 5 it closed, but it ended
+  the pool before its client.
+- The same search, only for a dependency
+  whose build failed. Path 5 hung:
+  the pool was built when the client held it.
+
+One order changes, with no rule for it:
+a run borrows a resource whose resolve failed.
+On main the dependencies that resolve reached
+ended after the run. Now they can end before:
+the run got no value built on them.
 
 ## Path tests
 
-- `resource-cycle-paths.test.ts` — path 4,
+- `resource-cycle-paths.test.ts` — paths 4 and 5,
   in `packages/core/tests/statechart/`.
   Rings of 2, 3, 4 and 12, an outside reader,
   a close during a pool build,
-  session resources.
-  Those 7 failed before the fix:
+  session resources, and path 5.
+  Those 8 failed before the fix:
   that showed bug 19.
-  3 more check the order a fix must keep
-  (ADR 0063 d4): a run that borrows a resource
-  ends before the pool under it.
-  They pass before and after.
+  1 more checks the order a fix must keep
+  (ADR 0063 d4): a run that borrows a client
+  whose factory fails ends before its pool.
+  It passes before and after.
 - `resource-life-paths.test.ts` — paths 1 and 2,
   now in `packages/core/tests/statechart/`.
   They pass since `b9bec7b5`.

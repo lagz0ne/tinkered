@@ -3540,7 +3540,7 @@ function select(
   if (typeof selection === "function") selection(owner, target, state);
   else if ("list" in selection) addBorrow(instanceOf(owner, target, state), selection);
   else if (needsHold(owner, target, state)) {
-    holdDependency(selection, instanceOf(owner, target, state), state);
+    holdDependency(selection, instanceOf(owner, target, state));
   }
 }
 
@@ -3844,33 +3844,8 @@ function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: Resour
   return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
 }
 
-/** True when `from` holds `to`, directly or through other instances. `state` is that of `from`.
- * Only a build that failed in its sync part can stand in such a chain: it keeps its holds (ADR
- * 0063 d4), and a retry takes new ones. A resource that is built, or that builds or failed after
- * its dependencies resolved, reads no cycle, so it gets no search. The set visits each instance
- * once: a plain walk takes each shared branch again. */
-function holdsOn(state: ResourceState, from: ResourceInstance, to: ResourceInstance): boolean {
-  if (state.built || state.build || state.failed) return false;
-
-  const seen = new Set<ResourceInstance>().add(from);
-  for (const each of seen) {
-    if (each === to) return true;
-    if (each.needs) for (const next of each.needs) seen.add(next);
-  }
-  return false;
-}
-
-/** A hold that closes a loop is left out: no finish breaks a loop of holds, and `close()` would
- * never resolve (ADR 0027). A dependency that holds nothing, or a dependent that no one holds,
- * is in no loop, so the usual build makes no search. `state` is the dependency's. */
-function holdDependency(
-  dependent: ResourceInstance,
-  dependency: ResourceInstance,
-  state: ResourceState,
-): void {
+function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
   if (dependent === dependency || dependent.needs?.has(dependency)) return;
-  if (dependency.needs && dependent.users && holdsOn(state, dependency, dependent)) return;
-
   (dependent.needs ??= new Set()).add(dependency);
   dependent.layer.holds++;
   dependency.users++;
@@ -3915,6 +3890,11 @@ function completeInstance(owned: ResourceInstance): void {
   if (owned.done) owned.layer.pending.delete(owned.done);
   owned.finish?.();
   drainReady();
+}
+
+/** The holds an instance has when a build starts: those of its earlier builds. */
+function holdCount(owned: ResourceInstance | undefined): number {
+  return owned?.needs?.size ?? 0;
 }
 
 function finishHook(
@@ -4000,7 +3980,7 @@ function holdSelectedDependency(
 ): ResourceInstance | undefined {
   if (!needsHold(depOwner, depTarget, depState)) return dependent;
   const current = dependent ?? instanceOf(owner, target, state);
-  holdDependency(current, instanceOf(depOwner, depTarget, depState), depState);
+  holdDependency(current, instanceOf(depOwner, depTarget, depState));
   return current;
 }
 
@@ -4029,9 +4009,10 @@ function publishSyncResource(
   closeSpan(obs, span, "ok");
 }
 
-/** A failed instance keeps its edges, as a sticky async failure does: it still holds its
- * dependencies (ADR 0063 d4), so their release must cascade to it (d3), or that release and the
- * close that joins it never end (ADR 0027). */
+/** A failed instance keeps its edges, as a sticky async failure does: it still holds the
+ * dependencies its factory got (ADR 0063 d4), so their release must cascade to it (d3), or that
+ * release and the close that joins it never end (ADR 0027). A build that failed before its
+ * factory ran gave its holds back ({@link giveBackHolds}). */
 function failResourceBuild(
   owner: Layer,
   target: Resource.Handle<unknown>,
@@ -4121,6 +4102,7 @@ function buildTrackedResource<T>(
   resolveDeps: typeof resolveResourceDeps,
 ): unknown {
   let owned: ResourceInstance | undefined;
+  let kept: number | undefined;
   const gen = rec.gen;
   const obs = owner.obs;
   const span = openSpan(obs, caller, up, target.label, "resource", chain, target);
@@ -4132,6 +4114,7 @@ function buildTrackedResource<T>(
     const override = presetFor(owner, target) as Resource.Handle<T>["factory"] | undefined;
     const fn = override ?? target.factory;
     owned = startBuildInstance(owner, target, rec, fn.length >= 2);
+    kept = holdCount(owned);
 
     const hold: Selection =
       owned ??
@@ -4142,6 +4125,7 @@ function buildTrackedResource<T>(
       override === undefined
         ? resolveDeps(owner, target, span, gen, chain, rec, hold)
         : buildPlainDeps(owner, {}, span, chain);
+    kept = undefined;
 
     const pending = parked;
     const ctx =
@@ -4171,6 +4155,7 @@ function buildTrackedResource<T>(
     );
   } catch (error) {
     settled = true;
+    giveBackHolds(owned, kept);
     return failResourceBuild(owner, target, rec, gen, owned, error, obs, span);
   } finally {
     buildDepth--;
@@ -5971,6 +5956,24 @@ function unlinkNamedState(state: NsResourceState): void {
 
 function isHeld(owned: ResourceInstance): boolean {
   return owned.users > 0 || owned.busy || owned.borrows > 0;
+}
+
+/** A build that failed while it resolved its dependencies ran no factory, so nothing of it must
+ * end before them (ADR 0063 d4): it gives back the holds it took, those after the first `kept`.
+ * Left in place, such a hold could close a loop with a hold of a later build, and `close()`
+ * would never resolve (ADR 0027). `kept` is undefined once the factory has its dependencies. */
+function giveBackHolds(owned: ResourceInstance | undefined, kept: number | undefined): void {
+  if (kept === undefined || !owned?.needs) return;
+
+  let at = 0;
+  for (const dependency of owned.needs) {
+    if (at++ < kept) continue;
+    owned.needs.delete(dependency);
+    dependency.users--;
+    owned.layer.holds--;
+    readyToFinish.push(dependency);
+  }
+  drainReady();
 }
 
 /** The promise a release waits on: settles when the last borrow of `owned` ends. */

@@ -14,11 +14,18 @@ They move to one version together.
 - `close()` resolves after a resource cycle
   when you resolve two of its members.
   A reads B and B reads A: each resolve throws
-  `CircularResource`, as before. The second
-  one left each instance with a hold on the
-  other, and `close()` never resolved.
-  A session with such a cycle stopped its
-  parent's close too. Nothing to change in
+  `CircularResource`, as before. The failed
+  build kept its holds, a later build closed
+  a loop with them, and `close()` never
+  resolved. The same came from a named
+  resource that failed in a cycle and then
+  built with another namespace fallback.
+  Now a build that fails before its factory
+  runs gives back the holds it took.
+  One order can differ: after such a failed
+  build, the dependencies it reached no
+  longer wait for a run that borrowed the
+  failed resource. Nothing to change in
   an app.
 - `tinker check` runs TypeScript 7.1 content
   mappers, such as Reylo's for `.sql`, when
