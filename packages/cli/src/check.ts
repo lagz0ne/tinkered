@@ -68,6 +68,13 @@ export declare namespace Check {
      */
     types?: Types;
     /**
+     * Lets the types engine run the content mappers `tsconfig.json` lists (ADR 0216), such as
+     * Reylo's for `.sql` files: the `types` stage passes `--runExternalCode`, and the graph
+     * opens TS 7 with `runExternalCode`. A mapper is a program the app installs, so the app
+     * turns this on in its own file; the check never infers it from `tsconfig.json`.
+     */
+    runExternalCode?: boolean;
+    /**
      * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.
      */

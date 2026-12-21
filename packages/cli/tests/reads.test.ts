@@ -700,6 +700,20 @@ test("a run an app's start hook makes is no test's call", { timeout: 60_000 }, a
   expect(check()).toMatchObject({ code: 0, found: [] });
 });
 
+test("a run a start hook in a test file makes is no test's call", { timeout: 60_000 }, async () => {
+  const check = since();
+  const role = { role: "worker", explain: "Warms the cards" } as const;
+  const app = capsule({
+    label: "app",
+    hooks: { start: ({ run }) => run(get, { input: "started here" }, role) },
+  });
+
+  const scope = await createScope({ capsules: [exits(), app()] }).ready;
+  await scope.close();
+
+  expect(check()).toMatchObject({ code: 0, found: [] });
+});
+
 test(
   "of two exits a test reaches, only the one no test reads gives a finding",
   { timeout: 60_000 },

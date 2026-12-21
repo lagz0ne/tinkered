@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@tanstack/intent": "catalog:",
-    "typescript-api": "npm:typescript@7.1.0-beta"
+    "typescript-api": "npm:typescript@7.1.2"
   },
   "devDependencies": {
     "@stryker-mutator/core": "catalog:",
@@ -55,7 +55,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19",
     "react": "catalog:",
-    "tsrs": "7.1.0-beta.tsrs7",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",

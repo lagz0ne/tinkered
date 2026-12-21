@@ -110,17 +110,19 @@ const typesWhy = {
 
 /**
  * `tsc --noEmit`, or `tsrs` with the same flags (ADR 0190): each error line is one finding; a
- * project error lands on its tsconfig.
+ * project error lands on its tsconfig. `external` adds `--runExternalCode`, so the engine runs
+ * the content mappers the tsconfig lists (ADR 0216).
  *
  * @throws `BadConfig` for a solution tsconfig: with `references`, `--noEmit` checks no file.
  */
-function tsc(root: string, name: Check.Types): Tools.Found[] {
+function tsc(root: string, name: Check.Types, external: boolean): Tools.Found[] {
   const bin = needed(root, name, typesWhy[name]);
   if (/"references"\s*:/.test(readFileSync(join(root, "tsconfig.json"), "utf8"))) {
     const reason = `it lists \`references\`, so \`${name} --noEmit\` checks no file; run the check per project`;
     raise("BadConfig", { path: "tsconfig.json", reason });
   }
-  const { status, output } = run(root, bin, ["--noEmit", "--pretty", "false"]);
+  const flags = ["--noEmit", "--pretty", "false", ...(external ? ["--runExternalCode"] : [])];
+  const { status, output } = run(root, bin, flags);
 
   const found = output.split("\n").flatMap((text) => {
     const match = tscLine.exec(text.trimEnd());
@@ -385,7 +387,7 @@ export function runTools(
   const rules: Tools.Found[] = [];
 
   if (existsSync(join(root, "tsconfig.json"))) {
-    types.push(...tsc(root, tool));
+    types.push(...tsc(root, tool, app.config.runExternalCode ?? false));
     ran.push(tool);
   } else skipped.push(`${tool} (no tsconfig.json)`);
 

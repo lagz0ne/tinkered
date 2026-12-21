@@ -9,6 +9,28 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+- `tinker check` runs TypeScript 7.1 content
+  mappers, such as Reylo's for `.sql`, when
+  `tinker.json` says `"runExternalCode": true`.
+  The types stage passes `--runExternalCode`;
+  the graph reads the mapped types (ADR 0216).
+  To upgrade: add the key if your
+  `tsconfig.json` lists `contentMappers`.
+- The CLI reads types through TypeScript 7.1.2
+  (was 7.1.0-beta). An app on `"types": "tsrs"`
+  moves to `tsrs` 7.1.0. An older `tsrs` now
+  stops the check with exit 2 and names the
+  upgrade; before, its graph came out empty.
+- `tinker check` names no test for a run a
+  start hook makes while the scope starts,
+  even when the hook is in a test file.
+- `tinker check` names the test line of a call
+  made before `ready` when Node shows that
+  test only as an `at async` frame (Vitest 5.1
+  does so).
+
 ## 0.50.0
 
 rpc over HTTP, beside the socket (ADR 0215).

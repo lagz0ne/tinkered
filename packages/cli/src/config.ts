@@ -107,6 +107,11 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
   [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
   [
+    ["runExternalCode"],
+    (value) => typeof value === "boolean",
+    "`runExternalCode` is true or false",
+  ],
+  [
     ["budgets"],
     isBudgets,
     '`budgets` maps a `.html` or `.ts` entry to { limit: "<n> KB", reason }',

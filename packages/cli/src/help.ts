@@ -19,7 +19,8 @@ const usages: Readonly<Record<Help.Command, readonly string[]>> = {
 /** Each command's part of the old usage text. `skill` had none, so its part is new. */
 const parts: Readonly<Record<Help.Command, string>> = {
   check: `check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
-gate, the cast gate), then its rules (Tinker's rules and the app's other lint), then its
+gate, the cast gate; "runExternalCode": true lets them run the content mappers tsconfig.json
+lists), then its rules (Tinker's rules and the app's other lint), then its
 graph (the code's graph must match tinker.graph, and keep each graph rule in tinker.json),
 then its budget (the start code of cmds/index.html, and of each entry "budgets" in
 tinker.json lists, must fit its limit), then its tests when tinker.json names their command:
