@@ -3540,7 +3540,7 @@ function select(
   if (typeof selection === "function") selection(owner, target, state);
   else if ("list" in selection) addBorrow(instanceOf(owner, target, state), selection);
   else if (needsHold(owner, target, state)) {
-    holdDependency(selection, instanceOf(owner, target, state));
+    holdDependency(selection, instanceOf(owner, target, state), state);
   }
 }
 
@@ -3844,12 +3844,15 @@ function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: Resour
   return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
 }
 
-/** True when `from` holds `to`, directly or through other instances. An instance that no one
- * holds is at the end of no chain, so the usual build stops here with no search. The set
- * visits each instance once: a plain walk takes each shared branch again. */
-function holdsOn(from: ResourceInstance, to: ResourceInstance): boolean {
-  if (from !== to && !to.users) return false;
-  const seen = new Set([from]);
+/** True when `from` holds `to`, directly or through other instances. `state` is that of `from`.
+ * Only a build that failed in its sync part can stand in such a chain: it keeps its holds (ADR
+ * 0063 d4), and a retry takes new ones. A resource that is built, or that builds or failed after
+ * its dependencies resolved, reads no cycle, so it gets no search. The set visits each instance
+ * once: a plain walk takes each shared branch again. */
+function holdsOn(state: ResourceState, from: ResourceInstance, to: ResourceInstance): boolean {
+  if (state.built || state.build || state.failed) return false;
+
+  const seen = new Set<ResourceInstance>().add(from);
   for (const each of seen) {
     if (each === to) return true;
     if (each.needs) for (const next of each.needs) seen.add(next);
@@ -3858,9 +3861,16 @@ function holdsOn(from: ResourceInstance, to: ResourceInstance): boolean {
 }
 
 /** A hold that closes a loop is left out: no finish breaks a loop of holds, and `close()` would
- * never resolve (ADR 0027). */
-function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
-  if (dependent.needs?.has(dependency) || holdsOn(dependency, dependent)) return;
+ * never resolve (ADR 0027). A dependency that holds nothing, or a dependent that no one holds,
+ * is in no loop, so the usual build makes no search. `state` is the dependency's. */
+function holdDependency(
+  dependent: ResourceInstance,
+  dependency: ResourceInstance,
+  state: ResourceState,
+): void {
+  if (dependent === dependency || dependent.needs?.has(dependency)) return;
+  if (dependency.needs && dependent.users && holdsOn(state, dependency, dependent)) return;
+
   (dependent.needs ??= new Set()).add(dependency);
   dependent.layer.holds++;
   dependency.users++;
@@ -3990,7 +4000,7 @@ function holdSelectedDependency(
 ): ResourceInstance | undefined {
   if (!needsHold(depOwner, depTarget, depState)) return dependent;
   const current = dependent ?? instanceOf(owner, target, state);
-  holdDependency(current, instanceOf(depOwner, depTarget, depState));
+  holdDependency(current, instanceOf(depOwner, depTarget, depState), depState);
   return current;
 }
 

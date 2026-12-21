@@ -60,17 +60,30 @@ test("CloseResolves: a resource outside the ring reads it; close() resolves (ADR
   expect((await scope.close()).status).toBe("cancelled");
 });
 
-test("CloseResolves: a ring member with an async factory; close() resolves (ADR 0027)", async () => {
-  const back: Record<string, Unit> = {};
+test("CloseResolves: a close during a pool build beside the ring ends the pool once (ADR 0027)", async () => {
+  const gate = Promise.withResolvers<void>();
+  let ends = 0;
+  const pool = resource({
+    label: "async.pool",
+    factory: async (_deps, ctx) => {
+      await gate.promise;
+      ctx.defer(() => void ends++);
+      return 1;
+    },
+  });
+  const back: Record<string, Unit> = { pool };
   const b = resource({ label: "async.b", depends: back, factory: (_deps, _ctx) => 0 });
-  const a = resource({ label: "async.a", depends: { b }, factory: async () => 0 });
+  const a = resource({ label: "async.a", depends: { b }, factory: (_deps, _ctx) => 0 });
   const scope = createScope();
-
   back.a = a;
+
   circular(() => scope.resolve(a));
   circular(() => scope.resolve(b));
+  const closed = scope.close();
+  gate.resolve();
+  await closed;
 
-  expect((await scope.close()).status).toBe("cancelled");
+  expect(ends).toBe(1);
 });
 
 test("CloseResolves: a ring of session resources; the session and its parent close (ADR 0027)", async () => {

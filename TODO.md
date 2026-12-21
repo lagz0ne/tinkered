@@ -218,12 +218,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **core/resource-cycle-twice** — bug 19, [resource-life](docs/states/resource-life/README.md) path 4 (ADR 0027, ADR 0011). A reads B and B reads A. You resolve A, then B, then call `close()`: it never resolved. The fix of bug 7 (`e9242ca7`) covered one resolve. On the second resolve, B's build read A while A was not busy and still held B, so B held A too. Found 2026-12-20 on `a851ad5` by a model of the real code (`tla` 0.0.23, tla-ts).
   Owner: Claude lead (thread "Formally verify Core with tla-ts"); a Codex agent on the box checks each round (Duke, 2026-12-21: "fix check loop").
-  The fix: `holdDependency` adds no hold that closes a loop. `holdsOn` skips the search when no one holds the dependent; else a set visits each instance once. No ADR change: a failed instance keeps its holds (ADR 0063 d4).
+  The fix: `holdDependency` adds no hold that closes a loop. `holdsOn` searches with a set that visits each instance once, and only for a dependency whose build failed in its sync part: a resource that is built, or that builds or failed after its dependencies resolved, reads no cycle. No ADR change: a failed instance keeps its holds (ADR 0063 d4).
+  - Rejected: a search on each hold. Codex round 1: a root with 128 readers of one resource that reads 128 leaves made 16,512 visits in one build, and was 76% slower than main on the bench queue.
   - Rejected: a plain walk (exponential on a diamond-shaped graph of holds: one read took 26 ms at 20 diamonds deep, against 0.006 ms on main).
   - Rejected: a failed instance with no ends drops its holds. It ends a pool before the run that borrows its failed client (ADR 0063 d4). The code model did not see it: it held all 9 rules.
-  - Size: +55 B. No-rpc 24,732 B (cap 24,684 B: 48 B over), rpc 35,559 B (cap 35,531 B: 28 B over). The caps are not raised: that waits on Duke.
+  - Size: +71 B. No-rpc 24,748 B (cap 24,684 B: 64 B over), rpc 35,575 B (cap 35,531 B: 44 B over). The caps are not raised: that waits on Duke.
+  - Codex round 1 on `9d470ed`: `lifecycle` and `taggedres` show no difference; the fast-code lanes pass on Node 26.13.1; 800 graphs with no cycle end in the same order as main.
     Next: the Codex check on the box, with the bench; then Duke's go for the caps and for main.
-    Verify: `tests/statechart/resource-cycle-paths.test.ts` 10 of 10, and 7 fail without the fix; the 3 order tests fail on the rejected second fix; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; `scripts/ticket.sh` exit 0 once the caps have room; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference.
+    Verify: `tests/statechart/resource-cycle-paths.test.ts` 10 of 10, and 7 fail without the fix; the 3 order tests fail on the rejected fix that drops holds; `vp check` and the Core tests green; `scripts/check-slots.mjs` exit 0; the resource-life code model shows 0 breaks; a shared graph makes 0 searches; `scripts/ticket.sh` exit 0 once the caps have room; `N=61 bench/queued.sh` on `lifecycle` and `taggedres` says no difference, and the shared case is not slower.
 
 ## Blocked
 

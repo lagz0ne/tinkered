@@ -350,22 +350,40 @@ If yes, it adds no hold.
 So step 2 leaves B with no hold on A,
 and the close ends A, then B.
 
-- When no one holds the dependent,
-  the answer is no, with no search.
-  That is the usual build.
+Only a build that failed in its sync part
+can stand in such a loop.
+It keeps its holds (ADR 0063 d4),
+and a retry takes new ones.
+So the search runs for that dependency only:
+
+- A dependency that is built,
+  or that builds or failed
+  after its dependencies resolved,
+  reads no cycle: no search.
+- A dependency that holds nothing,
+  or a dependent that no one holds,
+  is in no loop: no search.
 - Else a set visits each instance once.
   A plain walk takes each shared branch again:
   one read took 26 ms at 20 diamonds deep.
-- A failed instance keeps its holds
-  (ADR 0063 d4): a pool still ends
-  after the run that borrows its failed client.
+
+A search on each hold was the first form.
+A root with 256 readers of one resource
+that reads 256 leaves made 65,792 visits,
+and that build was 76% slower than main.
+With the rule above it makes none.
+
+A failed instance keeps its holds
+(ADR 0063 d4): a pool still ends
+after the run that borrows its failed client.
 
 ## Path tests
 
 - `resource-cycle-paths.test.ts` — path 4,
   in `packages/core/tests/statechart/`.
   Rings of 2, 3, 4 and 12, an outside reader,
-  an async factory, session resources.
+  a close during a pool build,
+  session resources.
   Those 7 failed before the fix:
   that showed bug 19.
   3 more check the order a fix must keep
