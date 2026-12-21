@@ -1,6 +1,6 @@
 import { createScope, data } from "@tinkered/core";
 import { renderToString } from "react-dom/server";
-import { expect, expectTypeOf, test } from "vite-plus/test";
+import { expect, expectTypeOf, test } from "vitest";
 
 import { ScopeProvider, useData } from "@/index";
 

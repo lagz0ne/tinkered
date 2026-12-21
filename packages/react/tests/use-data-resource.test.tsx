@@ -1,6 +1,6 @@
 import { createScope, data, resource, tag } from "@tinkered/core";
 import { StrictMode, useState } from "react";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useData } from "@/index";

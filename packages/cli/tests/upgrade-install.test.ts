@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vitest";
 
 import { main } from "@/index";
 

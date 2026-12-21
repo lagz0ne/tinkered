@@ -53,7 +53,6 @@
     "react-dom": "^19.3.0",
     "tsdown": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
     "vitest": "catalog:",
     "vitest-browser-react": "^2.3.0"
   },

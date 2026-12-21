@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { renderToString } from "react-dom/server";
 import { prerender } from "react-dom/static";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { ScopeProvider, useData, useResource, useRun, type UseData } from "@/index";
 

@@ -51,7 +51,6 @@
     "tailwindcss": "4.3.5",
     "tsdown": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
   },

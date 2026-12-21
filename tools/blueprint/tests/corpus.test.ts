@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createScope, type Scope } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { corpus, corpusPath, explain, isError, readCorpus, readTemplate, shell } from "@/index";
 

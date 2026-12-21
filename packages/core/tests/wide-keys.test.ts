@@ -1,7 +1,7 @@
 import { setImmediate as settle } from "node:timers/promises";
 
 import { memory } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, data, remoteData } from "@/main";
 

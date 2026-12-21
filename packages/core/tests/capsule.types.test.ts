@@ -1,4 +1,4 @@
-import { expectTypeOf, test } from "vite-plus/test";
+import { expectTypeOf, test } from "vitest";
 
 import * as core from "@/index";
 import {

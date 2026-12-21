@@ -11,7 +11,7 @@
 // (both are tasks).
 import { createScope, execution, operation, rpc } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
-import { afterAll, afterEach, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { listen, wsClient, wsServer } from "./support";

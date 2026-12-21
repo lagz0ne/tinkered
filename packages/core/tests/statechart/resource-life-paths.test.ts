@@ -1,7 +1,7 @@
 // Replays the bug paths of the ResourceLife model (/home/paseo/statechart/core2/resource-life),
 // one step per model action. Each test asserts the ADR rule; a failure means the model's path
 // reproduces on the real code.
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, isError, namespace, resource, type Resource } from "@/index";
 

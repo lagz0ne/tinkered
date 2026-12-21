@@ -3,7 +3,7 @@
  * #106): a page puts the first data in its HTML, and the socket only brings the changes.
  */
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
+import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
 import { capsule, createScope, data, operation, remoteData, transport } from "@/main";

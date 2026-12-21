@@ -7,7 +7,7 @@ import tailwind from "@tailwindcss/vite";
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import { build } from "vite";
-import { afterAll, afterEach, beforeAll, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
 /** A host app: one page, its own stylesheet, and an entry that imports the sheets in an order. */
 const root = fileURLToPath(new URL("./fixtures/style", import.meta.url));

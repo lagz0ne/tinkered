@@ -1,4 +1,4 @@
-import { defineConfig } from "vite-plus";
+import { defineConfig } from "vitest/config";
 
 import base from "./vitest.config";
 

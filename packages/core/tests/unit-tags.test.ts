@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 // ADR 0129 decision 2: units carry tags as fixed facts.
 import { capsule, createScope, data, operation, resource, tag } from "@/index";

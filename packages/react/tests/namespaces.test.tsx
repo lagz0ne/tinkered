@@ -1,6 +1,6 @@
 import type { Data, Namespace, Resource } from "@tinkered/core";
 import { createScope, data, namespace, resource, tag } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, SessionProvider, useRelease, useResource } from "@/index";

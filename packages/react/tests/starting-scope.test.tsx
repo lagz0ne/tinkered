@@ -1,7 +1,7 @@
 import { capsule, createScope, data, operation, type Scope } from "@tinkered/core";
 import type { ReactNode } from "react";
 import { StrictMode, Suspense, useState } from "react";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useData } from "@/index";

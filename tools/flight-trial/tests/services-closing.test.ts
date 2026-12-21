@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createConnection } from "node:net";
 import { createScope, capsule, type Scope } from "@tinkered/core";
-import { beforeAll, expect, test } from "vite-plus/test";
+import { beforeAll, expect, test } from "vitest";
 import { preset } from "@tinkered/core/testing";
 import { z } from "zod";
 import {

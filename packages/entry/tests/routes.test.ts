@@ -1,6 +1,6 @@
 import { createScope, namespace, operation } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { z } from "zod";
 
 import { requestBody, routes } from "@/server";

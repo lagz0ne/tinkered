@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createScope, remoteData, rpc } from "@tinkered/core";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vitest";
 
 import { main } from "@/index";
 

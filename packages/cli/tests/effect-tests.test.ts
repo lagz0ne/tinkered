@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { capsule, createScope, data, operation, rpc, transport } from "@tinkered/core";
 import type { Capsule } from "@tinkered/core";
 import { makeTestRandom, memory } from "@tinkered/core/testing";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vitest";
 import { z } from "zod";
 
 import { main } from "@/index";

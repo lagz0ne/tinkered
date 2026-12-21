@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { batch, createScope, data, isError, namespace, operation, resource } from "@/main";
 

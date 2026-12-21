@@ -1,5 +1,5 @@
 import { createScope, operation, tag } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { z } from "zod/mini";
 
 import { command, previewInput, type Ui } from "@/contract";

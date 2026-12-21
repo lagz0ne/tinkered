@@ -1,5 +1,5 @@
 import { makeTestClock, preset } from "@tinkered/core/testing";
-import { expect, expectTypeOf, test } from "vite-plus/test";
+import { expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
 import {

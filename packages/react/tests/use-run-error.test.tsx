@@ -1,6 +1,6 @@
 import type { Operation, Scope } from "@tinkered/core";
 import { createScope, operation } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useRun } from "@/index";

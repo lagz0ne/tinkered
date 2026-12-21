@@ -1,6 +1,6 @@
 import { createScope } from "@tinkered/core";
 import { Suspense, use } from "react";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { deferred, pendingResource } from "./support/deferred";

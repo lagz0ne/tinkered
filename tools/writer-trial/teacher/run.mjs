@@ -1,4 +1,4 @@
-import { createServer } from "vite-plus";
+import { createServer } from "vite";
 
 await import("./check.mjs");
 const root = process.argv[2];

@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 /** A command run as its own process: a panic there must not end this test run. */
 const command = new URL("./fixtures/panic-command.ts", import.meta.url).pathname;

@@ -2,7 +2,7 @@
 // each test runs one model path, one step per action, on the real code.
 import { createScope, operation } from "@tinkered/core";
 import { Suspense, use, useState } from "react";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import type { Run } from "@/index";

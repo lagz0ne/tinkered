@@ -1,7 +1,7 @@
 import { createScope, data, isError, operation, tag, transport } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
+import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod/mini";
 
 import { notes } from "@/notes";

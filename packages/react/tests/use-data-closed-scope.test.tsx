@@ -1,9 +1,9 @@
 import { createScope, data, resource, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { StrictMode, Suspense, useLayoutEffect } from "react";
-import { expect, test } from "vite-plus/test";
-import { cdp } from "vite-plus/test/browser";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { cdp } from "vitest/browser";
 
 import { ScopeProvider, useData } from "@/index";
 

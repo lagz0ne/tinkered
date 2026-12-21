@@ -3,7 +3,7 @@
  * timing lane `bench/warm-read.mjs`, run through the queue (tests/busy-host-flake). */
 import { createHook } from "node:async_hooks";
 
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, resource } from "@/index";
 

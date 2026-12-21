@@ -1,7 +1,7 @@
 import { createScope, operation, tag, transport } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 
 import { notes } from "@/notes";
 import { notesServer } from "@/notes.server";

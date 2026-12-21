@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { build } from "tsdown";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { privateFields } from "./private-fields";
 

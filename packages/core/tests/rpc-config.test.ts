@@ -1,5 +1,5 @@
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { channel, createScope, operation, rpc, transport } from "@/main";

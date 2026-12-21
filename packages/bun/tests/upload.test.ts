@@ -1,7 +1,7 @@
 import { bytes, createScope, operation, rpc, transport } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vitest";
 import { z } from "zod";
 
 import { ws } from "@/client";

@@ -1,7 +1,7 @@
 import type { Resource } from "@tinkered/core";
 import { createScope, resource } from "@tinkered/core";
 import { Activity, StrictMode, useState } from "react";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ScopeProvider, useResource, type Query } from "@/index";

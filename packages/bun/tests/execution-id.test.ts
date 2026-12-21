@@ -1,7 +1,7 @@
 import { createScope, data, execution, operation, remoteData, rpc } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 
 import { listen, wsClient, wsServer } from "./support";

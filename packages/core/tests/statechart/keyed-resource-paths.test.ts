@@ -7,7 +7,7 @@
  *   leave     = the stop that watch returned
  * Each `expect` is the ADR rule. A failing test means the bug is real.
  */
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, data, resource, tag } from "@/main";
 

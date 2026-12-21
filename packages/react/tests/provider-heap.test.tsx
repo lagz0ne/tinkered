@@ -2,9 +2,9 @@ import { createScope, type Scope } from "@tinkered/core";
 import { Activity, useEffect, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { expect, test } from "vite-plus/test";
-import { cdp } from "vite-plus/test/browser";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { cdp } from "vitest/browser";
 
 import { ScopeProvider, SessionProvider, useScope } from "@/index";
 

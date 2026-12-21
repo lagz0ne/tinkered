@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 const services = resolve(import.meta.dirname, "../services");
 const checker = resolve(import.meta.dirname, "../scripts/check-fetch.mjs");

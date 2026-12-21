@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vite-plus";
-import { playwright } from "vite-plus/test/browser-playwright";
+import { playwright } from "@vitest/browser-playwright";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {

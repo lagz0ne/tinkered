@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { transport } from "@/main";
 import * as z from "@/rpc-shape";

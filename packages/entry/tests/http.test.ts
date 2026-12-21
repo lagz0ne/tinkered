@@ -1,6 +1,6 @@
 import { createScope, isError as isCoreError } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { backendStop, httpBackend, httpRequest, isError, requestStop } from "@/server";
 

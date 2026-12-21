@@ -1,6 +1,6 @@
 import { createScope } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { baseVersion, health } from "@/server";
 

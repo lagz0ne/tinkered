@@ -12,7 +12,7 @@ import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createServer } from "vite";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 const core = fileURLToPath(new URL("..", import.meta.url));
 
