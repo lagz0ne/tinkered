@@ -503,9 +503,44 @@ The file holds each part, empty too:
   does a `hooks` object written elsewhere.
 - No graph rule reads a hook line.
 
+### Serve lines
+
+After the hook lines comes one line per address
+an rpc capsule runs (ADR 0218). It says what the
+command connects.
+
+```text
+serve cmds/server.ts#issue.move
+  runs{issue.move.do}
+  onStart{issues.demoSignIn}
+```
+
+The file holds each part, empty too: `runs{}
+onStart{} onSuccess{} onError{} onFinish{}
+retry{}`.
+
+- The name is the file that calls
+  `issues.api({ implement })`, `#`, and the
+  address.
+- `runs`: the app's operation at that address.
+- The hook lists keep the order they run: the
+  capsule's hooks, then the entry's. They are
+  not sorted.
+- `inherit: false` on an entry drops the
+  capsule's hooks.
+- `retry{failed=2}`: at most 2 more runs after
+  a `failed` fault. An entry's `retry` takes
+  the place of the capsule's.
+- A value the graph cannot read is `?`: a hook
+  list in a `const`, or an operation a call
+  returns.
+- A capsule that sends its calls (`remote`)
+  gives no line. Nor does a remoteData board.
+- No graph rule reads a serve line.
+
 ### Mark lines
 
-After the hook lines comes one line per fact of a
+After the serve lines comes one line per fact of a
 marker on a unit (ADR 0178). A marker is a tag
 made with `on`. A tool outside Tinker reads these
 lines.
@@ -678,7 +713,7 @@ tinker.graph says writes{}
   `vite.config.ts` gives an `outside .` line, so
   an app with no op needs the file too.
 - The file's first line names its format:
-  `# tinker.graph 4`.
+  `# tinker.graph 5`.
 - A file of an older format, such as 3, is one
   finding: run `--write` once, read the diff,
   and commit it. A file with no format line is

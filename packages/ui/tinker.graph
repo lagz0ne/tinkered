@@ -1,4 +1,4 @@
-# tinker.graph 4
+# tinker.graph 5
 notes.add.do exits{value} faults{} reads{} writes{notes.list.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
 notes.remove.do exits{gone,removed} faults{} reads{notes.list.of} writes{notes.list.delete} calls{} uses{} tree{if} own{1} depth{1} reach{0} weight{1}
 worklist.blank exits{value} faults{} reads{} writes{} calls{worklist.stamp} uses{} tree{worklist.stamp} own{0} depth{0} reach{1} weight{0}
@@ -54,5 +54,7 @@ capsule notes.api exports{answer=rpc.answer,notes.add=notes.api/notes.add,notes.
 capsule notes.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,list=notes.list,states=remoteData.states} governs{list} config{initial,load,read,refetchInterval,serve} hooks{session,start,write}
 capsule notes.board.wire exports{answer=remoteData.answer,list.ask=notes.board.wire/list.ask,list=notes.board.wire/list,stream=remoteData.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule worklist exports{discard=worklist.discard,edit=worklist.edit,forms=worklist.forms,open=worklist.open,pick=worklist.pick,query=worklist.query,readFailed=worklist.readFailed,refresh=worklist.refresh,retry=worklist.retry,screen=worklist.screen,search=worklist.search,selected=worklist.selected,send=worklist.send} governs{} config{preview,read,submit} hooks{}
-outside . files{1} lines{51}
+serve src/notes.server.ts#notes.add runs{notes.add.do} onStart{?} onSuccess{} onError{} onFinish{} retry{}
+serve src/notes.server.ts#notes.remove runs{notes.remove.do} onStart{?} onSuccess{} onError{} onFinish{} retry{}
+outside . files{2} lines{38}
 outside tests files{12} lines{2513}

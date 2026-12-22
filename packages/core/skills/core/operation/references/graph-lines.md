@@ -73,7 +73,17 @@ its `load` reads or writes, each op it runs, each
 op its `isEventFor(event, op)` wraps, and each
 resource it loads. No graph rule reads it.
 
-A mark line follows the hook lines: one per fact
+A serve line follows the hook lines: one per
+address an rpc capsule runs.
+`serve cmds/server.ts#issue.move
+runs{issue.move.do} onStart{issues.demoSignIn}
+onSuccess{} onError{} onFinish{} retry{}` names
+the file that installs the capsule, the address,
+its operation, and its hooks in the order they
+run: the capsule's, then the entry's. A hook list
+held in a `const` is `?`. No graph rule reads it.
+
+A mark line follows the serve lines: one per fact
 of a marker in a unit's `tags`.
 `mark queue.extend @easel/world#move to{kept}`
 names the unit, where the marker is declared, and

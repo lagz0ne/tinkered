@@ -11,6 +11,14 @@ They move to one version together.
 
 ## Unreleased
 
+- `tinker.graph` is format 5. It has one new
+  line per address an rpc capsule runs
+  (ADR 0218):
+  `serve cmds/server.ts#issue.move
+  runs{issue.move.do} onStart{…} onSuccess{…}
+  onError{…} onFinish{…} retry{…}`.
+  Run `tinker check --write` once, read the
+  diff, and commit it.
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

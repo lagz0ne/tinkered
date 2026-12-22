@@ -17,6 +17,7 @@ import {
 } from "./graph/file";
 import { hookRowsIn } from "./graph/hooks";
 import { factsOf, faultsIn } from "./graph/reader";
+import { serveRowsIn } from "./graph/serves";
 import { usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
 import { marksIn } from "./marks";
@@ -60,6 +61,9 @@ export declare namespace Graph {
    * are `exports{…}`, `governs{…}`, `config{…}` and `hooks{…}` (ADR 0187); a hook line's are
    * `reads{…}`, `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a
    * view, a capsule or a hook line.
+   * `serves` are the serve lines (ADR 0218): one per address an rpc capsule runs, in the file
+   * that installs it: `runs{…}`, `onStart{…}`, `onSuccess{…}`, `onError{…}`, `onFinish{…}` and
+   * `retry{…}`. The hook lists keep the order they run.
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
@@ -75,6 +79,7 @@ export declare namespace Graph {
     views: Row[];
     capsules: Row[];
     hooks: Row[];
+    serves: Row[];
     marks: Row[];
     copies: Row[];
     outside: Row[];
@@ -93,8 +98,8 @@ function byLabel(a: Graph.Row, b: Graph.Row) {
 
 /**
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
- * the same on every machine, then one line per view, per capsule and per hook, each sorted by
- * name. `exits` are the words of ADR 0159.
+ * the same on every machine, then one line per view, per capsule, per hook and per served address,
+ * each sorted by name. `exits` are the words of ADR 0159.
  */
 export function graphOf(typed: Typed.App): Graph.Of {
   const { root } = typed;
@@ -105,6 +110,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
       views: [],
       capsules: [],
       hooks: [],
+      serves: [],
       marks: [],
       copies: [],
       outside: [],
@@ -119,6 +125,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const capsules = app.files.flatMap((file) => capsuleRowsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
+  const serves = app.files.flatMap((file) => serveRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
   const found = [
     ...findWatches(app.checker, app.files),
@@ -130,6 +137,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
     views: views.sort(byLabel),
     capsules: capsules.sort(byLabel),
     hooks: hooks.sort(byLabel),
+    serves: serves.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
     outside: outsideRowsOf(typed),

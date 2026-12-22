@@ -1,4 +1,4 @@
-# tinker.graph 4
+# tinker.graph 5
 bench.batch.mount exits{value} faults{} reads{} writes{} calls{bench.mount} uses{} tree{for(bench.mount) for} own{2} depth{2} reach{1} weight{5}
 bench.batch.write exits{value} faults{} reads{} writes{} calls{} uses{} tree{for(flushSync(?:)) || ?: if} own{7} depth{3} reach{0} weight{7}
 bench.column exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{} tree{bench.faster bench.shown ?:} own{1} depth{2} reach{2} weight{6}
@@ -92,6 +92,11 @@ capsule tide exports{} governs{press} config{room} hooks{run,start}
 hook ocean#start reads{} writes{} runs{} wraps{} uses{ocean.ticker}
 hook tide#run reads{} writes{} runs{tide.send} wraps{ocean.press} uses{}
 hook tide#start reads{} writes{} runs{} wraps{} uses{tide.shore}
+serve cmds/server.ts#clock.now runs{sea.clock.now.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
+serve cmds/server.ts#guide.home runs{guide.home.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
+serve cmds/server.ts#guide.list runs{guide.list.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
+serve cmds/server.ts#guide.page runs{guide.page.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
+serve cmds/server.ts#wave.press runs{sea.press.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 outside . files{1} lines{130}
 outside scripts files{7} lines{184}
 outside tests files{32} lines{4511}

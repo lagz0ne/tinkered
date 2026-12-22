@@ -278,8 +278,8 @@ function afterRules(
   const changed = graphStage(root, write, graph, graphRules);
   if (changed.length) return { report: failed(root, "graph", changed, gaps), facts: [] };
 
-  const { ops, views, hooks, marks, copies, outside } = graph;
-  const lined = [ops, views, hooks, marks, copies, outside].flat().length;
+  const { ops, views, hooks, serves, marks, copies, outside } = graph;
+  const lined = [ops, views, hooks, serves, marks, copies, outside].flat().length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
 
   const { found, named, facts } = budgetStage(root, budgets, files);
@@ -298,10 +298,19 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, capsules, hooks, marks, copies, outside, found }: Graph.Of,
+  { ops, views, capsules, hooks, serves, marks, copies, outside, found }: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const rows = [...ops, ...views, ...capsules, ...hooks, ...marks, ...copies, ...outside];
+  const rows = [
+    ...ops,
+    ...views,
+    ...capsules,
+    ...hooks,
+    ...serves,
+    ...marks,
+    ...copies,
+    ...outside,
+  ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
@@ -458,6 +467,7 @@ function graphCommand(root: string, write: boolean): Main.Result {
     ...graph.views,
     ...graph.capsules,
     ...graph.hooks,
+    ...graph.serves,
     ...graph.marks,
     ...graph.copies,
     ...graph.outside,

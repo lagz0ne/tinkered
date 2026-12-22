@@ -1,4 +1,4 @@
-# tinker.graph 4
+# tinker.graph 5
 mail.memory.deliver exits{value} faults{} reads{} writes{mail.memory.sent.update} calls{} uses{} tree{.update} own{0} depth{1} reach{0} weight{0}
 mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}
 mail.smtp.deliver exits{value} faults{?} reads{} writes{mail.smtp.sent.update} calls{slot:mail.smtp.throttle} uses{} tree{slot:mail.smtp.throttle .update} own{0} depth{1} reach{1} weight{0}
@@ -19,5 +19,5 @@ capsule throttler exports{runner=throttler.runner} governs{} config{gapMs} hooks
 capsule welcome exports{greet=welcome.greet} governs{} config{send} hooks{}
 hook audit#run reads{} writes{audit.seen.update} runs{} wraps{?} uses{}
 hook outbox#start reads{} writes{} runs{outbox.pump} wraps{} uses{}
-outside . files{1} lines{27}
+outside . files{2} lines{28}
 outside tests files{7} lines{231}
