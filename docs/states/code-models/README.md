@@ -46,22 +46,46 @@ On main `9ceaeb0`, seven new models:
 - `stream`: one rpc stream.
 
 They found bugs 21 to 28.
-Each one has a path test that fails on main.
+Each one has a test that fails on that main:
+`packages/core/tests/statechart/`,
+in `end-order`, `write-after-seal`,
+`watch-join-leave`, `batch-put-back`
+and `signal-op-rejects`.
 
 We planted 28 bugs, one at a time.
 The models caught 27.
 The last one changed nothing a step can see:
 a held end that starts at once at a close.
 
-## The trial fixes
+## The random tests
 
-`deep-fixes.diff.txt` holds one try for each bug.
-With it the 12 path tests pass,
-all seven models hold,
-and Core's own tests pass.
-No one reviewed it, and no bench ran.
-It is 387 B over the cap with no rpc,
-and 409 B over the cap with rpc.
+A model has a fixed small world.
+Two scripts make a new world for each seed:
+
+- `ends-fuzz.ts.txt`: resource graphs
+  with slots, runs, releases and a close.
+- `watch-fuzz.ts.txt`: watchers
+  on cells, keyed parts and keyed resources,
+  in a root, a session and a namespace.
+  Each one can write, join, stop or throw.
+
+```bash
+bun ends-fuzz.ts src 15 1
+bun watch-fuzz.ts src 15 1 0
+```
+
+They found three gaps in our first fixes,
+and bug 29.
+On the fixed code, over a million runs
+of each show no break but one:
+two builds that still run at a release
+can end at the same time.
+ADR 0063 d5 says so: each ends as it settles.
+
+After a watcher throws,
+later watchers of that round hear nothing
+(ADR 0152). So one of them can miss a value
+that the next write puts back.
 
 ## Bug 21: two ends of one instance at once
 
@@ -75,8 +99,11 @@ Rule: ADR 0026 d1, one end at a time.
    Both ends of the store start together.
 
 With no run in step 2, they run one by one.
-Cause: `drainReleasedOwner` gives each end
+The ends of two resources can overlap too.
+Cause: `drainReleasedOwner` gave each end
 the same promise to wait on.
+Fix: a release uses the drain of a close,
+and starts it when its borrowers are done.
 
 ## Bug 22: a close skips a later `onClose`
 
@@ -92,8 +119,11 @@ ADR 0063 d6 keeps it.
 
 A resource with no link to the db,
 built in step 2, shows the same.
-Cause: `completeInstance` ends the db
-as soon as the repo is done.
+With a db and a cache under the repo,
+both ended at the same time.
+Cause: `completeInstance` ended the db
+as soon as the repo was done.
+Fix: an instance ends in its own turn.
 
 ## Bug 23: a write after the seal
 
@@ -107,7 +137,8 @@ Rule: the Core README,
    The write lands, and a root watcher hears it.
 
 A plain call on the root gets `Disposed`.
-Cause: `writeCell` reads `closed`, not `aborted`.
+Cause: `writeCell` read `closed`, not `aborted`.
+Fix: it reads both.
 
 ## Bug 24: a slot tag hides a dependency
 
@@ -119,7 +150,12 @@ Rule: ADR 0063 d4.
 3. You release the db, and the run ends.
    The db ends before the repo's async end is done.
 
-Cause: `mayHook` looks at direct resources only.
+A run that read the db through an `optional`
+or an `all` slot did not hold it at all.
+Cause: `mayHook` looked at direct resources only,
+and those two slots took no hold.
+Fix: a slot in `depends` counts,
+and each slot takes its hold.
 
 ## Bug 25: a late watcher starts wrong
 
@@ -135,7 +171,8 @@ against the value at subscribe time.
 
 A write of 2 in step 4 gives it "0 to 2".
 Keyed parts and keyed resources do the same.
-Cause: one `prev` serves the whole group.
+Cause: one `prev` served the whole group.
+Fix: a late watcher keeps its own.
 
 ## Bug 26: a stopped watcher still hears
 
@@ -146,6 +183,7 @@ Rule: the Core README: stopping ends it.
    The second still hears that write.
 
 Cause: `notifyNs` tells a list made before.
+Fix: a stop also empties the watcher.
 
 ## Bug 27: a keyed resource keeps an old value
 
@@ -163,6 +201,8 @@ Two writes in one watcher do the same.
 Cause: the view computes on the filter's telling,
 with page 1. The page's telling then sees
 0 to 0, and is silent.
+Fix: when a view computes while other tellings
+wait, it looks once more after them.
 
 ## Bug 28: a stopped stream ends as a fault
 
@@ -175,5 +215,23 @@ Rule: ADR 0169 d2: the loop ends clean.
 
 Over a real WebSocket the loop ends clean:
 that client ends the watch itself.
-So this one shows in tests, not in an app
-that uses `ws`.
+
+Where the key is implemented, the same stop
+let a value the op sent later still arrive,
+and the loop waited for the op to end.
+Fix: the reader checks the signal itself.
+
+## Bug 29: a close does not wait for a release
+
+Rule: the Core README: when a cleanup
+returns a promise, close waits for it.
+
+1. Three resources build on a pool.
+   Each has an async end.
+2. You release the pool, then close.
+   `close()` resolves
+   while the last end still runs.
+
+Cause: between two ends of a release,
+no promise was in the layer's pending work.
+Fix: the layer tracks the whole drain.

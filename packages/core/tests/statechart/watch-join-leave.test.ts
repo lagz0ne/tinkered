@@ -1,5 +1,5 @@
-// Bugs 25 and 26: watchers that join or leave near a telling, from the `joins` and `family` code
-// models (docs/states/code-models/). Each test asserts the README rule; it fails on main 9ceaeb0.
+/** Bugs 25 and 26 of docs/states/code-models: watchers that join or leave near a telling. The
+ * paths come from the `joins` and `family` models. Each test asserts the README rule. */
 import { expect, test } from "vitest";
 
 import { batch, createScope, data, namespace } from "@/main";
@@ -55,6 +55,28 @@ test("bug 25: a watcher of a keyed part measures against the value at its join",
   });
 
   expect(heard).toEqual(["1 to 2"]);
+});
+
+test("a watcher of a keyed part that joined in a batch hears nothing after its stop", () => {
+  const rows = data({
+    label: "join.stop",
+    mode: "keyed",
+    key: (row: { id: string; n: number }) => ({ id: row.id }),
+  });
+  const lines = createScope().controller(rows);
+  const heard: number[] = [];
+  lines.set({ id: "a", n: 0 });
+  lines.of({ id: "a" }).watch(() => {});
+
+  // 1. In a batch you set n to 1. 2. A second watcher of the part joins. 3. It stops.
+  batch(() => {
+    lines.set({ id: "a", n: 1 });
+    const stop = lines.of({ id: "a" }).watch((next) => void heard.push(next?.n ?? -1));
+    lines.set({ id: "a", n: 2 });
+    stop();
+  });
+
+  expect(heard).toEqual([]);
 });
 
 test("bug 26: a namespaced watcher that an earlier one stops hears nothing more", () => {

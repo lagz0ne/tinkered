@@ -1,5 +1,5 @@
-// Bug 23: cell writes under a layer whose forced close began, from the `calls` code model
-// (docs/states/code-models/calls.tla.ts.txt). Each test asserts the rule; it fails on main 9ceaeb0.
+/** Bug 23 of docs/states/code-models: cell writes under a layer whose forced close began. The
+ * paths come from the `calls` model. */
 import { expect, test } from "vitest";
 
 import { createScope, data, isError, operation } from "@/main";

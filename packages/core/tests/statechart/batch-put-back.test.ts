@@ -1,8 +1,16 @@
-// Bug 27: a keyed resource misses an input a watcher puts back, from the `family` code model
-// (docs/states/code-models/family.tla.ts.txt). Each test asserts the rule; it fails on main 9ceaeb0.
+/** Bug 27 of docs/states/code-models: a keyed resource misses an input a watcher puts back. The
+ * paths come from the `family` model and from random watchers. */
 import { expect, test } from "vitest";
 
-import { batch, createScope, data, resource } from "@/main";
+import { batch, createScope, data, resource, type Data } from "@/main";
+
+const PAGE_VIEW = (page: Data.Cell<number>) =>
+  resource({
+    label: "back.page.view",
+    config: {},
+    depends: { page },
+    factory: ({ page }) => page,
+  });
 
 /** A list with a filter and a page. A new filter puts the page back to 0. */
 const list = () => {
@@ -14,6 +22,7 @@ const list = () => {
     depends: { filter, page },
     factory: ({ filter, page }) => `${filter}, page ${page}`,
   });
+
   const scope = createScope();
   const reader = scope.resolve(view);
   let shown = reader.get();
@@ -49,4 +58,42 @@ test("bug 27: the same two writes inside a watcher", () => {
   scope.controller(go).set(1);
 
   expect(shown()).toBe("open, page 0");
+});
+
+test("bug 27: a session's reader joins while the root's telling runs, and the value goes back", () => {
+  const { scope, page, reader } = list();
+  const session = scope.createSession();
+  const view = session.resolve(PAGE_VIEW(page));
+  const heard: string[] = [];
+  view.watch(() => {});
+
+  // 1. You set the page to 2. 2. The root's watcher joins the session's reader, and sets 0.
+  let once = true;
+  reader.watch(() => {
+    if (!once) return;
+    once = false;
+    view.watch((next, prev) => void heard.push(`${prev} to ${next}`));
+    scope.controller(page).set(0);
+  });
+  scope.controller(page).set(2);
+
+  expect(heard).toEqual(["2 to 0"]);
+});
+
+test("a watcher that joins while the telling runs does not hear the value from before its join", () => {
+  const { scope, page, reader } = list();
+  const heard: string[] = [];
+
+  // 1. You set the page to 1. 2. A watcher sets it to 2, reads the resource, and adds another.
+  let once = true;
+  reader.watch(() => {
+    if (!once) return;
+    once = false;
+    scope.controller(page).set(2);
+    reader.get();
+    reader.watch((next, prev) => void heard.push(`${prev} to ${next}`));
+  });
+  scope.controller(page).set(1);
+
+  expect(heard).toEqual([]);
 });

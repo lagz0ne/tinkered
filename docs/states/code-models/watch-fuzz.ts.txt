@@ -1,0 +1,63 @@
+// watch-fuzz <srcDir> <seconds> <seed0> <throws 0|1>: random watchers, scripts and batches; each watcher checks what it hears
+const [dir, seconds, seed0, throws] = [process.argv[2]!, Number(process.argv[3]), Number(process.argv[4]), process.argv[5] === "1"];
+const { batch, createScope, data, namespace, resource } = await import(`../${dir}/main.ts`);
+const rng = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const text = (v: unknown) => JSON.stringify(v) ?? "none";
+const found = new Map<string, string>(); let runs = 0, tellings = 0, lateJoins = 0;
+const until = Date.now() + seconds * 1000;
+for (let seed = seed0; Date.now() < until; seed += 4) {
+  runs++;
+  const r = rng(seed); const pick = <T>(xs: T[]): T => xs[Math.floor(r() * xs.length)]!; const n = (k: number) => Math.floor(r() * k);
+  const log: string[] = [];
+  const a = data({ label: "a", initial: 0 }), b = data({ label: "b", initial: 0 });
+  const e = data({ label: "e", initial: { v: 0 }, eq: (x: any, y: any) => x.v === y.v } as any);
+  const ns = namespace();
+  const root = createScope(); const child = root.createSession();
+  const ctl: any = { ra: root.controller(a), rb: root.controller(b), re: root.controller(e), ca: child.controller(a), cb: child.controller(b), na: root.controller(a, { ns }), nb: child.controller(b, { ns }) };
+  const V = resource({ label: "V", config: {}, depends: { a, b }, factory: ({ a, b }: any) => a * 10 + b } as any);
+  const W = resource({ label: "W", config: {}, depends: { v: (V as any)(), b }, factory: ({ v, b }: any) => v.get() * 10 + b } as any);
+  const readers: any = { ...ctl };
+  try { readers.rv = root.resolve(V as any); readers.cv = child.resolve(V as any); readers.rw = root.resolve(W as any); readers.cw = child.resolve(W as any); } catch (error) { if (runs === 1) console.log("no W:", String(error).slice(0, 200)); }
+  const rows = data({ label: "rows", mode: "keyed", key: (m: any) => ({ g: m.g, id: m.id }), eq: (x: any, y: any) => x.n === y.n } as any) as any;
+  const T = resource({ label: "T", config: {}, depends: { list: rows.where({ g: "x" }), a }, factory: ({ list, a }: any) => list.get().reduce((t: number, m: any) => t + m.n + 1, 0) * 10 + a } as any);
+  const kr = root.controller(rows) as any, kc = child.controller(rows) as any;
+  readers.kw = kr.where({ g: "x" }); readers.kwc = kc.where({ g: "x" }); readers.rt = root.resolve(T as any); readers.ct = child.resolve(T as any);
+  type Mine = { at: string; known: string; live: boolean; loose: boolean; stop: () => void; script: number };
+  const mine: Mine[] = []; let acts = 0, threw = false, working = 0, depth = 0;
+  const bad = (what: string, m?: Mine) => { const key = `${what} @${m?.at ?? ""}`; const line = log.join(" "); const old = found.get(key); if (!old || old.length > line.length) found.set(key, `seed ${seed}: ${line}`); };
+  const join = (at: string) => {
+    const m: Mine = { at, known: "", live: true, loose: false, stop: () => {}, script: r() < 0.45 ? 1 + n(throws ? 6 : 5) : 0 };
+    if (depth > 0 || working > 0) lateJoins++;
+    const reader = readers[at]; const before = r() < 0.5; if (before) m.known = text(reader.get());
+    m.stop = reader.watch((next: unknown, prev: unknown) => {
+      tellings++; log.push(`[${mine.indexOf(m)}:${at} ${text(prev)}>${text(next)}]`);
+      if (working) bad("told in the work", m);
+      if (!m.live) return bad("told after stop", m);
+      if (!m.loose && text(prev) !== m.known) bad("prev is not what it knew", m);
+      if (text(prev) === text(next) && !at.startsWith("k")) bad("told no change", m);
+      m.known = text(next); m.loose = false;
+      if (m.script && acts < 6) { acts++; depth++; try { act(m.script === 6 ? "throw" : ""); if (m.script > 3 && acts < 6) { acts++; act(""); } } finally { depth--; } }
+    });
+    if (!before) m.known = text(reader.get());
+    mine.push(m); log.push(`+${mine.length - 1}:${at}${m.script ? "*" : ""}`);
+  };
+  const act = (what: string) => {
+    if (what === "throw") { log.push("throw"); threw = true; for (const m of mine) m.loose = true; throw new Error("planned"); }
+    const x = r();
+    if (x < 0.18) { const c = r() < 0.7 ? kr : kc; const id = pick(["1", "2"]), g = pick(["x", "x", "y"]); if (r() < 0.75) { const v = n(2); log.push(`${c === kr ? "k" : "kc"}${g}${id}=${v}`); c.set({ g, id, n: v }); } else { log.push(`${c === kr ? "k" : "kc"}-${g}${id}`); c.delete({ g, id }); } }
+    else if (x < 0.55) { const at = pick(["ra", "rb", "ra", "rb", "ca", "cb", "na", "nb", "re"]); const v = n(3); log.push(`${at}=${v}`); ctl[at].set(at === "re" ? { v } : v); }
+    else if (x < 0.78) join(pick(Object.keys(readers)));
+    else if (x < 0.9) { const m = pick(mine.filter((q) => q.live)); if (m) { log.push(`-${mine.indexOf(m)}`); m.live = false; m.stop(); } }
+    else { const at = pick(Object.keys(readers)); log.push(`get ${at}`); readers[at].get(); }
+  };
+  const top = (work: () => void) => { acts = 0; threw = false; const already = mine.length; try { work(); } catch (error) { if ((error as Error).message !== "planned") bad(`threw ${String(error).slice(0, 80)}`); }
+    working = 0; log.push("|");
+    for (const m of mine) if (m.live) { const now = text(readers[m.at].get()); if (threw) { if (m.known !== now) { m.known = now; m.loose = true; } } else if (!m.loose && m.known !== now) { bad("rests on an old value", m); m.known = now; } else if (m.loose) { m.known = now; } } };
+  for (let i = 1 + n(4); i > 0; i--) join(pick(Object.keys(readers)));
+  for (let i = 2 + n(4); i > 0; i--) {
+    if (r() < 0.4) top(() => act(""));
+    else top(() => batch(() => { working++; log.push("{"); try { for (let j = 2 + n(3); j > 0; j--) act(""); if (r() < 0.2) batch(() => act("")); } finally { working = 0; log.push("}"); } }));
+  }
+}
+console.log(`${dir} throws=${throws}: ${runs} runs, ${tellings} tellings, ${lateJoins} late joins, ${found.size} kinds of break`);
+for (const [key, line] of [...found].sort((x, y) => x[1].length - y[1].length).slice(0, 8)) console.log("  ", key, "\n     ", line.slice(0, 420));
