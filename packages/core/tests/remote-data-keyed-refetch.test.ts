@@ -2,7 +2,7 @@ import { getEventListeners } from "node:events";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { makeTestClock, memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { createScope, data, isError, operation, remoteData, transport } from "@/main";

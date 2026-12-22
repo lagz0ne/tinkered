@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { generateFlights, readFlights, type Flights } from "../src/index";
 
 const suppliers: Flights.Supplier["id"][] = ["supplier-a", "supplier-b", "supplier-c"];

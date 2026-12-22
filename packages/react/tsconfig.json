@@ -6,7 +6,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["node"],
+    "types": ["node", "@vitest/browser-playwright"],
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "strict": true,
@@ -18,7 +18,12 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      // One copy of Vitest's types: the browser packages extend `vitest` and
+      // `vitest/browser` (expect.element, cdp().send), and pnpm gives them another
+      // copy of vitest than this package's (ADR 0217).
+      "vitest": ["./node_modules/vitest"],
+      "vitest/browser": ["./node_modules/@vitest/browser/context.d.ts"]
     }
   }
 }

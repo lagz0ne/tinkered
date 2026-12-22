@@ -1,7 +1,7 @@
 import { createScope, capsule, data, operation, tag, type Observe } from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
 import { z } from "zod";
-import { afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import {
   supplierApp,
   paymentApp,

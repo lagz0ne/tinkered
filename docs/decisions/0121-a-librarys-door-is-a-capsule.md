@@ -330,7 +330,7 @@ start: ({ session }) => {
   sessions.
 - The record gets one line per capsule:
   `{ unit: "<label>:session", role, explain,
-opened }` (`Capsule.Opened`). The first call
+  opened }` (`Capsule.Opened`). The first call
   writes it, even when that call fails. A later
   call keeps the first meta. `opened` counts the
   sessions that opened.

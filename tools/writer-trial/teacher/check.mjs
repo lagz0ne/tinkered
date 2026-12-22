@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer } from "vite-plus";
+import { createServer } from "vite";
 
 const submission = process.argv[2];
 assert.ok(submission, "usage: check.mjs <submission-dir> [round]");

@@ -4,7 +4,7 @@
  * that file, and the third is the first to load it.
  */
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 
 import { createScope, data, isError, operation } from "@/main";
 import type { Data } from "@/main";

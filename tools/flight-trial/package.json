@@ -10,9 +10,9 @@
     }
   },
   "scripts": {
-    "build": "vp pack",
-    "test": "vp test",
-    "check": "vp check",
+    "build": "tsdown",
+    "test": "bun test",
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check .",
     "generate": "node scripts/generate.mjs",
     "check:sources": "node scripts/check-sources.mjs",
     "mutate": "stryker run",
@@ -28,8 +28,9 @@
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "catalog:",
+    "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vite-plus": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

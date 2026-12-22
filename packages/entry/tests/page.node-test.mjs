@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { build } from "vite-plus";
+import { build } from "vite";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const entry = join(repo, "packages/entry");

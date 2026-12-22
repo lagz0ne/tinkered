@@ -36,12 +36,12 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
-    "dev": "vp pack --watch",
-    "test": "vp test",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
     "mutate": "stryker run",
-    "check": "vp check",
-    "prepublishOnly": "vp run build"
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check .",
+    "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
     "@tanstack/intent": "catalog:",
@@ -55,6 +55,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19",
     "react": "catalog:",
+    "tsdown": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:",

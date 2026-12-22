@@ -5,7 +5,7 @@
 // applies the threshold and prints. Jev supplies only the yes/no or the pick; it never
 // locates, counts, or gates. Every question ships with a bad/clean fixture pair in
 // evals/fixtures/lint.mjs and stays in the bank only while evals/lint.mjs shows >= 30 points
-// of separation. Advisory: vp check / tests / mutate / the lead still decide.
+// of separation. Advisory: pnpm run check / tests / mutate / the lead still decide.
 
 import { parseSync } from "oxc-parser";
 

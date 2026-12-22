@@ -1,7 +1,7 @@
 // Replay of the KeyStream model (statechart/core4/remote-part/KeyStream.tla):
 // a plain key's stream that the server refuses, on the real code.
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 
 import { createScope, data, operation, remoteData, transport } from "@/main";
 

@@ -1,5 +1,5 @@
 # The site for playground.tini.works. Built on the Dokploy box by scripts/deploy-playground.sh,
-# after `vp run -r build` made dist/server: the one binary that holds the page and the server.
+# after `pnpm -r run build` made dist/server: the one binary that holds the page and the server.
 FROM debian:bookworm-slim
 WORKDIR /app
 # wget: the health check, the same one the nginx image ran. setcap: port 80 without root.

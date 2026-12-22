@@ -1,5 +1,5 @@
 import { memory } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Observe } from "@/main";

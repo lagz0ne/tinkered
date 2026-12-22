@@ -1,6 +1,6 @@
 /** A call whose input fails its contract: what its `DataValidationFailed` carries (#55). */
 import { memory } from "@tinkered/core/testing";
-import { afterEach, expect, expectTypeOf, test } from "vite-plus/test";
+import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
 import { createScope, isError, operation, rpc } from "@/main";

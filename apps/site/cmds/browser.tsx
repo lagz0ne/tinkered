@@ -4,15 +4,16 @@ import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
 import { createRoot } from "react-dom/client";
 
+import { TinkerError, TinkerNotFound } from "~/base/fallbacks";
+import { abortReasons } from "~/components/errors";
+import { telemetry } from "~/components/telemetry";
+
 import { bench } from "@/bench";
 import { guide } from "@/guide";
 import { stackblitz } from "@/open";
 import { play } from "@/play";
 import { routeTree } from "@/routes";
 import { Pending } from "@/shell";
-import { TinkerError, TinkerNotFound } from "~/base/fallbacks";
-import { abortReasons } from "~/components/errors";
-import { telemetry } from "~/components/telemetry";
 
 /** The tab's one root. A real page hide, or a hot swap of this module, closes it. */
 const stop = new AbortController();

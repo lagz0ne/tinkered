@@ -1,16 +1,19 @@
 # Work on Tinker itself
 
-This repo uses Vite+ (`vp`). The rules for
-contributors are in [`CLAUDE.md`](../CLAUDE.md).
+This repo runs on pnpm, tsdown and Bun
+([ADR 0217](decisions/0217-tools-without-vite-plus.md)).
+The rules for contributors are in
+[`CLAUDE.md`](../CLAUDE.md).
 
 ```bash
-vp install
-vp run -r build   # apps read the built dist
-vp run -r test
-vp run dev        # the site
+pnpm install        # also sets the git hooks
+pnpm -r run build   # apps read the built dist
+pnpm run check      # format, lint, types
+pnpm -r run test
+pnpm run dev        # the site
 ```
 
-`vp run ready` runs every gate, mutation too.
+`pnpm run ready` runs every gate, mutation too.
 
 Start, the old base and its CLI, was sunset on
 2026-11-01 ([ADR 0122](decisions/0122-start-sunset.md)).

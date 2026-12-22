@@ -209,7 +209,7 @@ Files: project files `sure-right/`.
   The cast gate fits it today; the kind gate
   does not.
 - **More commands.** `tinker shape`, `tinker
-explore`, `tinker new` are ideas only.
+  explore`, `tinker new` are ideas only.
 - **Files outside the tsconfig.** `tsc` checks
   only the files its `include` names. The rules
   read `src/`, `cmds/` and `tinker/`. A file the

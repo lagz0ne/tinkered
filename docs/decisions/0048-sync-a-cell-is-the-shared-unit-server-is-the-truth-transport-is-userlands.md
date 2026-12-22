@@ -53,7 +53,7 @@ messages and the rules; the wire is a `Transport` object userland supplies.
    `family(id)`), watches every published cell, sends a local change as `set` with the last seen
    version, and on `reject` reverts to the server's value. Reads and writes stay the core verbs.
 6. **Transports are userland's.** `Sync.Transport = { send(message), onMessage(fn) → unsubscribe,
-onClose(fn) → unsubscribe, close() }`. The package ships only `memoryPair()` (the test seam and
+   onClose(fn) → unsubscribe, close() }`. The package ships only `memoryPair()` (the test seam and
    the reference). SSE + POST over Hono and WebSocket are README recipes.
 7. **One package, one entry.** Both drivers import only `@tinker/core`; nothing server-only
    remains, so `@tinker/sync` has one entry (Q4's three entries assumed Hono on the server side).

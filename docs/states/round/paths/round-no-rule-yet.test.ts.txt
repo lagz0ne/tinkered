@@ -1,6 +1,6 @@
 // Two cases the Round model found where no ADR rule decides (/home/paseo/statechart/core2/round).
 // Each test pins what the code does today, so Duke can pick a rule.
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, data, isError, operation, resource } from "@/main";
 

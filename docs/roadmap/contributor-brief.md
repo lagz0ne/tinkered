@@ -24,7 +24,7 @@ git worktree add ../tinkered-<task> \
 cd ../tinkered-<task>
 vp install
 git checkout -- pnpm-workspace.yaml
-vp run -r build
+pnpm -r run build
 ```
 
 ## Rules
@@ -34,12 +34,12 @@ Read [the fast-code rules](../fast-code.md) before writing hot paths.
 - Work only in your worktree. Never push. Never `--no-verify`.
 - Never use `git stash`: every worktree shares one stash list, so another writer's stash or pop
   can take your work. Compare with main through a separate worktree or `git diff origin/main`.
-  The commit hook does not stash either: it runs `vp staged --no-stash`.
+  The commit hook does not stash either: it runs `bun fmt --staged` and `bun lint --staged`.
   It refuses a partly staged file: stage the whole file, or commit it by path.
   After a by-path commit that the hook reformatted, run `git add <file>`: the index keeps the old text.
 - Commit by explicit path after every green step. A dropped connection then
   loses one step at most.
-- `vp run -r build` before every check: a stale `dist` shows fake errors.
+- `pnpm -r run build` before every check: a stale `dist` shows fake errors.
 - A red check is "already on main" only after you run it on `main`
   (`git worktree add /tmp/main-check main`).
 - Mutation runs in CI on each push to main (ADR 0170). Run a full lane only when your
@@ -73,13 +73,13 @@ row without it is not covered. (Two lifts without this check left 47 of 60
 1. **The gate, by exit code.** One chain:
 
    ```bash
-   vp run -r build && vp check \
-     && vp run <pkg>#test \
+   pnpm -r run build && pnpm run check \
+     && pnpm --filter <pkg> run test \
      && <each consumer's tests>
    echo EXIT $?
    ```
 
-   `EXIT 0`, and no more `vp check` warnings than `main`.
+   `EXIT 0`, and no more `pnpm run check` warnings than `main`.
 
 2. **Jev.** Advisory: it points, it never blocks.
 

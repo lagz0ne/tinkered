@@ -1,5 +1,5 @@
 // Extraction — the deterministic half of every jev tool, on a real parser (oxc-parser, the same
-// family as the Oxlint `vp check` runs). Jev never locates or counts; this file does. It returns
+// family as the oxlint `pnpm run check` runs). Jev never locates or counts; this file does. It returns
 // plain records with source spans, so a judge sees facts (a test's causes and assertions, a
 // unit's kind and dependency keys) instead of a prose blob, and the grep-shaped rules become exact.
 //

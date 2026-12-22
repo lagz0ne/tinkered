@@ -1,6 +1,6 @@
 /** Replays of the keyed-resource model (docs/states/keyed-resource/KeyedResource.tla, watch.cfg):
  * each test runs one model path, one step per action, on the real code. */
-import { test } from "vite-plus/test";
+import { test } from "vitest";
 
 import { createScope, data, isError, resource } from "@/main";
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { build } from "vite-plus";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vitest";
 
 import { pageGuard } from "@/vite";
 

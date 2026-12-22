@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { build } from "vite-plus/pack";
-import { expect, test } from "vite-plus/test";
+import { build } from "tsdown";
+import { expect, test } from "vitest";
 
 import { privateFields } from "./private-fields";
 
@@ -51,7 +51,7 @@ let layer: number;\n`;
 const thenableSource = thenableUnion(4);
 
 const childBuild = `
-  import { build } from ${JSON.stringify(import.meta.resolve("vite-plus/pack"))};
+  import { build } from ${JSON.stringify(import.meta.resolve("tsdown"))};
   import { privateFields } from ${JSON.stringify(pathToFileURL(join(core, "build/private-fields.ts")).href)};
   const root = process.argv[1];
   try {
@@ -74,7 +74,7 @@ const thenableChain = (inner: string, depth: number) =>
 
 /** {@link childBuild} with the guard's own hook timed: the child prints `{ ms, error }` as JSON. */
 const timedChild = `
-  import { build } from ${JSON.stringify(import.meta.resolve("vite-plus/pack"))};
+  import { build } from ${JSON.stringify(import.meta.resolve("tsdown"))};
   import { privateFields } from ${JSON.stringify(pathToFileURL(join(core, "build/private-fields.ts")).href)};
   const root = process.argv[1];
   const plugin = privateFields(${JSON.stringify([...listed, "layer"])}, root);
@@ -1547,8 +1547,8 @@ test(
         dereference: true,
       });
       symlinkSync(
-        dirname(fileURLToPath(import.meta.resolve("vite-plus/package.json"))),
-        join(modules, "vite-plus"),
+        dirname(fileURLToPath(import.meta.resolve("rolldown/package.json"))),
+        join(modules, "rolldown"),
       );
       writeFileSync(
         join(root, "apps/plant.ts"),
@@ -1556,7 +1556,7 @@ test(
       );
 
       const script = `
-        import { build } from ${JSON.stringify(import.meta.resolve("vite-plus/pack"))};
+        import { build } from ${JSON.stringify(import.meta.resolve("tsdown"))};
         import { privateFields } from ${JSON.stringify(pathToFileURL(join(fixtureCore, "build/private-fields.ts")).href)};
         try {
           await build({ config: false, cwd: ${JSON.stringify(core)}, entry: "src/index.ts",

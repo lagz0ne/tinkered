@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 22
 
-      # apps/site builds with Bun, and `vp run -r build` builds it too.
+      # apps/site builds with Bun, and `pnpm -r run build` builds it too.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.x
@@ -55,7 +55,7 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Build
-        run: vp run -r build
+        run: pnpm -r run build
 
       # Only the two files the deploy needs; tar keeps the executable bit.
       - name: Pack the site

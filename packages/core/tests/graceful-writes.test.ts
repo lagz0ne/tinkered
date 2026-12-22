@@ -1,5 +1,5 @@
 /// <reference lib="es2024.promise" />
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import {
   createScope,

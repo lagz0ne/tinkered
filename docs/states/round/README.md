@@ -233,7 +233,7 @@ Run:
 
 ```sh
 cd packages/core
-vp test tests/statechart/
+bun test tests/statechart/
 ```
 
 ## A batch's chain is one write shorter

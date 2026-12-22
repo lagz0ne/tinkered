@@ -31,7 +31,7 @@ dependency). Ours is simpler: no resolution, only presence of a symbol in files.
    ````
 
    One line per symbol: package, the exact SCIP display name (the `symbol` column `scripts/scip.sh
-refs` prints — a regex never matches the full symbol string, so the script searches by name and
+   refs` prints — a regex never matches the full symbol string, so the script searches by name and
    keeps exact matches only), then the files (relative to the package) expected to define or
    reference it. `(none)` means the symbol must have no definition left (a
    removal). The formatter leaves fences alone, so the block never re-pads.

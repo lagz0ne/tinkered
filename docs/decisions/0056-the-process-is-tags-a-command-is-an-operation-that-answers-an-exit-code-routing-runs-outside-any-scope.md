@@ -48,7 +48,7 @@ argv
    already has `ctx.signal`.
 2. **A command is an operation that answers an exit code** — `Operation.Handle<number, void>`.
    What it needs it declares: the process tags, cells, resources, other operations. `command(name,
-op | loader, { input?, respond? })` stays as the sugar for a plain operation (ADR 0042's rule
+   op | loader, { input?, respond? })` stays as the sugar for a plain operation (ADR 0042's rule
    survives: a command IS an operation; its parse failure is exit 2, its value goes through
    `respond`), and a loader still runs only for the selected command.
 3. **Routing runs outside any scope.** A route answers the entry for _these_ args:

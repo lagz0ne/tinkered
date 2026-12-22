@@ -10,7 +10,10 @@ const repo = resolve(import.meta.dirname, "../../..");
 const rule = join(repo, "packages/cli/lint/cell-write.mjs");
 
 /** The oxlint that vite-plus runs: `vp lint` needs a workspace, and the fixture has none. */
-const vitePlus = createRequire(join(repo, "package.json")).resolve("vite-plus/package.json");
+const vitePlus = createRequire(join(repo, "packages/cli/package.json")).resolve(
+  "vite-plus/package.json",
+);
+
 const oxlint = join(createRequire(vitePlus).resolve("oxlint/package.json"), "../bin/oxlint");
 
 /** Lint a small app tree with only this rule on; answer the warning lines. */

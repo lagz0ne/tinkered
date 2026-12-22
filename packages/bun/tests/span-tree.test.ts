@@ -1,6 +1,6 @@
 import { createScope, operation, rpc } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { ws as wsClient } from "@/client";

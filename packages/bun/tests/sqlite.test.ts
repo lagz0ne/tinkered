@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { createScope } from "@tinkered/core";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, expect, test } from "vitest";
 
 import { bunSqlite } from "@/sqlite";
 

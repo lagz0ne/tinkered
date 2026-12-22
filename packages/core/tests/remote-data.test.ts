@@ -1,6 +1,6 @@
 import { makeTestClock, memory } from "@tinkered/core/testing";
 import type { Clock } from "@tinkered/core/testing";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { createScope, data, operation, remoteData, transport } from "@/main";

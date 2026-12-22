@@ -2,7 +2,7 @@
 // model action. Each test asserts ADR 0165 decision 2: the first cause that ends the start
 // wins; `ready` rejects with it, and `settled` names it.
 import { makeTestClock } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { capsule, createScope } from "@/index";
 

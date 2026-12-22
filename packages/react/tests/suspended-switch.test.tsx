@@ -2,7 +2,7 @@ import { createScope, data, operation } from "@tinkered/core";
 import { startTransition, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { ScopeProvider, useData, useRun, type Run } from "@/index";
 

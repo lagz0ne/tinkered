@@ -120,7 +120,7 @@ The known models:
 14. Amended 2026-11-28 (#72, Duke picked A): a
     capsule hook gets a line, as a view does:
     `hook <capsule>#<hook> reads{} writes{}
-runs{} wraps{} uses{}`. It names what the
+    runs{} wraps{} uses{}`. It names what the
     hook's code touches through Core: a `load`
     or `controller` call, a `run` or `settle`,
     each `event.is(op)`, and each resource a

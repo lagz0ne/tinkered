@@ -1,7 +1,7 @@
 import { createScope, capsule, resource } from "@tinkered/core";
 import { makeTestClock, makeTestRandom } from "@tinkered/core/testing";
 import { z } from "zod";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import {
   supplierApp,
   paymentApp,

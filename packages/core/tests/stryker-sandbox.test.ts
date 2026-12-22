@@ -11,8 +11,8 @@ import {
 import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createServer } from "vite-plus";
-import { expect, test } from "vite-plus/test";
+import { createServer } from "vite";
+import { expect, test } from "vitest";
 
 const core = fileURLToPath(new URL("..", import.meta.url));
 
@@ -42,7 +42,7 @@ function copyPackage(from: string, to: string, dir = ""): void {
 async function resolveImports(root: string) {
   const server = await createServer({
     root,
-    configFile: join(root, "vite.config.ts"),
+    configFile: join(root, "vitest.config.ts"),
     logLevel: "silent",
     server: { middlewareMode: true, watch: null, hmr: false },
   });

@@ -327,7 +327,7 @@ Run:
 
 ```sh
 cd packages/react
-vp test --project browser \
+pnpm exec vitest run --project browser \
   tests/statechart/use-run-paths.test.tsx \
   tests/suspended-switch.test.tsx
 ```

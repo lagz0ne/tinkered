@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { bytes, channel, createScope, operation, rpc, transport } from "@/main";

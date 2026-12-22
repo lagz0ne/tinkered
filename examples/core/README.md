@@ -12,7 +12,7 @@ From the repository root, build and export a copy:
 
 ```bash
 vp install
-vp run -r build
+pnpm -r run build
 vp run example:export -- core /tmp/tinker-core
 ```
 

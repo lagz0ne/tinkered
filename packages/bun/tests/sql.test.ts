@@ -1,6 +1,6 @@
 import { createScope } from "@tinkered/core";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test } from "vitest";
 
 import { bunSql } from "@/sql";
 

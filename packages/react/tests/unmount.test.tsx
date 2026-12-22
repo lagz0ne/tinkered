@@ -1,8 +1,8 @@
 import { createScope, data, resource } from "@tinkered/core";
 import { StrictMode } from "react";
-import { expect, test } from "vite-plus/test";
-import { cdp } from "vite-plus/test/browser";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { cdp } from "vitest/browser";
 
 import { ScopeProvider, useData, useResource, type Query } from "@/index";
 

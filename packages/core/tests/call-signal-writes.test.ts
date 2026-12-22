@@ -3,7 +3,7 @@
  * cell writes land where the caller's would, and `session` hooks do not run for it (#86, ADR
  * 0182). `tags` still open a session of their own (ADR 0038).
  */
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { capsule, createScope, data, operation, tag } from "@/main";
 

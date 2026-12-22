@@ -1,6 +1,6 @@
 import { createScope } from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import {
   bodyJudge,

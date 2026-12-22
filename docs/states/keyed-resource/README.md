@@ -357,14 +357,14 @@ Run:
 
 ```sh
 cd packages/core
-vp test tests/statechart/keyed-resource-paths.test.ts
+bun test tests/statechart/keyed-resource-paths.test.ts
 ```
 
 Then:
 
 ```sh
 cd packages/react
-vp test --project browser \
+pnpm exec vitest run --project browser \
   tests/statechart/keyed-resource-react.test.tsx
 ```
 

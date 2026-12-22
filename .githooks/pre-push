@@ -1,0 +1,14 @@
+#!/bin/sh
+# Plain git hook (core.hooksPath, set by `pnpm install`; ADR 0217).
+set -e
+PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
+# Trunk-based: no PR gate, so this is the pre-integration check
+# (trunkbaseddevelopment.com). It runs the fast CI gates before a push.
+# CI runs them again on main. Skip only in an emergency: --no-verify.
+pnpm -r run build
+pnpm run check
+pnpm -r run test
+pnpm --filter site run typecheck
+pnpm --filter site run check:plain
+pnpm --filter site run check:style
+node --test packages/cli/tests/cell-write.node-test.mjs packages/entry/tests/page.node-test.mjs

@@ -36,7 +36,7 @@ repair. The gate raised 6 blocks: 5 real, 1 false.
   Gate blocked `cancelTicket` on `noOpRejected` at 0.62:
   a false block. MiMo Pro kept the task and reported the
   conflict, as the rules ask. First try: `notFound(id:
-unknown)` put a non-text id in `NotFound` (52/53).
+  unknown)` put a non-text id in `NotFound` (52/53).
 
 Every final app: own check, test, and build exit 0;
 53/53 teacher cases; gate `pass` on the teacher side.

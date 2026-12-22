@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { generateFlights, isError, readFlights, type Flights } from "../src/index";
 
 const knownFlight: Flights.Flight = {

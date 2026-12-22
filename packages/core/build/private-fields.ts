@@ -19,7 +19,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { SyntaxKind, type Node as TsNode } from "typescript/unstable/ast";
+import type { Plugin } from "rolldown";
+import { minifySync, parseSync, Visitor } from "rolldown/utils";
+import type { ESTree } from "rolldown/utils";
+import { SyntaxKind, type Node as TsNode } from "typescript/ast";
 import {
   API,
   type Checker,
@@ -31,9 +34,7 @@ import {
   type Type,
   type TypeReference,
   TypeFlags,
-} from "typescript/unstable/sync";
-import { minifySync, parseSync, Visitor } from "vite-plus";
-import type { ESTree, Rolldown } from "vite-plus";
+} from "typescript/sync";
 
 /** TypeScript 7 line breaks; CRLF is one break. */
 const LINE_BREAKS = /\r\n?|[\n\u2028\u2029]/g;
@@ -1706,7 +1707,7 @@ function typedReads(files: string[], names: string[], home: string): Map<string,
   try {
     writeFileSync(config, JSON.stringify({ compilerOptions, files }));
     api = new API({ cwd: dir });
-    const project = api.updateSnapshot({ openProjects: [config] }).getProjects()[0];
+    const project = api.createSnapshot({ openProjects: [config] }).getProjects()[0];
     if (project === undefined) throw new Error(`the checker opened no project for ${config}`);
 
     const isLib: LibTest = (declaration) =>
@@ -1902,7 +1903,7 @@ function listProblems(
 export function privateFields(
   listed = JSON.parse(readFileSync(LIST_FILE, "utf8")) as string[],
   root = ROOT,
-): Rolldown.Plugin {
+): Plugin {
   const write = process.env.CORE_PRIVATE_FIELDS === "write";
   const include = matcher(listed);
   let census: Census;

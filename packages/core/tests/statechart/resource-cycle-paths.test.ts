@@ -2,7 +2,7 @@
  * a later build closed a loop with them, and `close()` never resolved (ADR 0027). A close that
  * stays open fails its test by the test timeout. The order tests at the end pin what the fix
  * keeps (ADR 0063 d4) and the one order it changes (ADR 0063, as built). */
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import {
   capsule,

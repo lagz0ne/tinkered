@@ -3,7 +3,7 @@ import { createScope, resource, tag } from "@tinkered/core";
 import { createHmac } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
-import { afterAll, afterEach, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { httpBackend } from "../services/http-client";
 

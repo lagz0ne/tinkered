@@ -3,7 +3,7 @@
 // Bug 5: an eq that threw in a write's first round left the round flag (a module global) on,
 // so no later write in the process was heard. It passes since card
 // core/round-stuck-after-eq-throw: the eq's throw ends the round and turns the flag off.
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, data, namespace } from "@/main";
 

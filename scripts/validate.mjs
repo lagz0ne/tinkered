@@ -2,12 +2,12 @@
 // (timing) run separately via `bench` in a sandbox; heap is a memory delta and runs here.
 import { execSync } from "node:child_process";
 
-// `pnpm validate` puts the workspace's own `vp` on PATH, on the box and in CI.
-const VP = "vp";
+// Package scripts run through pnpm: `vp run` puts its own `tsdown` first on PATH (ADR 0217).
+const run = (pkg, script) => `pnpm --filter ${pkg} run ${script}`;
 const strip = "node --experimental-strip-types";
 
 const lanes = [
-  ["lint/types/format/complexity", `${VP} check`],
+  ["lint/types/format/complexity", "pnpm run check"],
   [
     "module endings in docs, registry JSON, and templates",
     "node --test scripts/strip-import-extensions.test.mjs scripts/check-import-extensions.test.mjs && node scripts/check-import-extensions.mjs",
@@ -19,10 +19,10 @@ const lanes = [
   ],
   ["ticket.sh exit codes", "node --test scripts/ticket.test.mjs"],
   ["release check (versions, notes, registry)", "node --test scripts/release-check.test.mjs"],
-  ["tests", `${VP} run --no-cache core#test`],
+  ["tests", run("@tinkered/core", "test")],
   // core/size-build: the build renames private fields, so the tests also run on what users import.
-  ["core tests on the built files", `${VP} run --no-cache core#test:dist`],
-  ["core size (<= 20 KiB gzip)", `${VP} run --no-cache core#size`],
+  ["core tests on the built files", run("@tinkered/core", "test:dist")],
+  ["core size (<= 20 KiB gzip)", run("@tinkered/core", "size")],
   ["promises (0 sync / <=10 async)", `${strip} bench/promises.mjs`],
   ["deep-chain (no overflow)", `${strip} bench/deep.mjs`],
   ["live-heap-per-request", `node --expose-gc --experimental-strip-types bench/heap.mjs`],
@@ -47,8 +47,8 @@ const lanes = [
   ],
   // Copied blueprint (ADR 0052, blueprint-v1 t01/t05): the size promise; zod, yaml,
   // and @tinkered/* stay out of dist at runtime; the binary ships its corpus and evals.
-  ["blueprint tests", `${VP} run --no-cache blueprint#test`],
-  ["blueprint size (<= 20 kB gzip)", `${VP} run --no-cache blueprint#size`],
+  ["blueprint tests", run("./tools/blueprint", "test")],
+  ["blueprint size (<= 20 kB gzip)", run("./tools/blueprint", "size")],
   ["blueprint source retains corpus and evals", "node tools/blueprint/scripts/check-corpus.mjs"],
   [
     "two hands (ADR 0051: Scope.Handle only at a root, in a driver src, or a test)",

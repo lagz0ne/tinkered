@@ -561,13 +561,13 @@ core-feedback row "connect rejects on forced close"
 - Tours: `examples/sync/basic.ts` + `examples/sync/hono.ts` re-expressed; `hono.ts` drops the `Result` like the
   tracker row. Cast-free.
 - Sync tests 28 → 30: every promise re-expressed through wiring; new: `connect resolves cancelled on a forced
-root close`, `connect resolves success when the transport closes`, `a row for an unpublished key posted by a
-viewer still closes the transport`, `a row names the key, not the cell label`.
+  root close`, `connect resolves success when the transport closes`, `a row for an unpublished key posted by a
+  viewer still closes the transport`, `a row names the key, not the cell label`.
 - Deviation: the routes `respond` drops (not returns) the `Result` — `stream`'s `Write` must resolve `void`,
   so the brief's `.then((end) => { close(); return end; })` would not type; behavior is the brief's (close the
   inbox, body ends cleanly; forced cascade → `cancelled` inside `connect`, swallowed there).
 - `scripts/validate.mjs`: no edit needed — the sync bundle-export assertion (`m.source && m.subscribe &&
-m.family && m.memoryPair`) names only kept symbols.
+  m.family && m.memoryPair`) names only kept symbols.
 - Core feedback: the `source().connect` row is done (see above).
 
 ### drivers/t06 — lead landing 2026-09-20 (`b3567ac`)
@@ -581,7 +581,7 @@ part 2 is cli only). Rows replace the `sync` tag and `synced` meta; `connect` re
 ### drivers/t05 — in work (worktree `../tinkered-t05-mcp`, branch `drivers/t05-mcp`)
 
 - `packages/mcp/src/index.ts` 126 → 147: `mcp(wiring)` returns `Scope.Extension<McpServer>` (`start`: `await
-next()`, build the server, one tool per row — today's `mcpServer` body with the `start` scope; per-call
+  next()`, build the server, one tool per row — today's `mcpServer` body with the `start` scope; per-call
   sessions stay inside); `expose(op, meta)` builds the `Mcp.Row`. Deleted: `mcpServer(scope, options)`, the
   `tools` binding tag, `Mcp.Options`. `tool` meta tag, `readTool`, `answerTool` stay exactly as today — harness
   reads them (its own ticket later).

@@ -1,6 +1,6 @@
 import { createScope } from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
-import { afterEach, beforeAll, expect, test } from "vite-plus/test";
+import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import {
   controlToken,

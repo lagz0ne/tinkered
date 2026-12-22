@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createScope, capsule, data, operation, resource, tag } from "@tinkered/core";
 import { makeTestClock, makeTestRandom } from "@tinkered/core/testing";
-import { createServer } from "vite-plus";
+import { createServer } from "vite";
 
 const base = "880f1c4f";
 const root = resolve(import.meta.dirname, "../../..");

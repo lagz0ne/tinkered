@@ -393,7 +393,7 @@ shape.resource: const x = resource({ label: "x", target,
   `pairs` and never in a `forKind` list.
 - The loaded templates stay sorted even when supplied in reverse order.
 - **Templates that need `body`** sit under `forKind(kind, { body: true
-})`, never under the plain `forKind(kind)` `check` asks — `body` is
+  })`, never under the plain `forKind(kind)` `check` asks — `body` is
   code, and `check` has none (ADR 0055 §4; `verify`, above).
 - `corpusPath` names the folder: the shipped `corpus/` by default; a test
   rebinds `corpusPath` to a fixture folder — `check`/`explain` then load
@@ -410,7 +410,7 @@ shape.resource: const x = resource({ label: "x", target,
   `NoWords` (exit 2, a parse failure); whitespace alone is empty.
 - `unit:`/`target:` print `<pick> (<pct>)` at or above the template's
   `minConfidence`, else `unclear (<pick> only <pct>) — decide with the
-one law` (`unit:`) or `unclear (<pick> only <pct>)` (`target:`).
+  one law` (`unit:`) or `unclear (<pick> only <pct>)` (`target:`).
 - `shape:` prints the picked unit's shape text, only on a confident pick.
   `target:` prints only for a confident `resource` pick.
 - `all:` lists every choice's share, widest first.
@@ -460,7 +460,7 @@ blueprint:
 - **The grade** (`gradeTemplate`): asks the judge about every eval's
   target with only that template's question, then scores each case — a
   boolean's own probability, or a choice's `1 - probabilities
-[declaredKind]` (0 when the judge's answer is missing). `bad` cases
+  [declaredKind]` (0 when the judge's answer is missing). `bad` cases
   should score high, `clean` cases low.
 - With four bad cases and five clean cases, the grade stays provisional.
 - **sep** — `median(bad) - median(clean)`; `median` sorts its values

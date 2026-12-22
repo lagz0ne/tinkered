@@ -1,11 +1,6 @@
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  pack: {
-    entry: ["main.ts"],
-    deps: { neverBundle: ["@tinkered/core"] },
-    exports: false,
-  },
   lint: {
     options: {
       typeAware: true,

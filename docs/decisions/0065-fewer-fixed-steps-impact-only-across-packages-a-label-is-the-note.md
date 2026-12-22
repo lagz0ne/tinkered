@@ -21,7 +21,7 @@ Each ticket carried steps that cost time and rarely caught anything:
    the code; the lead's review runs `refs` on the old and new symbols. A change inside one
    package needs neither.
 2. **A Jev flag gets one answer: its label.** `label.mjs <judge> true|false <file> --by <ticket>
---why "<fixed how | why not a defect>"`. The report pastes the label lines. No separate note.
+   --why "<fixed how | why not a defect>"`. The report pastes the label lines. No separate note.
 3. **The report is:** branch, commits, the gate chain with its `EXIT` line, the label lines,
    changes from the brief with reasons, and Core feedback.
 4. Plans cite a symbol by name, not a line number. `refs` finds its line when needed.

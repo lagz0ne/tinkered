@@ -20,14 +20,14 @@ NN="${1:?usage: scripts/ticket-react.sh <NN> \"<title>\"}"
 TITLE="${2:?usage: scripts/ticket-react.sh <NN> \"<title>\"}"
 TAG="react/r${NN}"
 
-echo "== gate ${TAG}: vp check =="
-vp check
+echo "== gate ${TAG}: pnpm run check (format, lint, types) =="
+pnpm run check
 echo "== gate ${TAG}: build core dist (react tests load @tinkered/core from dist) =="
-vp run core#build
-echo "== gate ${TAG}: vp run -r test =="
-vp run -r test
+pnpm --filter @tinkered/core run build
+echo "== gate ${TAG}: pnpm -r run test =="
+pnpm -r run test
 echo "== gate ${TAG}: size budget =="
-vp run react#size
+pnpm --filter @tinkered/react run size
 
 git add -A
 git commit -m "react(r${NN}): ${TITLE}

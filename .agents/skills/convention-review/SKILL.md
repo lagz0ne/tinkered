@@ -42,7 +42,7 @@ at three rounds.
 ## Gates first
 
 Run the gates in CLAUDE.md, in its order:
-`vp run -r build`, `vp check`, the package tests,
+`pnpm -r run build`, `pnpm run check`, the package tests,
 the strict style census for the changed folders,
 and `vp run prose` when a `.md` file changed.
 A red gate is finding `G1`, severity important.

@@ -3,7 +3,7 @@ import { ScopeProvider } from "@tinkered/react";
 import { Inbox, Intake, Worklist } from "@tinkered/ui/view";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { z } from "zod/mini";
 
 import { command, previewInput, type Ui } from "@/contract";

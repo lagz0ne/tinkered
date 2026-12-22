@@ -147,7 +147,7 @@ head.
     await history.append(tx, user.id, id, payloads);
     ```
 
-    `vp lint` checks the floor:
+    `bun lint` checks the floor:
     - `tinker/body-steps`: a block of six or more statements has at least
       one step break;
     - `curly` (`multi-line`): a body on its own line gets braces.
@@ -161,7 +161,7 @@ head.
     Every other file in the project is `@/path`.
     Never `../`.
     So a file moves without its imports changing.
-    `vp check` sorts imports into three groups:
+    `bun fmt` sorts imports into three groups:
     - packages (`node:fs`, `react`, `@tinkered/core`);
     - `@/` paths;
     - `./` siblings.
@@ -174,7 +174,7 @@ head.
     import { todo } from "./todos.schema.server";
     ```
 
-    `vp lint` flags `../` (`import/no-relative-parent-imports`).
+    `bun lint` flags `../` (`import/no-relative-parent-imports`).
     Plain `.mjs` scripts keep `../`: they have no `tsconfig`.
 
 ## Tests
@@ -275,8 +275,8 @@ hot path is anything a request pays: create a scope, build a resource, run an op
    parameter properties, enums, or namespaces with values; the budget lanes run the
    source directly.
 
-10. **A perf change ships with** the probe numbers before/after, `vp check` and
-    `vp test` green, a seam test for every changed behavior, and a learnings entry.
+10. **A perf change ships with** the probe numbers before/after, `pnpm run check` and
+    the tests green, a seam test for every changed behavior, and a learnings entry.
 
 Review checklist for a perf diff: getter in a literal? defineProperty? eager
 collection or controller that most callers never use? repeated map lookups on the
@@ -320,8 +320,8 @@ App code:
 Formatting and lint are the machine's job. Run, in order:
 
 ```bash
-vp check
-vp test
+pnpm run check
+pnpm -r run test
 bash .agents/skills/coding-convention/\
   scripts/style-census.sh <dir...> --strict
 node tools/jev/preflight.mjs

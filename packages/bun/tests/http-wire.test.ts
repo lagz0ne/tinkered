@@ -1,5 +1,5 @@
 import { channel, createScope, operation, rpc, transport } from "@tinkered/core";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { http } from "@/client";

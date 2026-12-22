@@ -1,25 +1,43 @@
 # tinkered
 
-## Toolchain: Vite+
+## Toolchain (ADR 0217)
 
-`vp` is the one CLI: runtime, packages, dev, build, test, lint, format. It
-wraps Vite, Rolldown, Vitest, tsdown, Oxlint, and Oxfmt.
+Each tool on its own, no `vp` in the repo root.
 
-- `vp <name>` runs a built-in. `vp run <name>` runs a `package.json` script
-  or a `vite.config.ts` task. Check both files first; they can differ.
-- `vp help`, `vp <command> --help`, `vp toolchain` for versions.
-- Docs: `node_modules/vite-plus/docs`.
-- Setup looks wrong: run `vp env doctor` and share its output.
+- Install: `pnpm install` (it also sets the git
+  hooks: `.githooks/`).
+- Pack: `tsdown` on Rolldown 1.2.11 (pinned).
+  Each package has a `tsdown.config.ts`.
+  Build with `pnpm -r run build`.
+- Do not move Rolldown past 1.2.11 without a
+  bench: a newer oxc minifier inlines Core's
+  hot helpers and slows it (ADR 0217).
+- Test: `pnpm -r run test`. Node tests run on
+  `bun test` (core, bun, entry, ui, devtools,
+  tools). The CLI runs on Node, and React has
+  browser tests, so both use Vitest.
+  Test files import `vitest`.
+- Core's built-file lane: `vitest run --config
+  vitest.dist.config.ts` (Node: the guard reads
+  types through the TypeScript 7 API).
+- Check: `pnpm run check` runs `bun fmt
+  --check` and `bun lint --type-aware
+  --type-check` (format, lint, types).
+  Configs: `.oxfmtrc.json`, `.oxlintrc.json`.
+  `pnpm run fmt` writes the format.
+- Mutation: Stryker, each package's own runner.
+- Still on Vite+, each with its own `vp`: the
+  site and the examples. They show an app's
+  setup. The CLI keeps `vite-plus`: it runs
+  `vp lint` on apps.
 
 ## Checks before you call it done
 
-- `vp install` after a pull.
-- `vp run -r build` first: apps import the packages' built `dist`.
-- `vp check` and `vp run -r test` (every package with its own config; a bare root
-  `vp test` runs them all under the root config and fails on react and the
-  site).
-- `vp run prose` after editing any `.md` (it also runs on commit).
-- `vp run skills` after editing a `SKILL.md` or a public type
+- `pnpm install` after a pull.
+- `pnpm -r run build` first: apps import the packages' built `dist`.
+- `pnpm run check` and `pnpm -r run test`.
+- `pnpm run prose` after editing any `.md` (it also runs on commit).
+- `pnpm run skills` after editing a `SKILL.md` or a public type
   (ADR 0143). A skill's plain code fence is a whole example.
 
 ## Stay on latest main
@@ -31,7 +49,7 @@ so the gap never grows big.
   - before you start;
   - after each green commit, if main has moved;
   - before review, and again before landing.
-- Then run `vp install` and `vp run -r build`.
+- Then run `pnpm install` and `pnpm -r run build`.
   `scripts/worktree-sync.sh` does all of it in one step.
 - A new worktree sets itself up: a git hook installs and builds it.
   `TINKER_SETUP=0 git worktree add …` skips that.
@@ -119,7 +137,7 @@ scripts/scip.sh refs 'Handle#\w+:run\(\)\.$'
 
 When a public symbol changes across packages, the lead writes an impact block
 before the code and checks `refs` at review (ADR 0065). Inside one package,
-`vp check` and the tests are enough.
+`pnpm run check` and the tests are enough.
 
 ## The board: `TODO.md`
 
@@ -130,7 +148,7 @@ lanes. The rules:
 2. **One Doing card per lead.** Name the owner.
 3. **Saved is not done.** Saved work waits in Review.
 4. **Done needs proof you saw:**
-   - code: `vp check` and the right tests green; for `core`, also
+   - code: `pnpm run check` and the right tests green; for `core`, also
      `scripts/ticket.sh`;
    - a size or speed claim: `pnpm validate`; timing via
      `N=61 bench/queued.sh` (or more), never a bare `ab.sh`;

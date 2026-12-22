@@ -7,9 +7,12 @@ import { join } from "node:path";
 
 import { exampleNames, exportExample } from "./export-example.mjs";
 
-function run(folder, args) {
+/** A copy runs its own Vite+, the one its install brings (ADR 0217: the repo has none). */
+const vpOf = (folder) => join(folder, "node_modules", ".bin", "vp");
+
+function run(folder, args, command = vpOf(folder)) {
   try {
-    return execFileSync("vp", args, {
+    return execFileSync(command, args, {
       cwd: folder,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -32,7 +35,7 @@ async function checkBrowser(folder) {
   );
 
   const child = spawn(
-    "vp",
+    vpOf(folder),
     ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
     {
       cwd: folder,
@@ -83,7 +86,7 @@ if (import.meta.main) {
   console.log(`Stand-alone copies: ${scratch}`);
   for (const name of names) {
     const folder = exportExample(name, join(scratch, name));
-    run(folder, ["install", "--prefer-offline"]);
+    run(folder, ["install", "--prefer-offline"], "pnpm");
     run(folder, ["run", "check"]);
     run(folder, ["run", "test"]);
 

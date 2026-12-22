@@ -1,6 +1,6 @@
 /** Replays of the run-life model's bug paths (statechart/core3/run-life).
  * One block per model step. Each test asserts the ADR rule, so a failure shows the bug. */
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { capsule, createScope, operation, resource } from "@/index";
 

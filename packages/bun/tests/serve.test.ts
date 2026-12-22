@@ -2,7 +2,7 @@ import { createServer, request } from "node:http";
 
 import { bytes, capsule, channel, createScope, operation, rpc } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { ws as wsClient } from "@/client";

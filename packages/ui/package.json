@@ -28,11 +28,11 @@
     "./style.css": "./dist/style.css"
   },
   "scripts": {
-    "build": "vp pack",
-    "dev": "vp pack --watch",
-    "test": "vp test",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "bun test",
     "mutate": "stryker run",
-    "check": "vp check"
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check ."
   },
   "dependencies": {
     "@tinkered/core": "workspace:*"
@@ -49,7 +49,8 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "4.3.5",
-    "vite-plus": "catalog:",
+    "tsdown": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
   },

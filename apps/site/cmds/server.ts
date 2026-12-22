@@ -1,15 +1,16 @@
 import { http, serve, ws } from "@tinkered/bun";
 import { createScope } from "@tinkered/core";
 
-import { guide } from "@/guide";
-import { guideOps, guidePaths, guideRoutes } from "@/guide/ops.server";
-import { sea } from "@/sea/contract";
-import { seaOps } from "@/sea/ops.server";
 import { defineMain } from "~/base/main";
 import { observeServerPanics } from "~/base/panics.server";
 import { health } from "~/components/health";
 import { routes } from "~/components/requests/index.server";
 import { telemetry } from "~/components/telemetry/index.server";
+
+import { guide } from "@/guide";
+import { guideOps, guidePaths, guideRoutes } from "@/guide/ops.server";
+import { sea } from "@/sea/contract";
+import { seaOps } from "@/sea/ops.server";
 
 import { pages } from "./pages";
 

@@ -2,7 +2,7 @@ import { getEventListeners } from "node:events";
 
 import { channel, createScope, data, LEVELS, operation, remoteData, rpc } from "@tinkered/core";
 import type { Observe, Scope } from "@tinkered/core";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { createWs, ws } from "@/client";

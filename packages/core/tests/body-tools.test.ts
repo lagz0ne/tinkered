@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, LEVELS, operation, originOf, resource, type Observe } from "@/index";
 

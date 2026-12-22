@@ -1,5 +1,5 @@
 import type { Subprocess } from "bun";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 
 const children: Subprocess[] = [];
 

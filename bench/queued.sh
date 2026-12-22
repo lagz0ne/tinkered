@@ -18,7 +18,7 @@ SCEN=${SCEN:-op run opres inline session tagged create cold warm lifecycle}
 
 if [ ! -d "$A" ]; then
   echo "queued.sh: the baseline tree $A is missing." >&2
-  echo "  git worktree add $A <sha>   # then link node_modules and vp pack packages/core" >&2
+  echo "  git worktree add $A <sha>   # then link node_modules and run tsdown in packages/core" >&2
   echo "  (keep it under /home/paseo: /tmp is not shared with the host)" >&2
   exit 1
 fi

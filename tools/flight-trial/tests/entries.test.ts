@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
 import { createScope, resource, tag } from "@tinkered/core";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 import { z } from "zod";
 
 const service = tag<"supplier" | "payment">({ label: "test entry service" });

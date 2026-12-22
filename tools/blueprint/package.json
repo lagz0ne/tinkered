@@ -15,12 +15,12 @@
   },
   "type": "module",
   "scripts": {
-    "build": "vp pack",
-    "size": "vp pack && node ../../scripts/check-size.mjs 20480 dist",
-    "dev": "vp pack --watch",
-    "test": "vp test",
+    "build": "tsdown",
+    "size": "tsdown && node ../../scripts/check-size.mjs 20480 dist",
+    "dev": "tsdown --watch",
+    "test": "bun test",
     "mutate": "stryker run",
-    "check": "vp check"
+    "check": "bun fmt --no-script --check . && bun lint --no-script --type-aware --type-check ."
   },
   "dependencies": {
     "@tinkered/core": "workspace:*",
@@ -35,9 +35,9 @@
     "@tinkered/core": "workspace:*",
     "@types/node": "^26.1.1",
     "bumpp": "^11.1.0",
+    "tsdown": "catalog:",
     "typescript": "^7.0.2",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {

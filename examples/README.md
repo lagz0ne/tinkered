@@ -11,7 +11,7 @@ Build the libraries first:
 
 ```bash
 vp install --frozen-lockfile
-vp run -r build
+pnpm -r run build
 ```
 
 Then run one example from its own folder:

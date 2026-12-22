@@ -23,15 +23,15 @@ runtime), PGlite as the real test database, size cap 10 kB gzip, no core change.
 
 - **t01** — with PGlite (`drizzle(new PGlite(), { schema, logger })` in `open`, table created in `open` via
   `db.execute(sql\`create table …\`)`for the test schema, or in a fixture through`store.db`):
-(1) `store.db`opens once per scope (two ops, one`open`) and `close(db)`ran on`scope.close()`(a
-counter, and`db.$client.closed === true`); (2) an op in a `scope.session(fn)`that inserts via`tx`→ after the session resolves, a root-level read via`store.db`sees the row (commit on`success`); (3) the same with a throwing op → the row is absent (rollback on `failed`) and
-`session()`rejected with the op's error; (4) an op parked on`clock.sleep(…, signal)`after its
-insert + a forced`scope.close()`→ the row is absent (rollback on`cancelled`); (5) two
-sequential sessions get two transactions (a counter on `db.transaction`calls) — never held open
-concurrently (PGlite is single-connection); (6) no`config`binding →`MissingTag`with the tag's
-label; (7) with`observe.log`, one `db query`entry per statement carrying`sql`and no params
-(insert a value like`"secret"`and assert it does not appear in any log entry); (8) at the root
-(no session)`tx`builds at the root and commits at`scope.close()`.
+  (1) `store.db`opens once per scope (two ops, one`open`) and `close(db)`ran on`scope.close()`(a
+  counter, and`db.$client.closed === true`); (2) an op in a `scope.session(fn)`that inserts via`tx`→ after the session resolves, a root-level read via`store.db`sees the row (commit on`success`); (3) the same with a throwing op → the row is absent (rollback on `failed`) and
+  `session()`rejected with the op's error; (4) an op parked on`clock.sleep(…, signal)`after its
+  insert + a forced`scope.close()`→ the row is absent (rollback on`cancelled`); (5) two
+  sequential sessions get two transactions (a counter on `db.transaction`calls) — never held open
+  concurrently (PGlite is single-connection); (6) no`config`binding →`MissingTag`with the tag's
+  label; (7) with`observe.log`, one `db query`entry per statement carrying`sql`and no params
+  (insert a value like`"secret"`and assert it does not appear in any log entry); (8) at the root
+  (no session)`tx`builds at the root and commits at`scope.close()`.
   - _Landed (t01 169baa9 mutation 96.49; t02 on the validate-gate commit): 21 lanes green; size 1959 B;
     README gained the cheap-to-import rule and the async-dep note at review. **SHIPPED.**_
 - **t02** — `vp run drizzle#size` ≤ 10240; `vp run drizzle#mutate` alone ≥ 60; README (the frame,

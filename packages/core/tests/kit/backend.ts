@@ -10,7 +10,7 @@ import {
   transport,
 } from "@tinkered/core";
 import type { Capsule, Scope } from "@tinkered/core";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 // The backend kit (ADR 0140): the cases every backend runs, so the backends do not drift. It

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Plain git hook (core.hooksPath, set by `pnpm install`; ADR 0217).
+set -e
+PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
+# No backup stash: every worktree shares one stash list (refs/stash).
+# Without that backup, a failed task would leave a partly staged file's
+# unstaged lines only in .git/lint-staged_unstaged.patch. So refuse one.
+partly=$(git status --porcelain --untracked-files=no | grep -E '^[MARCT][MDT] ' || true)
+if [ -n "$partly" ]; then
+  echo "pre-commit: partly staged files (staged and unstaged changes):"
+  echo "$partly"
+  echo "Stage the whole file (git add <file>) or commit it by path (git commit -- <file>)."
+  exit 1
+fi
+# Format, lint and type check what is staged, on Bun (ADR 0217); then the prose rules.
+# The guard above makes each staged file whole, so a fixed file is staged again as it is.
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+bun fmt --no-script --staged
+bun lint --no-script --quiet --staged --type-aware --type-check --fix
+echo "$staged" | xargs git add --
+md=$(echo "$staged" | grep -E '\.md$' || true)
+[ -z "$md" ] || echo "$md" | xargs node scripts/prose-lint.mjs

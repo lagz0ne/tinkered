@@ -4,10 +4,11 @@ import { ScopeProvider } from "@tinkered/react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod/mini";
 
+import { abortReasons } from "~/components/errors";
+
 import { ocean } from "@/play/starter/ocean";
 import { roomName, sea } from "@/sea/contract";
 import { tide } from "@/sea/tide";
-import { abortReasons } from "~/components/errors";
 
 // The shared sea, one frame of `/live`: the playground's ocean as its main.tsx installs it, plus
 // the sea's link and `tide({ room })`. Same view, same engine. The room comes from the link.

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { createScope, isError as isCoreError, type Scope } from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { check, corpusPath, isError, judge, readBlueprint, shell, type Blueprint } from "@/index";
 

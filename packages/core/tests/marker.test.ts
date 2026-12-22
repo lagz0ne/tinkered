@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test } from "vite-plus/test";
+import { expect, expectTypeOf, test } from "vitest";
 
 // ADR 0177: a marker is a tag with `on`. It is a fact for the unit kinds it names.
 import { capsule, createScope, data, operation, resource, tag, type Tag } from "@/index";

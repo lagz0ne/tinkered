@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer } from "vite-plus";
+import { createServer } from "vite";
 import { chromium } from "playwright";
 import { shapeCases } from "./acceptance-shape.mjs";
 

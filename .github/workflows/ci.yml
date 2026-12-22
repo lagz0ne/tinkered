@@ -44,30 +44,30 @@ jobs:
         run: pnpm --dir packages/react exec playwright install --with-deps chromium
 
       - name: Build
-        run: vp run -r build
+        run: pnpm -r run build
 
       # perf/session-slots: Core's hot names keep one-byte V8 context slots.
       # It ran only in `pnpm validate`, so a broken path went unseen from 0.13 to 0.14.1.
       - name: Hot names at V8 slot 255 or lower
         run: node scripts/check-slots.mjs
 
-      - name: Check
-        run: vp check
+      - name: Check (format, lint, types on Bun)
+        run: pnpm run check
 
       - name: Test
-        run: vp run -r test
+        run: pnpm -r run test
 
       - name: Prose
-        run: vp run prose
+        run: pnpm run prose
 
       # ADR 0143: each code example in a package's skills compiles against its source.
       - name: Skills
-        run: vp run skills
+        run: pnpm run skills
 
       # The site keeps the template's own gates: its lint, types and plain-function check.
       - name: Site checks
         working-directory: apps/site
-        run: bun run typecheck && bun run check:plain && bun --bun vp check
+        run: bun run typecheck && bun run check:plain && bun run check:style
 
       - name: Release check
         run: node --test scripts/release-check.test.mjs
@@ -110,7 +110,7 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Build
-        run: vp run -r build
+        run: pnpm -r run build
 
       - name: Validate
         run: pnpm validate
@@ -143,15 +143,15 @@ jobs:
         run: pnpm --dir packages/react exec playwright install --with-deps chromium
 
       - name: Build Core and React
-        run: vp run --filter "@tinkered/react..." build
+        run: pnpm --filter "@tinkered/react..." run build
 
       - name: Core tests on Bun
         working-directory: packages/core
-        run: bun --bun vp test
+        run: bun test ./tests
 
       - name: React tests on Bun
         working-directory: packages/react
-        run: bun --bun vp test
+        run: bun --bun vitest run
 
       - name: Smoke the built dist on Bun
         run: bun scripts/bun-smoke.mjs

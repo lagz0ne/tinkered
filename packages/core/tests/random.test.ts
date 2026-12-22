@@ -1,5 +1,5 @@
 import { makeTestRandom } from "@tinkered/core/testing";
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createScope, operation } from "@/index";
 

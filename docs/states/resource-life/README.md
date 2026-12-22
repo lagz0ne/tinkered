@@ -483,7 +483,7 @@ Run:
 
 ```sh
 cd packages/core
-vp test \
+bun test \
   tests/statechart/resource-life-paths.test.ts
 ```
 

@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test } from "vitest";
 
 import { createMainHost, defineMain, runMain } from "@/cmd";
 import type { MainClosed, MainContext } from "@/cmd";
