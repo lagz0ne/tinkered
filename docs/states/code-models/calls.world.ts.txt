@@ -1,0 +1,33 @@
+// What the calls model keeps of Core between steps: handles, not state.
+import type { Data, Scope, Tag } from "../src/main";
+
+export type Body = {
+  put: (value: number) => void;
+  get: () => number;
+  nest: (kind: "plain" | "signal" | "tags", id: string) => void;
+  aborted: () => boolean;
+  end: (how: "return" | "throw") => void;
+};
+type World = {
+  root: Scope.Handle | undefined;
+  session: Scope.Handle | undefined;
+  start: (at: "root" | "session", kind: "plain" | "signal" | "tags", id: string) => void;
+  read: (at: "root" | "session") => number;
+  put: (at: "root" | "session", value: number) => void;
+  bodies: Map<string, Body>;
+  stops: Map<string, AbortController>;
+  count: Data.Cell<number> | undefined;
+  mark: Tag.Handle<string> | undefined;
+};
+
+export const world: World = {
+  root: undefined,
+  session: undefined,
+  start: () => {},
+  read: () => 0,
+  put: () => {},
+  bodies: new Map(),
+  stops: new Map(),
+  count: undefined,
+  mark: undefined,
+};

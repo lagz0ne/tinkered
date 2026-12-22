@@ -1,0 +1,19 @@
+// What the builds model keeps of Core between steps: handles and gates, not state.
+import type { Operation, Resource, Scope } from "../src/main";
+
+type World = {
+  root: Scope.Handle | undefined;
+  session: Scope.Handle | undefined;
+  p: Resource.Handle<Promise<string>> | undefined;
+  q: Resource.Handle<unknown> | undefined;
+  run: Operation.Handle<Promise<void>, string> | undefined;
+  gates: Map<string, { ok: () => void; no: () => void }>;
+};
+export const world: World = {
+  root: undefined,
+  session: undefined,
+  p: undefined,
+  q: undefined,
+  run: undefined,
+  gates: new Map(),
+};

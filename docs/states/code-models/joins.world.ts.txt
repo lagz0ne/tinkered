@@ -1,0 +1,20 @@
+// What the joins model keeps of Core between steps: handles, not state.
+import type { Scope } from "../src/main";
+
+type World = {
+  root: Scope.Handle | undefined;
+  read: (at: "root" | "child" | "named") => number;
+  put: (at: "root" | "child" | "named", value: number) => void;
+  drop: () => void;
+  watch: (at: "root" | "child" | "named", fn: (next: number, prev: number) => void) => () => void;
+  stops: Map<string, () => void>;
+};
+
+export const world: World = {
+  root: undefined,
+  read: () => 0,
+  put: () => {},
+  drop: () => {},
+  watch: () => () => {},
+  stops: new Map(),
+};

@@ -236,5 +236,25 @@ The cards on `TODO.md` use these numbers.
     the hold stays, and `close()` stays open.
     [resource-life](resource-life/README.md).
 
+Bugs 21 to 28 are open.
+[Code models](code-models/README.md) has each path.
+
+21. A release with a borrowed instance
+    runs two async ends of another at once.
+22. A close runs a dependency's end
+    before a later `onClose`.
+23. A call with a signal, or in a session,
+    still writes after a forced close began.
+24. A dependency read through a slot tag
+    ends before its dependent.
+25. A watcher that joins after a write in a batch
+    gets a wrong start value, or stays old.
+26. A namespaced watcher
+    that an earlier one stopped still hears.
+27. A keyed resource keeps an old value
+    when a watcher puts an input back in a batch.
+28. A stream stopped by its caller's signal
+    ends as `failed` on the memory link.
+
 The session loop under StrictMode is
 [session-provider](session-provider/README.md).

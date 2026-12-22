@@ -1,0 +1,239 @@
+// Keyed data and keyed resources whose readers join and leave between writes, in a batch and in a
+// watcher, on the real Core code. Rules: README "Keyed data" and "A keyed resource", ADR 0135,
+// 0150 d5, 0157 d4-d5, 0207 (a batch tells once), 0152.
+//
+// A plain cell c and a keyed cell k with members x and y in part a, and z in part b.
+// R(a) is a keyed resource on k.where(a) and c. S(a) is a keyed resource on R(a).
+// Watchers: c1 c2 on c; o1 o2 on k.of(x); p1 p2 on k.where(a); q1 q2 on R(a); s1 on S(a).
+import { batch, createScope, data, resource, tag } from "../src/main";
+import { world } from "./family.world";
+
+type Name = "c1" | "c2" | "o1" | "o2" | "p1" | "p2" | "q1" | "q2" | "s1";
+type Act =
+  | "c=0" | "c=1" | "x=0" | "x=1" | "x-" | "y=1" | "y-" | "z=1" | "readR" | "readS"
+  | "+c1" | "-c1" | "+c2" | "-c2" | "+o1" | "-o1" | "+o2" | "-o2" | "+p1" | "-p1" | "+p2" | "-p2"
+  | "+q1" | "-q1" | "+q2" | "-q2" | "+s1" | "-s1";
+
+let begun = false;
+let plan = "quiet";
+/** What each watcher knows: the value at its join, then the last it heard. */
+let known: { [name: string]: string } = {};
+let working = false;
+let reads = 0;
+let calls = 0;
+let reacted = 0;
+/** Tellings in the current call, by watcher. */
+let toldNow: { [name: string]: number } = {};
+/** Builds of R and S in the current call, builds alive, and ends that ran. */
+let builtNow = { R: 0, S: 0 };
+let alive = { R: 0, S: 0 };
+/** The value c and part a must hold. */
+let c = 0;
+let members: { [id: string]: number } = {};
+let broke: string[] = [];
+let closed = false;
+let batched_ = false;
+
+const note = (what: string): void => {
+  if (!broke.includes(what)) broke = [...broke, what];
+};
+const text = (value: unknown): string => JSON.stringify(value) ?? "none";
+const unitOf = (name: string) => name.slice(0, 1);
+const read = (unit: string): string => text(world.readers.get(unit)?.().get());
+
+const partA = () => Object.entries(members).filter(([id]) => id !== "z").map(([id, n]) => ({ g: "a", id, n }));
+/** What each reader must give now. */
+const right = (unit: string): string => {
+  const sum = partA().reduce((total, row) => total + row.n + 1, 0) * 10 + c;
+  if (unit === "c") return text(c);
+  if (unit === "o") return text(members.x === undefined ? undefined : { g: "a", id: "x", n: members.x });
+  if (unit === "p") return text(partA());
+  return unit === "q" ? text(sum) : text(-sum);
+};
+
+const join = (name: Name): void => {
+  if (known[name] !== undefined || closed) return;
+  const unit = unitOf(name);
+  const reader = world.readers.get(unit)?.();
+  if (reader === undefined) return;
+  let live = true;
+  const stop = reader.watch((next, prev) => {
+    toldNow = { ...toldNow, [name]: (toldNow[name] ?? 0) + 1 };
+    if (working) note("told in the work");
+    if (!live) return note("told after it left");
+    if (text(prev) !== known[name]) note("prev is not what it knew");
+    // A member set away and back is a new object, so an o or p watcher may hear an equal one (open point).
+    if (text(prev) === text(next) && !(batched_ && /^[op]/.test(name))) note("told with no change");
+    known = { ...known, [name]: text(next) };
+    if (name === "c1" || name === "p1") react(name);
+  });
+  known = { ...known, [name]: text(reader.get()) };
+  if (known[name] !== right(unit)) note("a read gives an old value");
+  world.stops.set(name, () => {
+    live = false;
+    stop();
+  });
+};
+const leave = (name: Name): void => {
+  if (known[name] === undefined) return;
+  const { [name]: _gone, ...rest } = known;
+  known = rest;
+  world.stops.get(name)?.();
+};
+const react = (_name: Name): void => {
+  if (plan === "quiet" || reacted >= 2) return;
+  reacted += 1;
+  if (plan === "joinsQ") join("q2");
+  if (plan === "leavesQ") leave("q1");
+  if (plan === "joinsP") join("p2");
+  if (plan === "leavesP") leave("p2");
+  if (plan === "writesX") act("x=0");
+  if (plan === "writesC") act("c=0");
+};
+const act = (what: Act): void => {
+  if (what.startsWith("+")) return join(what.slice(1) as Name);
+  if (what.startsWith("-")) return leave(what.slice(1) as Name);
+  if (what === "readR" || what === "readS") {
+    reads += 1;
+    const unit = what === "readR" ? "q" : "s";
+    if (read(unit) !== right(unit)) note("a read gives an old value");
+    return;
+  }
+  const [id = "", value] = what.split(/[=-]/);
+  if (id === "c") c = Number(value);
+  else if (what.endsWith("-")) {
+    const { [id]: _gone, ...rest } = members;
+    members = rest;
+  } else members = { ...members, [id]: Number(value) };
+  world.put(what);
+};
+
+/** The cells, the resources and the plan: what c1 and p1 do when they hear. */
+export const begin = (
+  does: "quiet" | "joinsQ" | "leavesQ" | "joinsP" | "leavesP" | "writesX" | "writesC",
+  batched: boolean,
+) => {
+  if (begun) return;
+  begun = true;
+  plan = does;
+  type Row = { g: string; id: string; n: number };
+  const cell = data({ label: "family.c", initial: 0 });
+  const rows = data({ label: "family.k", mode: "keyed", key: (row: Row) => ({ g: row.g, id: row.id }), eq: (a: Row, b: Row) => a.n === b.n });
+  const group = tag<string>({ label: "family.g" });
+  const life = (unit: "R" | "S", defer: (end: () => void) => void): void => {
+    builtNow = { ...builtNow, [unit]: builtNow[unit] + 1 };
+    alive = { ...alive, [unit]: alive[unit] + 1 };
+    if (alive[unit] > 1) note("a build began before the last one ended");
+    defer(() => {
+      alive = { ...alive, [unit]: alive[unit] - 1 };
+    });
+  };
+  const total = resource({
+    label: "family.R",
+    config: { g: group.required },
+    depends: (config) => ({ list: rows.where({ g: config.g }), plus: cell }),
+    factory: ({ list, plus }, { defer }) => {
+      life("R", defer);
+      return list.get().reduce((sum, row) => sum + row.n + 1, 0) * 10 + plus;
+    },
+  });
+  const minus = resource({
+    label: "family.S",
+    config: { g: group.required },
+    depends: (config) => ({ sum: total({ g: config.g }) }),
+    factory: ({ sum }, { defer }) => {
+      life("S", defer);
+      return -sum.get();
+    },
+  });
+  const scope = createScope();
+  const at = scope.controller(cell);
+  const list = scope.controller(rows);
+  world.readers = new Map<string, () => never>([
+    ["c", () => at as never],
+    ["o", () => list.of({ g: "a", id: "x" }) as never],
+    ["p", () => list.where({ g: "a" }) as never],
+    ["q", () => scope.resolve(total({ g: "a" })) as never],
+    ["s", () => scope.resolve(minus({ g: "a" })) as never],
+  ]);
+  world.put = (what) => {
+    const [id = "", value] = what.split(/[=-]/);
+    const g = id === "z" ? "b" : "a";
+    if (id === "c") at.set(Number(value));
+    else if (what.endsWith("-")) list.delete({ g, id });
+    else list.set({ g, id, n: Number(value) });
+  };
+  world.close = () => scope.close();
+  if (batched) act("x=1");
+};
+
+const call = (work: () => void): void => {
+  calls += 1;
+  reads = 0;
+  reacted = 0;
+  toldNow = {};
+  builtNow = { R: 0, S: 0 };
+  try {
+    work();
+  } catch (error) {
+    note(`threw ${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+/** One act on its own. */
+export const one = (what: Act) => {
+  if (!begun || calls >= 5 || closed) return;
+  batched_ = false;
+  call(() => act(what));
+};
+/** Three acts in a batch. */
+export const three = (a: Act, b: Act, d: Act) => {
+  if (!begun || calls >= 5 || closed) return;
+  batched_ = true;
+  call(() =>
+    batch(() => {
+      working = true;
+      act(a);
+      act(b);
+      act(d);
+      working = false;
+    }),
+  );
+  if (reacted === 0 && Object.values(toldNow).some((times) => times > 1)) note("told twice in a batch");
+  const joins = [a, b, d].some((what) => /^[+-][qs]/.test(what));
+  if (reacted === 0 && reads === 0 && !joins && (builtNow.R > 1 || builtNow.S > 1)) {
+    note("built twice in a batch");
+  }
+};
+/** The scope closes. */
+export const close = async () => {
+  if (!begun || closed) return;
+  closed = true;
+  known = {};
+  await world.close();
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** Each telling starts from what the watcher knew. */
+export const prevIsWhatItKnew = () => !broke.includes("prev is not what it knew");
+/** A telling is a change. */
+export const toldOnlyChanges = () => !broke.includes("told with no change");
+/** A watcher that left hears nothing. */
+export const leftHearsNothing = () => !broke.includes("told after it left");
+/** No watcher hears while the work of a batch runs. */
+export const silentInWork = () => !broke.includes("told in the work");
+/** A batch tells a watcher once. */
+export const toldOnceInBatch = () => !broke.includes("told twice in a batch");
+/** Ten sets in a batch build a keyed resource once. */
+export const builtOnceInBatch = () => !broke.includes("built twice in a batch");
+/** At rest each watcher knows the right value. */
+export const knowsTheValueAtRest = () =>
+  Object.entries(known).every(([name, value]) => value === right(unitOf(name)));
+/** A read gives the value now, in a batch too. */
+export const readsAreFresh = () => !broke.includes("a read gives an old value");
+/** ADR 0157 d5: a build's end runs before the next build. */
+export const oneBuildAlive = () => !broke.includes("a build began before the last one ended");
+/** A closed scope leaves no build alive. */
+export const closeEndsBuilds = () => !closed || (alive.R <= 0 && alive.S <= 0);
+/** Nothing throws. */
+export const nothingThrows = () => !broke.some((what) => what.startsWith("threw"));

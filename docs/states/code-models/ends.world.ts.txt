@@ -1,0 +1,23 @@
+// What the ends model keeps of Core between steps: handles and gates, not state.
+import type { Operation, Resource, Scope } from "../src/main";
+
+type World = {
+  scope: Scope.Handle | undefined;
+  e: Resource.Handle<number> | undefined;
+  x: Resource.Handle<number> | undefined;
+  y: Resource.Handle<number> | undefined;
+  runX: Operation.Handle<Promise<void>> | undefined;
+  runY: Operation.Handle<Promise<void>> | undefined;
+  /** Opens the end, or the run, that waits under this name. */
+  gates: Map<string, () => void>;
+};
+
+export const world: World = {
+  scope: undefined,
+  e: undefined,
+  x: undefined,
+  y: undefined,
+  runX: undefined,
+  runY: undefined,
+  gates: new Map(),
+};

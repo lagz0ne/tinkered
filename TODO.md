@@ -25,6 +25,31 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/keyed-input-put-back** — bug 27 ([path](docs/states/code-models/README.md)). A batch writes two inputs of a keyed resource and a watcher puts one back: the reader keeps the old value.
+  Owner: none yet.
+  Next: a fix round on the trial in `deep-fixes.diff.txt` (`BuiltEntry.wake`), then the bench.
+  Verify: its path tests, red on main, move into Core's tests and pass; the code model holds; `pnpm run check` and the Core tests green; both sizes on the card, with Duke's cap approval.
+
+- **core/watcher-joins-late** — bugs 25 and 26 ([paths](docs/states/code-models/README.md)). A watcher that joins after a write in a batch gets a wrong start value or stays old; a namespaced watcher that an earlier one stopped still hears.
+  Owner: none yet.
+  Next: a fix round on the trial (`addWatcher`, `joinLate`, `notifyNs`), then the bench.
+  Verify: its path tests, red on main, move into Core's tests and pass; the code model holds; `pnpm run check` and the Core tests green; both sizes on the card, with Duke's cap approval.
+
+- **core/write-after-seal** — bug 23 ([path](docs/states/code-models/README.md)). A call with a signal, or in a session, still writes after the root's forced close began.
+  Owner: none yet.
+  Next: a fix round on the trial (one line in `writeCell`), then the bench.
+  Verify: its path tests, red on main, move into Core's tests and pass; the code model holds; `pnpm run check` and the Core tests green; both sizes on the card, with Duke's cap approval.
+
+- **core/end-order** — bugs 21, 22 and 24 ([paths](docs/states/code-models/README.md)). Async ends of one instance overlap in a release; a close runs a dependency's end before a later `onClose`; a slot tag hides a dependency.
+  Owner: none yet.
+  Next: a fix round on the trial (`drainReleasedOwner`, `completeInstance`, `mayHook`), then the bench.
+  Verify: its path tests, red on main, move into Core's tests and pass; the code model holds; `pnpm run check` and the Core tests green; both sizes on the card, with Duke's cap approval.
+
+- **core/memory-stream-signal** — bug 28 ([path](docs/states/code-models/README.md)). On the memory link, a stream stopped by its caller's signal ends as `failed` when the op rejects.
+  Owner: none yet.
+  Next: a fix round on the trial (`pull` in `rpc.ts`).
+  Verify: its path tests, red on main, move into Core's tests and pass; the code model holds; `pnpm run check` and the Core tests green; both sizes on the card, with Duke's cap approval.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.

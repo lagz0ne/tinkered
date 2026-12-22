@@ -1,0 +1,183 @@
+// One rpc stream call and its reader, here and over the in-memory link, on the real Core code.
+// Rules: docs/states/rpc-stream (ADR 0133 d1 d4, 0141, 0154 d2, 0169 d1-d5), and ADR 0027.
+//
+// The op sends values, ends, or throws, when the app says so. It may ignore its stop. The reader
+// takes one value at a time, leaves by a break or by stop(). The caller's signal, the client and
+// the server can end it too.
+import { channel, createScope, operation, rpc } from "../src/main";
+import { memory } from "../src/testing";
+import { world } from "./stream.world";
+
+let place: "" | "here" | "remote" = "";
+let stubborn = false;
+let signalled = false;
+let sent = 0;
+let taken: number[] = [];
+let asking = false;
+/** How the loop ended: `clean`, a fault kind, or another error. */
+let ended = "";
+let op: "no" | "runs" | "ok" | "threw" = "no";
+/** Who ended the stream first, before the op did. */
+let first = "";
+let opStopped = false;
+/** A stop that came after the op ended and before the loop did. */
+let late = false;
+/** How many values were sent when someone ended the stream. */
+let sentAtStop = -1;
+let clientEnd = "";
+let serverEnd = "";
+let broke: string[] = [];
+
+const turns = async (n = 160): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+const cause = (who: string): void => {
+  if (op !== "runs") late = true;
+  if (first === "" && op === "runs") {
+    first = who;
+    sentAtStop = sent;
+  }
+};
+const step = async (): Promise<void> => {
+  await turns();
+  opStopped = world.closed();
+};
+
+/** The scope or scopes, and the call. */
+export const begin = async (at: "here" | "remote", ignores: boolean, withSignal: boolean) => {
+  if (place !== "") return;
+  place = at;
+  stubborn = ignores;
+  signalled = withSignal;
+  const shape = { "~standard": { version: 1, vendor: "x", validate: (value: unknown) => ({ value }) } } as never;
+  const api = rpc({ ticks: { mode: "stream", input: shape, output: shape } });
+  const ticks = operation({
+    label: "stream.ticks",
+    depends: { out: channel.required },
+    run: ({ out }) => {
+      op = "runs";
+      world.closed = () => out.closed.aborted;
+      world.send = (value) => out.send(value as never);
+      return new Promise<void>((resolve, reject) => {
+        world.end = (how) => (how === "ok" ? resolve() : reject(new Error("op")));
+        const stop = (): void => {
+          if (op === "runs") op = "ok";
+          resolve();
+        };
+        if (!ignores) out.closed.addEventListener("abort", stop, { once: true });
+      });
+    },
+  });
+  const wire = api as never as (config: object) => never;
+  const server = await createScope({
+    capsules: [wire({ implement: { ticks } }), memory.server({ services: [api as never] })],
+  }).ready;
+  const client =
+    at === "here"
+      ? server
+      : await createScope({ capsules: [memory.client({ peer: server }), wire({ remote: memory.client })] }).ready;
+  const stop = new AbortController();
+  world.abort = () => stop.abort("stop");
+  world.client = () => client.close();
+  world.server = () => server.close();
+  world.kind = (error) => (api.fault.is(error) ? (error as { fault: string }).fault : `other ${String(error)}`);
+  const call = { input: null, ...(withSignal ? { signal: stop.signal } : {}) };
+  world.reader = (await client.run(api.ticks as never, call as never)) as never;
+  world.loop = (world.reader as AsyncIterable<number>)[Symbol.asyncIterator]();
+  await step();
+};
+/** The op sends a value. */
+export const send = async () => {
+  if (op !== "runs" || sent >= 3) return;
+  sent += 1;
+  world.send(sent);
+  await step();
+};
+/** The op ends, or throws. */
+export const endOp = async (how: "ok" | "no") => {
+  if (op !== "runs") return;
+  op = how === "ok" ? "ok" : "threw";
+  world.end(how);
+  await step();
+};
+/** The reader asks for the next value. */
+export const take = async () => {
+  if (world.loop === undefined || asking || ended !== "") return;
+  asking = true;
+  world.loop.next().then(
+    (got) => {
+      asking = false;
+      if (got.done) ended = "clean";
+      else taken = [...taken, got.value];
+    },
+    (error: unknown) => {
+      asking = false;
+      ended = world.kind(error);
+    },
+  );
+  await step();
+};
+/** The reader leaves its loop. */
+export const leave = async (how: "break" | "stop") => {
+  if (world.loop === undefined || ended !== "" || (how === "break" && (asking || taken.length === 0))) return;
+  cause("reader");
+  if (how === "break") {
+    await world.loop.return?.();
+    ended = "left";
+  } else world.reader?.stop();
+  await step();
+};
+/** The caller's signal aborts. */
+export const abort = async () => {
+  if (place === "" || !signalled) return;
+  signalled = false;
+  cause("signal");
+  world.abort();
+  await step();
+};
+/** The client, or the server, closes. */
+export const close = async (who: "client" | "server") => {
+  if (place === "" || (who === "client" ? clientEnd : serverEnd) !== "") return;
+  if (place === "here" && who === "server") return;
+  cause(who);
+  if (who === "client") clientEnd = "asked";
+  else serverEnd = "asked";
+  void (who === "client" ? world.client() : world.server()).then(() => {
+    if (who === "client") clientEnd = "done";
+    else serverEnd = "done";
+  });
+  await step();
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** Values come in order, none lost and none twice. */
+export const inOrder = () => taken.every((value, at) => value === at + 1);
+/** A value that was sent reaches a reader that waits. */
+export const noneHeldBack = () => !asking || taken.length >= sent || first !== "";
+/** ADR 0133 d4, 0169 d2, 0028: a stop by the reader, the signal or a close reaches the op. */
+export const stopReachesTheOp = () =>
+  !["reader", "signal", "client", "server"].includes(first) || opStopped || op !== "runs";
+/** ADR 0133 d1, 0169 d2: the loop of a stopped stream ends clean. */
+export const stopEndsClean = () =>
+  !["reader", "signal"].includes(first) || ["", "clean", "left"].includes(ended);
+export const clientCloseEndsClean = () =>
+  first !== "client" || ["", "clean", "left"].includes(ended);
+/** ADR 0169 d2: the signal stops the stream as a break does, so no later value comes. */
+export const nothingAfterSignal = () => first !== "signal" || taken.length <= sentAtStop;
+export const nothingAfterClientClose = () => first !== "client" || taken.length <= sentAtStop;
+export const nothingAfterStop = () => first !== "reader" || taken.length <= sentAtStop;
+/** ADR 0141: a server that closed is a link fault, after the values that came. */
+export const serverCloseIsLink = () => first !== "server" || ["", "link", "left", "clean"].includes(ended) ;
+/** ADR 0154 d2: a throw of the op is `failed`; a good end is clean. */
+export const endSaysWhy = () => {
+  if (first !== "" || late || ended === "" || ended === "left") return true;
+  // Run here, the op's own error goes on as it is.
+  const threw = place === "here" ? "other Error: op" : "failed";
+  return op === "threw" ? ended === threw : ended === "clean";
+};
+/** The loop ends when the op did. */
+export const loopEnds = () => !asking || op === "runs" || op === "no";
+/** ADR 0027: a close ends when the op did. */
+export const closesEnd = () => op === "runs" || (clientEnd !== "asked" && serverEnd !== "asked");
+void [stubborn, broke];

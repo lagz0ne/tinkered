@@ -1,0 +1,133 @@
+// Runs a .tla.ts model without tla-ts: every action order up to a depth, or random long walks.
+// Stateless search by replay (VeriSoft). Same model file, same rules.
+// bun fast.ts <model> <dfs|random> <depth> <seconds> <part> <parts> [srcDir]
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+const [model, mode, depthText, secondsText, partText, partsText, srcDir = "src"] = process.argv.slice(2);
+const depth = Number(depthText), seconds = Number(secondsText), part = Number(partText), parts = Number(partsText);
+const core = await import(path.resolve(srcDir, "main.ts"));
+const testing = await import(path.resolve(srcDir, "testing.ts"));
+const js = new Bun.Transpiler({ loader: "ts", target: "bun" });
+
+const wrap = (file: string, ret: (code: string) => string) => {
+  const src = fs.readFileSync(file, "utf8");
+  let code = js.transformSync(src);
+  code = code.replace(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)";?/g, (_m, names: string, from: string) =>
+    `const {${names.replace(/ as /g, ": ")}} = __from(${JSON.stringify(from)});`);
+  const names = [...src.matchAll(/^export (?:const|let|function|async function) (\w+)/gm)].map((m) => m[1]!);
+  code = code.replace(/export (const|let|function|async function) /g, "$1 ").replace(/export \{[^}]*\};?/g, "");
+  return new Function("__from", `${code}\n${ret(src)}\nreturn { ${names.join(", ")}, __state: typeof __state === "undefined" ? undefined : __state };`);
+};
+const lets = (src: string) => [...src.matchAll(/^let (\w+)/gm)].map((m) => m[1]!);
+const worldFile = `models/${model}.world.ts`;
+const makeWorld = fs.existsSync(worldFile) ? wrap(worldFile, () => "") : undefined;
+const src = fs.readFileSync(`models/${model}.tla.ts`, "utf8");
+const makeModel = wrap(`models/${model}.tla.ts`, (text) => `const __state = () => JSON.stringify([${lets(text).join(", ")}]);`);
+
+type Step = { name: string; args: unknown[] };
+/** Actions: exported functions with typed literal parameters. Rules: exported zero-argument booleans after "// ---- Rules". */
+const [actionText, ruleText = ""] = src.split("// ---- Rules");
+const aliases = new Map([...src.matchAll(/^type (\w+) =\s*([^;{]+);/gm)].map((m) => [m[1]!, m[2]!.trim()]));
+const valuesOf = (type: string): unknown[] => type.split("|").map((t) => t.trim()).filter(Boolean).flatMap((t) =>
+  aliases.has(t) ? valuesOf(aliases.get(t)!) : t === "boolean" ? [false, true] : [JSON.parse(t)]);
+const steps: Step[] = [];
+for (const m of actionText!.matchAll(/^export const (\w+) = (?:async )?\(([^)]*)\)/gm)) {
+  let lists: unknown[][] = [[]];
+  for (const p of m[2]!.split(",").map((t) => t.trim()).filter(Boolean)) {
+    const values = valuesOf(p.slice(p.indexOf(":") + 1));
+    lists = lists.flatMap((list) => values.map((v) => [...list, v]));
+  }
+  for (const args of lists) steps.push({ name: m[1]!, args });
+}
+const rules = [...ruleText.matchAll(/^export const (\w+) = \(\)/gm)].map((m) => m[1]!);
+type Live = Record<string, (...a: unknown[]) => unknown>;
+const fresh = (): Live => {
+  const world = makeWorld?.(() => ({}));
+  return makeModel((from: string) => (from.includes("world") ? world : from.includes("testing") ? testing : core)) as Live;
+};
+const show = (trace: Step[]) => trace.map((s) => `${s.name}(${s.args.map((a) => JSON.stringify(a)).join(", ")})`).join(" > ");
+
+let all: Step[] = [], printed = false;
+const found = new Map<string, Step[]>();
+let traces = 0, transitions = 0, deepest = 0, cut = false;
+const seenStates = new Set<number>();
+process.on("unhandledRejection", () => {});
+const end = Date.now() + seconds * 1000;
+const check = async (live: Live, trace: Step[]): Promise<boolean> => {
+  let ok = true;
+  for (const rule of rules) {
+    if (live[rule]!()) continue;
+    ok = false;
+    const old = found.get(rule);
+    if (process.env.DEBUG === rule && !printed && await (async () => { const l2 = await replay(trace); return l2[rule]!() as boolean; })()) { printed = true; console.error("RAW", show(trace)); console.error("ALL", show(all)); console.error(live.__state!() as unknown as string); for (let i = 0; i < 3; i++) { const l2 = await replay(trace); console.error("replay ok:", l2[rule]!()); } }
+    if (!old || old.length > trace.length) found.set(rule, [...trace]);
+  }
+  return ok;
+};
+const replay = async (trace: Step[]): Promise<Live> => {
+  const live = fresh();
+  for (const s of trace) await live[s.name]!(...s.args);
+  return live;
+};
+const dfs = async (live: Live, trace: Step[]): Promise<void> => {
+  if (trace.length >= depth) { traces++; return; }
+  const before = live.__state!() as unknown as string;
+  let current: Live | undefined = live;
+  let leaf = true;
+  for (const [at, s] of steps.entries()) {
+    if (Date.now() > end) { cut = true; return; }
+    if (trace.length === SPLIT && (hashTrace(trace) + at) % parts !== part) continue;
+    current ??= await replay(trace);
+    await current[s.name]!(...s.args);
+    const after = current.__state!() as unknown as string;
+    if (after === before) continue;
+    transitions++; leaf = false;
+    seenStates.add(Bun.hash(after) as unknown as number);
+    trace.push(s);
+    deepest = Math.max(deepest, trace.length);
+    if (await check(current, trace)) await dfs(current, trace);
+    trace.pop();
+    current = undefined;
+  }
+  if (leaf) traces++;
+};
+const SPLIT = Math.min(3, depth - 1);
+const hashTrace = (trace: Step[]) => Number(BigInt(Bun.hash(show(trace))) % 9973n);
+let seed = 1 + part * 7919;
+const rand = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+if (mode === "dfs") await dfs(fresh(), []);
+else while (Date.now() < end) {
+  const live = fresh(); const trace: Step[] = []; let idle = 0; all = [];
+  let state = live.__state!() as unknown as string;
+  while (trace.length < depth && idle < 60) {
+    const s = steps[rand(steps.length)]!;
+    all.push(s);
+    await live[s.name]!(...s.args);
+    const after = live.__state!() as unknown as string;
+    if (after === state) { idle++; continue; }
+    idle = 0; state = after; transitions++; trace.push(s);
+    seenStates.add(Bun.hash(after) as unknown as number);
+    deepest = Math.max(deepest, trace.length);
+    if (!(await check(live, trace))) break;
+  }
+  traces++;
+}
+/** Drop steps that the break does not need. */
+const shrink = async (rule: string, trace: Step[]) => {
+  let best = trace;
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 0; i < best.length; i++) {
+      const shorter = best.filter((_, at) => at !== i);
+      const live = fresh(); let broke = false;
+      for (const s of shorter) { await live[s.name]!(...s.args); if (!live[rule]!()) { broke = true; break; } }
+      if (broke) { best = shorter; again = true; break; }
+    }
+  }
+  return best;
+};
+const out: Record<string, string> = {};
+for (const [rule, trace] of found) out[rule] = show(await shrink(rule, trace));
+console.log(JSON.stringify({ traces, transitions, visible: seenStates.size, deepest, cut, rules: rules.length, steps: steps.length, found: out }));
+process.exit(0);

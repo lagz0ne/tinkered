@@ -1,0 +1,271 @@
+// Where the writes of a call land and when they are refused, on the real Core code.
+// Rules: ADR 0182 d1-d3, d6 (a call's signal only stops its work), ADR 0038 (tags open a session),
+// README "Closing and cell writes" and "Sessions and cell writes", ADR 0028, ADR 0027, ADR 0069.
+//
+// One cell, a root and a session. Up to three calls, plain, with a signal or with tags, each from
+// the root, the session or a running call. Each body stays until the app ends it.
+import { createScope, data, isError, operation, tag } from "../src/main";
+import { world } from "./calls.world";
+
+type At = "root" | "session";
+type Kind = "plain" | "signal" | "tags";
+type Id = "a" | "b" | "c";
+
+const CALLS = 3;
+let begun = false;
+/** Each call: its place, its kind and its state. */
+let calls: {
+  id: string;
+  /** The layer that takes its writes: root, session, or its own (`a`) or a caller's session. */
+  lands: string;
+  kind: string;
+  /** The calls and scopes above it, itself first: a stop of one is a stop of it. */
+  under: string[];
+  live: boolean;
+  settled: string;
+}[] = [];
+/** What each place must hold: a place with no value reads the one above it. */
+let holds: { [place: string]: number } = { root: 0 };
+let closing: { [at: string]: "forced" | "graceful" } = {};
+let closed: { [at: string]: string } = {};
+let aborted: string[] = [];
+/** Calls with a scope of their own (a signal or tags) whose body ended: that scope closes, forced. */
+let over: string[] = [];
+/** A run threw: its layer closes as a rollback, a graceful close too. */
+let panicked = false;
+/** What the root's watcher and the session's watcher heard last. */
+let heard: { [at: string]: number } = { root: 0, session: 0 };
+let finals: { [at: string]: string } = {};
+let next = 1;
+let broke: string[] = [];
+
+const turns = async (n = 40): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+const name = (error: unknown): string => (isError(error, "Disposed") ? "Disposed" : String(error));
+const note = (what: string): void => {
+  if (!broke.includes(what)) broke = [...broke, what];
+};
+const find = (id: string) => calls.find((call) => call.id === id);
+/** The value a place must read. */
+const seen = (place: string): number => {
+  let at = place;
+  while (holds[at] === undefined) at = at === "session" ? "root" : (find(at)?.under[1] ?? "root");
+  return holds[at] ?? 0;
+};
+const running = (place: string) =>
+  calls.filter((call) => call.live && call.under.includes(place)).length;
+/** A forced close or an abort seals each layer under it; a close that ended seals it too. */
+const sealed = (chain: string[]): boolean =>
+  chain.some((at) => aborted.includes(at) || closing[at] === "forced" || closed[at] !== undefined);
+/** A place above keeps its cells open only while its own drain waits. */
+const mustWrite = (chain: string[]): boolean =>
+  !sealed(chain) &&
+  !chain.some((at) => over.includes(at)) &&
+  !(panicked && Object.keys(closing).length > 0) &&
+  chain.every((at) => running(at) > 0 || chain.every((up) => !closing[up]));
+
+/** The scope, the session, their watchers and the calls. */
+export const begin = () => {
+  if (begun) return;
+  begun = true;
+  const count = data({ label: "calls.count", initial: 0 });
+  const mark = tag<string>({ label: "calls.mark" });
+  const root = createScope();
+  const session = root.createSession();
+  const inputs: { id: string; lands: string; under: string[] }[] = [];
+  const body = (inner: ((options: Options | undefined) => Promise<string>) | undefined) =>
+    (cell: { get: () => number; set: (value: number) => void }, signal: AbortSignal) => {
+      const mine = inputs.shift();
+      if (mine === undefined) throw new Error("no input");
+      calls = calls.map((call) => (call.id === mine.id ? { ...call, live: true } : call));
+      return new Promise<string>((resolve, reject) => {
+        world.bodies.set(mine.id, {
+          put: (value) => cell.set(value),
+          get: () => cell.get(),
+          aborted: () => signal.aborted,
+          nest: (kind, id) => {
+            if (inner) enter(id, kind, mine.lands, [id, ...mine.under], inner);
+          },
+          end: (how) => (how === "return" ? resolve("done") : reject(new Error(mine.id))),
+        });
+      });
+    };
+  const leaf = operation({
+    label: "calls.leaf",
+    depends: { count: count.controller },
+    run: ({ count: cell }, ctx) => body(undefined)(cell, ctx.signal),
+  });
+  const middle = operation({
+    label: "calls.middle",
+    depends: { count: count.controller, inner: leaf.controller },
+    run: ({ count: cell, inner }, ctx) => body((options) => inner.run(options))(cell, ctx.signal),
+  });
+  const op = operation({
+    label: "calls.op",
+    depends: { count: count.controller, inner: middle.controller },
+    run: ({ count: cell, inner }, ctx) => body((options) => inner.run(options))(cell, ctx.signal),
+  });
+  type Options = { signal?: AbortSignal; tags?: ReturnType<typeof mark>[] };
+  const enter = (
+    id: string,
+    kind: Kind,
+    lands: string,
+    under: string[],
+    go: (options: Options | undefined) => Promise<string>,
+  ): void => {
+    const call = { id, kind, lands: kind === "tags" ? id : lands, under, live: false, settled: "" };
+    calls = [...calls, call];
+    inputs.push(call);
+    const settle = (settled: string): void => {
+      calls = calls.map((old) => (old.id === id ? { ...old, live: false, settled } : old));
+    };
+    const stop = new AbortController();
+    world.stops.set(id, stop);
+    const options =
+      kind === "plain" ? undefined : kind === "signal" ? { signal: stop.signal } : { tags: [mark(id)] };
+    try {
+      go(options).then(settle, (error: unknown) => settle(`no: ${name(error)}`));
+    } catch (error) {
+      settle(`no: ${name(error)}`);
+    }
+    if (inputs.includes(call)) inputs.splice(inputs.indexOf(call), 1);
+  };
+  world.root = root;
+  world.session = session;
+  const at = { root: root.controller(count), session: session.controller(count) };
+  world.read = (where) => at[where].get();
+  world.put = (where, value) => at[where].set(value);
+  world.start = (where, kind, id) => {
+    const handle = where === "root" ? root : session;
+    const under = where === "root" ? [id, "root"] : [id, "session", "root"];
+    enter(id, kind, where, under, (options) => handle.run(op, options));
+  };
+  at.root.watch((value) => {
+    heard = { ...heard, root: value };
+    if (sealed(["root"])) note("a watcher heard after the seal");
+  });
+  at.session.watch((value) => {
+    heard = { ...heard, session: value };
+  });
+  world.count = count;
+};
+
+/** A call starts at the root or the session. */
+export const start = async (at: At, kind: Kind) => {
+  if (!begun || calls.length >= CALLS) return;
+  const id = "abc"[calls.length] ?? "c";
+  const refused = closing[at] !== undefined || closing.root !== undefined;
+  world.start(at, kind, id);
+  await turns();
+  if (refused && find(id)?.live) note("a call started after the close began");
+  if (!refused && !find(id)?.live) note("a call did not start");
+};
+/** A running call starts another. */
+export const nest = async (from: Id, kind: Kind) => {
+  const caller = find(from);
+  const body = world.bodies.get(from);
+  if (caller === undefined || body === undefined || !caller.live || calls.length >= CALLS) return;
+  if (over.includes(from)) return;
+  const id = "abc"[calls.length] ?? "c";
+  const open = mustWrite(caller.under);
+  body.nest(kind, id);
+  await turns();
+  if (open && !find(id)?.live) note("a running call could not start a call");
+};
+const write = (chain: string[], lands: string, put: (value: number) => void): void => {
+  const value = next;
+  next += 1;
+  let out = "ok";
+  try {
+    put(value);
+  } catch (error) {
+    out = name(error);
+  }
+  if (out === "ok") {
+    holds = { ...holds, [lands]: value };
+    if (sealed(chain)) note(`a write after the seal: ${chain.length > 1 ? "call" : lands}`);
+  } else if (out !== "Disposed") note(`a write threw ${out}`);
+  else if (mustWrite(chain)) note("a write was refused before the seal");
+};
+/** A running call writes the cell. */
+export const callWrites = async (who: Id) => {
+  const call = find(who);
+  const body = world.bodies.get(who);
+  if (call === undefined || body === undefined || !call.live || next > 3) return;
+  if (over.includes(who)) return;
+  write(call.under, call.lands, body.put);
+  if (!sealed(call.under) && body.get() !== seen(call.lands)) note("a call reads another value");
+  await turns();
+};
+/** A held controller writes the cell. */
+export const handleWrites = async (at: At) => {
+  if (!begun || next > 3) return;
+  write(at === "root" ? ["root"] : ["session", "root"], at, (value) => world.put(at, value));
+  await turns();
+};
+/** The app aborts the signal of a call. */
+export const abort = async (who: Id) => {
+  const call = find(who);
+  if (call === undefined || aborted.includes(who) || !call.live) return;
+  const body = world.bodies.get(who);
+  world.stops.get(who)?.abort("stop");
+  await turns();
+  if (body?.aborted()) aborted = [...aborted, who];
+};
+/** The body of a call ends. */
+export const endCall = async (who: Id, how: "return" | "throw") => {
+  const call = find(who);
+  if (call === undefined || !call.live || over.includes(who)) return;
+  if (call.kind !== "plain") over = [...over, who];
+  if (how === "throw") panicked = true;
+  world.bodies.get(who)?.end(how);
+  await turns();
+};
+/** The app closes the root or the session. */
+export const close = async (at: At, mode: "forced" | "graceful") => {
+  if (!begun || closing[at] !== undefined) return;
+  if (at === "session" && closing.root !== undefined) return;
+  const handle = at === "root" ? world.root : world.session;
+  const count = world.count;
+  if (handle === undefined || count === undefined) return;
+  closing = { ...closing, [at]: mode };
+  void handle.close({ graceful: mode === "graceful", withData: true }).then((end) => {
+    closed = { ...closed, [at]: end.status };
+    const last = end.data?.get(count);
+    finals = { ...finals, [at]: last?.present ? String(last.value) : "none" };
+  });
+  await turns(80);
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** README: Core seals a layer's cell writes when a forced close begins. ADR 0182 d3. */
+export const noWriteAfterSeal = () => !broke.some((what) => what.startsWith("a write after"));
+/** The seal holds for watchers too. */
+export const noTellingAfterSeal = () => !broke.includes("a watcher heard after the seal");
+/** README: a graceful close keeps state usable until running work finishes. */
+export const openUntilTheSeal = () => !broke.includes("a write was refused before the seal");
+/** ADR 0182 d1, ADR 0038: a write lands where the caller writes; with tags, in its own session. */
+export const writeLandsAtTheCaller = () =>
+  !broke.includes("a call reads another value") &&
+  (!begun ||
+    ((closing.root !== undefined || heard.root === seen("root")) &&
+      (closed.root !== undefined || world.read("root") === seen("root")) &&
+      (closing.root !== undefined || closed.session !== undefined || world.read("session") === seen("session"))));
+/** ADR 0028: a close refuses new calls; an open scope takes them. */
+export const startsOnlyWhileOpen = () => !broke.some((what) => what.includes("start"));
+/** ADR 0069: the data a close hands over is the layer's own last write. */
+export const finalDataIsTheLastWrite = () =>
+  Object.entries(finals).every(([at, value]) =>
+    holds[at] === undefined || (at === "root" && holds.root === 0)
+      ? value === "none"
+      : value === String(holds[at]),
+  );
+/** ADR 0027: a close resolves once no call runs under it. */
+export const closeResolves = () =>
+  Object.keys(closing).every((at) => closed[at] !== undefined || running(at) > 0);
+/** Each call whose body ended is settled. */
+export const callsSettle = () => calls.every((call) => call.live || call.settled !== "");
+/** Nothing else is thrown. */
+export const onlyKnownErrors = () => !broke.some((what) => what.includes("threw"));

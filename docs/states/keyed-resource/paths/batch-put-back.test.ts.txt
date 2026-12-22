@@ -1,0 +1,52 @@
+// Bug 27: a keyed resource misses an input a watcher puts back, from the `family` code model
+// (docs/states/code-models/family.tla.ts.txt). Each test asserts the rule; it fails on main 9ceaeb0.
+import { expect, test } from "vitest";
+
+import { batch, createScope, data, resource } from "@/main";
+
+/** A list with a filter and a page. A new filter puts the page back to 0. */
+const list = () => {
+  const filter = data({ label: "back.filter", initial: "all" });
+  const page = data({ label: "back.page", initial: 0 });
+  const view = resource({
+    label: "back.view",
+    config: {},
+    depends: { filter, page },
+    factory: ({ filter, page }) => `${filter}, page ${page}`,
+  });
+  const scope = createScope();
+  const reader = scope.resolve(view);
+  let shown = reader.get();
+  reader.watch((next) => {
+    shown = next;
+  });
+  scope.controller(filter).watch(() => scope.controller(page).set(0));
+  return { scope, filter, page, reader, shown: () => shown };
+};
+
+test("bug 27: a batch writes two inputs and a watcher puts one back; the reader hears the last value", () => {
+  const { scope, filter, page, reader, shown } = list();
+
+  // 1. In a batch you set the filter and the page. 2. The filter's watcher sets the page to 0.
+  batch(() => {
+    scope.controller(filter).set("open");
+    scope.controller(page).set(1);
+  });
+
+  expect(shown()).toBe("open, page 0");
+  expect(reader.get()).toBe("open, page 0");
+});
+
+test("bug 27: the same two writes inside a watcher", () => {
+  const { scope, filter, page, shown } = list();
+  const go = data({ label: "back.go", initial: 0 });
+  scope.controller(go).watch(() => {
+    scope.controller(filter).set("open");
+    scope.controller(page).set(1);
+  });
+
+  // 1. You write `go`. 2. Its watcher sets the filter and the page. 3. The page goes back to 0.
+  scope.controller(go).set(1);
+
+  expect(shown()).toBe("open, page 0");
+});
