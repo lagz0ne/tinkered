@@ -16,8 +16,9 @@ for (let seed = seed0; Date.now() < until; seed += 4) {
   const ctl: any = { ra: root.controller(a), rb: root.controller(b), re: root.controller(e), ca: child.controller(a), cb: child.controller(b), na: root.controller(a, { ns }), nb: child.controller(b, { ns }) };
   const V = resource({ label: "V", config: {}, depends: { a, b }, factory: ({ a, b }: any) => a * 10 + b } as any);
   const W = resource({ label: "W", config: {}, depends: { v: (V as any)(), b }, factory: ({ v, b }: any) => v.get() * 10 + b } as any);
+  const X = resource({ label: "X", config: {}, depends: { b, v: (V as any)() }, factory: ({ v, b }: any) => v.get() * 100 + b } as any);
   const readers: any = { ...ctl };
-  try { readers.rv = root.resolve(V as any); readers.cv = child.resolve(V as any); readers.rw = root.resolve(W as any); readers.cw = child.resolve(W as any); } catch (error) { if (runs === 1) console.log("no W:", String(error).slice(0, 200)); }
+  try { readers.rv = root.resolve(V as any); readers.cv = child.resolve(V as any); readers.rw = root.resolve(W as any); readers.cw = child.resolve(W as any); readers.rx = root.resolve(X as any); readers.cx = child.resolve(X as any); } catch (error) { if (runs === 1) console.log("no W:", String(error).slice(0, 200)); }
   const rows = data({ label: "rows", mode: "keyed", key: (m: any) => ({ g: m.g, id: m.id }), eq: (x: any, y: any) => x.n === y.n } as any) as any;
   const T = resource({ label: "T", config: {}, depends: { list: rows.where({ g: "x" }), a }, factory: ({ list, a }: any) => list.get().reduce((t: number, m: any) => t + m.n + 1, 0) * 10 + a } as any);
   const kr = root.controller(rows) as any, kc = child.controller(rows) as any;

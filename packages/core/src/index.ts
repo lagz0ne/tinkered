@@ -8877,6 +8877,8 @@ type BuiltSource = {
   readonly read: () => unknown;
   readonly watch?: (fn: () => void) => () => void;
   readonly gives?: Data.Reader<unknown> | undefined;
+  /** This entry's watcher on a keyed resource it reads, while it watches. */
+  heard?: BuiltWatcher;
 };
 
 /** A Set iterator visits new registrations too. Stop at the first one made during
@@ -8997,6 +8999,11 @@ class BuiltEntry implements Data.Reader<unknown> {
   declare private layer: Layer;
   declare private chain: readonly Namespace[] | undefined;
   private watchers = new Set<BuiltWatcher>();
+  /** Its place in the list of looks. An array or a map would allocate in each batch. */
+  private listed = false;
+  private lookNext: BuiltEntry | undefined = undefined;
+  /** While listed: the depth of the round that asked for the look, or -1 when none is due. */
+  private lookDepth = -1;
   /** The ends the last compute registered, and the one context every compute gets. */
   private ends: (() => void)[] = [];
   declare private ctx: Resource.KeyedCtx<Scope.Config>;
@@ -9101,20 +9108,30 @@ class BuiltEntry implements Data.Reader<unknown> {
     return (this.own.get(this.text) ?? this).join(fn);
   }
 
+  /** A watch by an entry that has this one as its source `by`. */
+  private follow(by: BuiltSource, wake: () => void): () => void {
+    ensureOpen(this.layer);
+    return (this.own.get(this.text) ?? this).join(wake, by);
+  }
+
   /** Add a watcher to this entry, which is its key's entry or takes the key's empty place. The
    * first watcher watches the sources. A later one can join in a batch, before the entry heard of
    * its writes: it starts from the value now, and a look tells the others. */
-  private join(fn: (next: unknown, prev: unknown) => void): () => void {
+  private join(fn: (next: unknown, prev: unknown) => void, by?: BuiltSource): () => void {
     const first = !this.watchers.size;
     if (first) this.own.set(this.text, this);
     this.fresh(this.def.label);
     if (first) {
+      const wake = () => this.wake();
       for (const source of this.sources) {
-        if (source.watch) this.stops.push(source.watch(() => this.wake()));
+        const { gives, watch } = source;
+        if (gives instanceof BuiltEntry) this.stops.push(gives.follow(source, wake));
+        else if (watch) this.stops.push(watch(wake));
       }
-    } else if (inRound) looks.set(this, roundDepth);
+    } else if (inRound) this.lookLater();
 
     const watcher = { fn, id: ++lastWatcher, told: this.value, toldFault: this.fault };
+    if (by) by.heard = watcher;
     this.watchers.add(watcher);
     return () => {
       if (this.watchers.delete(watcher)) this.discard();
@@ -9267,11 +9284,12 @@ class BuiltEntry implements Data.Reader<unknown> {
    * input back, its telling finds no change and wakes no one. So this entry looks once more when
    * no round waits. A wake with no round waiting sees the last values, so it cancels that look. */
   private wake(): void {
-    if (waiting.length > roundAt) looks.set(this, roundDepth);
-    else looks.delete(this);
+    if (waiting.length > roundAt) this.lookLater();
+    else this.lookDepth = -1;
     this.fresh(computing);
     if (this.wait) return;
 
+    this.sayRead();
     const { value, fault } = this;
     const last = lastWatcher;
     for (const watcher of this.watchers) {
@@ -9285,12 +9303,38 @@ class BuiltEntry implements Data.Reader<unknown> {
     }
   }
 
-  /** Wait as a round that wakes this entry, if it still has a watcher. */
-  look(depth: number): void {
-    const run = () => {
-      if (this.watchers.size) this.wake();
-    };
-    waiting.push({ label: this.def.label, depth, run });
+  /** This entry can read a keyed resource before that one tells its value. That one must then
+   * measure its next telling against what this entry read, or a value put back would wake no one. */
+  private sayRead(): void {
+    let at = 0;
+    for (const { heard } of this.sources) {
+      if (heard) heard.told = this.inputs?.[at];
+      at++;
+    }
+  }
+
+  private lookLater(): void {
+    this.lookDepth = roundDepth;
+    if (this.listed) return;
+
+    this.listed = true;
+    this.lookNext = looks;
+    looks = this;
+  }
+
+  /** Leave the list of looks, as its first entry. */
+  unlist(): void {
+    looks = this.lookNext;
+    this.lookNext = undefined;
+    this.listed = false;
+  }
+
+  /** Wait as a round that wakes this entry, if its look is still due and it has a watcher. */
+  look(): boolean {
+    if (this.lookDepth < 0 || !this.watchers.size) return false;
+
+    waiting.push({ label: this.def.label, depth: this.lookDepth, run: () => this.wake() });
+    return true;
   }
 }
 
@@ -9309,9 +9353,9 @@ let inRound = false;
 let roundDepth = 0;
 /** The first round that still waits. */
 let roundAt = 0;
-/** The keyed resources that look again when no other round waits. A look is no write: it keeps the
- * depth of the round that asked for it. */
-const looks = new Map<BuiltEntry, number>();
+/** The keyed resources that look again when no other round waits, the last one first. A look is no
+ * write: it keeps the depth of the round that asked for it. */
+let looks: BuiltEntry | undefined;
 
 /** The deepest chain of writes one write may set off: Vue's limit for one job. */
 const ROUND_LIMIT = 100;
@@ -9401,14 +9445,12 @@ export function batch(work: () => void): void {
   else openRound(work);
 }
 
-/** No round waits: the next look, if any, becomes one. */
+/** No round waits: the next look that is due, if any, becomes one. */
 function nextLook(): boolean {
-  if (looks.size === 0) return false;
-
-  for (const [entry, depth] of looks) {
-    looks.delete(entry);
-    entry.look(depth);
-    return true;
+  while (looks) {
+    const entry = looks;
+    entry.unlist();
+    if (entry.look()) return true;
   }
   return false;
 }
@@ -9436,7 +9478,7 @@ function drainRounds(first: { readonly error: unknown } | undefined): void {
     roundDepth = 0;
     waiting.length = 0;
     roundAt = 0;
-    looks.clear();
+    while (looks) looks.unlist();
   }
   if (failed !== undefined) throw failed.error;
 }

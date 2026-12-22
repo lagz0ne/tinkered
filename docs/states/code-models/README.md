@@ -74,7 +74,7 @@ bun ends-fuzz.ts src 15 1
 bun watch-fuzz.ts src 15 1 0
 ```
 
-They found three gaps in our first fixes,
+They found four gaps in our first fixes,
 and bug 29.
 On the fixed code, over a million runs
 of each show no break but one:
@@ -203,6 +203,21 @@ with page 1. The page's telling then sees
 0 to 0, and is silent.
 Fix: when a view computes while other tellings
 wait, it looks once more after them.
+
+A second path needs two keyed resources:
+
+1. A title reads a size and the view.
+   The view reads the page and the size.
+2. In a batch you set the size and the page.
+   The title hears the size first,
+   so it reads the view before the view tells.
+3. A watcher of the title sets the page to 1,
+   to 0, then to 1. The title stays at page 0.
+
+Cause: the view compared with the value it told,
+not with the value the title had read.
+Fix: a keyed resource says what it read,
+and the other one compares with that.
 
 ## Bug 28: a stopped stream ends as a fault
 

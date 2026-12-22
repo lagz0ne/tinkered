@@ -97,3 +97,38 @@ test("a watcher that joins while the telling runs does not hear the value from b
 
   expect(heard).toEqual([]);
 });
+
+test("bug 27: a keyed resource reads another one ahead of its telling, and an input goes back and forth", () => {
+  const size = data({ label: "back.size", initial: 0 });
+  const page = data({ label: "back.page", initial: 0 });
+  const view = resource({
+    label: "back.view",
+    config: {},
+    depends: { page, size },
+    factory: ({ page, size }) => `page ${page} of ${size}`,
+  });
+  const title = resource({
+    label: "back.title",
+    config: {},
+    depends: { size, view: view() },
+    factory: ({ view }) => view.get(),
+  });
+  const scope = createScope();
+  const reader = scope.resolve(title);
+  const heard: string[] = [];
+  const pages = [1, 0, 1];
+  reader.watch((next) => {
+    heard.push(next);
+    const to = pages.shift();
+    if (to !== undefined) scope.controller(page).set(to);
+  });
+
+  // 1. In a batch you set the size and the page to 2. 2. The title's watcher sets the page to 1,
+  // then to 0, then to 1. The title hears the size first, so it reads the view before the view tells.
+  batch(() => {
+    scope.controller(size).set(2);
+    scope.controller(page).set(2);
+  });
+
+  expect(heard).toEqual(["page 2 of 2", "page 1 of 2", "page 0 of 2", "page 1 of 2"]);
+});
