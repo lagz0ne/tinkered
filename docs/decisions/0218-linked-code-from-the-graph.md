@@ -2,8 +2,8 @@
 
 Direction accepted by Duke on 2026-12-22
 (14:12 UTC, option "Write a file at build").
-Slice 1 is built. The seam in Core (decision 6)
-is open: Duke picks before it is built.
+Slice 1 is built. The order of the next slices is
+open: see "Who gains".
 Adds to: ADR 0161 (the graph file), ADR 0187
 (the capsule lines).
 
@@ -82,12 +82,38 @@ generated code with no spans.
 5. The check compares the file with the code, as
    it does for `tinker.graph`. A stale file is a
    finding.
-6. Open: how Core takes the file. It must keep
-   app spans, presets, run hooks, the close that
-   waits for calls in flight, and the end of a
-   call when its socket closes. Spans live in
-   Core, so `@tinkered/bun` alone cannot do it.
-   Core is at its size cap.
+6. Core takes the file on the scope:
+   `createScope({ linked, capsules })` (Duke,
+   2026-12-22 15:02 UTC, over `ws.server`). It
+   must keep app spans, presets, run hooks, the
+   close that waits for calls in flight, and the
+   end of a call when its socket closes. Core is
+   at its size cap: a raise is Duke's call.
+
+## Found before slice 2: who gains
+
+Counted on 2026-12-22 with the graph's reader.
+A served address fits decisions 3 and 4 when
+nothing it reaches is a resource or a `?`:
+
+- the template: 9 of 9;
+- omarchy-mail: at most 2 of 27;
+- Hedl: at most 1 of 34 (33 use a resource,
+  all 34 are async).
+
+The gain, step by step, spans on, server CPU per
+socket call:
+
+- greet: 61 µs; 34 with `ws.serve` and
+  `rpc.answer` joined and all else kept; 17 with
+  no request session.
+- issue.move: 136 µs; 112 joined; 97 with no
+  request session; 63 with its operations
+  linked.
+
+The first step needs no file, and it fits every
+address of every app. So the order of the slices
+is open again: Duke picks.
 
 ## Slices
 
