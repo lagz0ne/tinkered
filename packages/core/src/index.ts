@@ -9112,7 +9112,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       for (const source of this.sources) {
         if (source.watch) this.stops.push(source.watch(() => this.wake()));
       }
-    } else if (inRound) this.lookLater();
+    } else if (inRound) looks.set(this, roundDepth);
 
     const watcher = { fn, id: ++lastWatcher, told: this.value, toldFault: this.fault };
     this.watchers.add(watcher);
@@ -9265,9 +9265,10 @@ class BuiltEntry implements Data.Reader<unknown> {
    *
    * While rounds wait, an input can be ahead of its own telling. When a watcher then puts that
    * input back, its telling finds no change and wakes no one. So this entry looks once more when
-   * no round waits. */
+   * no round waits. A wake with no round waiting sees the last values, so it cancels that look. */
   private wake(): void {
-    if (waiting.length > roundAt) this.lookLater();
+    if (waiting.length > roundAt) looks.set(this, roundDepth);
+    else looks.delete(this);
     this.fresh(computing);
     if (this.wait) return;
 
@@ -9284,15 +9285,12 @@ class BuiltEntry implements Data.Reader<unknown> {
     }
   }
 
-  /** A look is no write: it keeps the depth of the round that asked for it. */
-  private lookLater(): void {
-    looks.set(this, {
-      label: this.def.label,
-      depth: roundDepth,
-      run: () => {
-        if (this.watchers.size) this.wake();
-      },
-    });
+  /** Wait as a round that wakes this entry, if it still has a watcher. */
+  look(depth: number): void {
+    const run = () => {
+      if (this.watchers.size) this.wake();
+    };
+    waiting.push({ label: this.def.label, depth, run });
   }
 }
 
@@ -9311,8 +9309,9 @@ let inRound = false;
 let roundDepth = 0;
 /** The first round that still waits. */
 let roundAt = 0;
-/** The keyed resources that look again when no other round waits. */
-const looks = new Map<BuiltEntry, Round>();
+/** The keyed resources that look again when no other round waits. A look is no write: it keeps the
+ * depth of the round that asked for it. */
+const looks = new Map<BuiltEntry, number>();
 
 /** The deepest chain of writes one write may set off: Vue's limit for one job. */
 const ROUND_LIMIT = 100;
@@ -9406,9 +9405,9 @@ export function batch(work: () => void): void {
 function nextLook(): boolean {
   if (looks.size === 0) return false;
 
-  for (const [entry, round] of looks) {
+  for (const [entry, depth] of looks) {
     looks.delete(entry);
-    waiting.push(round);
+    entry.look(depth);
     return true;
   }
   return false;

@@ -144,8 +144,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
   Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  Next: Duke's go for the bench queue (`lifecycle`, `taggedres`, a write case, a keyed watch case), then his go for main.
-  Verify: 23 new tests in `packages/core/tests/statechart/`, 22 red on main 9ceaeb0; Core 1,721 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines. Sizes 24,984 B and 35,835 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue, and a second reviewer.
+  Next: the bench queue on the box (`lifecycle`, `taggedres`, `write`, a keyed watch case, a release and close case). Duke 2026-12-22 13:57 UTC: "Bench, then land if not slower".
+  Verify: 23 new tests in `packages/core/tests/statechart/`, 22 red on main 9ceaeb0; Core 1,721 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines. Sizes 25,001 B and 35,852 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue, and a second reviewer.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
