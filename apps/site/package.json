@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@tinkered/cli": "workspace:*",
-    "@types/bun": "^1.3.0",
+    "@types/bun": "^1.5.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "5.1.1",
