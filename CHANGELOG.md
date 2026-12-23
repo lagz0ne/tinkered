@@ -11,6 +11,16 @@ They move to one version together.
 
 ## Unreleased
 
+- A keyed resource looks at its sources again
+  only after a cell write or a release. Before,
+  each read looked again at every keyed
+  resource above it, so one write into a chain
+  of n did n x n looks.
+  A chain of 50: about 1.1 ms to 0.12 ms for
+  one write. A chain of 3: about 20 us to 10.
+  Our apps have chains of 3 at most, so you
+  may see no change. Nothing to change in an
+  app.
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

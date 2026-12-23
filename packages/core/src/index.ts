@@ -2122,6 +2122,7 @@ function writeCell(
 
   if (key) ownNsCell(at, target, key, current).value = value;
   else ownCell(at, target, chain).value = value;
+  changes++;
   tellWrite(at, target, key);
 }
 
@@ -5786,12 +5787,14 @@ function invalidateResource(owner: Layer, target: Resource.Handle<unknown>, s: N
 
 /** Release and retained close data drop the same build references. */
 function clearBuild(state: ResourceState): void {
+  changes++;
   state.built = state.ready = state.failed = state.build = undefined;
 }
 
 /** Drop a cell's shadow (revert to inherited/initial) and edges without notifying watchers. */
 function invalidateData(owner: Layer, target: Data.Cell<unknown>): void {
   const s = owner.nodes.get(target);
+  changes++;
   if (s?.cell) {
     s.cell = undefined;
     invalidateEff(owner, target);
@@ -5893,6 +5896,7 @@ function releaseNamedData(owner: Layer, target: Data.Cell<unknown>, ns: Namespac
   const affected = collectNamedRelease(namedDataSeeds(rec, entry), new Map());
   rec.cells.delete(ns);
   rec.readers?.delete(entry);
+  changes++;
 
   drainRelease(affected, () =>
     tell(target.label, () => flushInheritedNsWatchers(owner, target, ns)),
@@ -8964,8 +8968,6 @@ type Parked = { readers: Set<BuiltEntry>; done: Promise<void> };
  * slots and owns none of them. */
 class BuiltEntry implements Data.Reader<unknown> {
   private static pending = new WeakMap<Promise<unknown>, Parked>();
-  private static depth = 0;
-  private static pass = 0;
   private seen = 0;
   declare private own: Map<string, BuiltEntry>;
   declare private text: string;
@@ -9052,24 +9054,15 @@ class BuiltEntry implements Data.Reader<unknown> {
     if (live && live !== this) return live.get();
 
     if (!live && this.inputs !== null) this.own.set(this.text, this);
-    this.pull();
+    this.pull(this.def.label);
     if (this.wait) throw (this.result ??= this.untilReady(this.wait));
     if (this.fault) throw this.fault.error;
     return this.value;
   }
 
-  private pull(): void {
-    /** Read each shared dependency once per outer get. A new top-level read must
-     * still see writes inside batch, before watchers hear them (ADR 0207). */
-    if (BuiltEntry.depth++ === 0) BuiltEntry.pass++;
-    try {
-      if (this.seen !== BuiltEntry.pass) {
-        this.fresh(this.def.label);
-        this.seen = BuiltEntry.pass;
-      }
-    } finally {
-      BuiltEntry.depth--;
-    }
+  /** Look at the sources again only when something changed since the last look. */
+  private pull(label: string | undefined): void {
+    if (this.seen !== changes || !this.inputs) this.fresh(label);
   }
 
   /** A watch of a dropped entry goes to its key's live entry, or puts it back when the key has none.
@@ -9170,8 +9163,10 @@ class BuiltEntry implements Data.Reader<unknown> {
   }
 
   /** One continuation per pending source. A stop removes only the reader, so a
-   * held promise still settles and a later read can join again. */
+   * held promise still settles and a later read can join again. A parked entry was read (see
+   * {@link BuiltEntry.preview}) and is never up to date. */
   private park(build: Promise<unknown>): void {
+    this.seen = -1;
     this.wait = BuiltEntry.pending.get(build) ?? BuiltEntry.group(build);
     this.wait.readers.add(this);
   }
@@ -9213,9 +9208,11 @@ class BuiltEntry implements Data.Reader<unknown> {
    * An input that still builds parks the entry instead. */
   private fresh(label: string | undefined): void {
     if (this.inputs === null || this.wait || this.failed) return;
+    const at = changes;
     const inputs = this.sources.map((source) => source.read());
     const pending = inputs.find((input) => input instanceof Promise);
     if (pending) return this.park(pending as Promise<unknown>);
+    this.seen = at;
 
     const last = this.inputs;
     if (last?.every((input, at) => Object.is(input, inputs[at]))) return;
@@ -9246,7 +9243,7 @@ class BuiltEntry implements Data.Reader<unknown> {
    * the fault is not what it last heard. Another reader may have computed first, so it compares
    * with what the watchers heard, not with what this entry held. */
   private wake(): void {
-    this.fresh(computing);
+    this.pull(computing);
     if (this.wait) return;
 
     const prev = this.told;
@@ -9262,6 +9259,10 @@ class BuiltEntry implements Data.Reader<unknown> {
 /** The label of the keyed resource whose factory runs now (ADR 0152): a cell write raises while it is
  * set. */
 let computing: string | undefined;
+
+/** Counts every change a keyed resource can read: a cell write, and a release of a cell or a
+ * resource. A pending source needs no count, for its reader is parked. */
+let changes = 1;
 
 /** One round: the watchers of one write, told together. `depth` counts the writes that led to
  * it, so a watcher that writes 200 cells makes 200 rounds of one depth. */

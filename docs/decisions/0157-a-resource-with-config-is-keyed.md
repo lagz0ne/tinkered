@@ -128,6 +128,19 @@ changes" breaks no app code.
   key's entry. Before, that watch raised
   nothing and joined the entry after the close.
 
+- core/keyed-look: decision 4 holds with less
+  work. Core counts each change that a keyed
+  resource can read: a cell write, and a
+  release of a cell or a resource. An entry
+  keeps the count of its last look, and looks
+  again only when the count moved.
+  Preact Signals does the same with its
+  `globalVersion`.
+  Before, each `get` started a new pass, so a
+  write into a chain of n looked n x n times.
+  `resource-keyed-look.test.ts` compares 20
+  random graphs with a plain compute.
+
 ### When an end throws
 
 Decision 5 still applies if an end throws.

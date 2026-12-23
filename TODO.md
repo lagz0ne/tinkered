@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **core/keyed-look** — A keyed resource looks at its sources again only after a cell write or a release (ADR 0157 d4, As built). Before, one write into a chain of n keyed resources made n x n looks.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: land.
+  Verify: `resource-keyed-look.test.ts` green, and red when a `changes++` is taken out; Core 1,720 and React 179 tests green; Core within both caps with no raise; `op`, `create`, `warm` and `session` show no difference on the box queue.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
