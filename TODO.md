@@ -170,12 +170,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: land.
+  Next: the green `mutation` run on main, then Done.
   Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
 
 - **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: land, once 0.53.0 with format 5 is on npm. After the release, move the template and the apps.
+  Next: the green `mutation` run on main, then Done. After the release, move the template and the apps.
   Verify: `packages/cli/tests/build.test.ts`, `linked.test.ts`, `packages/core/tests/shortcuts.test.ts`, `packages/bun/tests/linked.test.ts`; copies of the template and omarchy-mail build and pass `tinker check`; wait per call in ADR 0220.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
@@ -302,13 +302,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
-
-- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
-  Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
-  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
-  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
-  Proof: landed on main as `eeaa81aa` (2026-12-23), a test import fixed in `d346661e`. `mutation` run 51241583174 is green on it, and `ci` run 51245708635 is green on 4679708b, which holds both.
 
 - **cli/limits** — ADR 0223 (Duke, 2026-12-23). `tinker check` warns of complexity over 15 and of the same part in more than 2 operations. `limits` in `tinker.json` sets both. The check stays OK.
   Proof: `limits.test.ts`, 13 tests; planted faults in the new lines, 97% caught. On copies of the apps' main: Hedl 112 warnings (105 and 7) and OK, omarchy-mail 1.
