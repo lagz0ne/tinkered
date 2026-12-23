@@ -137,16 +137,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send: the server's cell had the value and no client heard of it. And when a watcher wrote a plain cell again, as one that trims a title, each client ended on the first value.
-  Owner: the lead of `core/set-many`.
-  Now: the write and its send are one `batch`, so the server's watchers hear it after it is sent. A throw still goes to the writer.
-  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main. The review found that a first form signaled the clients of a refused write; a test pins that it does not. With rpc Core is 29 B under its cap: the send operation no longer checks its own list, so `array` left `rpc-shape.ts`.
-  Next: the green `mutation` run on main, then Done.
-
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
 - **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
   Owner: Claude lead (thread "Formally verify Core with tla-ts").
   Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
@@ -278,6 +268,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/served-watcher-throw** — found by the review of `core/set-many`. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send, and one that wrote a plain cell again left each client on the first value.
+  On `dd7ee52f`, the write and its send are one `batch`: the server's watchers hear it after it is sent, and a throw still goes to the writer.
+  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main before it. The review found that a first form signaled the clients of a refused write; a test pins that it does not.
+  Size: 36,098 B with rpc, 29 B under the cap. The `mutation` run 51251645675 is green.
+
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. On `4679708b`, a keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Proof: `keyed-set-many.test.ts`, the served test and the session test, each red on main before it. 4,000 members take 2.5 ms, where 4,000 sets in a `batch` take 1,298 ms (container, Node, not in the bench queue).
+  An independent review and 6,000 random runs against the same sets in a `batch` found no difference.
+  Size: +106 B and +108 B, caps 25,274 B and 36,127 B (ADR 0211 decision 9). The `mutation` run 51245708569 is green.
 
 - **core/release-before-first-hold**. Bug 20 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved when a dependency released a resource before that resource's first hold (ADR 0027, ADR 0063 d3).
   On `afe8230`, the hold callback of the build unlinks the late instance as `released`.
