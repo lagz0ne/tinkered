@@ -177,6 +177,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
+- **react/no-document** — ADR 0221 (Duke, 2026-12-23, option 1). A view in a renderer with no `document` drew once and kept its first value. The hooks now have one path.
+  Owner: Claude lead (thread "One stack").
+  Next: a green `mutation` run on main, then Done.
+  Proof: 3 tests in `no-document.server.test.tsx`, red on main before it. An independent review found that a streamed server page could lose a keyed resource early; one test pins the fix. 183 React tests green, 8,251 B of 10,240.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").

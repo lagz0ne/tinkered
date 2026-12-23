@@ -240,3 +240,126 @@ Not chosen:
   take about half of Core's time on a
   change, but leaving them out changes the
   score.
+
+## Amended 2026-12-23: a push tests its changed lines
+
+Duke, 2026-12-23 10:20 UTC, option A
+(changed lines on a push, the full run at
+night; B: the whole package, as before;
+C: PBT and MBT only, no mutation).
+
+Precedent: Google's diff mutation
+(Petrovic et al., "Practical Mutation
+Testing at Scale", 2021). It mutates only
+the lines a change touches, at most one
+mutant per line. Median mutants per change:
+820 for all of them, 77 for one per line.
+
+Count, 15 Core pushes of December:
+
+- 0 to 287 mutants a push, median 9.
+- The setMany push (`4679708b`): 34.
+  Its incremental run took 1,423.
+
+Proof, cloud container, 4 workers,
+the setMany push: 34 mutants, 1 min 20 s.
+Score 76.47: 5 survived, 3 had no test.
+The whole package passed at 88.
+
+Decisions:
+
+12. A push runs only the mutants on lines
+    it changed, since the lane's last
+    checked commit.
+    `scripts/mutation-lines.mjs` picks,
+    per changed line, the smallest
+    one-line node with a mutant.
+    Stryker runs every mutant inside that
+    node's range: about one per line.
+    The config's `break` applies to them.
+13. A lane that passes saves its commit as
+    the checked one. A failed lane saves
+    none, so its lines stay in the next set.
+14. A push also checks the package floor on
+    the newest base: the last full run.
+15. Only a full run saves a base: the
+    nightly `--force` run, or a lane with
+    no base and no checked commit.
+16. An equivalent mutant on a changed line
+    gets a `// Stryker disable` line, with
+    its reason.
+
+What a push no longer sees, until night:
+
+- a test change alone;
+- a mutant off the changed lines that a
+  change elsewhere made live.
+
+The nightly run sees both, and a red
+nightly base fails every push (d14).
+
+## Amended 2026-12-23: Core mutants run in one warm process
+
+Duke, 2026-12-23 11:14 UTC: "if we read
+more carefully to what tinkered is, we'll be
+able to do mutation much faster rather than
+sticking to the bruteforcing nature without
+loosing the quality bar".
+
+What brute force did: 1,824 of 7,286 mutants
+were static. Each got the whole suite in a
+new process: about 11 s when it survived,
+and most of that was real waiting.
+
+Facts of Tinkered that a runner can use:
+
+- Core's state is in its scopes and its
+  modules. New modules are a new Core.
+- Core reads the clock in one place
+  (ADR 0034). The tests use no mocks.
+- Units are made at module load, so the
+  imports say which tests can see a static
+  mutant.
+
+Precedents: a fork server (AFL), a paused
+clock that moves on when idle (tokio),
+killers first (PIT's history).
+
+Proof, all Core mutants, cloud container,
+4 workers, against the Bun runner on CI:
+
+- 4 min 32 s for 7,295 mutants, with
+  Stryker's start and the dry run.
+- 7,286 mutants in both runs. No real kill
+  lost. 3 more real kills.
+- 47 mutants that CI called a timeout now
+  survive. Plain `bun test` passes with each
+  of them: a slow machine had counted them
+  as killed.
+- Score 87.76, before 88.36. The 47 false
+  timeouts are the difference.
+
+Decisions:
+
+17. Core's lane runs on our own Stryker test
+    runner, `scripts/warm-mutation`. One Bun
+    process per worker gives each mutant a
+    new Core, in virtual time. Stryker keeps
+    the mutants, the report and the floor.
+    This replaces d11.
+18. A failure is a kill only when the mutant
+    causes it: the test alone fails with the
+    mutant and passes without it, or the
+    order of `bun test` shows the same.
+19. A static mutant runs every test, but for
+    a test over 20 ms that neither runs nor
+    imports the mutant's code.
+20. A mutant is a timeout by its hit count,
+    or when one test gives no sign of life
+    for 5 s. The machine's speed no longer
+    decides it.
+
+Trap: `tsconfig.json` stays in Core's
+`ignorePatterns`. Stryker 10 rewrites one in
+its sandbox with an API that TypeScript 7
+does not have, and stops.

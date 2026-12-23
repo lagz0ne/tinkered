@@ -86,6 +86,29 @@ They move to one version together.
     write, and the graph does not read it.
   - An app without the file runs as before.
 
+## 0.51.1
+
+A view in a renderer with no `document`, such
+as a native window, draws again on a write.
+
+Upgrade:
+
+- No step is needed.
+- An app that set a fake `document` for this
+  can remove it.
+
+Changes:
+
+- The `@tinkered/react` hooks need no
+  `document`. In a renderer without one, such
+  as a native window, a view drew once and then
+  kept its first value. Now it draws again on a
+  write (ADR 0221).
+
+  A server render still reads each value once.
+  A keyed resource that only pages read can end
+  after them, and not with the scope.
+
 ## 0.51.0
 
 `setMany` writes many members of a keyed cell

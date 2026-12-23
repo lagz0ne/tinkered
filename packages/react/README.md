@@ -10,6 +10,8 @@ adds no store, no cache, no reducer, no query-key ([ADR 0030](../../docs/decisio
 
 - **Reactive reads** → `useSyncExternalStore` over a cell's `watch`/`get`.
 - **Scope provision** → the core `Handle` rides on React Context; the nearest one wins.
+- **Any renderer** → the hooks do not need a `document`: a view in a native window draws again on a write
+  ([ADR 0221](../../docs/decisions/0221-react-hooks-do-not-look-for-a-document.md)).
 - **Async** → a resource suspends while it builds (`use()` + `<Suspense>`); a built one renders at once.
   Operations are imperative (a mutation).
 
@@ -259,6 +261,8 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - A new config leaves the old entry.
 - A new cell with an inline selector shows and follows that cell.
 - A server render gives a pair for writable options alone.
+- A server render keeps a keyed resource until its late parts are done.
+- A renderer with no document draws again when an operation writes a cell.
 
 ### useResource
 
@@ -274,6 +278,7 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - suspense:false renders pending then success without a Suspense boundary.
 - A synchronous build reports success at once with suspense:false.
 - With suspense:false, a synchronous failure stays local and refetch can rebuild it.
+- A renderer with no document shows a local resource read when its build settles.
 - Reading through a new scope builds in the new scope.
 - A synchronous build commits on the first flushed render with no suspend.
 - The hook returns the exact instance core cached for the owner.
@@ -290,6 +295,7 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - A parent render keeps the run handle when no run changed.
 - StrictMode keeps the run from its replayed effect mount.
 - A cancelled run rejects with the caller's exact reason.
+- A renderer with no document shows the state of a run.
 
 - Normal calls and omitted callbacks report no host error.
 - runAsync keeps the operation value when onSuccess throws.
