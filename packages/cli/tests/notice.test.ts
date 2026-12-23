@@ -150,6 +150,7 @@ test(
     const home = cacheHome(JSON.stringify({ version: "0.38.0", checkedAt: now - 2 * 86_400_000 }));
 
     const { fetch } = main(["graph", app], "/", selfAt(home));
+    expect(fetch).toEqual({ done: expect.any(Promise), drop: expect.any(Function) });
     await fetch?.done;
 
     expect(JSON.parse(readFileSync(join(home, "tinker", "latest.json"), "utf8"))).toEqual({

@@ -8,6 +8,7 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -114,6 +115,32 @@ function placed(text: string, { app, output = "" }: Action) {
     .replaceAll("<package>", process.cwd());
 }
 
+/**
+ * The files of this package that a run names in its command or its app, and what those import:
+ * an app's test takes the capsule from `src/test`, its lint config the gates from
+ * `src/config.ts`. An installed package has its version in the lockfile.
+ */
+function packageFiles(text: string): Files {
+  const found: Files = {};
+  const visit = (path: string) => {
+    const file = [path, `${path}.ts`].find((name) =>
+      statSync(name, { throwIfNoEntry: false })?.isFile(),
+    );
+    if (file === undefined || found[file] !== undefined) return;
+
+    found[file] = readFileSync(file, "utf8");
+    for (const [, next = ""] of found[file].matchAll(/from "(\.[^"]+)"/g)) {
+      visit(join(dirname(file), next));
+    }
+  };
+
+  for (const rest of text.split(`${process.cwd()}/`).slice(1)) {
+    const [path = ""] = /^[\w@./-]*/.exec(rest) ?? [];
+    if (!path.startsWith("node_modules")) visit(join(process.cwd(), path));
+  }
+  return found;
+}
+
 const real = childProcess.spawnSync;
 
 /** The run as an action; undefined for a run whose input is not all in the app's folder. Lint and
@@ -126,7 +153,8 @@ function actionOf(store: string, bin: string, args: readonly string[], options: 
   const output = outputOf(env);
   const before = filesOf(app);
   const read = Object.entries(before).filter(([file]) => options.shell || !file.endsWith(".tsv"));
-  const asked = JSON.stringify([bin, args, rest, changesOf(env), read]);
+  const own = packageFiles(JSON.stringify([bin, args, read]));
+  const asked = JSON.stringify([bin, args, rest, changesOf(env), read, own]);
   const key = createHash("sha256").update(named(asked, { app, output })).digest("hex");
   return { app, output, before, path: join(store, `${key}.json`) };
 }

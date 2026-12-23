@@ -94,3 +94,22 @@ test("a run that does not ask for text gets no kept text", () => {
   );
   expect(count()).toBe(2);
 });
+
+test("a changed file of this package that an app names, or that one imports, runs the tool", () => {
+  const { spawnSync, command, count } = setup();
+  const own = mkdtempSync(join(process.cwd(), "tests", "tool-memo-"));
+  folders.push(own);
+  const write = (name: string, text: string) => writeFileSync(join(own, name), text);
+  const run = () =>
+    spawnSync(command, { cwd: folder({ "a.txt": `import "${join(own, "door")}";` }), ...asked });
+
+  write("door.ts", `import { one } from "./deep";`);
+  write("deep.ts", "1");
+  run();
+  run();
+  expect(count()).toBe(1);
+
+  write("deep.ts", "2");
+  run();
+  expect(count()).toBe(2);
+});
