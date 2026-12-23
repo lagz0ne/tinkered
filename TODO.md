@@ -25,7 +25,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **cli/tests-shared-modules** — found on `cli/graph-state-lines`. Twelve test files give each app one link to the package's `node_modules`, and then run `tinker check` on the app. Vite writes a short-lived `node_modules/.vite-temp/*.mjs` there. The linter skips a real `node_modules` folder, but it walks into a link. So a check can stop with `lint/unknown Failed to open file` when another test removes that file. 2 of 12 runs failed under load; `state-line.test.ts` has the fix.
+- **cli/tests-shared-modules** — found on `cli/graph-state-lines`. Twelve test files give each app one link to the package's `node_modules`, and then run `tinker check` on the app. Vite writes a short-lived `node_modules/.vite-temp/*.mjs` there. The linter skips a real `node_modules` folder, but it walks into a link. So a check can stop with `lint/unknown Failed to open file` when another test removes that file. 2 of 12 runs failed under load. `state-line`, `marks`, `outside` and `budget` have the fix: a real folder, a link per package, and no link to `.vite-temp`.
   Owner: none yet.
   Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
   Verify: six runs of each file at the same time, two rounds, all green.
@@ -144,7 +144,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first". After round one Duke said "it can go way faster than this. Use more advanced techniques". Round two, in the cloud container, middle of three or four rounds turn by turn (format 4, after round one, now): acountee 4.0, 5.9, 5.0 s; omarchy-mail 3.9, 6.0, 5.2 s; Hedl 9.1, 14.4, 13.3 s.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  `tinker check` now runs the types, the lint and the graph at the same time (ADR 0190 decision 8): before the tests acountee 12.0 to 8.5 s, omarchy-mail 12.3 to 9.5 s, Hedl 22.3 to 17.5 s, format 5 included.
+  `tinker check` now runs the types, the lint and the graph at the same time (ADR 0190 decision 8): before the tests acountee 13.2 to 9.4 s, omarchy-mail 15.0 to 10.5 s, Hedl 22.8 to 18.6 s, format 5 included. With the Rust engine 5.1, 6.2 and 12.9 s.
   Next: Duke picks. It lands with format 5 as it is, or the facts of each file are kept between runs first. A first run has no large part left: 60% is the engine's type check. After an edit only 8 of 167 files (acountee) or 11 of 355 (Hedl) can change, but the state lines still read the whole app: a trial without the other operations gives 3.3 and 7.6 s.
   Verify: 0 lines differ in the graphs of the three apps; 598 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
 

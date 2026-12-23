@@ -25,6 +25,7 @@ function appOf(files: Record<string, string>, packages: Record<string, string> =
   folders.push(folder);
   mkdirSync(join(folder, "node_modules"));
   for (const name of readdirSync(modules)) {
+    if (name === ".vite-temp") continue;
     symlinkSync(join(modules, name), join(folder, "node_modules", name));
   }
   const planted = Object.entries(packages).flatMap(([name, code]): [string, string][] => [

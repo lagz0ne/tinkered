@@ -29,10 +29,11 @@ They move to one version together.
   from 4.0 to 5.0 s.
 - `tinker check` runs the types, the lint and the
   graph at the same time (ADR 0190). Before the
-  tests, an app of 383 operations takes 8.5 s,
-  and took 12.0 s. With `"incremental": true` in
-  the app's tsconfig, a run where little changed
-  takes 6.3 s.
+  tests, an app of 383 operations takes 9.4 s,
+  and took 13.2 s. With `"incremental": true` in
+  the app's tsconfig it takes 7.9 s after an edit
+  of one file, and with `"types": "tsrs"` in
+  `tinker.json` 5.1 s.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place

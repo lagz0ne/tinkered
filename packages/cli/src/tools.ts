@@ -233,7 +233,10 @@ function lintEnv(root: string, tool: Check.Types) {
   return { ...process.env, OXLINT_TSGOLINT_PATH: needed(root, "tsrs-lint", tsrsWhy) };
 }
 
-/** `vp lint`, and the config it runs with. */
+/**
+ * The config `vp lint` runs with, then the lint. They never run at the same time: `vp` writes a
+ * file beside its config for a moment, and the other one may see it as a file of the app.
+ */
 function lintRuns(root: string, tool: Check.Types) {
   const bin = needed(root, "vp", "the app has a vite.config; add vite-plus");
   const env = lintEnv(root, tool);
@@ -374,14 +377,14 @@ function once(app: Typed.App, found: readonly Tools.Found[]) {
 /** The app's tools at work. An answer waits for its tool to end; none when the app has no config. */
 type Started = {
   tool: Check.Types;
-  types: (() => Thread.Ran) | undefined;
-  lint: { config: () => Thread.Ran; found: () => Thread.Ran } | undefined;
+  types: (() => Record<"types", Thread.Ran>) | undefined;
+  lint: (() => Record<"config" | "lint", Thread.Ran>) | undefined;
 };
 
 function reportOf(
   app: Typed.App,
   sources: readonly Check.Source[],
-  { tool, types: typed, lint }: Started,
+  { tool, types: typed, lint: linted }: Started,
 ): Tools.Report {
   const ran: string[] = [];
   const skipped: string[] = [];
@@ -389,13 +392,14 @@ function reportOf(
   const rules: Tools.Found[] = [];
 
   if (typed) {
-    types.push(...typesIn(tool, typed()));
+    types.push(...typesIn(tool, typed().types));
     ran.push(tool);
   } else skipped.push(`${tool} (no tsconfig.json)`);
 
-  if (lint) {
-    const off = offGates(lint.config());
-    const found = lintIn(app.root, lint.found());
+  if (linted) {
+    const { config, lint } = linted();
+    const off = offGates(config);
+    const found = lintIn(app.root, lint);
 
     types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
     rules.push(...found.rules);
@@ -429,8 +433,8 @@ export function startTools(
     : undefined;
   const linted = globSync(viteConfig, { cwd: root }).length ? lintRuns(root, tool) : undefined;
 
-  const types = typed && started(typed);
-  const lint = linted && { config: started(linted.config), found: started(linted.lint) };
+  const types = typed && started({ types: typed });
+  const lint = linted && started(linted);
   return () => reportOf(app, sources, { tool, types, lint });
 }
 

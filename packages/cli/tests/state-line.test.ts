@@ -434,13 +434,17 @@ const app = {
   "src/traps.ts": traps,
 };
 
-/** A folder with the app in it. */
+/**
+ * A folder with the app in it. It links each package, but not `.vite-temp`: the lint would walk
+ * into it, and see the short-lived files of other tests.
+ */
 function folderOf() {
   const folder = mkdtempSync(join(tmpdir(), "tinker-state-line-"));
   folders.push(folder);
 
   mkdirSync(join(folder, "node_modules"));
   for (const name of readdirSync(at("node_modules"))) {
+    if (name === ".vite-temp") continue;
     symlinkSync(at(`node_modules/${name}`), join(folder, "node_modules", name));
   }
 
