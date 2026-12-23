@@ -11,7 +11,7 @@ import { dependsOf, depUnit } from "./uses";
 /** A set of facts: where a call adds its fact, or where a use the graph cannot follow hides. */
 export type Hide = "reads" | "writes" | "calls";
 
-const writeKinds = ["set", "update", "delete"];
+const writeKinds = ["set", "setMany", "update", "delete"];
 
 const readKinds = ["get", "of", "where"];
 

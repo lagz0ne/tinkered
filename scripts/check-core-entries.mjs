@@ -125,7 +125,10 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // A release before the first hold unlinks the late instance (bug 20, card
 // core/release-before-first-hold): +29 B, so the cap goes 24755 to 24784 (Duke 2026-12-21 12:38
 // UTC card: "Raise caps by 29 B").
-const coreCap = 24784;
+// `setMany` on a keyed cell (ADR 0211, decision 9: "the size caps of Core go up by what `setMany`
+// costs, and no more"; Duke 2026-12-15, option B): +100 B on 24780 B, so the cap goes 24784 to
+// 24880.
+const coreCap = 24880;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -147,7 +150,9 @@ const coreCap = 24784;
 // 35531 to 35582 (Duke 2026-12-21 08:54 UTC card: option A).
 // The bug 20 fix moved it by the same Core code: +29 B, 35582 to 35611 (Duke 2026-12-21 12:38
 // UTC card: "Raise caps by 29 B").
-const runtimeCap = 35611;
+// `setMany` moved it by the same Core code and by its keys in a served cell's write (ADR 0211,
+// decision 9): +102 B on 35607 B, so the cap goes 35611 to 35709.
+const runtimeCap = 35709;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

@@ -490,7 +490,8 @@ export declare namespace Scope {
 
   /** A keyed cell's handle (ADR 0135, 0138). `set` takes a member and reads its key from it: it
    * adds the member or replaces the one with that key (ADR 0158: the one way to change a member).
-   * `delete` takes a key. `get` and `watch` read all members. A reader from `of` or `where` reads
+   * `setMany` writes a list of members as one write, with one copy of the cell; the last of a
+   * repeated key wins (ADR 0211). `delete` takes a key. `get` and `watch` read all members. A reader from `of` or `where` reads
    * one member or one part, and its watcher wakes only for a change there. A key or a part with
    * a number that is not finite or an `undefined` field raises `InvalidKey` with the field;
    * a key that is no string and no object raises it with `field: ""` (ADR 0138, 0202). */
@@ -498,6 +499,7 @@ export declare namespace Scope {
     get(): readonly V[];
     watch(listener: (next: readonly V[], prev: readonly V[]) => void): () => void;
     set(member: V): void;
+    setMany(members: readonly V[]): void;
     delete(key: K): void;
     of(key: K): Data.Reader<V | undefined>;
     where(part: Data.Part<K>, window?: Exclude<Data.Key, string>): Data.Reader<readonly V[]>;
@@ -8305,14 +8307,15 @@ type KeyWindow = Exclude<Data.Key, string>;
 type KeyedSlot = { readonly key: Data.Key; readonly member: unknown };
 
 /** What Core knows of one value of a keyed cell. `base` and `changed` say that one write made
- * this value from the value with id `base`, at key `changed`; a watcher then visits only the
- * parts of that key. `base` is an id, not the value, so a value never holds its past alive.
+ * this value from the value with id `base`, at the keys in `changed`; when that is one key, a
+ * watcher visits only the parts of that key. `base` is an id, not the value, so a value never
+ * holds its past alive.
  * `where` keeps each part's answer: a value never changes, so neither does its answer, and a
  * reader gets the same list until its part changes. */
 type KeyedIndex = {
   readonly id: number;
   readonly base: number;
-  readonly changed: Data.Key | undefined;
+  readonly changed: readonly Data.Key[] | undefined;
   readonly slots: Map<string, KeyedSlot>;
   where: Map<string, readonly unknown[]> | undefined;
 };
@@ -8399,7 +8402,11 @@ class KeyedSpec {
 
   /** A new value from its slots. Copies the list: the cost of a write is one pass over the
    * members (ADR 0135, Consequences). */
-  store(slots: Map<string, KeyedSlot>, base: number, changed: Data.Key | undefined): unknown[] {
+  store(
+    slots: Map<string, KeyedSlot>,
+    base: number,
+    changed: readonly Data.Key[] | undefined,
+  ): unknown[] {
     const value = Array.from(slots.values(), (slot) => slot.member);
     KeyedSpec.indexes.set(value, { id: ++KeyedSpec.last, base, changed, slots, where: undefined });
     return value;
@@ -8449,9 +8456,28 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   }
 
   set(member: unknown): void {
-    const next = admit(this.spec.label, this.spec.parse, member);
-    const key = this.spec.key(next);
-    this.put(key, { key, member: next });
+    const slot = this.slotOf(member);
+    this.put(slot.key, slot);
+  }
+
+  /** The members are read before the cell, as in `set`: a `parse` may write the cell. Nothing is
+   * written until each one has its slot, so a member that throws writes none (ADR 0211). */
+  setMany(members: readonly unknown[]): void {
+    const given = members.map((member) => this.slotOf(member));
+
+    const index = this.spec.indexOf(this.get());
+    const slots = new Map(index.slots);
+    const changed: Data.Key[] = [];
+    for (const slot of given) {
+      const text = this.spec.text(slot.key);
+      const old = slots.get(text);
+      if (old && this.spec.eq(old.member, slot.member)) continue;
+
+      slots.set(text, slot);
+      changed.push(slot.key);
+    }
+
+    if (changed.length) this.inner.set(this.spec.store(slots, index.id, changed));
   }
 
   delete(key: Data.Key): void {
@@ -8546,19 +8572,25 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     this.inner.set(this.spec.store(slots, 0, undefined));
   }
 
-  /** remoteData's: the key that one write changed, when the value is one write past this
+  /** remoteData's: the keys that one write changed, when the value is one write past this
    * controller's value; else undefined. */
-  step(value: readonly unknown[]): Data.Key | undefined {
+  step(value: readonly unknown[]): readonly Data.Key[] | undefined {
     const index = this.spec.indexOf(value);
     return index.base === this.spec.indexOf(this.get()).id ? index.changed : undefined;
   }
 
   /** remoteData's: write a value made under another layer as this controller's own (a request
    * session's write goes to the root, ADR 0138). Gives `step` of the value. */
-  adopt(value: readonly unknown[]): Data.Key | undefined {
-    const key = this.step(value);
+  adopt(value: readonly unknown[]): readonly Data.Key[] | undefined {
+    const changed = this.step(value);
     this.inner.set(value);
-    return key;
+    return changed;
+  }
+
+  /** One member as the cell keeps it, by the cell's `parse` and its key. */
+  private slotOf(raw: unknown): KeyedSlot {
+    const member = admit(this.spec.label, this.spec.parse, raw);
+    return { key: this.spec.key(member), member };
   }
 
   /** Set or delete one member. An unchanged slot keeps the old list. */
@@ -8571,7 +8603,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const slots = new Map(index.slots);
     if (slot) slots.set(text, slot);
     else slots.delete(text);
-    this.inner.set(this.spec.store(slots, index.id, key));
+    this.inner.set(this.spec.store(slots, index.id, [key]));
   }
 
   private heldKeys(
@@ -8690,27 +8722,23 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     };
   }
 
-  /** One write visits matching parts of its key and reads no other member. It reads the value
+  /** A write of one key visits matching parts of that key and reads no other member. It reads the value
    * now, not the value it was called with: a watcher that writes during a write calls this again
    * first, and the late call then finds nothing new. When the value is more than one write past
-   * the last one seen, every part is visited. A value read from a list has `base` 0, which no
+   * the last one seen, or that write changed many keys, every part is visited. A value read from a list has `base` 0, which no
    * value has as its id. */
   private wake(): void {
     if (this.layer.closed) return;
     const parts = this.parts as Map<string, KeyedRead>;
     const value = this.get();
     const index = this.spec.indexOf(value);
-    const step = index.base === this.seen;
+    const changed = index.base === this.seen ? index.changed : undefined;
     const last = lastWatcher;
 
     this.seen = index.id;
-    if (step) {
-      for (const text of readTexts(this.spec.label, index.changed as Data.Key, parts)) {
-        this.visit(parts.get(text), value, last);
-      }
-      return;
-    }
-    for (const entry of parts.values()) this.visit(entry, value, last);
+    const texts =
+      changed?.length === 1 ? readTexts(this.spec.label, changed[0]!, parts) : parts.keys();
+    for (const text of texts) this.visit(parts.get(text), value, last);
   }
 
   private visit(entry: KeyedRead | undefined, value: readonly unknown[], last: number): void {

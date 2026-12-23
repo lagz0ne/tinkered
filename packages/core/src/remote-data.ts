@@ -110,8 +110,8 @@ type Keyed = Scope.KeyedController<unknown, Data.Key> & {
     keep: (key: Data.Key) => boolean,
     window?: Ask["window"],
   ): void;
-  adopt(value: readonly unknown[]): Data.Key | undefined;
-  step(value: readonly unknown[]): Data.Key | undefined;
+  adopt(value: readonly unknown[]): readonly Data.Key[] | undefined;
+  step(value: readonly unknown[]): readonly Data.Key[] | undefined;
 };
 
 /**
@@ -458,20 +458,21 @@ const steps = resource({
     };
 
     /**
-     * A set on a served keyed cell marks its member dirty for each reader that holds it: a
-     * lookup of matching slots. A change that is not one set (a preset, a whole list) marks every
-     * part of the key dirty.
+     * A write on a served keyed cell marks each member it changed dirty for each reader that
+     * holds it: a lookup of matching slots. A change that names no member (a preset, a whole
+     * list) marks every part of the key dirty.
      */
-    const changed = (own: Served, key: string, member: Data.Key | undefined) => {
-      const slots =
-        member === undefined
-          ? [...own.parts.keys()].filter((at) => at.startsWith(`${key}\u0000`))
-          : readTexts(name, member, own.parts, `${key}\u0000`);
-      const dirty: Ask | undefined =
-        member === undefined ? undefined : { read: "of", part: member };
-      for (const at of slots) {
-        const whole = own.parts.get(at);
-        if (whole) mark(own, at, dirty ?? whole);
+    const changed = (own: Served, key: string, members: readonly Data.Key[] | undefined) => {
+      const prefix = `${key}\u0000`;
+      if (!members) {
+        for (const [at, whole] of own.parts) if (at.startsWith(prefix)) mark(own, at, whole);
+        return;
+      }
+
+      for (const part of members) {
+        for (const at of readTexts(name, part, own.parts, prefix)) {
+          if (own.parts.has(at)) mark(own, at, { read: "of", part });
+        }
       }
     };
 
@@ -1176,23 +1177,25 @@ export function remoteData<const D extends Cells>(cells: D) {
   });
   /**
    * One write in a session: the session keeps it (ADR 0090), and its end replays it at the root.
-   * A keyed write replays as the one member it set or deleted, so a later commit keeps the
+   * A keyed write replays as the members it set or deleted, so a later commit keeps the
    * writes of others. False for a keyed write that is not one step: it goes to the root now.
    */
   const hold = (held: Held | null, served: Served, key: string, mine: Keyed, write: Write) => {
     if (!held || !served.loads[key]) return;
 
-    const member = mine.step(write.value as readonly unknown[]);
-    if (member === undefined) return;
+    const members = mine.step(write.value as readonly unknown[]);
+    if (!members) return;
     write.next();
-    const now = mine.of(member).get();
     const at = served.roots[key] as unknown as Keyed;
-    held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
+    for (const member of members) {
+      const now = mine.of(member).get();
+      held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
+    }
     return true;
   };
   const rooting = new Set<unknown>();
   /** One write to the served root controllers. A keyed one adopts the list (ADR 0138), then
-   * marks its member dirty for the readers that hold it. */
+   * marks its members dirty for the readers that hold them. */
   const root = (served: Served, key: string, value: unknown, s: Steps) => {
     if (!keyed.has(key)) {
       served.roots[key]!.set(value);
@@ -1202,7 +1205,7 @@ export function remoteData<const D extends Cells>(cells: D) {
 
     const list = value as readonly unknown[];
     const control = served.roots[key] as unknown as Keyed;
-    // With a load the store is the truth: a set marks its member dirty, and nothing is kept.
+    // With a load the store is the truth: a write marks its members dirty, and nothing is kept.
     if (served.loads[key]) return s.changed(served, key, control.step(list));
 
     s.changed(served, key, control.adopt(list));

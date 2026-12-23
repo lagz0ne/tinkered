@@ -28,6 +28,8 @@ const waves = data({
 ```
 
 - `set(member)` adds or replaces a member.
+- `setMany(members)` does it for a list, as one
+  write.
 - `delete(key)` removes one.
 - `waves.of({ room, id })` reads one member.
 - `waves.where({ room })` reads the members

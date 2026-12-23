@@ -1686,6 +1686,21 @@ test(
   },
 );
 
+test("a setMany on a keyed cell is a write of that cell", { timeout: 60_000 }, () => {
+  const { code, out } = graphWith([
+    `export const codesPage = operation({`,
+    `  label: "home.codesPage",`,
+    `  depends: { all: codes.controller },`,
+    `  run: ({ all }) => all.setMany([]),`,
+    `});`,
+  ]);
+
+  expect(code).toBe(0);
+  expect(out).toContain(
+    "home.codesPage exits{value} faults{} reads{} writes{access.codes.setMany}",
+  );
+});
+
 test(
   "an atScope or atNamespace controller reads and writes as the cell's controller does",
   { timeout: 60_000 },

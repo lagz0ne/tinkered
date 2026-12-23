@@ -11,6 +11,24 @@ They move to one version together.
 
 ## Unreleased
 
+- A keyed cell has `setMany(members)`: many
+  members in one write, with one copy of the
+  cell (ADR 0211). Use it where a loop of
+  `set` in a `batch` writes rows that arrive
+  together:
+
+  ```ts
+  items.setMany(page);
+  ```
+
+  4,000 rows on Node: about 1,300 ms with the
+  loop, about 3 ms with `setMany`. 100 rows:
+  about 1 ms and 0.06 ms.
+  `set` stays the way to write one member.
+  `tinker.graph` shows it as
+  `writes{<cell>.setMany}`: run
+  `bunx tinker check --write` after the change.
+
 - A keyed resource looks at its sources again
   only after a cell write or a release. Before,
   each read looked again at every keyed

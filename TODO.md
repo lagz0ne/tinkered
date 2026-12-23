@@ -130,17 +130,17 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
-  Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
-  Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.
-  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `pnpm run check` and the Core and React tests green; both caps raised to the measured size.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
 ## Review
+
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: land.
+  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,730 and React 179 tests green; caps at the measured size, 24,880 and 35,709 B.
 
 - **core/keyed-look** — A keyed resource looks at its sources again only after a cell write or a release (ADR 0157 d4, As built). Before, one write into a chain of n keyed resources made n x n looks.
   Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
