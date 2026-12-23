@@ -109,10 +109,8 @@ so main stays green.
   and `batch` (ADR 0207).
   Card: `core/round-stuck-after-eq-throw`.
   2 cases with no rule yet.
-- **resource-life** — bug 19 is fixed
-  (`abae29c`). Bug 20 has a fix
-  (card `core/release-before-first-hold`,
-  in Review: it waits for the landing).
+- **resource-life** — bugs 19 and 20 are fixed
+  (`abae29c`, `afe8230`).
   Bugs 6 and 7 are fixed
   (`b9bec7b5`, `e9242ca7`);
   the spec still shows 3.
@@ -237,6 +235,31 @@ The cards on `TODO.md` use these numbers.
     before that resource's first hold:
     the hold stays, and `close()` stays open.
     [resource-life](resource-life/README.md).
+
+Bugs 21 to 29 came from the real code,
+not from a spec.
+[Code models](code-models/README.md) has each path.
+
+21. A release with a borrowed instance
+    runs two async ends of another at once.
+22. A close runs a dependency's end
+    before a later `onClose`.
+23. A call with a signal, or in a session,
+    still writes after a forced close began.
+24. A dependency read through a slot tag
+    ends before its dependent, or under a run.
+25. A watcher that joins after a write in a batch
+    gets a wrong start value, or stays old.
+26. A namespaced watcher
+    that an earlier one stopped still hears.
+27. A keyed resource keeps an old value
+    when a watcher puts an input back in a batch.
+28. A stream stopped by its caller's signal
+    ends as `failed` on the memory link.
+    Where it is implemented, a value sent later
+    still arrives.
+29. A close after a release resolves
+    before the last end of that release is done.
 
 The session loop under StrictMode is
 [session-provider](session-provider/README.md).

@@ -60,8 +60,19 @@ invalidated at once, the resource is finalized when its last holder lets go.
   dependency that build reached can end before a run that borrowed the failed instance. The run
   got no value from it, so it cannot use the dependency through it (Duke, 2026-12-21: option A;
   bug 19 in `docs/states/resource-life/`).
+- A close and a release use one drain. Each instance ends in its turn: last registered first, one
+  at a time. An instance with no hooks lets go of its dependencies before the first turn. An
+  instance that something still holds in its turn ends with its last holder (bugs 21 and 22 in
+  `docs/states/code-models/`).
+- A layer tracks the drain of a release until its last end is done, so a close waits for it
+  (bug 29).
+- A build that still runs at the release ends when it settles (decision 5), not in a turn. So the
+  ends of two such builds can overlap.
+- A resource that `depends` reads through a slot tag is held as a direct one is, also in an
+  `optional` or an `all` slot (bug 24).
 - A resource that cannot register a hook stays off the lifetime bookkeeping: its factory takes no
-  `ctx`, none of its resource dependencies can hook, and no layer carries a preset. It builds and
+  `ctx`, its `depends` names no slot tag, none of its resource dependencies can hook, and no layer
+  carries a preset. It builds and
   closes on the fast path, as before this decision. `factory.length >= 2` is the same signal core
   already uses to hand a factory a real `ctx`.
 - Measured with `bench/ab.sh`, N=61 alternating runs pinned to one core, `origin/main` against the
