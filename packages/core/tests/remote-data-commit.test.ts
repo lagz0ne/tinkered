@@ -203,3 +203,22 @@ test("with a load, two sessions at once both reach the tab once both commit (#98
       .toSorted(),
   ).toEqual(["1", "2"]);
 });
+
+test("with a load, a setMany in a session reaches the tab after the session commits (ADR 0211)", async () => {
+  const app = await boot(true);
+  const page = operation({
+    label: "lines.page",
+    input: z.array(z.string()),
+    depends: { tx: app.db.tx, cell: lines.controller },
+    run: ({ tx, cell }, { input }) => {
+      const rows = input.map((id) => ({ work: "w", id, text: `row ${id}` }));
+      for (const row of rows) tx.insert(row);
+      cell.setMany(rows);
+    },
+  });
+
+  await app.server.session((session) => session.run(page, { input: ["1", "2", "3"] }));
+  await until(() => app.reader.get().length === 3);
+
+  expect(app.reader.get().map((l) => l.id)).toEqual(["1", "2", "3"]);
+});

@@ -105,11 +105,38 @@ lines.setMany(page);
 - A replace (deletes, then the new rows)
   still copies once for each delete. A
   `deleteMany` waits for a user who needs it.
-- A value from `setMany` is more than one
-  write past the last: each part of the cell
-  is checked once, as after a `batch`.
+- The readers of a cell do not look for the
+  members a `setMany` changed: each part of
+  the cell is checked once, as after a `batch`.
 - The served keyed cell sends what a
   `batch` of sets sends. The build pins it
   with a test.
 - The mission app can call `setMany` and
   drop its loop of sets.
+
+## As built
+
+Card `core/set-many`, 2026-12-23.
+
+- The new value names the keys it changed. The
+  spike did not. On a served cell that cost
+  two things:
+  - every part was marked dirty, also a part
+    with no changed member;
+  - on a board with a `load`, a `setMany` in a
+    session reached the readers before the
+    session's commit (against ADR 0180). They
+    asked the store too early and never saw
+    the rows.
+- The served cell now sends what the same
+  sets send, and a session holds them until it
+  ends. Two tests pin it.
+- `tinker.graph` prints it as a write:
+  `writes{issues.list.setMany}`.
+- Cost: +106 B for Core alone (25,274 B) and
+  +108 B with rpc (36,127 B). The spike's
+  +77 B had no keys in the value.
+- 4,000 rows, one write, a shared cloud
+  container: 2.5 ms on Node. The same sets in
+  a `batch`: 1,000 to 1,300 ms on Node, 174 ms
+  on Bun.
