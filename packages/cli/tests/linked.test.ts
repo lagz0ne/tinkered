@@ -275,3 +275,41 @@ test("a drizzle set ends each read of its table: SQL text may spell its column a
   expect(listed("usedAt")).toEqual(["tag"]);
   expect(listed("used,")).toEqual(["tag"]);
 });
+
+/** An operation that reads a table and hands a row to a package. */
+const parsed = {
+  "node_modules/mail-parse/package.json": `{ "name": "mail-parse", "types": "index.d.ts" }`,
+  "node_modules/mail-parse/index.d.ts": `export declare function parse(rows: object): string;`,
+  "src/mail.ts": [
+    mail,
+    `import { parse } from "mail-parse";`,
+    `export const parsed = operation({`,
+    `  label: "mail.parsed",`,
+    `  depends: { db },`,
+    `  run: ({ db }) => parse(db.query("select title from mail").all()),`,
+    `});`,
+  ].join("\n"),
+};
+
+test("a package may write: its answer is kept only when tinker.json names it as pure", () => {
+  const unnamed = written(parsed);
+  expect(unnamed.listed("parsed")).toBeUndefined();
+  expect(unnamed.listed("titles")).toEqual(["mail", "mail.seen"]);
+  expect(unnamed.lines).toContain(
+    "// - mail.parsed: mail-parse may write; if not, name it in `graph.pure` of tinker.json",
+  );
+
+  const named = written({
+    ...parsed,
+    "tinker.json": JSON.stringify({ graph: { pure: { "mail-parse": "It only reads text." } } }),
+  });
+  expect(named.listed("parsed")).toEqual(["mail"]);
+});
+
+test("a read whose SQL asks for the time is not kept", () => {
+  const { listed } = written({
+    "src/mail.ts": `${mail}\n${op("late", "select id from mail where at > unixepoch()")}`,
+  });
+  expect(listed("late")).toBeUndefined();
+  expect(listed("titles")).toEqual(["mail", "mail.seen"]);
+});

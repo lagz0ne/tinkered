@@ -29,7 +29,8 @@ const shipped = {
   "node_modules/drizzle-orm/index.d.ts": [
     `export declare function sqliteTable(name: string, columns: object): { name: string };`,
     `type Table = ReturnType<typeof sqliteTable>;`,
-    `interface Rows extends Promise<object[]> { where(on: object): Rows }`,
+    `interface Rows extends Promise<object[]> { where(on: object): Rows; as(name: string): Table }`,
+    `export declare function alias(table: Table, name: string): Table;`,
     `interface Query { findMany(on?: object): Promise<object[]> }`,
     `export declare function sql(text: TemplateStringsArray, ...values: unknown[]): object;`,
     `interface Changes { set(values: object): Rows }`,
@@ -109,11 +110,104 @@ const needing = [
   `});`,
 ].join("\n");
 
+/** Each way a run is not the same for one input: hidden state, time, or a function handed in. */
+const impure = [
+  `import { operation, tag } from "@tinkered/core";`,
+  `import { z } from "zod";`,
+  ``,
+  `const cache = new Map<string, number>();`,
+  `const hits = { n: 0 };`,
+  `const seen: string[] = [];`,
+  `const sizes = { small: 1, large: 2 };`,
+  `const none: readonly string[] = [];`,
+  `const next = /a/g;`,
+  `const table = { a: () => 1, b: () => 2 };`,
+  `const words = new Set(["a", "b"]);`,
+  `const counter = () => {`,
+  `  const own = { n: 0 };`,
+  `  return { up: () => (own.n += 1) };`,
+  `};`,
+  `const count = counter();`,
+  `const late = (at = Date.now()) => at;`,
+  `const own = <T>(x: T) => {`,
+  `  const out: T[] = [];`,
+  `  const all = { push: () => out.push(x) };`,
+  `  all.push();`,
+  `  return out;`,
+  `};`,
+  `class Stamp {`,
+  `  at = Date.now();`,
+  `}`,
+  `const say = tag<(text: string) => string>({ label: "say2" });`,
+  ``,
+  `const op = { input: z.enum(["a", "b"]) };`,
+  `export const a = operation({ label: "im.cached", ...op, run: (_, { input }) => cache.get(input) });`,
+  `export const b = operation({ label: "im.counted", ...op, run: () => (hits.n += 1) });`,
+  `export const c = operation({ label: "im.listed", ...op, run: () => seen.length });`,
+  `export const d = operation({ label: "im.stamped", ...op, run: () => new Stamp().at });`,
+  `export const e = operation({ label: "im.picked", ...op, run: (_, { input }) => table[input]() });`,
+  `export const f = operation({ label: "im.global", ...op, run: () => next.test("a") });`,
+  `export const g = operation({ label: "im.closed", ...op, run: () => count.up() });`,
+  `export const h = operation({ label: "im.late", ...op, run: () => late() });`,
+  `export const i = operation({`,
+  `  label: "im.passed",`,
+  `  depends: { say },`,
+  `  run: ({ say }) => ["a"].map(say),`,
+  `});`,
+  `export const j = operation({ label: "im.fixed", ...op, run: () => [sizes.small, none, words.has("a")] });`,
+  `export const k = operation({ label: "im.own", ...op, run: (_, { input }) => own(input) });`,
+].join("\n");
+
+/** SQL texts, each with the tables it touches. */
+const forms = {
+  "with f as (select id from mail) update teams set name = 'a' where id in (select id from f)":
+    "read:mail,set:teams.name",
+  "with f as (select 1) delete from teams": "drop:teams",
+  "delete from hit; insert into sent (id) values (1)": "drop:hit,put:sent",
+  "select * from visits v, teams t where v.team = t.id": "read:teams,read:visits",
+  "select * from visits v join teams t on v.team = t.id, person":
+    "read:person,read:teams,read:visits",
+  "truncate table visits, teams": "drop:teams,drop:visits",
+  "update public.teams set name = 'a', size = 2": "set:teams.name,set:teams.size",
+  "select extract(epoch from now()) from visits": "read:visits",
+  "select value from json_each(?), tag": "read:tag",
+  "select * from visits where a is not distinct from 'b'": "read:visits",
+  "with mail as (select * from mail) select * from mail": "read:mail",
+  "insert into tag (id) select id from mail where true on conflict (id) do update set a = 1, b = 2":
+    "put:tag,read:mail",
+  "select * from mail -- from hit": "read:mail",
+  "select ' from hit ' from [Mail] where id = $from": "read:mail",
+  "select * from mail for update of mail": "read:mail",
+  "merge into teams t using visits v on t.id = v.team when matched then delete":
+    "drop:teams,put:teams,read:visits,set:teams",
+  "drop table if exists hit": "drop:hit",
+  "alter table hit add column a": "set:hit",
+  "call refresh_all()": "put:?,read:?",
+  "pragma table_info(mail)": "",
+};
+
+const written = [
+  `import { operation } from "@tinkered/core";`,
+  ``,
+  `import { db } from "./units";`,
+  ``,
+  ...Object.keys(forms).map(
+    (sql, at) =>
+      `export const f${at} = operation({ label: "form.n${at}", depends: { db }, run: ({ db }) => db.query(${JSON.stringify(sql)}).all() });`,
+  ),
+  `export const now = operation({`,
+  `  label: "form.now",`,
+  `  depends: { db },`,
+  `  run: ({ db }) => db.query("select * from mail where at > unixepoch()").all(),`,
+  `});`,
+].join("\n");
+
 const storing = [
   `import { operation } from "@tinkered/core";`,
   `import { z } from "zod";`,
   ``,
-  `import { sql } from "drizzle-orm";`,
+  `import { alias, sql } from "drizzle-orm";`,
+  `import type { Orm } from "drizzle-orm";`,
   `import { db, orm, person, task, turn } from "./units";`,
   ``,
   `export const people = operation({`,
@@ -123,6 +217,23 @@ const storing = [
   `    await orm.select().from(person);`,
   `    await orm.execute(sql\`delete from \${person}\`);`,
   `  },`,
+  `});`,
+  ``,
+  `const parent = alias(task, "parent");`,
+  `export const nested = operation({`,
+  `  label: "orm.nested",`,
+  `  depends: { orm },`,
+  `  run: async ({ orm }) => {`,
+  `    const recent = orm.select().from(person).as("recent");`,
+  `    await orm.select().from(recent);`,
+  `    await orm.select().from(parent);`,
+  `  },`,
+  `});`,
+  `const save = (to: Orm) => to.insert(task).values({});`,
+  `export const helped = operation({`,
+  `  label: "orm.helped",`,
+  `  depends: { orm },`,
+  `  run: ({ orm }) => save(orm),`,
   `});`,
   ``,
   `const unread = "m.unread = 1";`,
@@ -212,7 +323,20 @@ const tagged = [
   `  run: ({ place }) => place,`,
   `});`,
   `export const scope = createScope({ tags: [place("here")] });`,
+  `export const flag = tag<string>({ label: "flag" });`,
+  `export const flagged = operation({`,
+  `  label: "tag.flagged",`,
+  `  depends: { flag },`,
+  `  run: ({ flag }) => flag,`,
+  `});`,
   `export const serve = (name: string) => scope.createSession({ tags: [viewer(name)] });`,
+].join("\n");
+
+/** A tag bound under another name. */
+const renamed = [
+  `import { flag as which, scope } from "./tagged";`,
+  ``,
+  `export const open = (name: string) => scope.createSession({ tags: [which(name)] });`,
 ].join("\n");
 
 const serving = [
@@ -220,7 +344,7 @@ const serving = [
   `import { parse } from "mail-parse";`,
   `import { z } from "zod";`,
   ``,
-  `import { flag, list } from "./storing";`,
+  `import { flag, helped, list } from "./storing";`,
   ``,
   `export const parts = operation({`,
   `  label: "mail.parts",`,
@@ -239,18 +363,19 @@ const serving = [
   `});`,
   `export const also = operation({`,
   `  label: "mail.also",`,
-  `  depends: { flag },`,
-  `  run: ({ flag }) => flag.run(),`,
+  `  depends: { flag, helped },`,
+  `  run: ({ flag, helped }) => [flag.run(), helped.run()],`,
   `});`,
   `export const open = operation({`,
   `  label: "mail.open.do",`,
   `  output: z.string(),`,
-  `  depends: { parts, small, text, list, flag, also },`,
-  `  run: ({ parts, small, text, list, flag, also }) => {`,
+  `  depends: { parts, small, text, list, flag, also, helped },`,
+  `  run: ({ parts, small, text, list, flag, also, helped }) => {`,
   `    list.run();`,
   `    text.run();`,
   `    flag.run();`,
   `    also.run();`,
+  `    void helped.run();`,
   `    return small.run({ input: parts.run({ input: "a" }) });`,
   `  },`,
   `});`,
@@ -280,7 +405,10 @@ beforeAll(() => {
     "src/units.ts": units,
     "src/needing.ts": needing,
     "src/storing.ts": storing,
+    "src/impure.ts": impure,
+    "src/written.ts": written,
     "src/tagged.ts": tagged,
+    "src/renamed.ts": renamed,
     "src/serving.ts": serving,
     "cmds/server.ts": cmd,
     ...shipped,
@@ -310,6 +438,42 @@ const partOf = (label: string, name: string) =>
 
 test("a run that only makes a value from its input needs nothing, a helper's code included", () => {
   expect(partOf("need.nothing", "needs")).toBe("needs{}");
+});
+
+test.each([
+  ["im.cached", "state"],
+  ["im.counted", "state"],
+  ["im.listed", "state"],
+  ["im.stamped", "Date.now"],
+  ["im.picked", "given"],
+  ["im.global", "state"],
+  ["im.closed", "state"],
+  ["im.late", "Date.now"],
+  ["im.passed", "given"],
+  ["im.fixed", ""],
+  ["im.own", ""],
+])("what a run hides is a need: %s", (label, needs) => {
+  expect(partOf(label, "needs")).toBe(`needs{${needs}}`);
+});
+
+test("SQL that reads the time is a need", () => {
+  expect(partOf("form.now", "needs")).toBe("needs{bun:sqlite,sql.now}");
+});
+
+test("a tag bound under another name is a need too", () => {
+  expect(partOf("tag.flagged", "needs")).toBe("needs{tag:flag}");
+});
+
+test.each(Object.values(forms).map((tables, at) => [at, tables] as const))(
+  "the tables of SQL text %i",
+  (at, tables) => {
+    expect(partOf(`form.n${at}`, "tables")).toBe(`tables{${tables}}`);
+  },
+);
+
+test("an alias is its table, a subquery is none, and a helper's statement is its caller's", () => {
+  expect(partOf("orm.nested", "tables")).toBe("tables{read:person,read:task}");
+  expect(partOf("orm.helped", "tables")).toBe("tables{put:task}");
 });
 
 test("a guard that reads the clock is a run that reads the clock", () => {

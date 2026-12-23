@@ -535,12 +535,19 @@ words:
 - A tool from the second parameter: `clock`,
   `raise`, `log`, `signal`, `random`.
 - `Date.now`, `Math.random`: the language's own.
+- `sql.now`, `sql.random`: SQL that reads the
+  clock (`unixepoch()`) or makes a random value.
 - `page`, `bun`, `node`: something of the host,
-  such as `fetch` or a file.
-- A package's name: `postal-mime`.
+  such as `fetch` or a file. Bun's database is
+  `bun:sqlite`: `tables` says what it does.
+- A package's name: `postal-mime`. The graph
+  does not read its code, so it may write.
 - `given`: a function handed in, by the input or
-  a tag.
-- `state`: a `let` at the top of a module.
+  a tag, or one picked at run time
+  (`table[input]()`).
+- `state`: a value outside the `run` that keeps
+  what a call left: a `let`, a `const` map or
+  list made empty, or one the app's code changes.
 - `?`: a `run` the graph cannot read.
 
 The app's own plain functions are read in place:
@@ -554,7 +561,7 @@ statement: `read`, `put` (an insert), `set` (an
 update, one per column) and `drop` (a delete).
 
 ```text
-store.message.flag needs{bun}
+store.message.flag needs{bun:sqlite}
   tables{read:messages,set:folders.unread,
   set:messages.unread}
 ```
@@ -563,6 +570,10 @@ store.message.flag needs{bun}
   `bun:sqlite`: a string, or a template whose
   holes are `const` strings. A choice of two
   texts gives both.
+- Each statement of a text counts, one after
+  `with` too. `public.teams` is `teams`.
+- An app function the `run` calls counts as its
+  own code: what it writes is in `tables`.
 - Text the code does not have gives `read:?`:
   read it as "any table, any write".
 - A drizzle call names the table its `const` is
@@ -661,9 +672,11 @@ It shows only work worth doing once: the
 operation, or one it calls, reads a table or runs
 a package. And only work that gives the same
 answer for the same input until a table is
-written: it writes nothing and needs no clock, no
-host and no state. The line does not say that the
-inputs are the same. Look at the callers.
+written: the graph sees no write, and it needs no
+clock, no host and no state. A package it runs
+may still write: `needs` names the package. The
+line does not say that the inputs are the same.
+Look at the callers.
 
 ### Tree, depth and weight
 
@@ -1901,6 +1914,11 @@ Each exception carries its reason as text.
   Default: `src/**`.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
+- `graph.pure`: the packages whose calls only
+  make a value, each with a reason:
+  `{ "postal-mime": "It reads mail text." }`.
+  `tinker.linked.ts` keeps an answer that ran a
+  package only when it is named here.
 - `budgets`: see The start budget above.
 - `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types

@@ -1,6 +1,7 @@
 import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import type {
   BindingElement,
+  Expression,
   Identifier,
   Node,
   ParameterDeclaration,
@@ -9,10 +10,13 @@ import type {
 import {
   isArrowFunction,
   isAwaitExpression,
+  isBinaryExpression,
   isCallExpression,
   isClassDeclaration,
+  isClassExpression,
   isFunctionDeclaration,
   isFunctionExpression,
+  isGetAccessorDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
   isMethodDeclaration,
@@ -21,6 +25,7 @@ import {
   isObjectBindingPattern,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isTaggedTemplateExpression,
   isTypeNode,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
@@ -29,19 +34,24 @@ import type { NodeHandle } from "typescript-api/sync";
 import { isCoreFile, ownSymbol } from "@/core-code";
 import type { Exits } from "@/exits";
 import { packageOf } from "@/place";
+import { isStringLiteralLike } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
+import { isFollowed, isHolder } from "./held-state";
+import type { HeldState } from "./held-state";
 import { functionOf } from "./reader";
 import { isDatabase } from "./tables";
 import { keyText } from "./units";
 
 /** Where code outside the app comes from, by its file: the word a need of it gets. */
-const sources: readonly (readonly [RegExp, string])[] = [
-  [/[/\\]lib\.es[^/\\]*\.d\.ts$/, "language"],
-  [/[/\\]lib\.[^/\\]*\.d\.ts$/, "page"],
-  [/[/\\](bun-types|@types[/\\]bun)[/\\]/, "bun"],
-  [/[/\\]@types[/\\]node[/\\]/, "node"],
+const sources: readonly { file: RegExp; word: string }[] = [
+  { file: /[/\\]lib\.es[^/\\]*\.d\.ts$/, word: "language" },
+  { file: /[/\\]lib\.[^/\\]*\.d\.ts$/, word: "page" },
+  { file: /[/\\]bun-types[/\\]sqlite\.d\.ts$/, word: "bun:sqlite" },
+  { file: /[/\\]bun-types[/\\]sql\.d\.ts$/, word: "bun:sql" },
+  { file: /[/\\](bun-types|@types[/\\]bun)[/\\]/, word: "bun" },
+  { file: /[/\\]@types[/\\]node[/\\]/, word: "node" },
 ];
 
 /** Core makes the units; zod is its own peer, and only makes and checks values. */
@@ -49,11 +59,11 @@ const free = new Set(["language", "@tinkered/core", "zod"]);
 
 /** The host or the package a file is of; none for a file of the app. */
 const sourceOf = (path: string) =>
-  sources.find(([file]) => file.test(path))?.[1] ??
+  sources.find(({ file }) => file.test(path))?.word ??
   (isCoreFile(path) ? "@tinkered/core" : packageOf(path)?.replace("@types/", ""));
 
 /** What the language gives that is not the same on each call. */
-const changing = new Set(["Date.now", "Math.random"]);
+const changing = new Set(["Date.now", "Math.random", "Temporal.Now"]);
 
 /** What a host gives that only makes a value from its arguments. */
 const values = new Set([
@@ -100,24 +110,33 @@ function wordOf(name: Identifier) {
     : name.text;
 }
 
-/** `new Date()` and `Date()` read the clock; `new Date(at)` makes a value. */
+/**
+ * `new Date()` and `Date()` read the clock; `new Date(at)`, `Date.parse(text)` and
+ * `at instanceof Date` do not. Any other use may: `const { now } = Date`.
+ */
 function readsClock(name: Identifier) {
   const { parent } = name;
   if (name.text !== "Date") return false;
   if (isNewExpression(parent)) return !parent.arguments?.length;
-  return isCallExpression(parent) && parent.expression === name;
+  return !isPropertyAccessExpression(parent) && !isBinaryExpression(parent);
 }
 
 const isWithin = (node: Node, body: Node) =>
   node.getSourceFile() === body.getSourceFile() && node.pos >= body.pos && node.end <= body.end;
 
-/** A function the app writes outside an operation: a guard, or a helper. */
-function helperOf(node: Node | undefined) {
-  if (!node) return undefined;
-  const written =
-    isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node);
-  return written ? node : undefined;
-}
+/** The forms of code the app writes outside an operation: a guard, a helper, a getter, a class. */
+const written = [
+  isFunctionDeclaration,
+  isArrowFunction,
+  isFunctionExpression,
+  isMethodDeclaration,
+  isGetAccessorDeclaration,
+  isClassDeclaration,
+  isClassExpression,
+];
+
+const helperOf = (node: Node | undefined) =>
+  node && written.some((is) => is(node)) ? node : undefined;
 
 /**
  * What a host's member is a part of: `HTMLElement` for `focus`, `URL` for `createObjectURL` of
@@ -133,7 +152,7 @@ function ownerOf(member: Node | undefined): string | undefined {
   return named ? parent.name?.getText() : ownerOf(parent);
 }
 
-/** Whether a declaration is a `let` or a `var` at the top of a module: state of the module. */
+/** Whether a declaration is a `let` or a `var`, outside the code that uses it: state. */
 const isLoose = (node: Node | undefined) =>
   node !== undefined && isVariableDeclaration(node) && !(node.parent.flags & NodeFlags.Const);
 
@@ -141,8 +160,16 @@ const isLoose = (node: Node | undefined) =>
 const valueIn = (node: Node | undefined) =>
   node && (isPropertyAssignment(node) || isVariableDeclaration(node)) ? node.initializer : node;
 
+/** State of a module, or of a function that made the value. */
+const state = "state";
+
 /** What a call names, when the code cannot say which function it is: one handed in. */
-const given = "given";
+const handedIn = "given";
+
+/** Whether a member is called, or made with `new`. */
+const isCalled = (access: PropertyAccessExpression) =>
+  (isCallExpression(access.parent) || isNewExpression(access.parent)) &&
+  access.parent.expression === access;
 
 /**
  * Reads one `run` for what it takes from outside. The app's own plain functions are read too, in
@@ -150,12 +177,15 @@ const given = "given";
  */
 class Needs {
   found = new Set<string>();
+  /** The code read so far: the `run`, then each helper it reaches. */
+  readonly read = new Set<Node>();
   private checker: Typed.Checker;
-  private read = new Set<Node>();
+  private held: HeldState;
   private tools = new Set<string>();
 
-  constructor(checker: Typed.Checker) {
+  constructor(checker: Typed.Checker, held: HeldState) {
     this.checker = checker;
+    this.held = held;
   }
 
   /** The tools a `run` takes from its second parameter, past its input. */
@@ -185,9 +215,12 @@ class Needs {
 
   private at(node: Node, body: Node) {
     if (isAwaitExpression(node)) this.found.add("await");
-    if (isCallExpression(node) && isIdentifier(node.expression)) this.called(node.expression);
+    if (isTaggedTemplateExpression(node)) this.called(node.tag);
     if (isPropertyAccessExpression(node)) this.member(node);
     if (isIdentifier(node) && isUse(node)) this.name(node, body);
+    if (isCallExpression(node) || isNewExpression(node)) {
+      this.called(node.expression, node.arguments);
+    }
   }
 
   /** The declaration of a name or a member, and where it comes from. */
@@ -196,26 +229,55 @@ class Needs {
     return declared && { declared, source: sourceOf(declared.path) };
   }
 
-  /** A call of a function handed in: a tag's value, a part of the input, a `const` a call made. */
-  private called(callee: Identifier) {
-    const from = this.origin(callee);
-    if (!from || from.source || this.tools.has(callee.text)) return;
-    const node = from.declared.resolve();
-    const known = node && (isFunctionDeclaration(node) || helperOf(valueIn(node)));
-    if (!known) this.found.add(given);
+  /**
+   * A call the code cannot follow: a function handed in (a tag's value, a part of the input, a
+   * `const` a call made), or one picked at run time, as `table[input]()`. An argument that is such
+   * a function counts too: `texts.map(say)`. A call of an `import(…)` runs its package.
+   */
+  private called(callee: Expression, given: readonly Expression[] = []) {
+    if (callee.kind === SyntaxKind.ImportKeyword) return this.imported(given[0]);
+    if (isIdentifier(callee)) this.handed(callee);
+    else if (!this.canFollow(callee)) this.found.add(handedIn);
+    for (const each of given.filter(isIdentifier)) if (this.isFunction(each)) this.handed(each);
   }
 
-  /** A member of a value: what the language or a plain value has is free, the rest is a need. */
+  /** A callee the reader has. `db.transaction(() => …)()` gives back the function it was given. */
+  private canFollow(callee: Expression) {
+    if (isFollowed(callee)) return true;
+    if (!isCallExpression(callee) || !isPropertyAccessExpression(callee.expression)) return false;
+    return this.origin(callee.expression.name)?.source === "bun:sqlite";
+  }
+
+  private isFunction(name: Identifier) {
+    return this.checker.getTypeAtLocation(name).getCallSignatures().length > 0;
+  }
+
+  private handed(name: Identifier) {
+    const from = this.origin(name);
+    if (!from || from.source || this.tools.has(name.text)) return;
+    if (!helperOf(valueIn(from.declared.resolve()))) this.found.add(handedIn);
+  }
+
+  private imported(from: Expression | undefined) {
+    const name = from && isStringLiteralLike(from) ? from.text : undefined;
+    if (name === undefined) this.found.add(handedIn);
+    else if (!/^[.@~]\//.test(name)) this.found.add(name.startsWith("node:") ? "node" : name);
+  }
+
+  /**
+   * A member of a value: what the language or a plain value has is free, the rest is a need. A
+   * method that hands on the database is not read: what is done with it is in `tables{}`.
+   */
   private member(access: PropertyAccessExpression) {
     const from = this.origin(access.name);
     if (!from) return;
     const { declared, source } = from;
     if (source) return this.outside(source, declared, access.name.text);
 
-    const called = isCallExpression(access.parent) && access.parent.expression === access;
-    // A method that hands on the database: what is done with it is in `tables{}`.
-    if (called && !isDatabase(this.checker, access.parent)) {
-      this.body(valueIn(declared.resolve()), given);
+    const node = valueIn(declared.resolve());
+    if (node && isGetAccessorDeclaration(node)) this.code(node);
+    else if (isCalled(access) && !isDatabase(this.checker, access.parent)) {
+      this.body(node, handedIn);
     }
   }
 
@@ -229,23 +291,35 @@ class Needs {
 
   /** The code of an app function, read in place; `other` for a value that is none. */
   private body(value: Node | undefined, other: string | undefined) {
-    const code = value && (isMethodDeclaration(value) ? value : helperOf(value))?.body;
+    const code = helperOf(value);
     if (code) this.code(code);
     else if (other) this.found.add(other);
   }
 
-  private name(name: Identifier, body: Node) {
-    const word = wordOf(name);
-    if (readsClock(name)) this.found.add("Date.now");
-    if (changing.has(word)) this.found.add(word);
+  /** Whether a declaration is in code this run makes anew: its state is the run's own. */
+  private isOwn(node: Node, body: Node) {
+    return isWithin(node, body) || [...this.read].some((each) => isWithin(node, each));
+  }
 
+  private name(name: Identifier, body: Node) {
+    this.word(name);
     const from = this.origin(name);
     if (!from) return;
     const { declared, source } = from;
     if (source) return this.outside(source, declared, name.text);
+
     const node = declared.resolve();
-    if (!node || isWithin(node, body)) return;
-    this.body(valueIn(node), isLoose(node) ? "state" : undefined);
+    if (!node || this.isOwn(node, body)) return;
+    this.body(valueIn(node), undefined);
+    if (isLoose(node) || isHolder(name, node, this.held)) this.found.add(state);
+  }
+
+  /** What the language's own names give that is not the same on each call. */
+  private word(name: Identifier) {
+    const word = wordOf(name);
+    if (readsClock(name)) this.found.add("Date.now");
+    if (changing.has(word)) this.found.add(word);
+    if (name.text === "globalThis") this.found.add(state);
   }
 }
 
@@ -253,15 +327,16 @@ class Needs {
  * What a `run` takes from outside its deps and its input: a tool of its second parameter
  * (`clock`, `raise`), a wait, or something of the host or a package. With no `reads{}`,
  * `writes{}` or `uses{}`, and calls that are the same, an operation that needs nothing gives the
- * same answer for the same input.
+ * same answer for the same input. `helpers` is the code it reads: its own, and each plain function
+ * it reaches.
  */
-export function needsOf(checker: Typed.Checker, { run }: Exits.Operation) {
+export function needsOf(checker: Typed.Checker, { run }: Exits.Operation, held: HeldState) {
   const fn = functionOf(run);
-  if (!fn?.body) return new Set([unseen]);
+  if (!fn?.body) return { needs: [unseen], helpers: [] };
 
-  const needs = new Needs(checker);
+  const needs = new Needs(checker, held);
   needs.takes(fn.parameters[1]);
   if (fn.modifiers?.some(({ kind }) => kind === SyntaxKind.AsyncKeyword)) needs.found.add("await");
-  needs.code(fn.body);
-  return needs.found;
+  needs.code(fn);
+  return { needs: [...needs.found], helpers: [...needs.read] };
 }

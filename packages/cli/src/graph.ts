@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { configOf } from "./config";
 import { readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { capsuleRowsIn } from "./graph/capsules";
@@ -15,6 +16,7 @@ import {
   sorted,
   unseen,
 } from "./graph/file";
+import { HeldState } from "./graph/held-state";
 import { hookRowsIn } from "./graph/hooks";
 import { needsOf } from "./graph/needs";
 import { factsOf, faultsIn } from "./graph/reader";
@@ -22,7 +24,7 @@ import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
 import { serveRowsIn } from "./graph/serves";
 import { straysIn } from "./graph/strays";
-import { hasKeys, readText, tableFacts, tablesOf } from "./graph/tables";
+import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./graph/tables";
 import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
 import { usesOf } from "./graph/uses";
@@ -102,6 +104,7 @@ export declare namespace Graph {
     outside: Row[];
     strays: Row[];
     schema: Schema.Own;
+    pure: ReadonlySet<string>;
     found: Tools.Found[];
   };
 }
@@ -136,12 +139,14 @@ export function graphOf(typed: Typed.App): Graph.Of {
       outside: [],
       strays: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
+      pure: new Set(),
       found: [],
     };
   }
 
   const bound = boundTags(app.checker, app.files);
-  const read = app.operations.map((operation) => opLineOf(app.checker, operation, bound));
+  const held = new HeldState(app.files.map(({ source }) => source));
+  const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
   const ops = read.map(({ line }) => weighed(line, trees, scales));
@@ -167,6 +172,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
     outside: outsideRowsOf(typed),
     strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
     schema: schemaOf(root),
+    pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
     found,
   };
 }
@@ -179,15 +185,24 @@ const servedBy = (serves: readonly Graph.Row[]) =>
   }));
 
 /** One op's line, before its weight, and its own tree. */
-function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: ReadonlySet<string>) {
+function opLineOf(
+  checker: Typed.Checker,
+  operation: Exits.Operation,
+  { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
+) {
   const { facts, tree } = factsOf(checker, operation);
   const { path, line, end, label, name, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
   const uses = sorted(usesOf(checker, operation));
-  const needs = sorted([...needsOf(checker, operation), ...tagNeeds(checker, operation, bound)]);
-  const steps = tablesOf(checker, operation);
+  const own = needsOf(checker, operation, held);
+  const steps = tablesOf(checker, operation, own.helpers);
+  const needs = sorted([
+    ...own.needs,
+    ...sqlNeeds(checker, steps),
+    ...tagNeeds(checker, operation, bound),
+  ]);
   const tables = sorted(tableFacts(steps));
 
   const parts = [

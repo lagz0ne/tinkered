@@ -26,6 +26,8 @@ import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
 import { functionOf } from "./reader";
+import { changesIn, nameOf, touchesOf } from "./sql";
+import type { Sql } from "./sql";
 import { keyText } from "./units";
 
 export declare namespace Tables {
@@ -35,12 +37,7 @@ export declare namespace Tables {
    * does not say. `at` is the call that gives the statement: its guard, its lock and its
    * transaction are read from there.
    */
-  type Step = {
-    verb: "read" | "put" | "set" | "drop";
-    table: string;
-    columns: string[];
-    at: Node;
-  };
+  type Step = Sql.Touch & { at: Node };
 }
 
 /**
@@ -86,32 +83,6 @@ function sqlTexts(checker: Typed.Checker, node: Expression | undefined) {
   return texts.every((each) => each !== undefined) ? texts : undefined;
 }
 
-/** A name as the graph spells it: SQL reads `Task` and `task` as one table. */
-const nameOf = (word = "") => word.replaceAll(/["'`[\]]/g, "").toLowerCase();
-
-/** Each table a pattern names in the text, but for one a `with` names. */
-function named(sql: string, pattern: RegExp, but: ReadonlySet<string>) {
-  const names = [...sql.matchAll(pattern)].map(([, name]) => nameOf(name));
-  return [...new Set(names)].filter((name) => name && !but.has(name));
-}
-
-/** SQL with a `~` for all that is in brackets: a nested query has words of its own. */
-function outer(sql: string): string {
-  const next = sql.replaceAll(/\([^()]*\)/g, "~");
-  return next === sql ? sql : outer(next);
-}
-
-/**
- * The columns an `update … set` writes: the names left of each `=` before its `where`. None, so
- * the whole table, when one side is a list of columns: `set (a, b) = (…)`.
- */
-function columnsOf(sql: string) {
-  const text = outer(sql);
-  if (/(?:\bset|,)\s*~\s*=/i.test(text)) return [];
-  const [, list = ""] = /\bset\s+([\s\S]*?)(?:\swhere\s|\sreturning\s|$)/i.exec(text) ?? [];
-  return [...list.matchAll(/(?:^|,)\s*(["'`\w?]+)\s*=/g)].map(([, name]) => nameOf(name));
-}
-
 /** The statement a text with a gap is, as far as its written words say: a `select`, or unknown. */
 const isSelect = (sql: string) =>
   /^\s*(?:select|with)\b/i.test(sql) && !/\b(?:insert|update|delete|replace)\b/i.test(sql);
@@ -125,29 +96,7 @@ function stepsIn(sql: string, at: Node): Tables.Step[] {
     const rest = stepsIn(sql.replaceAll(gap, " "), at);
     return [...rest, ...(isSelect(sql) ? [anyRead(at)] : unread(at))];
   }
-  const within = new Set(
-    [...sql.matchAll(/(?:\bwith|,)\s+(?:recursive\s+)?(\w+)\s+as\s*\(/gi)].map(([, n]) =>
-      nameOf(n),
-    ),
-  );
-  const step = (verb: Tables.Step["verb"], table: string, columns: string[] = []) => ({
-    verb,
-    table,
-    columns,
-    at,
-  });
-  const from = sql.replaceAll(/\bdelete\s+from\s+["'`\w?]+/gi, "");
-
-  return [
-    ...named(from, /\b(?:from|join)\s+(["'`\w?]+)/gi, within).map((table) => step("read", table)),
-    ...named(sql, /\b(?:insert(?:\s+or\s+\w+)?|replace)\s+into\s+(["'`\w?]+)/gi, within).map(
-      (table) => step("put", table),
-    ),
-    ...named(sql, /^\s*update\s+(?:or\s+\w+\s+)?(["'`\w?]+)/gi, within).map((table) =>
-      step("set", table, columnsOf(sql)),
-    ),
-    ...named(sql, /\bdelete\s+from\s+(["'`\w?]+)/gi, within).map((table) => step("drop", table)),
-  ];
+  return touchesOf(sql).map((touch) => ({ ...touch, at }));
 }
 
 /** The type of a database's own value: Bun's `Database`, or what drizzle makes of one. */
@@ -213,7 +162,7 @@ const isTableRead = (method: string) => /^(?:from|\$count|\w+Join(?:Lateral)?)$/
 /** Drizzle's relational queries: the tables come from its relations, which the graph has not. */
 const relational = new Set(["findMany", "findFirst"]);
 
-const drizzleWrites = new Map<string, Tables.Step["verb"]>([
+const drizzleWrites = new Map<string, Sql.Verb>([
   ["insert", "put"],
   ["update", "set"],
   ["delete", "drop"],
@@ -225,11 +174,30 @@ function madeWith(checker: Typed.Checker, node: Node) {
   return made && isVariableDeclaration(made) ? made.initializer : undefined;
 }
 
-/** The name a drizzle table is made with: `sqliteTable("task", …)`. */
+/** The call that makes the drizzle value a node names, or is. */
+function makerOf(checker: Typed.Checker, node: Node) {
+  if (isCallExpression(node)) return node;
+  const made = madeWith(checker, isPropertyAccessExpression(node) ? node.name : node);
+  return made && isCallExpression(made) ? made : undefined;
+}
+
+/** The name of what a call calls: `as` for `db.select().from(task).as("recent")`. */
+const calleeName = ({ expression }: CallExpression) =>
+  (isPropertyAccessExpression(expression) ? expression.name : expression).getText();
+
+/** A query with a name of its own, `.as("recent")`: its tables are read where it is written. */
+function isNamedQuery(checker: Typed.Checker, node: Node | undefined) {
+  const made = node && makerOf(checker, node);
+  return made !== undefined && calleeName(made) === "as";
+}
+
+/** The name a drizzle table is made with: `sqliteTable("task", …)`. An alias is its table. */
 function tableAt(checker: Typed.Checker, node: Expression | undefined) {
-  if (!node) return unseen;
-  const value = madeWith(checker, isPropertyAccessExpression(node) ? node.name : node);
-  const [name] = value && isCallExpression(value) ? value.arguments : [];
+  const made = node && makerOf(checker, node);
+  if (!made || calleeName(made) === "as") return unseen;
+
+  const [name] = made.arguments;
+  if (calleeName(made) === "alias") return tableAt(checker, name);
   return name && isStringLiteralLike(name) ? nameOf(name.text) : unseen;
 }
 
@@ -247,6 +215,7 @@ function drizzleStep(checker: Typed.Checker, call: CallExpression, method: strin
   const [first] = call.arguments;
   if (relational.has(method)) return [anyRead(call)];
   if (isTableRead(method)) {
+    if (isNamedQuery(checker, first)) return [];
     return [{ verb: "read", table: tableAt(checker, first), columns: [], at: call }];
   }
 
@@ -306,7 +275,10 @@ export function stepsAt(checker: Typed.Checker, node: Node): Tables.Step[] {
   return isCallExpression(node) ? callSteps(checker, node) : [];
 }
 
-/** What one call does to tables, by the package that declares its method. */
+/**
+ * What one call does to tables, by the package that declares its method. `sql.raw(text)` takes its
+ * text as a value.
+ */
 function callSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
   if (!isPropertyAccessExpression(call.expression)) return [];
   const { name } = call.expression;
@@ -315,23 +287,47 @@ function callSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] 
 
   if (takesSql(declared, name.text)) return textSteps(checker, call);
   if (packageOf(declared.path) !== "drizzle-orm") return [];
-  // `sql.raw(text)`: the text is a value here.
   return name.text === "raw" ? textSteps(checker, call) : drizzleStep(checker, call, name.text);
 }
 
-/** What an operation's own `run` does to tables, in source order, a callback's code too. */
-export function tablesOf(checker: Typed.Checker, { run }: Exits.Operation): Tables.Step[] {
+/**
+ * What an operation's `run` does to tables, in source order, a callback's code too. Then what the
+ * app's plain functions it calls do: `helpers` are their bodies (`needsOf`).
+ */
+export function tablesOf(
+  checker: Typed.Checker,
+  { run }: Exits.Operation,
+  helpers: Iterable<Node> = [],
+): Tables.Step[] {
   const body = functionOf(run)?.body;
   if (!body) return unread(run);
 
+  const seen = new Set<Node>();
   const steps: Tables.Step[] = [];
   const visit = (node: Node) => {
+    if (seen.has(node)) return;
+    seen.add(node);
     node.forEachChild(visit);
     steps.push(...stepsAt(checker, node));
   };
-  visit(body);
+
+  for (const code of [body, ...helpers]) visit(code);
   return steps;
 }
+
+/** What the SQL of these steps reads beside tables: `sql.now` for the clock, `sql.random`. */
+export const sqlNeeds = (checker: Typed.Checker, steps: readonly Tables.Step[]) =>
+  [...new Set(steps.map(({ at }) => at))].flatMap((at) => {
+    if (isTaggedTemplateExpression(at)) {
+      const { template } = at;
+      const sql = isTemplateExpression(template)
+        ? withHoles(template, () => ` ${unseen} `)
+        : template.text;
+      return changesIn(sql);
+    }
+    const texts = isCallExpression(at) ? sqlTexts(checker, at.arguments[0]) : undefined;
+    return texts?.flatMap(changesIn) ?? [];
+  });
 
 /**
  * The SQL an operation reads with, as one text; none when a read is not whole in the code, or

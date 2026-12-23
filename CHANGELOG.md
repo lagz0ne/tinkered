@@ -54,6 +54,10 @@ They move to one version together.
     that only reads keeps its answer until a
     table it reads is written. Only for a
     database that one process writes.
+  - An answer that ran a package is kept only
+    when `graph.pure` in `tinker.json` names the
+    package with a reason: a package may send or
+    write, and the graph does not read it.
   - An app without the file runs as before.
 - A keyed cell has `setMany(members)`: many
   members in one write, with one copy of the

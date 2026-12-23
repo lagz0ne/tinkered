@@ -7,23 +7,28 @@ type Work = Pick<Graph.Line, "calls" | "writes" | "needs" | "tables">;
 
 type Works = ReadonlyMap<string, Work>;
 
-/** A need that can change the answer for one input: the time, the page, a value handed in. */
+/** A need that can change the answer for one input: the time, the host, a value handed in. */
 const changing = new Set([
   "Date.now",
   "Math.random",
+  "Temporal.Now",
+  "bun",
   "clock",
-  "fetch",
+  "defer",
   "given",
   "node",
+  "obs",
   "page",
   "random",
   "signal",
+  "sql.now",
+  "sql.random",
   "state",
   unseen,
 ]);
 
 /** A need that costs little by itself. */
-const cheap = new Set(["await", "bun", "log", "raise"]);
+const cheap = new Set(["await", "log", "raise"]);
 
 const isRead = (fact: string) => fact.startsWith("read:");
 
@@ -34,13 +39,13 @@ export function reachOf(works: Works, start: string) {
   return reached;
 }
 
-/** An operation the graph has whole, that writes nothing, and needs nothing that changes. */
+/**
+ * An operation the graph has whole, that writes nothing the graph sees, and needs nothing that
+ * changes. A package it runs may still write: `needs{}` names it.
+ */
 export function isSteady(work: Work | undefined) {
   if (!work || work.writes.length || !work.tables.every(isRead)) return false;
-  return !work.needs.some(
-    (need) =>
-      changing.has(need) || need.startsWith("tag:") || (need === "bun" && !work.tables.length),
-  );
+  return !work.needs.some((need) => changing.has(need) || need.startsWith("tag:"));
 }
 
 /** A read of a table, or the work of a package: worth doing once. */
