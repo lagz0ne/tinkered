@@ -144,8 +144,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first". After round one Duke said "it can go way faster than this. Use more advanced techniques". Round two, in the cloud container, middle of three or four rounds turn by turn (format 4, after round one, now): acountee 4.0, 5.9, 5.0 s; omarchy-mail 3.9, 6.0, 5.2 s; Hedl 9.1, 14.4, 13.3 s.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: Duke picks. It lands with format 5 as it is, or the facts of each file are kept between runs first. A first run has no large part left: 60% is the engine's type check. After an edit only 8 of 167 files (acountee) or 11 of 355 (Hedl) can change, so kept facts take the engine from 3.0 to 0.8 s and from 7 to 1.5 s.
-  Verify: 0 lines differ in the graphs of the three apps; 597 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
+  `tinker check` now runs the types, the lint and the graph at the same time (ADR 0190 decision 8): before the tests acountee 12.0 to 8.5 s, omarchy-mail 12.3 to 9.5 s, Hedl 22.3 to 17.5 s, format 5 included.
+  Next: Duke picks. It lands with format 5 as it is, or the facts of each file are kept between runs first. A first run has no large part left: 60% is the engine's type check. After an edit only 8 of 167 files (acountee) or 11 of 355 (Hedl) can change, but the state lines still read the whole app: a trial without the other operations gives 3.3 and 7.6 s.
+  Verify: 0 lines differ in the graphs of the three apps; 598 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").

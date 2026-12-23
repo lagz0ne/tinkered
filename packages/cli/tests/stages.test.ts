@@ -460,11 +460,36 @@ test("a tool that cannot start stops the run with exit 2 and the reason", () => 
   mkdirSync(join(folder, "node_modules/.bin"), { recursive: true });
   writeFileSync(join(folder, "node_modules/.bin/tsc"), "not a program\n");
   chmodSync(join(folder, "node_modules/.bin/tsc"), 0o644);
+  writeFileSync(join(folder, "node_modules/.bin/vp"), "not a program\n");
 
   const result = main(["check", folder], "/");
 
   expect(result.code).toBe(2);
   expect(result.err).toMatch(/^tinker check: tsc failed and named no file:\n.*EACCES/);
+});
+
+/** A tool that ends only once the other one has started, and then says it found nothing. */
+const meets = (own: string, other: string) => [
+  `#!/bin/sh`,
+  `if [ "$2" = "--print-config" ]; then printf '{\\n}\\n'; exit; fi`,
+  `touch ${own}`,
+  `for turn in $(seq 200); do [ -e ${other} ] && break; sleep 0.05; done`,
+  `[ -e ${other} ] && echo '{ "diagnostics": [] }'`,
+];
+
+test("the types and the lint are checked at the same time", { timeout: 60_000 }, () => {
+  const files = {
+    "src/a.ts": [`export const one = 1;`],
+    "node_modules/.bin/tsc": meets("types.started", "lint.started"),
+    "node_modules/.bin/vp": meets("lint.started", "types.started"),
+  };
+  const folder = appOf(files, false);
+  for (const tool of ["tsc", "vp"]) chmodSync(join(folder, "node_modules/.bin", tool), 0o755);
+
+  const { out, err } = main(["check", folder], "/");
+
+  expect(err).toBe("");
+  expect(out).toContain("ran: tsc, lint, rules (1 files)");
 });
 
 test(

@@ -27,6 +27,12 @@ They move to one version together.
   diff, and commit it. The new lines take time:
   the graph of an app of 383 operations goes
   from 4.0 to 5.0 s.
+- `tinker check` runs the types, the lint and the
+  graph at the same time (ADR 0190). Before the
+  tests, an app of 383 operations takes 8.5 s,
+  and took 12.0 s. With `"incremental": true` in
+  the app's tsconfig, a run where little changed
+  takes 6.3 s.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place

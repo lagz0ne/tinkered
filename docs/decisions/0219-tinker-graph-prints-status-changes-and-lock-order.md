@@ -372,8 +372,14 @@ Measured on 2026-12-23, on each app's main:
   can change: 8 of 167 in acountee and 11 of 355
   in Hedl, the middle of 12 random edits. The
   engine then needs 0.8 s in place of 3.0, and
-  1.5 s in place of 7. The rest must be kept
-  between runs. That is not built.
+  1.5 s in place of 7. A trial that skips the
+  operations of all other files takes 3.3 s in
+  acountee and 7.6 s in Hedl: the state lines
+  still read the whole app, so their reader must
+  keep facts per file too. That is not built.
+- **`tinker check` hides the added time**: it now
+  reads the graph while `tsc` and the lint run
+  (ADR 0190 decision 8).
 - **A lost guard** (`inArray(pr.status,
   input.from)` out of `approvals.transition`):
   four `where` lines become four `any` lines.

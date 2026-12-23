@@ -97,6 +97,8 @@ which cannot run under Bun (ADR 0190).
 4. **budget:** the start code of the page, and
    of each listed cmd, must fit its limit.
 
+- The types, the lint and the graph run at the
+  same time. The report keeps the order above.
 - Only the first stage that fails prints.
 - At most 5 findings print.
 - One fault prints once.
@@ -121,6 +123,23 @@ Only this says the work is done:
 ran: tsc, lint, rules (66 files)
 tinker check: OK
 ```
+
+To make the check faster:
+
+- Let `tsc` keep what it knows of each file. Its
+  next run checks only what changed. Set this in
+  the app's `tsconfig.json`, as Vite's own
+  template does:
+
+  ```json
+  "incremental": true,
+  "tsBuildInfoFile":
+    "./node_modules/.tmp/app.tsbuildinfo"
+  ```
+
+- Use the Rust engine for the types, the lint and
+  the graph: add `tsrs`, and set
+  `"types": "tsrs"` in `tinker.json`.
 
 `--json` prints the same report as data:
 `kind` is `ok` or `failed`.
