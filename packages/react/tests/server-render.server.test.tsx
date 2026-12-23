@@ -13,19 +13,17 @@ import { ScopeProvider, useData, useResource, useRun, type UseData } from "@/ind
 
 import { deferred } from "./support/deferred";
 
-/** Collect garbage, and wait until the runtime has told its finalizers. */
-async function collect(): Promise<void> {
-  setFlagsFromString("--expose_gc");
-  let told = false;
-  const registry = new FinalizationRegistry<undefined>(() => (told = true));
-  registry.register({}, undefined);
+/** Bun has no `--expose-gc`; its own `Bun.gc(true)` runs a full collection. */
+const bun = (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun;
+if (!bun) setFlagsFromString("--expose-gc");
+const gc: () => void = bun ? () => bun.gc(true) : runInNewContext("gc");
 
-  await expect
-    .poll(() => {
-      runInNewContext("gc")();
-      return told;
-    })
-    .toBe(true);
+/** Force collection a few times. Each yield ends the job, so pending finalizers run. */
+async function collect(): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    gc();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 function Raw({ cell }: { cell: Data.Cell<{ s: string }> }): ReactNode {
