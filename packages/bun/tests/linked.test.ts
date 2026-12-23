@@ -68,7 +68,10 @@ const { hook } = transport;
 type Way = "full" | "linked";
 const ways: Way[] = ["full", "linked"];
 
-const linkedAs = (way: Way) => ({ routes: way === "full" ? [] : Object.keys(implement) });
+/** `gone` is an address the list names and no service has. */
+const linkedAs = (way: Way) => ({
+  routes: way === "full" ? [] : ["gone", ...Object.keys(implement)],
+});
 
 const closers: Array<() => unknown> = [];
 
@@ -158,6 +161,7 @@ const calls: Asked[] = [
   { a: "who", t: "null", m: { execution: "run-8" } },
   { a: "hooked", t: ada },
   { a: "nope", t: ada },
+  { a: "gone", t: ada },
 ];
 
 const steps = ["http.serve", "ws.serve", "rpc.answer", "rpc call invalid"];
@@ -456,4 +460,157 @@ test("a linked call after the scope closed answers 503, as the full path does", 
   };
 
   expect(await Promise.all(ways.map(statusOf))).toEqual([503, 503]);
+});
+
+test("a linked message after the scope closed answers 503", async () => {
+  const answerOf = async (way: Way) => {
+    const socket = wsServer.server({ path: "/rpc", services: [api as never] });
+    const scope = await createScope({
+      capsules: [shortcuts(linkedAs(way)), api({ implement }), socket],
+    }).ready;
+    const door = scope.resolve(socket);
+    const bun = Bun.serve({
+      port: 0,
+      websocket: door.websocket as never,
+      fetch: (r, b) => door.upgrade(r, scope, b as never) ?? undefined,
+    });
+    closers.push(() => bun.stop(true));
+
+    const tab = new WebSocket(`ws://localhost:${bun.port}/rpc`);
+    await new Promise((r) => (tab.onopen = r));
+    const answer = new Promise((r) => (tab.onmessage = (e) => r(JSON.parse(String(e.data)))));
+    await scope.close();
+    tab.send(JSON.stringify([{ i: 1, ...calls[0] }]));
+    return answer;
+  };
+
+  expect(await Promise.all(ways.map(answerOf))).toEqual([[{ i: 1, e: 503 }], [{ i: 1, e: 503 }]]);
+});
+
+test("a closed scope the operation itself asks is its failure, not a 503", async () => {
+  const other = createScope();
+  await other.close();
+  const asks = operation({
+    label: "greet.asks",
+    input: api.greet.input,
+    run: async (_, { input }) => other.run(implement.greet, { input }),
+  });
+  const answerOf = async (way: Way) => {
+    const web = httpServer.server({ path: "/rpc", services: [api as never] });
+    const scope = await createScope({
+      capsules: [
+        shortcuts(linkedAs(way)),
+        serve({ port: 0, handlers: [web] }),
+        api({ implement: { ...implement, greet: asks } }),
+        web,
+      ],
+    }).ready;
+    closers.push(() => scope.close());
+    const { host } = scope.resolve(serve.url).get()!;
+    return post(host, calls[0]!);
+  };
+
+  const full = await answerOf("full");
+  expect(full).toMatchObject({ status: 200, text: '{"ok":false,"kind":"failed","payload":{}}' });
+  expect(await answerOf("linked")).toEqual(full);
+});
+
+test("the text of a kept answer is made once", async () => {
+  let checked = 0;
+  const lists = rpc({
+    list: {
+      input: z.null(),
+      output: z.array(z.number()).refine(() => ++checked > 0),
+    },
+  });
+  const list = operation({ label: "list.here", input: z.null(), run: () => [1, 2] });
+  const web = httpServer.server({ path: "/rpc", services: [lists] });
+  const scope = await createScope({
+    capsules: [
+      shortcuts({ routes: ["list"], keeps: [[list]] }),
+      serve({ port: 0, handlers: [web] }),
+      lists({ implement: { list } }),
+      web,
+    ],
+  }).ready;
+  closers.push(() => scope.close());
+
+  const { host } = scope.resolve(serve.url).get()!;
+  for (let i = 0; i < 3; i++) {
+    expect(await post(host, { a: "list", t: "null" })).toMatchObject({
+      text: '{"ok":true,"value":[1,2]}',
+    });
+  }
+  expect(checked).toBe(1);
+});
+
+test("a POST to an address with no Content-Length, or past a small cap, is counted: 413", async () => {
+  const web = httpServer.server({ path: "/rpc", services: [api as never], maxBody: 64 });
+  const scope = await createScope({
+    capsules: [
+      shortcuts(linkedAs("linked")),
+      serve({ port: 0, handlers: [web] }),
+      api({ implement }),
+      web,
+    ],
+  }).ready;
+  closers.push(() => scope.close());
+
+  const { host } = scope.resolve(serve.url).get()!;
+  const long = JSON.stringify({ name: "a".repeat(80) });
+  const chunked = new ReadableStream({
+    start(out) {
+      out.enqueue(new TextEncoder().encode(long));
+      out.close();
+    },
+  });
+  const statusOf = async (body: BodyInit) => {
+    const init = { method: "POST", body, headers: { "x-meta": "{}" }, duplex: "half" };
+    return (await fetch(`http://${host}/rpc/greet`, init)).status;
+  };
+  expect([await statusOf(ada), await statusOf(long), await statusOf(chunked)]).toEqual([
+    200, 413, 413,
+  ]);
+});
+
+test("an address Bun would read as a pattern takes no other address's call", async () => {
+  const contract = { input: named, output: text };
+  const odd = rpc({ ":any": contract, "*": contract, "all/*": contract });
+  const web = httpServer.server({ path: "/rpc", services: [odd] });
+  const { greet } = implement;
+  const scope = await createScope({
+    capsules: [
+      serve({ port: 0, handlers: [web] }),
+      odd({ implement: { ":any": greet, "*": greet, "all/*": greet } }),
+      web,
+    ],
+  }).ready;
+  closers.push(() => scope.close());
+
+  const { host } = scope.resolve(serve.url).get()!;
+  const statuses = [];
+  for (const a of [":any", "all/*", "nope", "nope/more", "all/more"]) {
+    statuses.push((await post(host, { a, t: ada })).status);
+  }
+  expect(statuses).toEqual([200, 200, 404, 404, 404]);
+});
+
+test("a handler in front of the rpc handler still sees each POST first", async () => {
+  const front = capsule({
+    label: "front",
+    hooks: {
+      async start({ next }) {
+        await next();
+        return { fetch: () => new Response("front") };
+      },
+    },
+  });
+  const web = httpServer.server({ path: "/rpc", services: [api as never] });
+  const scope = await createScope({
+    capsules: [serve({ port: 0, handlers: [front, web] }), api({ implement }), front, web],
+  }).ready;
+  closers.push(() => scope.close());
+
+  const { host } = scope.resolve(serve.url).get()!;
+  expect((await post(host, calls[0]!)).text).toBe("front");
 });

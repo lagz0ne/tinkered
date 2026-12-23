@@ -414,6 +414,16 @@ test("a handler takes a body up to its own maxBody, and gets 413 past it", async
   ]).toEqual([String(3 << 20), "413"]);
 });
 
+test("a body too large to skip the count, that no handler takes, is a 404", async () => {
+  const passes = handler({ answer: () => undefined });
+  const app = await createScope({
+    capsules: [serve({ port: 0, handlers: [passes] }), passes],
+  }).ready;
+  closers.push(() => app.close());
+
+  expect(await post(app.resolve(serve.url).get()!, "/api/x", new Uint8Array(70_000))).toBe("404");
+});
+
 test("a handler with no maxBody takes 1 MiB; past it, 413, even beside a 16 MiB bytes key", async () => {
   const at = await besideBigKey();
 

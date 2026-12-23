@@ -5,7 +5,7 @@ import { afterAll, expect, test } from "vitest";
 import { z } from "zod";
 
 import { ws } from "@/client";
-import { ws as wsServer } from "@/index";
+import { http as httpServer, ws as wsServer } from "@/index";
 
 const { hook } = transport;
 
@@ -335,6 +335,19 @@ test("a bytes key sent as socket text has no bytes: it is invalid", async () => 
 
 test("the host's body cap is the largest bytes key", () => {
   expect(door.maxBody).toBe(1024);
+});
+
+test("beside an HTTP server the socket takes its own path and its bytes keys, and no more", async () => {
+  const web = httpServer.server({ path: "/rpc", services: [api] });
+  const beside = wsServer.server({ server: web });
+  const implement = { "file.put": put, plain, "file.read": read };
+  const scope = await createScope({ capsules: [api({ implement }), web, beside] }).ready;
+  const { takes } = scope.resolve(beside);
+
+  const paths = ["/rpc", "/rpc/file.put", "/rpc/plain", "/other/file.put", "/other"];
+  expect(paths.map((path) => takes(path))).toEqual([true, true, false, false, false]);
+  expect(paths.map((path) => door.takes(path))).toEqual([true, true, true, false, false]);
+  await scope.close();
 });
 
 test("a bytes field is one per key, on a reply key, with a max and a type", () => {

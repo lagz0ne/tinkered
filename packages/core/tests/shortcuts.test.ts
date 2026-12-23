@@ -1,11 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { capsule, createScope, namespace, operation, tag } from "@tinkered/core";
+import { capsule, createScope, namespace, operation, tag, transport } from "@tinkered/core";
 import type { Capsule } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { comparing, shortcuts } from "@/linked";
+import { comparing, linkedRoutes, shortcuts } from "@/linked";
 import type { Linked, Named } from "@/linked";
 
 // `shortcuts` (ADR 0218): the operations the graph lists as reads keep their answers
@@ -38,6 +38,18 @@ const note = operation({
   input: text,
   depends: { db: db.required },
   run: ({ db }, { input }) => void db.prepare("insert into notes (name) values (?)").run(input),
+});
+
+/** Writes, then waits, so a read can come before it ends. */
+const addSlow = operation({
+  label: "store.addSlow",
+  input: text,
+  depends: { db: db.required },
+  run: async ({ db }, { input }) => {
+    db.prepare("insert into mails (name) values (?)").run(input);
+    await new Promise((r) => setTimeout(r, 5));
+    if (input === "bad") throw new Error("no");
+  },
 });
 
 /** Writes, reads its own write, then rolls back. */
@@ -120,6 +132,7 @@ const linked: Linked = {
     [add, "mails"],
     [note, "notes"],
     [undone, "mails"],
+    [addSlow, "mails"],
   ],
 };
 
@@ -177,6 +190,67 @@ test("a write the graph cannot name ends every answer that reads a table", async
   expect(ran.list).toBe(2);
 });
 
+test("a read of a table the graph cannot name is kept until any write", async () => {
+  const scope = await boot({ ...linked, keeps: [[list, "*"]] });
+  await scope.run(list, under(9));
+  await scope.run(list, under(9));
+  expect(ran.list).toBe(1);
+
+  await scope.run(note, { input: "n" });
+  await scope.run(list, under(9));
+  expect(ran.list).toBe(2);
+});
+
+test("an async write keeps its table busy until it settles, also when it fails", async () => {
+  const scope = await boot();
+  for (const input of ["a", "bad"]) {
+    ran.list = 0;
+    const writing = scope.settle(addSlow, { input });
+    await scope.run(list, under(9));
+    await scope.run(list, under(9));
+    expect(ran.list).toBe(2);
+
+    await writing;
+    await scope.run(list, under(9));
+    await scope.run(list, under(9));
+    expect(ran.list).toBe(3);
+  }
+});
+
+test("an operation keeps 32 answers; the one kept longest ago goes first", async () => {
+  const scope = await boot();
+  const ask = (n: number) => scope.run(list, under(n));
+  for (let n = 1; n <= 32; n++) for (const _ of [1, 2]) await ask(n);
+  expect(ran.list).toBe(32);
+
+  await scope.run(add, { input: "a" });
+  for (let n = 1; n <= 33; n++) await ask(n);
+  ran.list = 0;
+  await ask(2);
+  expect(ran.list).toBe(0);
+  await ask(1);
+  expect(ran.list).toBe(1);
+});
+
+test("an answer kept again counts as the newest", async () => {
+  const scope = await boot({ ...linked, writes: [[note, "mails"]] });
+  const ask = (n: number) => scope.run(list, under(n));
+  for (let n = 1; n <= 32; n++) for (const _ of [1, 2]) await ask(n);
+  await scope.run(note, { input: "n" });
+  await ask(1);
+  await ask(33);
+
+  ran.list = 0;
+  await ask(1);
+  expect(ran.list).toBe(0);
+});
+
+test("a read inside a transaction sees its rows, also when it is the first read", async () => {
+  const scope = await boot();
+  expect(await scope.run(undone)).toBe(1);
+  expect(await scope.run(list, under(99))).toEqual([]);
+});
+
 test("a read inside a transaction sees its rows, and a rollback leaves nothing kept", async () => {
   const scope = await boot();
   expect(await scope.run(list, under(99))).toEqual([]);
@@ -193,6 +267,14 @@ test("a write while a read runs: the read's answer is not kept", async () => {
   expect(await first).toBe(0);
   expect(await scope.run(slow, { input: "" })).toBe(1);
   expect(ran.slow).toBe(2);
+});
+
+test("a caller that waited on a read gets no answer from before a write", async () => {
+  const scope = await boot();
+  const both = [scope.run(slow, { input: "" }), scope.run(slow, { input: "" })];
+  await scope.run(add, { input: "a" });
+
+  expect(await Promise.all(both)).toEqual([0, 1]);
 });
 
 test("bytes are one input by identity, with the rest of the input beside them", async () => {
@@ -236,6 +318,22 @@ test("a failure and an answer that is not plain data are never kept", async () =
   }
 
   expect([ran.fails, ran.page]).toEqual([2, 2]);
+});
+
+test("an answer with a part that cannot be read-only is never kept, and stays open", async () => {
+  const held = { made: new Date(1), list: [1] };
+  const closed = Object.freeze(new Map([["a", [1]]]));
+  const seen = { dated: 0, mapped: 0 };
+  const dated = operation({ label: "dated", run: () => (seen.dated++, held) });
+  const mapped = operation({ label: "mapped", run: () => (seen.mapped++, closed) });
+  const scope = await boot({ keeps: [[dated], [mapped]] });
+
+  for (let i = 0; i < 3; i++) {
+    expect(scope.run(dated)).toBe(held);
+    expect(scope.run(mapped)).toBe(closed);
+  }
+  expect(seen).toEqual({ dated: 3, mapped: 3 });
+  expect(Object.isFrozen(held)).toBe(false);
 });
 
 test("a kept answer is frozen, so one reader cannot change what the next one gets", async () => {
@@ -328,6 +426,29 @@ test("an operation that never hits stops keeping, and tries again later", async 
   expect(ran.byName).toBe(before);
 });
 
+test("a server in the scope reads the addresses the graph lists; none when it lists none", async () => {
+  const routesOf = async (file: Linked) => {
+    let seen: readonly string[] | undefined;
+    const server = capsule({
+      label: "server",
+      hooks: {
+        start: async ({ load, next }) => {
+          await next();
+          seen = load(linkedRoutes, transport.kept).get();
+        },
+      },
+    });
+
+    const scope = createScope({ capsules: [shortcuts(file), server] });
+    closers.push(() => scope.close());
+    await scope.ready;
+    return seen;
+  };
+
+  expect(await routesOf({ routes: ["greet"] })).toEqual(["greet"]);
+  expect(await routesOf({})).toEqual([]);
+});
+
 const named: Named = {
   keeps: { "store.list": ["mails"], "store.slow": ["mails"], "mail.parse": [], "store.byName": [] },
   writes: { "store.add": ["mails"] },
@@ -388,6 +509,23 @@ test("compared: a write while a read runs is no error, and two at once run twice
   expect(said).toEqual([]);
 });
 
+test("compared: two at once are two full runs, and a run in progress is no answer to compare", async () => {
+  const scope = await compared();
+  await Promise.all([scope.run(slow, { input: "" }), scope.run(slow, { input: "" })]);
+
+  expect(ran.slow).toBe(2);
+  expect(said).toEqual([]);
+});
+
+test("compared: a write ends the answers of a read whose table has no name", async () => {
+  const scope = await compared({ keeps: { "store.list": ["*"] }, writes: named.writes });
+  await scope.run(list, under(9));
+  await scope.run(add, { input: "a" });
+
+  expect(await scope.run(list, under(9))).toEqual([{ id: 1, name: "a" }]);
+  expect(said).toEqual([]);
+});
+
 test("compared: answers differ by a part, a kind, a length, or bytes", async () => {
   const answers: unknown[] = [];
   const next = operation({ label: "next", run: () => answers.shift() });
@@ -410,6 +548,7 @@ test("compared: answers differ by a part, a kind, a length, or bytes", async () 
     [{ a: 1 }, { a: 1, b: 1 }],
     [[1], { 0: 1 }],
     [{ a: null }, { a: {} }],
+    [{}, new Date(1)],
     [new Map([[1, 1]]), new Map([[1, 2]])],
     [new Uint8Array([1]).buffer, new Uint8Array([2]).buffer],
     ["1", 1],

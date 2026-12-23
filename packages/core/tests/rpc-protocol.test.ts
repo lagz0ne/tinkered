@@ -2,8 +2,8 @@ import { createMemory, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { capsule, channel, createScope, operation, rpc, transport } from "@/main";
-import type { Observe, Scope } from "@/main";
+import { bytes, capsule, channel, createScope, operation, rpc, transport } from "@/main";
+import type { Observe, RpcBody, Scope } from "@/main";
 
 // The protocol's own steps, through the memory transport: meta and renew on the client, the
 // route table, a service that throws, and each answer a text op gives.
@@ -523,4 +523,37 @@ test("a watch whose value the codec cannot carry pushes encode, and sends nothin
   })();
   expect(big.fault.is(failed) && failed.fault).toBe("encode");
   expect(sent).toEqual([]);
+});
+
+test("plainRuns: the reply keys with no bytes and no hook, each with the app's own operation", async () => {
+  const mixed = rpc({
+    plain: { input: z.object({ n: z.number() }), output: z.object({ n: z.number() }) },
+    hooked: { input: z.object({ n: z.number() }), output: z.object({ n: z.number() }) },
+    count: { mode: "stream", input: z.null(), output: z.number() },
+    file: { input: z.object({ f: bytes(z.custom<RpcBody>(), { max: 1 }) }), output: z.null() },
+  });
+  const file = operation({ label: "file.here", input: mixed.file.input, run: () => null });
+  const start = operation({ label: "start", input: transport.hook.start, run: () => {} });
+  const plainOf = async (more: { onStart?: (typeof start)[] }) => {
+    let seen: transport.Plain | null | undefined;
+    const server = capsule({
+      label: "server",
+      hooks: {
+        start: async ({ load, next }) => {
+          await next();
+          seen = load(mixed.plainRuns, transport.kept).get();
+        },
+      },
+    });
+
+    const implement = { plain: echo, hooked: { run: echo, onStart: [start] }, count, file };
+    const scope = createScope({ capsules: [mixed({ implement, ...more }), server] });
+    closers.push(() => scope.close());
+    await scope.ready;
+
+    return [...(seen ?? [])];
+  };
+
+  expect(await plainOf({})).toEqual([["plain", echo]]);
+  expect(await plainOf({ onStart: [start] })).toEqual([]);
 });
