@@ -51,7 +51,7 @@ jobs:
           - { lane: core-warm, dir: packages/core, config: stryker.config.json }
           - { lane: react, dir: packages/react, config: stryker.config.json }
           # A new cache key keeps the Vitest runner results out of the command run.
-          - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
+          - { lane: ui-first-kill, dir: packages/ui, config: stryker.config.json }
           # cli runs as shards: one job ran past 5 hours. Whole files only, so
           # no mutant falls between two shards. cli-7-rest takes every other file,
           # so a new file is always in one. The cli-score job checks the floor.
@@ -170,6 +170,21 @@ jobs:
               config: stryker.config.json,
               shard: cli,
               mutate: "src/graph/change.ts,src/graph/database.ts,src/graph/held-state.ts,src/graph/needs.ts,src/graph/serves.ts,src/graph/sql.ts,src/graph/tables.ts,src/graph/tag-needs.ts,src/graph/twice.ts",
+            }
+          - {
+              lane: cli-graph-flow,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/flow.ts",
+            }
+          # What the graph keeps of each file between two runs (ADR 0224).
+          - {
+              lane: cli-kept,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/kept.ts,src/files.ts,src/hash.ts,src/graph/code.ts,src/graph/reading.ts,src/graph/type-key.ts",
             }
           - {
               lane: cli-3,
@@ -355,7 +370,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/changes.ts,!src/graph/checks.ts,!src/graph/names.ts,!src/graph/states.ts,!src/graph/words.ts,!src/graph/written.ts,!src/graph/altered.ts,!src/graph/locks.ts,!src/graph/syntax.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/reads.ts,!src/graph/change.ts,!src/graph/database.ts,!src/graph/altering.ts,!src/graph/functions.ts,!src/graph/plain-schema.ts,!src/graph/remains.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/changes.ts,!src/graph/checks.ts,!src/graph/names.ts,!src/graph/states.ts,!src/graph/words.ts,!src/graph/written.ts,!src/graph/altered.ts,!src/graph/locks.ts,!src/graph/syntax.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/reads.ts,!src/graph/change.ts,!src/graph/database.ts,!src/graph/altering.ts,!src/graph/functions.ts,!src/graph/plain-schema.ts,!src/graph/remains.ts,!src/graph/flow.ts,!src/kept.ts,!src/files.ts,!src/hash.ts,!src/graph/code.ts,!src/graph/reading.ts,!src/graph/type-key.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -368,17 +383,11 @@ jobs:
       BASE_PREFIX: mutation/${{ matrix.lane }}/
       BASE: reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
+      # The cli's tests keep the answers of lint, tsc and an app's tests by
+      # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d22).
+      TOOL_MEMO: ${{ matrix.dir == 'packages/cli' && format('{0}/.tool-memo', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      # Stryker sees only the command. A test edit must select a fresh base.
-      - name: Include UI tests in the cache key
-        if: matrix.lane == 'ui-command'
-        env:
-          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vitest.config.ts') }}
-        run: |
-          test -n "$UI_HASH"
-          echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"
 
       # A static mutant (a label, a default) runs every test and keeps no
       # test list, so incremental reuses its old result after a test edit.
@@ -502,6 +511,27 @@ jobs:
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         run: pnpm -r run build
 
+      # One store for every cli lane and every run with the same tools: the
+      # lockfile, our lint rules, and the packages an app of the tests links.
+      # A release moves only their versions, and no tool reads those. An
+      # exact key only: an answer of other tools is no answer.
+      - name: Name the tools
+        id: tools
+        if: env.TOOL_MEMO != '' && (steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true')
+        env:
+          FILES: ${{ hashFiles('pnpm-lock.yaml', 'packages/*/src/**', '!packages/cli/src/**', 'packages/cli/lint/**', 'packages/cli/budget/**', 'packages/cli/tests/tool-memo.ts') }}
+        run: |
+          manifests=$(jq -S 'del(.version)' packages/*/package.json | sha256sum | cut -c1-16)
+          echo "key=tool-memo/$manifests/$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the tools' answers
+        id: memo
+        if: steps.tools.outputs.key != ''
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.tools.outputs.key }}
+
       - name: Mutation
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
@@ -529,6 +559,13 @@ jobs:
             if [ -n "$MUTATE" ]; then flags="$flags --mutate $MUTATE"; fi
             npx stryker run "$config" $flags
           fi
+
+      - name: Save the tools' answers
+        if: (success() || failure()) && env.TOOL_MEMO != '' && steps.memo.outcome == 'success' && steps.memo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.memo.outputs.cache-primary-key }}
 
       - name: No mutant to test
         if: steps.scope.outputs.mode == 'none' || (steps.scope.outputs.mode == 'lines' && steps.pick.outputs.run != 'true')
@@ -579,7 +616,7 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 41
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 43
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on

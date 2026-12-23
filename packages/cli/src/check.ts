@@ -83,6 +83,16 @@ export declare namespace Check {
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.
      */
     budgets?: Readonly<Record<string, Budget>>;
+    /** The limits the check warns over (ADR 0223). A warning never fails it. */
+    limits?: Limits;
+  };
+  /**
+   * `complexity` is the most an operation's own complexity may be (default 15). `copies` is the
+   * most operations that may have the same part of a tree (default 2).
+   */
+  type Limits = {
+    complexity?: { max: number };
+    copies?: { max: number };
   };
   /** The tool of the `types` stage (ADR 0190). */
   type Types = "tsc" | "tsrs";
@@ -164,6 +174,7 @@ export function readApp(app: Typed.App) {
     outside: config.stages,
     typesTool: config.types,
     budgets: config.budgets,
+    limits: config.limits,
   };
 }
 

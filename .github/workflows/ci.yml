@@ -64,10 +64,11 @@ jobs:
       - name: Skills
         run: pnpm run skills
 
-      # The site keeps the template's own gates: its lint, types and plain-function check.
+      # The site keeps the template's own gates: its lint, types, plain-function check
+      # and its models in every order.
       - name: Site checks
         working-directory: apps/site
-        run: bun run typecheck && bun run check:plain && bun run check:style
+        run: bun run typecheck && bun run check:plain && bun run check:style && bun run check:orders
 
       - name: Release check
         run: node --test scripts/release-check.test.mjs
@@ -76,9 +77,10 @@ jobs:
       - name: Mutation lines
         run: node --test scripts/mutation-lines.test.mjs
 
-      # ADR 0170 d17: the runner that gives each Core mutant its verdict.
-      - name: Warm mutation runner
-        run: node --test scripts/warm-mutation/warm.test.mjs
+      # ADR 0170 d17 and d21: the runners that give Core's and React's
+      # mutants their verdicts.
+      - name: Mutation runners
+        run: node --test scripts/warm-mutation/warm.test.mjs scripts/first-kill/first-kill.test.mjs
 
       - name: Lint rules
         run: node --test packages/cli/tests/cell-write.node-test.mjs

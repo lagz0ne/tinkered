@@ -368,7 +368,7 @@ Measured on 2026-12-23, on each app's main:
   60% of the time in acountee. It checks the
   types of the code, and no batch saves that.
 - **After an edit, only the files that it can
-  change are read again**: ADR 0223.
+  change are read again**: ADR 0224.
 - **`tinker check` hides the added time**: it now
   reads the graph while `tsc` and the lint run
   (ADR 0190 decision 8).

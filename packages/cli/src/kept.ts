@@ -127,11 +127,11 @@ function writeStore(path: string, store: Kept.Store) {
   }
 }
 
-/** Whether the disk does not let the CLI write there. */
+/** Whether the CLI cannot write there: the disk does not let it, or `.cache` is a file. */
 const isRefused = (error: unknown) =>
   error instanceof Error &&
   "code" in error &&
-  /^(?:EACCES|EROFS|EPERM|ENOSPC)$/.test(String(error.code));
+  /^(?:EACCES|EEXIST|ENOSPC|ENOTDIR|EPERM|EROFS)$/.test(String(error.code));
 
 /** The files by each name in them, and the other names an import gives one. */
 function indexOf(files: ReadonlyMap<string, Files.File>, paths: readonly string[]) {
@@ -152,7 +152,7 @@ function indexOf(files: ReadonlyMap<string, Files.File>, paths: readonly string[
 }
 
 /**
- * The facts of an app's files, in one run and in the next one (ADR 0223). A fact holds while each
+ * The facts of an app's files, in one run and in the next one (ADR 0224). A fact holds while each
  * file it took code from is in the same state: its text, and the types that it sees. With another
  * CLI, engine, config or package, no fact holds.
  */

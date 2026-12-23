@@ -25,25 +25,26 @@ They move to one version together.
   onError{…} onFinish{…} retry{…}`.
   Run `tinker check --write` once, read the
   diff, and commit it. The new lines take time:
-  the graph of an app of 383 operations goes
-  from 4.0 to 5.0 s.
+  a full read of an app of 383 operations goes
+  from 3.0 to 3.7 s.
 - `tinker check` runs the types, the lint and the
-  graph at the same time (ADR 0190). Before the
-  tests, an app of 383 operations takes 9.4 s,
-  and took 13.2 s. With `"incremental": true` in
-  the app's tsconfig it takes 7.9 s after an edit
-  of one file, and with `"types": "tsrs"` in
-  `tinker.json` 5.1 s.
+  graph at the same time (ADR 0190). In CI, before
+  the tests, an app of 383 operations takes 7.1 s,
+  and took 10.2 s. After an edit of one file it
+  takes 6.7 s, and took 9.1 s. With `"types":
+  "tsrs"` in `tinker.json` that is 3.3 s, and was
+  5.5 s. `"incremental": true` in the app's
+  tsconfig saves about 1 s more with `tsc`.
 - `tinker graph` and `tinker check` keep what they
   read of each file in `node_modules/.cache/tinker/`
-  (ADR 0223). After an edit of one file they read
+  (ADR 0224). After an edit of one file they read
   only the files that it can change, and print the
   same graph. In an app of 383 operations
-  `tinker graph` takes 2.1 s after an edit, and
-  took 4.3 s; with no edit it takes 0.7 s. The
-  first run takes about 1.2 s more, once. With
-  `CI` set a run reads everything and keeps
-  nothing.
+  `tinker graph` takes 2.0 s after an edit, and
+  took 3.2 s; with no edit it takes 0.6 s. The
+  first run writes the facts and takes 4.6 s,
+  once. With `CI` set a run reads everything and
+  keeps nothing.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place
@@ -96,6 +97,73 @@ They move to one version together.
     package with a reason: a package may send or
     write, and the graph does not read it.
   - An app without the file runs as before.
+
+## 0.52.0
+
+`tinker check` warns of an operation that is too
+complex, and of code that operations repeat.
+
+Upgrade:
+
+- No step is needed. A warning never fails the
+  check.
+
+Changes:
+
+- `tinker/complexity`: an operation with
+  complexity over 15 (`own{n}` in
+  `tinker.graph`).
+- `tinker/copy`: the same part in more than 2
+  operations (a `copy` line).
+- The text shows the 5 biggest of each, with a
+  fix. `--json` holds all of them.
+- `limits` in `tinker.json` sets the numbers:
+
+```json
+{ "limits": {
+  "complexity": { "max": 20 },
+  "copies": { "max": 3 }
+} }
+```
+
+## 0.51.3
+
+An rpc call with a large answer is faster.
+
+Upgrade:
+
+- No step is needed.
+
+Changes:
+
+- Each side checks an answer against its
+  contract once. It checked it twice: after the
+  work, and again at the end, also when no hook
+  could have changed it.
+  - An answer from an `onSuccess` or `onError`
+    hook is still checked after the hook.
+  - A small answer gains nothing you can see. In
+    our largest app, an answer of 113 KB takes
+    12 ms in place of 14.
+
+## 0.51.2
+
+`tinker upgrade` writes good code for one more
+case.
+
+Upgrade:
+
+- No step is needed.
+
+Changes:
+
+- `tinker upgrade` from before 0.37.0: an
+  `event.op` inside the arguments of an
+  `event.is(...)` became `event.targetrget`.
+  Now it becomes `event.target`.
+- The same for an `event.op` in the event
+  itself, as in `near(event.op).is(op)`. It
+  was left as it was.
 
 ## 0.51.1
 

@@ -363,3 +363,111 @@ Trap: `tsconfig.json` stays in Core's
 `ignorePatterns`. Stryker 10 rewrites one in
 its sandbox with an API that TypeScript 7
 does not have, and stops.
+
+## Amended 2026-12-23: React stops at the first kill
+
+React's lane was the longest after the cli:
+63 min for 597 mutants, about 15 s for each
+killed one. Two causes, both measured:
+
+- A browser test waits for its page until the
+  test's limit, 8 s here. A broken mutant
+  fails many tests, one after another.
+- Vitest's `bail` stops the other files on
+  the first run only. Stryker keeps one
+  Vitest for all mutants, so each later
+  mutant ran every file after its first
+  failure. Vitest also runs the longest file
+  first.
+
+Precedent: PIT runs the quickest test first
+and stops at the first kill.
+
+Proof, all 549 mutants, cloud container:
+
+- 5 min 55 s with 3 workers. The night's
+  lane took 63 min on CI with 2.
+- The same 75 mutants survive, compared by
+  text with the night's report.
+
+Decision:
+
+21. React's lane runs on
+    `scripts/first-kill`, a small wrapper
+    around Stryker's Vitest runner. It runs
+    one test file at a time, most kills per
+    ms first, and stops at the first kill. A
+    browser test's limit is 3 s and 3 times
+    its own time in the dry run.
+
+## Amended 2026-12-23: the cli keeps its tools' answers
+
+The cli's lanes were 27 of the 31 job hours
+of a night. Each test runs `tinker` on a
+small app, and `tinker` runs lint, types and
+the app's own tests. Of 233 s for a whole
+pass, about 190 s were in these tools. No
+mutant changes them.
+
+Precedent: Bazel's action cache. An action
+is a command, its env and its input files.
+The same action has the same answer.
+
+Decisions:
+
+22. The cli's lanes set `TOOL_MEMO`, a
+    folder. `packages/cli/tests/tool-memo.ts`
+    keeps the answer of `vp lint`, `tsc`,
+    `tsrs` and an app's test command there.
+    The key is the command, the env, the
+    app's files, and each file of the cli
+    that the app names or that one imports.
+    Such a file counts as it was before
+    Stryker's mutants: none is on in a tool's
+    run. So the lanes share their answers.
+    A run that does not ask for text is not
+    kept.
+    A tool that `tinker check` starts on a
+    thread (ADR 0190) has the memo there too.
+23. CI keeps the folder between runs, by the
+    lockfile, our lint rules and the packages
+    that a test's app links, less their
+    versions. No other key restores it.
+24. A normal test run has no memo.
+25. The cli's and the UI's lanes run on
+    `scripts/first-kill` too (d21). The cli's
+    mutants get 60 s over the tests' own
+    time: a slow machine is no kill.
+26. A test file that a mutant keeps from
+    loading is a kill. `vitest run` fails on
+    it, but Stryker's Vitest runner reads it
+    as a pass. The UI's lane used the command
+    runner for this, one whole run a mutant.
+
+What the timeouts hid. Last night's score of
+the cli was 88.88, and 1,086 of its kills
+were timeouts. With no slow tool, 563 of
+those mutants live, and the score is 82.54,
+under the floor. 12 of the 563, put in the
+source by hand:
+
+- 10 pass the plain tests: false kills.
+- 2 fail them, both in `src/test.ts`. The
+  test that sees them runs in a child
+  process, and Stryker does not turn a mutant
+  on there.
+
+New tests in this change kill those 2, and
+bring the score to 88.76.
+
+Proof on CI, every mutant, with an empty
+memo at the start, before the lanes shared
+their answers:
+
+- The cli: 439 job minutes, before 1,587.
+  Its longest lane took 23.3 min, before 124. The first version lost one kill: a
+  test depended on timing. It is fixed.
+- React: 8.6 min, before 63. The score is
+  the same.
+- The UI: 3.4 min, before 30. The score is
+  the same.

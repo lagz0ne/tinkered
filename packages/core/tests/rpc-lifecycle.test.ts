@@ -790,6 +790,59 @@ test("F2: a server onSuccess reads the output the shape checked: no field it str
   expect(keys).toEqual(["n"]);
 });
 
+test("F2: each side checks an output once, and again only after a hook that may change it", async () => {
+  let checks = 0;
+  const counted = rpc({
+    list: {
+      input: z.null(),
+      output: z.array(z.number()).refine(() => {
+        checks += 1;
+        return true;
+      }),
+    },
+  });
+  const list = operation({ label: "list.do", input: z.null(), run: () => [1, 2] });
+  const sees = operation({ label: "list.sees", input: hook.success, run: () => undefined });
+  const recovers = operation({ label: "list.recovers", input: hook.error, run: () => [3] });
+  const breaks = operation({
+    label: "list.breaks",
+    input: z.null(),
+    run: (): number[] => {
+      throw new Error("no");
+    },
+  });
+  const checksOf = async (server: Parameters<typeof counted>[0]) => {
+    const impl = await createScope({
+      capsules: [counted(server), memory.server({ services: [counted] })],
+    }).ready;
+    const callers = await createScope({
+      capsules: [memory.client({ peer: impl }), counted({ remote: memory.client })],
+    }).ready;
+    closers.push(
+      () => impl.close(),
+      () => callers.close(),
+    );
+
+    checks = 0;
+    const got = await callers.run(counted.list, { input: null });
+    return [got, checks];
+  };
+
+  expect(await checksOf({ implement: { list } })).toEqual([[1, 2], 2]);
+  expect(await checksOf({ implement: { list }, onError: [recovers] })).toEqual([[1, 2], 2]);
+  expect(await checksOf({ implement: { list }, onSuccess: [sees] })).toEqual([[1, 2], 3]);
+  expect(await checksOf({ implement: { list: breaks }, onError: [recovers] })).toEqual([[3], 2]);
+  const stops = operation({
+    label: "list.stops",
+    input: hook.success,
+    run: (): undefined => {
+      throw new Error("no");
+    },
+  });
+  const both = { onSuccess: [stops], onError: [recovers] };
+  expect(await checksOf({ implement: { list }, ...both })).toEqual([[3], 3]);
+});
+
 test("F2: a client onSuccess never sees a bad wire value: the error goes to onError", async () => {
   let successes = 0;
   let seen: unknown = null;

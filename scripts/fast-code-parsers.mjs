@@ -196,6 +196,11 @@ export function clientLibraries(map) {
   });
 }
 
+/** A chunk that only passes on other chunks' names. It has no source, so it gets no map. */
+export function onlyReexports(code) {
+  return /^(?:import\{[^{}]*\}from"\.\/[^"]+";)+export\{[^{}]*\};?\s*$/.test(code);
+}
+
 export function ratchet(label, actual, limit) {
   if (!Number.isInteger(limit) || actual > limit) {
     throw new Error(

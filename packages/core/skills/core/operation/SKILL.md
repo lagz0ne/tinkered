@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.51.1'
+  library_version: '0.52.0'
 requires:
   - core
 sources:
@@ -471,8 +471,7 @@ Check: read the op's `own{}`, `tree{}` and
 `weight{}` in `tinker.graph`, and their diff.
 
 - Over 15 in `own{}`: split the body. 15 is
-  SonarQube's bar for one function (rule
-  S3776, JS and TS).
+  SonarQube's bar for one function (S3776).
 - Each check you move gets its own line. The
   op's `own` gets smaller; its `weight`
   through calls stays.
@@ -483,7 +482,8 @@ Check: read the op's `own{}`, `tree{}` and
   op, and call it from each. That op counts
   once in each caller's `weight` and `reach`.
 
-The bar is advice. No check reads it.
+`tinker check` warns over 15, or a copy in over 2
+ops (`limits` in `tinker.json`). It stays OK.
 
 ### MEDIUM: `Date.now()` or `Math.random()` in a run
 

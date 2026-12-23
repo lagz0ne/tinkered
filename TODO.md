@@ -144,9 +144,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0223). `tinker graph` after an edit, before and with kept facts: acountee 4.3 to 2.1 s, omarchy-mail 4.5 to 3.1 s, Hedl 8.6 to 5.0 s. The check with the Rust engine: 3.6 to 2.9, 5.2 to 3.8 and 9.5 to 4.4 s.
+  Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
   Next: Duke's go for main, with format 5. After that the lint is the longest part.
-  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0223, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 8/8, each of its three bug tests red without its fix; 606 CLI tests.
+  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 791 CLI tests.
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
@@ -313,6 +313,19 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
   Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
   Proof: landed on main as `eeaa81aa` (2026-12-23), a test import fixed in `d346661e`. `mutation` run 51241583174 is green on it, and `ci` run 51245708635 is green on 4679708b, which holds both.
+
+- **cli/limits** — ADR 0223 (Duke, 2026-12-23). `tinker check` warns of complexity over 15 and of the same part in more than 2 operations. `limits` in `tinker.json` sets both. The check stays OK.
+  Proof: `limits.test.ts`, 13 tests; planted faults in the new lines, 97% caught. On copies of the apps' main: Hedl 112 warnings (105 and 7) and OK, omarchy-mail 1.
+
+- **site/server-draw** — ADR 0222. File routes, the server draws the first screen, and models of the shared sea and Play.
+  The deploy script compares the live `/index.html`, and looks for drawn text on `/`.
+  Proof: `ci`, `mutation` and `playground` green on 61476205. On the live site, in Chromium: `/`, `/guide/rpc`, `/live`, `/play` and `/bench` have drawn text and no error, Play builds, and both sea frames get data.
+  Its first push was red in `validate` (two lanes). The push hook runs both now.
+
+- **core/check-an-answer-once** — found while measuring Hedl. `runHooks` checked each output twice: after the work, and at the end in case a hook changed it. The last check runs now only when an `onSuccess` or `onError` hook ran on the way to it.
+  Proof: the test "each side checks an output once" in `rpc-lifecycle.test.ts`, red on main before it (4 checks a call, 2 now).
+  Hedl's `projects.state` (113 KB), its real server binary, turn by turn in the cloud container: 13.2 to 11.5 ms and 14.7 to 12.3 ms. One check of that answer alone takes 2.0 ms. Calls with small answers show no difference.
+  Size: +26 B, 36,124 B with rpc, 3 B under the cap. Stryker on the changed lines: 14 of 14 caught.
 
 - **core/served-watcher-throw** — found by the review of `core/set-many`. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send, and one that wrote a plain cell again left each client on the first value.
   On `dd7ee52f`, the write and its send are one `batch`: the server's watchers hear it after it is sent, and a throw still goes to the writer.

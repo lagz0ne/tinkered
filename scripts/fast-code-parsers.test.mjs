@@ -12,6 +12,7 @@ import {
   bytecodeLength,
   inlinedInto,
   clientLibraries,
+  onlyReexports,
   ratchet,
   hotFunctions,
   rebaselineEngine,
@@ -123,6 +124,13 @@ await test("client maps name all three libraries and omit sources with no mappin
   };
   assert.deepEqual(clientLibraries(map), ["zod", "drizzle", "pglite"]);
   assert.deepEqual(clientLibraries({ ...map, mappings: "AGAA" }), []);
+});
+
+await test("a chunk without a map passes only when it holds no code of its own", () => {
+  assert.equal(onlyReexports('import{n as e,t}from"./files-a.js";export{t as a,e as b};'), true);
+  assert.equal(onlyReexports('import{t}from"./a.js";t();export{t as a};'), false);
+  assert.equal(onlyReexports('import{t}from"zod";export{t as a};'), false);
+  assert.equal(onlyReexports("var t=1;export{t as a};"), false);
 });
 
 await test("ratchets allow a lower value and reject a rise or missing baseline", () => {

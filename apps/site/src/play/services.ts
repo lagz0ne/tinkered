@@ -2,6 +2,7 @@ import { operation, resource } from "@tinkered/core";
 import type { Plugin } from "esbuild-wasm";
 import { z } from "zod/mini";
 
+import { starters } from "./starters";
 import {
   bundle,
   debounce,
@@ -165,7 +166,7 @@ const key = "tinker-site:play:v1";
 
 /**
  * Brings back a changed session from `storage`, then keeps every later change there. A clean
- * session gives back only its theme: a newer starter reaches a returning visitor.
+ * session gives back only its theme and opens the starter: a newer one reaches a returning visitor.
  */
 export const persistence = resource({
   label: "play.persistence",
@@ -198,7 +199,7 @@ export const persistence = resource({
         forward: [],
       });
       dirty.set(true);
-    }
+    } else if (!files.get().length) files.set([...starters[project.get()]]);
 
     const save = () =>
       storage.setItem(

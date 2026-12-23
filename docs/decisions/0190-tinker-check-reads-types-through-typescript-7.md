@@ -194,7 +194,7 @@ own code is 0.2 s of the 13.6 s.
      config.
    - With `"types": "tsrs"`: 5.1, 6.2 and 12.9 s.
      The graph is then the longest part.
-   - Since ADR 0223 the graph keeps what it read.
+   - Since ADR 0224 the graph keeps what it read.
      After an edit the lint is the longest part.
    - Tried, with no gain: one program for `tsc`
      and the graph (TypeScript shares no answer

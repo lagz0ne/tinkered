@@ -121,7 +121,7 @@ function byLabel(a: Graph.Row, b: Graph.Row) {
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
  * the same on every machine, then one line per view, per capsule, per hook and per served address,
  * each sorted by name. `exits` are the words of ADR 0159. With `isKept`, a file that is as it was
- * in the last run, with all that it sees, is not read again (ADR 0223).
+ * in the last run, with all that it sees, is not read again (ADR 0224).
  */
 export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   const { root, project } = typed;

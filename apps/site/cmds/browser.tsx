@@ -1,19 +1,17 @@
-import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { http } from "@tinkered/bun/client";
+import { RouterProvider } from "@tanstack/react-router";
+import { RouterClient } from "@tanstack/react-router/ssr/client";
 import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 
-import { TinkerError, TinkerNotFound } from "~/base/fallbacks";
 import { abortReasons } from "~/components/errors";
 import { telemetry } from "~/components/telemetry";
 
 import { bench } from "@/bench";
-import { guide } from "@/guide";
 import { stackblitz } from "@/open";
 import { play } from "@/play";
-import { routeTree } from "@/routes";
-import { Pending } from "@/shell";
+
+import { pageCapsules, pageRouter } from "./page";
 
 /** The tab's one root. A real page hide, or a hot swap of this module, closes it. */
 const stop = new AbortController();
@@ -22,10 +20,8 @@ const app = createScope({
   signal: stop.signal,
   capsules: [
     telemetry.browser({ service: "tinker-site-browser", console }),
-    // The guide is read by plain POST (ADR 0215): a page of the guide opens no socket.
     // The sea page opens its own socket, in its own scope.
-    http.client({ url: `${location.origin}/rpc` }),
-    guide.api({ remote: http.client }),
+    ...pageCapsules({ url: `${location.origin}/rpc` }),
     bench({ timer: performance }),
     play({ storage: localStorage, debounce: 250, wasm: "/esbuild.wasm", inbox: window }),
     stackblitz(),
@@ -41,22 +37,22 @@ import.meta.hot?.dispose(async () => {
   await app.closed;
 });
 
-const router = createRouter({
-  routeTree,
-  context: { scope: app },
-  scrollRestoration: true,
-  defaultErrorComponent: TinkerError,
-  // The shell shows at once; a page whose loader waits shows Pending after a moment.
-  defaultPendingComponent: Pending,
-  defaultPendingMs: 150,
-  defaultNotFoundComponent: TinkerNotFound,
-  Wrap: ({ children }) => <ScopeProvider scope={app}>{children}</ScopeProvider>,
-});
+const box = document.getElementById("app")!;
 
-declare module "@tanstack/react-router" {
-  interface Register {
-    router: typeof router;
-  }
+// `$_TSR` is what the server's draw left for the router: each loader's answer.
+if ("$_TSR" in window) {
+  // The server's HTML stays on screen; React takes it over once the scope is up.
+  const ready = await app.ready;
+  hydrateRoot(
+    box,
+    <ScopeProvider scope={ready}>
+      <RouterClient router={pageRouter(app)} />
+    </ScopeProvider>,
+  );
+} else {
+  createRoot(box).render(
+    <ScopeProvider scope={app}>
+      <RouterProvider router={pageRouter(app)} />
+    </ScopeProvider>,
+  );
 }
-
-createRoot(document.getElementById("app")!).render(<RouterProvider router={router} />);

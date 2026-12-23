@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "testRunner": "vitest",
-  "plugins": ["@stryker-mutator/vitest-runner"],
+  "testRunner": "first-kill",
+  "plugins": ["../../scripts/first-kill/runner.mjs"],
   "mutate": ["src/**/*.ts", "!src/cli.ts"],
   "ignorePatterns": ["/tsconfig.json", "dist"],
   "reporters": ["clear-text", "progress", "json"],
@@ -11,5 +11,6 @@
     "break": 85
   },
   "tempDirName": ".stryker-tmp",
+  "timeoutMS": 60000,
   "dryRunTimeoutMinutes": 15
 }

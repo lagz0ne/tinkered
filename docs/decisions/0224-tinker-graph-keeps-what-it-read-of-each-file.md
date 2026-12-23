@@ -1,4 +1,4 @@
-# 0223 tinker graph keeps what it read of each file
+# 0224 tinker graph keeps what it read of each file
 
 Accepted by Duke on 2026-12-23 (13:55 UTC,
 option "Keep facts per file first").
@@ -131,9 +131,8 @@ without its fix.
 - An edit of the database schema, or of a type
   that most files see, makes most files old. Then
   a run takes as long as a full one.
-- A first run writes the facts too. It takes 1.2
-  to 1.5 s more than before, and 3 s in Hedl,
-  once.
+- A first run writes the facts too. It takes 1
+  to 2 s more than a full read, once.
 - Facts hang on files, not on functions. An edit
   of a file that many operations call makes all
   of them old. The next step is known: one
@@ -147,26 +146,37 @@ without its fix.
 ## As built
 
 Measured on 2026-12-23 in the cloud container (4
-cores), turn by turn, middle of 2 or 3 rounds.
-"Before" is format 5 with the check side by side
-(ADR 0190 decision 8).
+cores), turn by turn, middle of 3 edits of 3
+files. "Main" is 0.52.0 with graph format 4: it
+prints fewer lines, and runs the types, the lint
+and the graph one after another. Hedl is a copy
+of its main of that day.
 
-- **`tinker graph` after an edit** of one file:
-  - acountee: 4.3 s before, 2.1 s now;
-  - omarchy-mail: 4.5 s, now 3.1 s;
-  - Hedl: 8.6 s, now 5.0 s.
-- **After a new export** in that file: 2.8, 3.7
-  and 6.4 s.
-- **With no edit:** 0.7, 0.8 and 1.4 s.
-- **A full read**, as with `CI`: 4.4, 4.7 and
-  9.4 s. That is 0.1 to 0.8 s slower.
 - **The whole `tinker check` after an edit**,
   before the tests:
-  - acountee: 6.6 s before, 5.9 s now;
-  - omarchy-mail: 9.1 s, now 8.6 s;
-  - Hedl: 15.2 s, now 12.6 s.
-- **The same with `"types": "tsrs"`**: 3.6 to
-  2.9 s, 5.2 to 3.8 s, and 9.5 to 4.4 s.
+  - acountee: 9.1 s on main, 6.7 s now;
+  - omarchy-mail: 10.2 s, now 7.8 s;
+  - Hedl: 18.9 s, now 12.8 s.
+- **The same with `"types": "tsrs"`**:
+  - acountee: 5.5 s, now 3.3 s;
+  - omarchy-mail: 5.3 s, now 2.9 s;
+  - Hedl: 10.4 s, now 4.8 s.
+- **The same with `CI` set**, a full read, 2 runs:
+  10.2 to 7.1 s, 11.1 to 8.2 s, and 21.4 to
+  15.6 s.
+- **`tinker graph` alone, after an edit:**
+  - acountee: 3.2 s, now 2.0 s;
+  - omarchy-mail: 3.3 s, now 2.7 s;
+  - Hedl: 8.2 s, now 3.6 s.
+- **`tinker graph` alone, a full read:** 3.0 to
+  3.7 s, 3.4 to 4.2 s, and 7.5 to 10.3 s. The
+  lines of format 5 cost that.
+- **The first run**, which writes the facts: 4.6,
+  5.3 and 12.3 s.
+- **With no edit:** 0.6, 0.7 and 1.4 s.
+- An edit of a file that many operations call
+  gains nothing: `store.server.ts` in omarchy-mail
+  takes 3.5 s, and 3.3 s on main.
 - One edit of Hedl's board makes 2 operations
   old. It was 170 when a change had its place in
   the kept text (decision 5).
