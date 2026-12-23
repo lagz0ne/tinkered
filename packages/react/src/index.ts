@@ -13,6 +13,7 @@ import {
   Component,
   createContext,
   createElement,
+  Fragment,
   use,
   useCallback,
   useContext,
@@ -176,7 +177,7 @@ function useOwned<T, S extends Scope.Handle | Scope.Starting>(
   useEffect(() => mountProvider(owner, show, create, start), [owner]);
 
   owner.rendered = owner.value;
-  return [owner.value, createElement(Presence, { owner, key: "presence" })];
+  return [owner.value, createElement(Presence, { owner })];
 }
 
 type Owned = Bound | { error: unknown };
@@ -203,9 +204,8 @@ function OwnedScopeProvider(props: {
     },
   );
 
-  if (!value) return [presence];
-  if ("error" in value) throw value.error;
-  return [presence, provide(value, props.children)];
+  if (value && "error" in value) throw value.error;
+  return createElement(Fragment, null, presence, value && provide(value, props.children));
 }
 
 /** Put a `@tinkered/core` scope on React context for the subtree. Hooks resolve against the nearest
@@ -260,7 +260,7 @@ export function SessionProvider(props: {
     },
   );
 
-  return value ? [presence, provide(value, props.children)] : [presence];
+  return createElement(Fragment, null, presence, value && provide(value, props.children));
 }
 
 /** Read the nearest scope `Handle`. Raises `NoProvider` when used outside a {@link ScopeProvider}. */
