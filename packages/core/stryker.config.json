@@ -1,14 +1,17 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "testRunner": "vitest",
-  "plugins": ["@stryker-mutator/vitest-runner"],
+  "testRunner": "bun",
+  "plugins": ["@hughescr/stryker-bun-runner"],
+  "coverageAnalysis": "perTest",
   "mutate": ["src/**/*.ts"],
-  "ignorePatterns": ["tsconfig.json"],
+  "ignorePatterns": ["tsconfig.json", "dist", "build"],
   "reporters": ["clear-text", "progress", "json"],
   "thresholds": {
     "high": 90,
     "low": 75,
     "break": 85
   },
-  "tempDirName": ".stryker-tmp"
+  "tempDirName": ".stryker-tmp",
+  "inPlace": true,
+  "bun": { "timeout": 120000 }
 }
