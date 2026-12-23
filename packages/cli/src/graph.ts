@@ -5,7 +5,6 @@ import { readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { capsuleRowsIn } from "./graph/capsules";
 import { Changes } from "./graph/changes";
-import type { Script } from "./graph/changes";
 import {
   apart,
   formatOf,
@@ -201,7 +200,7 @@ function entriesOf(ops: readonly Graph.Line[], served: readonly { op: string }[]
 }
 
 /** Each statement of a run by its call: a call of SQL text may do more than one thing. */
-function stepsBy(steps: readonly Tables.Step[]): Script["steps"] {
+function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
   const byCall = new Map<Tables.Step["at"], Tables.Step[]>();
   for (const step of steps) byCall.set(step.at, [...(byCall.get(step.at) ?? []), step]);
   return byCall;

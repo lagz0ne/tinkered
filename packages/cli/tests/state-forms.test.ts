@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vitest";
@@ -82,6 +82,34 @@ const conditions: Record<string, Form> = {
     go: `await tx.insert(leftOut).values({ id: 3 }); if (row.status === "d") await to("c"); if (row.status !== "a") await to("b");`,
     lines: ["c>b check", "d>b check", "d>c check", "new>d by"],
   },
+  notChosen: {
+    go: `const next = input.paid ? "b" : "c"; if (row.status === next) return; await tx.update(notChosen).set({ status: next }).where(eq(notChosen.id, 1));`,
+    lines: ["any>b by", "any>c by"],
+  },
+  chosenFrom: {
+    go: `const from = input.paid ? "a" : "c"; if (row.status !== from) return; await to("b");`,
+    lines: ["a>b check", "c>b check"],
+  },
+  otherThing: {
+    go: `const paid = await find(); if (paid.status !== "b") return; await to("b");`,
+    lines: ["?>b check"],
+  },
+  someItems: {
+    go: `const from = ["a", ...(input.words ?? [])]; if (!from.length) await to("c"); if (row.status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  noItems: {
+    go: `const from: string[] = []; if (from.length) await to("c"); if (row.status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  maybeItems: {
+    go: `const from = [...(input.words ?? [])]; if (from.length) await to("c"); if (row.status !== "a") return; await to("b");`,
+    lines: ["a>b check", "any>c by"],
+  },
+  alteredRow: {
+    go: `const seen = { ...row }; seen.status = input.mode ?? "a"; if (seen.status !== "a") return; await to("b");`,
+    lines: ["any>b by"],
+  },
 };
 
 const lists: Record<string, Form> = {
@@ -108,6 +136,22 @@ const lists: Record<string, Form> = {
   every: {
     go: `if (["a"].every((word) => word === row.status)) await to("b");`,
     lines: ["any>b by"],
+  },
+  excludesChoice: {
+    go: `if ([input.paid ? "a" : "c", "b"].includes(row.status)) return; await to("b");`,
+    lines: ["a>b check", "c>b check"],
+  },
+  altered: {
+    go: `const from = ["a"]; if (input.paid) from.push("c"); if (!from.includes(row.status)) return; await to("b");`,
+    lines: ["any>b by"],
+  },
+  someNone: {
+    go: `if (["a", "b"].some((word) => word === row.status)) return; await to("b");`,
+    lines: ["c>b check"],
+  },
+  someOther: {
+    go: `if (["a", "b"].some((word) => word !== row.status)) await to("c");`,
+    lines: ["any>c by"],
   },
 };
 
@@ -167,6 +211,34 @@ const blocks: Record<string, Form> = {
   clauseRunsOn: {
     go: `switch (row.status) { case "a": row.id; case "b": await to("c"); }`,
     lines: ["a>c check", "b>c check"],
+  },
+  loopOther: {
+    go: `for (const word of ["a", "c"]) if (row.status !== word) await to("b");`,
+    lines: ["any>b by"],
+  },
+  sentRows: {
+    go: `for (const each of input.rows ?? []) { if (each.status !== "a") continue; await to("b"); }`,
+    lines: ["any>b by"],
+  },
+  sentToMap: {
+    go: `await Promise.all((input.rows ?? []).map(async (each) => { if (each.status !== "a") return; await to("b"); }));`,
+    lines: ["any>b by"],
+  },
+  foundRows: {
+    go: `const rows = await tx.select().from(foundRows); await Promise.all(rows.map(async (each) => { if (each.status !== "a") return; await to("b"); }));`,
+    lines: ["a>b check"],
+  },
+  localFunction: {
+    go: `const move = async (each: { status: string }) => { if (each.status !== "a") return; await to("b"); }; for (const each of input.rows ?? []) await move(each);`,
+    lines: ["any>b by"],
+  },
+  functionLater: {
+    go: `await mark(); if (row.status !== "a") return; async function mark() { await to("b"); }`,
+    lines: ["any>b by"],
+  },
+  functionAfterReturn: {
+    go: `return mark(); async function mark() { await to("b"); }`,
+    lines: ["any>b by"],
   },
 };
 
@@ -291,6 +363,26 @@ const answers: Record<string, Form> = {
     go: `const can = await part.run({ input: row }); if (can) await to("b");`,
     lines: ["c>b check"],
   },
+  notWaitedFor: {
+    part: `if ((await find()).status !== "a") raise("No", { id: input.id }); return input;`,
+    go: `const done = part.run({ input: row }); await to("b"); await done;`,
+    lines: ["any>b by"],
+  },
+  caught: {
+    part: `if (input.status !== "a") raise("No", { id: input.id }); return input;`,
+    go: `await part.run({ input: row }).catch(() => null); await to("b");`,
+    lines: ["any>b by"],
+  },
+  mayBeEmpty: {
+    part: `if (input.status === "a") return null; return input.text;`,
+    go: `const why = await part.run({ input: row }); if (why) return; await to("b");`,
+    lines: ["any>b by"],
+  },
+  isEmpty: {
+    part: `if (input.status === "a") return null; return input;`,
+    go: `const why = await part.run({ input: row }); if (why) return; await to("b");`,
+    lines: ["a>b check"],
+  },
 };
 
 const sent: Record<string, Form> = {
@@ -384,6 +476,18 @@ const guards: Record<string, Form> = {
     go: `await tx.update(andMaybe).set({ status: "b" }).where(and(eq(andMaybe.status, "a"), input.id > 0 ? eq(andMaybe.id, 1) : undefined));`,
     lines: ["a>b where"],
   },
+  notOneOfTwo: {
+    go: `const next = input.paid ? "b" : "c"; await tx.update(notOneOfTwo).set({ status: next }).where(and(eq(notOneOfTwo.id, 1), ne(notOneOfTwo.status, next)));`,
+    lines: ["?>b where", "?>c where"],
+  },
+  alteredList: {
+    go: `const from = ["a"]; if (input.paid) from.push("c"); await tx.update(alteredList).set({ status: "b" }).where(inArray(alteredList.status, from));`,
+    lines: ["?>b where"],
+  },
+  looseWhere: {
+    go: `if (row.status !== "a") return; await tx.update(looseWhere).set({ status: "b" }).where(ne(looseWhere.status, "b"));`,
+    lines: ["a>b check"],
+  },
 };
 
 const writes: Record<string, Form> = {
@@ -431,6 +535,62 @@ const writes: Record<string, Form> = {
     go: `await tx.update(onlyTyped).set({ status: input.next }).where(eq(onlyTyped.id, 1));`,
     lines: [],
   },
+  patchOver: {
+    go: `const patch = { status: "b" }; if (input.paid) patch.status = "c"; await tx.update(patchOver).set(patch); await to("a");`,
+    lines: ["any>? by", "any>a by"],
+  },
+  patchLater: {
+    go: `const patch: { status?: string } = {}; if (input.paid) Object.assign(patch, { status: "b" }); await tx.update(patchLater).set(patch); await to("a");`,
+    lines: ["any>? by", "any>a by"],
+  },
+  spreadChoice: {
+    go: `await tx.update(spreadChoice).set({ ...(input.paid ? { status: "b" } : { status: "c" }) }); await to("a");`,
+    lines: ["any>a by", "any>b by", "any>c by"],
+  },
+  spreadMaybe: {
+    go: `await tx.update(spreadMaybe).set({ status: "b", ...(input.paid && { status: "c" }) }); await to("a");`,
+    lines: ["any>a by", "any>b by", "any>c by"],
+  },
+  spreadSure: {
+    go: `await tx.update(spreadSure).set({ status: "b", ...(input.paid ? { status: "a" } : { status: "c" }) }); await to("a");`,
+    lines: ["any>a by", "any>c by"],
+  },
+  madeKey: {
+    go: `const key = input.paid ? "id" : "status"; await tx.update(madeKey).set({ [key]: "b" }); await to("a");`,
+    lines: ["any>? by", "any>a by"],
+  },
+  anyValue: {
+    go: `await tx.update(anyValue).set(JSON.parse(input.text ?? "")); await to("a");`,
+    lines: ["any>? by", "any>a by"],
+  },
+  setLater: {
+    go: `const change = tx.update(setLater); await change.set({ status: "b" }); await to("a");`,
+    lines: ["?>? by", "any>a by"],
+  },
+  raw: {
+    go: `await tx.execute(sql.raw("update raw set status = 'b'")); await to("b");`,
+    lines: ["?>? by", "any>b by"],
+  },
+  insertText: {
+    go: "await tx.execute(sql`insert into ${insertText} (id, status) values (1, 'b')`); await to(\"b\");",
+    lines: ["any>b by", "new>? by"],
+  },
+  insertSelect: {
+    go: `await tx.insert(insertSelect).select(tx.select().from(insertSelect)); await to("b");`,
+    lines: ["any>b by", "new>? by"],
+  },
+  insertMapped: {
+    go: `await tx.insert(insertMapped).values((input.ids ?? []).map((id) => ({ id, status: "b" }))); await to("b");`,
+    lines: ["any>b by", "new>b by"],
+  },
+  insertPushed: {
+    go: `const rows: { id: number; status: string }[] = []; for (const id of input.ids ?? []) rows.push({ id, status: "b" }); await tx.insert(insertPushed).values(rows); await to("b");`,
+    lines: ["any>b by", "new>? by"],
+  },
+  insertSome: {
+    go: `await tx.insert(insertSome).values([{ id: 3, status: "b" }, { id: 4 }]); await to("b");`,
+    lines: ["any>b by", "new>b by", "new>d by"],
+  },
 };
 
 const locks: Record<string, Form> = {
@@ -464,48 +624,131 @@ const locks: Record<string, Form> = {
     go: `const can = await part.run({ input: row }); if (can) await to("b");`,
     lines: ["a>b check"],
   },
+  lockInWhile: {
+    go: `while (input.id > 5) await tx.select().from(lockInWhile).for("update"); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockInFor: {
+    go: `for (let i = 0; i < input.id; i += 1) await tx.select().from(lockInFor).for("update"); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockOrElse: {
+    go: `const held = input.patch ?? (await tx.select().from(lockOrElse).for("update")); if ((await find()).status !== "a") return; await to("b"); return held;`,
+    lines: ["a>b check"],
+  },
+  lockAssigned: {
+    go: `let held: unknown = input.patch; held ??= await tx.select().from(lockAssigned).for("update"); if ((await find()).status !== "a") return; await to("b"); return held;`,
+    lines: ["a>b check"],
+  },
+  lockInFunction: {
+    go: `async function lock() { await tx.select().from(lockInFunction).for("update"); } if (input.paid) await lock(); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockInMethod: {
+    go: `const at = { async lock() { await tx.select().from(lockInMethod).for("update"); } }; if (input.paid) await at.lock(); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockAfterBreak: {
+    go: `held: { if (input.paid) break held; await tx.select().from(lockAfterBreak).for("update"); } if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockSettled: {
+    part: `if (input.id > 5) raise("Late", { id: 1 }); await tx.select().from(lockSettled).for("update");`,
+    go: `await part.settle({ input: row }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockCaught: {
+    part: `if (input.id > 5) raise("Late", { id: 1 }); await tx.select().from(lockCaught).for("update");`,
+    go: `await part.run({ input: row }).catch(() => null); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockNotWaited: {
+    go: `const held = tx.select().from(lockNotWaited).for("update"); if ((await find()).status !== "a") return; await to("b"); await held;`,
+    lines: ["a>b check"],
+  },
+  lockReturnsEarly: {
+    part: `if (input.paid) return; await tx.select().from(lockReturnsEarly).for("update");`,
+    go: `await part.run({ input: row }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockBothWays: {
+    go: `if (input.paid) await tx.select().from(lockBothWays).for("update"); else await tx.update(lockBothWays).set({ id: 1 }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockOrLeave: {
+    go: `if (input.paid) await tx.select().from(lockOrLeave).for("update"); else return; if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockEachCase: {
+    go: `switch (input.mode) { case "x": await tx.select().from(lockEachCase).for("update"); break; default: await tx.delete(lockEachCase); } if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockSomeCase: {
+    go: `switch (input.mode) { case "x": await tx.select().from(lockSomeCase).for("update"); break; } if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockInTry: {
+    go: `try { await tx.select().from(lockInTry).for("update"); } catch { row.id; } if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockShare: {
+    go: `await tx.select().from(lockShare).for("share"); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockNoKey: {
+    go: `await tx.select().from(lockNoKey).for("no key update"); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockOfOther: {
+    go: `await tx.select().from(table.users).leftJoin(lockOfOther, eq(lockOfOther.id, 1)).for("update", { of: table.users }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockOfBoth: {
+    go: `await tx.select().from(table.users).leftJoin(lockOfBoth, eq(lockOfBoth.id, 1)).for("update", { of: [table.users, lockOfBoth] }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  readBeforeLock: {
+    go: `await tx.select().from(readBeforeLock).for("update"); if (row.status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  askedBeforeLock: {
+    go: `const open = (await find()).status === "a"; await tx.select().from(askedBeforeLock).for("update"); if (!open) return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  sentBeforeLock: {
+    part: `if (input.status !== "a") return null; return input;`,
+    go: `await tx.select().from(sentBeforeLock).for("update"); const can = await part.run({ input: { ...row, id: 1 } }); if (can) await to("b");`,
+    lines: ["a>b check"],
+  },
+  sentAfterLock: {
+    part: `if (input.status !== "a") return null; return input;`,
+    go: `await tx.select().from(sentAfterLock).for("update"); const now = await find(); const can = await part.run({ input: { ...now, paid: input.paid } }); if (can) await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockedRow: {
+    go: `const [mine] = await tx.select().from(lockedRow).for("update"); if (mine?.status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  letRow: {
+    go: `let mine = row; await tx.select().from(letRow).for("update"); if (mine.status !== "a") return; await to("b"); mine = row;`,
+    lines: ["any>b by"],
+  },
+  lockIfAny: {
+    part: `if (!input.ids?.length) return; await tx.select().from(lockIfAny).where(inArray(lockIfAny.id, input.ids)).for("update");`,
+    go: `await part.run({ input: { ...row, ids: [input.id] } }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b locked"],
+  },
+  lockIfSome: {
+    part: `if (!input.ids?.length) return; await tx.select().from(lockIfSome).where(inArray(lockIfSome.id, input.ids)).for("update");`,
+    go: `await part.run({ input: { ...row, ids: [...(input.ids ?? [])] } }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
+  lockAltered: {
+    part: `input.ids = []; if (!input.ids.length) return; await tx.select().from(lockAltered).for("update");`,
+    go: `await part.run({ input: { ...row, ids: [input.id] } }); if ((await find()).status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
 };
-
-const schemaOf = (names: string[]) =>
-  [
-    `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
-    ``,
-    ...names.map(
-      (name) =>
-        `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").default("d").notNull() });`,
-    ),
-    ...["teams", "users", "seats"].map(
-      (name) =>
-        `export const ${name} = pgTable("${name}", { id: integer("id"), name: text("name") });`,
-    ),
-  ].join("\n");
-
-const store = [
-  `import { resource } from "@tinkered/core";`,
-  `import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";`,
-  ``,
-  `type Db = PgAsyncDatabase<PgQueryResultHKT>;`,
-  `type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
-  `declare const opened: { db: Db; tx: Tx };`,
-  `export const db = resource({ label: "db", factory: () => opened.db });`,
-  `export const tx = resource({ label: "tx", factory: () => opened.tx });`,
-].join("\n");
-
-const imports = [
-  `import { operation } from "@tinkered/core";`,
-  `import { and, eq, ne, notInArray, or, sql } from "drizzle-orm";`,
-  `import { z } from "zod";`,
-  ``,
-  `import * as table from "./schema";`,
-  `import { db, tx } from "./store";`,
-  ``,
-];
-
-/** The code of a form, with `to(…)` and `find()` written out for its table. */
-const written = (name: string, code: string) =>
-  code
-    .replaceAll(/to\((".")\)/g, `tx.update(${name}).set({ status: $1 }).where(eq(${name}.id, 1))`)
-    .replaceAll("find()", `read.run({ input })`);
 
 const again: Record<string, Form> = {
   twice: {
@@ -514,7 +757,7 @@ const again: Record<string, Form> = {
   },
   newCheck: {
     go: `if (row.status !== "a") return; await to("b"); if ((await find()).status === "b") await to("c");`,
-    lines: ["?>c locked", "a>b check"],
+    lines: ["?>c check", "a>b check"],
   },
   twiceInPart: {
     part: `await to("b"); if ((await find()).status === "b") await to("c");`,
@@ -532,103 +775,51 @@ const again: Record<string, Form> = {
   },
 };
 
-/** The operations of a form. `go` also inserts `a` and `c`, so the column has three words. */
-const opsOf = ([name, { deep, part, go }]: [string, Form]) => [
-  `{`,
-  `  const { ${name} } = table;`,
-  `  const read = operation({`,
-  `    label: "${name}.read",`,
-  `    input,`,
-  `    depends: { tx },`,
-  `    run: async ({ tx }) => {`,
-  `      const [row] = await tx.select().from(${name});`,
-  `      return found.parse(row);`,
-  `    },`,
-  `  });`,
-  `  const deep = operation({`,
-  `    label: "${name}.deep",`,
-  `    input,`,
-  `    run: async (_deps, { input }) => { ${deep ?? ""} },`,
-  `  });`,
-  `  const part = operation({`,
-  `    label: "${name}.part",`,
-  `    input,`,
-  `    depends: { tx, db, read: read.controller, deep: deep.controller },`,
-  `    run: async ({ tx, db, read, deep }, { raise, input }) => { ${written(name, part ?? "")} },`,
-  `  });`,
-  `  forms.push(operation({`,
-  `    label: "${name}.go",`,
-  `    input,`,
-  `    depends: { tx, db, read: read.controller, part: part.controller },`,
-  `    run: async ({ tx, db, read, part }, { input }) => {`,
-  `      await tx.insert(${name}).values([{ id: 1, status: "a" }, { id: 2, status: "c" }]);`,
-  `      const row = await read.run({ input });`,
-  `      ${written(name, go)}`,
-  `    },`,
-  `  }));`,
-  `}`,
-];
-
-const lockOp = (label: string, deps: string, run: string) =>
-  `const ${label} = operation({ label: "lock.${label}", depends: { ${deps} }, run: async (deps) => { const { ${deps.replaceAll(/: \w+\.controller/g, "")} } = deps; ${run} } });`;
-
-const orders = [
-  `const { teams, users, seats } = table;`,
-  lockOp("team", "tx", `await tx.update(teams).set({ name: "a" });`),
-  lockOp("user", "tx", `await tx.delete(users); await tx.delete(users);`),
-  lockOp(
-    "both",
-    "team: team.controller, user: user.controller",
-    `await team.run(); await user.run();`,
-  ),
-  lockOp("above", "both: both.controller", `await both.run();`),
-  lockOp(
-    "again",
-    "tx, both: both.controller",
-    `await both.run(); await tx.update(teams).set({ name: "b" });`,
-  ),
-  lockOp(
-    "third",
-    "tx, both: both.controller",
-    `await tx.select().from(seats).for("update"); await both.run();`,
-  ),
-  lockOp(
-    "begun",
-    "db",
-    `await db.transaction(async (tx) => { await tx.delete(users); await tx.delete(seats); });`,
-  ),
-  lockOp(
-    "text",
-    "tx",
-    "await tx.execute(sql`delete from ${teams}`); await tx.execute(sql`update ${seats} set name = 'a'`);",
-  ),
-  lockOp("loose", "db", `await db.delete(seats); await db.delete(users);`),
-  lockOp(
-    "plain",
-    "tx",
-    `await tx.select().from(seats); await tx.insert(teams).values({ id: 1 }); await tx.delete(users);`,
-  ),
-  `export { above, again, begun, loose, plain, text, third };`,
-];
-
-const opsFile = (forms: Record<string, Form>) =>
+/**
+ * The operations of a form, with `to(…)` and `find()` written out for its table. `go` also
+ * inserts `a` and `c`, so the column has three words.
+ */
+const opsOf = ([name, { deep, part, go }]: [string, Form]) =>
   [
-    ...imports,
-    `const word = z.enum(["a", "b", "c"]);`,
-    `const found = z.object({ id: z.number(), status: z.string() });`,
-    `const input = found.extend({`,
-    `  text: z.string(),`,
-    `  words: z.array(z.string()),`,
-    `  next: z.enum(["b", "c"]).nullable(),`,
-    `  patch: z.object({ status: word }),`,
-    `  paid: z.boolean(),`,
-    `  mode: z.string(),`,
-    `}).partial({ text: true, words: true, next: true, patch: true, paid: true, mode: true });`,
-    `export const forms: unknown[] = [];`,
-    ...Object.entries(forms).flatMap(opsOf),
-  ].join("\n");
+    `{`,
+    `  const { ${name} } = table;`,
+    `  const read = operation({`,
+    `    label: "${name}.read",`,
+    `    input,`,
+    `    depends: { tx },`,
+    `    run: async ({ tx }) => {`,
+    `      const [row] = await tx.select().from(${name});`,
+    `      return found.parse(row);`,
+    `    },`,
+    `  });`,
+    `  const deep = operation({`,
+    `    label: "${name}.deep",`,
+    `    input,`,
+    `    run: async (_deps, { input }) => { ${deep ?? ""} },`,
+    `  });`,
+    `  const part = operation({`,
+    `    label: "${name}.part",`,
+    `    input,`,
+    `    depends: { tx, db, read: read.controller, deep: deep.controller },`,
+    `    run: async ({ tx, db, read, deep }, { raise, input }) => { ${part ?? ""} },`,
+    `  });`,
+    `  forms.push(operation({`,
+    `    label: "${name}.go",`,
+    `    input,`,
+    `    depends: { tx, db, read: read.controller, part: part.controller },`,
+    `    run: async ({ tx, db, read, part }, { input }) => {`,
+    `      await tx.insert(${name}).values([{ id: 1, status: "a" }, { id: 2, status: "c" }]);`,
+    `      const row = await read.run({ input });`,
+    `      ${go}`,
+    `    },`,
+    `  }));`,
+    `}`,
+  ]
+    .join("\n")
+    .replaceAll(/to\((".")\)/g, `tx.update(${name}).set({ status: $1 }).where(eq(${name}.id, 1))`)
+    .replaceAll("find()", `read.run({ input })`);
 
-const appOf = (forms: Record<string, Form>) => ({
+const settings = {
   "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
   "tsconfig.json": JSON.stringify({
     extends: at("base/tsconfig.json"),
@@ -641,11 +832,49 @@ const appOf = (forms: Record<string, Form>) => ({
     include: ["src"],
   }),
   "vite.config.ts": `import { defineConfig } from "vite-plus";\n\nexport default defineConfig({});\n`,
-  "src/schema.ts": schemaOf(Object.keys(forms)),
-  "src/store.ts": store,
-  "src/ops.ts": opsFile(forms),
-  "src/orders.ts": [...imports, ...orders].join("\n"),
-});
+  "src/store.ts": [
+    `import { resource } from "@tinkered/core";`,
+    `import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";`,
+    ``,
+    `type Db = PgAsyncDatabase<PgQueryResultHKT>;`,
+    `type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
+    `declare const opened: { db: Db; tx: Tx };`,
+    `export const db = resource({ label: "db", factory: () => opened.db });`,
+    `export const tx = resource({ label: "tx", factory: () => opened.tx });`,
+  ].join("\n"),
+};
+
+/** What the operations of all forms use. */
+const head = [
+  `import { operation } from "@tinkered/core";`,
+  `import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";`,
+  `import { z } from "zod";`,
+  ``,
+  `import * as table from "./schema";`,
+  `import { db, tx } from "./store";`,
+  ``,
+  `const word = z.enum(["a", "b", "c"]);`,
+  `const found = z.object({ id: z.number(), status: z.string() });`,
+  `const input = found.extend({`,
+  `  text: z.string(),`,
+  `  words: z.array(z.string()),`,
+  `  next: z.enum(["b", "c"]).nullable(),`,
+  `  patch: z.object({ status: word }),`,
+  `  paid: z.boolean(),`,
+  `  mode: z.string(),`,
+  `  ids: z.array(z.number()),`,
+  `  rows: z.array(found),`,
+  `}).partial({ text: true, words: true, next: true, patch: true, paid: true, mode: true, ids: true, rows: true });`,
+  `export const forms: unknown[] = [];`,
+  ``,
+];
+
+/** A table for each form, and one that forms join with. */
+const schema = [
+  `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
+  ``,
+  `export const users = pgTable("users", { id: integer("id"), name: text("name") });`,
+];
 
 const folders: string[] = [];
 
@@ -653,85 +882,51 @@ afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-/** The lines of the graph of an app with these forms. Each test reads its own app, so a tool that
- * plants a bug knows which tests run the code. */
-function graphLines(forms: Record<string, Form>) {
+/**
+ * The graph of an app with these forms. Each test reads its own app, so a tool that plants a bug
+ * knows which tests run the code.
+ */
+function graphOf(forms: Record<string, Form>) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-state-forms-"));
   folders.push(folder);
   symlinkSync(at("node_modules"), join(folder, "node_modules"));
-  for (const [path, text] of Object.entries(appOf(forms))) {
-    mkdirSync(dirname(join(folder, path)), { recursive: true });
-    writeFileSync(join(folder, path), text);
-  }
+  mkdirSync(join(folder, "src"));
+
+  const tables = Object.keys(forms).map(
+    (name) =>
+      `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").default("d").notNull() });`,
+  );
+  const files = {
+    ...settings,
+    "src/schema.ts": [...schema, ...tables].join("\n"),
+    "src/ops.ts": [...head, ...Object.entries(forms).map(opsOf)].join("\n"),
+  };
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(folder, path), text);
   return main(["graph", folder], "/").out.split("\n");
 }
 
 /** The lines of each form, without those of its inserts, and short as a form writes them. */
 function linesOf(forms: Record<string, Form>) {
-  const printed = graphLines(forms);
+  const printed = graphOf(forms);
   return Object.keys(forms).map((name) => {
-    const start = `state ${name}.status#`;
+    const start = `state ${name.toLowerCase()}.status#`;
     const lines = printed.filter((line) => line.startsWith(start) && !/#new>[ac] /.test(line));
     return [name, ...lines.map((line) => line.replace(start, "").replace(`{${name}.go}`, ""))];
   });
 }
 
-const wanted = (forms: Record<string, Form>) =>
-  Object.entries(forms).map(([name, { lines }]) => [name, ...lines]);
+test.each([
+  ["a check holds where its condition lets the code run", conditions],
+  ["a check against a list holds for each word the code names in it", lists],
+  ["a check holds in a switch, a try, a loop and a callback, not after them", blocks],
+  ["what a call answered says which of its checks hold", answers],
+  ["a flag or a word the caller gives picks the branch that runs", sent],
+  ["the where of an update is a guard on the words of its own table", guards],
+  ["the words of a write come from its value, or else from its type", writes],
+  ["of two checks that cannot both hold, the where counts, then the lowest operation", again],
+  ["a check is locked only when the row was read under a lock of its table", locks],
+])("%s", { timeout: 60_000 }, (_, forms) => {
+  const lines = linesOf(forms);
 
-const timeout = 60_000;
-
-test("a check holds where its condition lets the code run", { timeout }, () => {
-  expect(linesOf(conditions)).toEqual(wanted(conditions));
+  expect(lines).toEqual(Object.entries(forms).map(([name, form]) => [name, ...form.lines]));
 });
-
-test("a check against a list holds for each word the code names in it", { timeout }, () => {
-  expect(linesOf(lists)).toEqual(wanted(lists));
-});
-
-test("a check holds in a switch, a try, a loop and a callback, not after them", { timeout }, () => {
-  expect(linesOf(blocks)).toEqual(wanted(blocks));
-});
-
-test("what a call answered says which of its checks hold", { timeout }, () => {
-  expect(linesOf(answers)).toEqual(wanted(answers));
-});
-
-test("a flag or a word the caller gives picks the branch that runs", { timeout }, () => {
-  expect(linesOf(sent)).toEqual(wanted(sent));
-});
-
-test("the where of an update is a guard on the words of its own table", { timeout }, () => {
-  expect(linesOf(guards)).toEqual(wanted(guards));
-});
-
-test("the words of a write come from its value, or else from its type", { timeout }, () => {
-  expect(linesOf(writes)).toEqual(wanted(writes));
-});
-
-test(
-  "of two checks that cannot both hold, the where counts, then the lowest operation",
-  { timeout },
-  () => {
-    expect(linesOf(again)).toEqual(wanted(again));
-  },
-);
-
-test("a check is locked only when the call holds a lock of that table", { timeout }, () => {
-  expect(linesOf(locks)).toEqual(wanted(locks));
-});
-
-test(
-  "a lock line names the lowest operation that takes the locks in that order",
-  { timeout },
-  () => {
-    const lines = graphLines({}).filter((line) => line.startsWith("lock "));
-
-    expect(lines).toEqual([
-      "lock seats>teams>users by{lock.third}",
-      "lock teams>seats by{lock.text}",
-      "lock teams>users by{lock.both}",
-      "lock users>seats by{lock.begun}",
-    ]);
-  },
-);

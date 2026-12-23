@@ -86,6 +86,7 @@ function sqlTexts(checker: Typed.Checker, node: Expression | undefined) {
   return texts.every((each) => each !== undefined) ? texts : undefined;
 }
 
+/** A name as the graph spells it: SQL reads `Task` and `task` as one table. */
 const nameOf = (word = "") => word.replaceAll(/["'`[\]]/g, "").toLowerCase();
 
 /** Each table a pattern names in the text, but for one a `with` names. */
@@ -229,7 +230,7 @@ function typedName(checker: Typed.Checker, node: Expression) {
   const own = checker.getTypeAtLocation(node).getProperty("_");
   const name = own && checker.getTypeOfSymbol(own)?.getProperty("name");
   const type = name && checker.getTypeOfSymbol(name);
-  return type?.isStringLiteralType() ? type.value : unseen;
+  return type?.isStringLiteralType() ? nameOf(type.value) : unseen;
 }
 
 /**
@@ -240,7 +241,7 @@ export function tableAt(checker: Typed.Checker, node: Expression | undefined) {
   if (!node) return unseen;
   const value = madeWith(checker, isPropertyAccessExpression(node) ? node.name : node);
   const [name] = value && isCallExpression(value) ? value.arguments : [];
-  return name && isStringLiteralLike(name) ? name.text : typedName(checker, node);
+  return name && isStringLiteralLike(name) ? nameOf(name.text) : typedName(checker, node);
 }
 
 /** The columns a drizzle `update(t).set({ … })` writes; a set the code does not write is `?`. */

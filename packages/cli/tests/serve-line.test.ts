@@ -3,18 +3,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { main } from "@/index";
 
 /** This package's folder: an app links its `node_modules`, with Core and zod. */
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
-const folders: string[] = [];
-
-afterAll(() => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-});
+let app = "";
 
 const contract = [
   `import { rpc } from "@tinkered/core";`,
@@ -73,79 +69,72 @@ const tsconfig = JSON.stringify({
   include: ["src", "cmds"],
 });
 
-let printed: string[] | undefined;
+let printed: string[] = [];
 
-/** The serve line of one address, from one graph of the app. */
-function lineOf(address: string) {
-  if (printed === undefined) {
-    const folder = mkdtempSync(join(tmpdir(), "tinker-serve-line-"));
-    folders.push(folder);
-    symlinkSync(at("node_modules"), join(folder, "node_modules"));
-    for (const [path, text] of Object.entries({
-      "tsconfig.json": tsconfig,
-      "src/contract.ts": contract,
-      "src/index.ts": `export * from "./contract";\nexport * from "./ops";\n`,
-      "src/ops.ts": ops,
-      "cmds/server.ts": server,
-    })) {
-      mkdirSync(dirname(join(folder, path)), { recursive: true });
-      writeFileSync(join(folder, path), text);
-    }
-    printed = main(["graph", folder], "/").out.split("\n");
+beforeAll(() => {
+  app = mkdtempSync(join(tmpdir(), "tinker-serve-line-"));
+  symlinkSync(at("node_modules"), join(app, "node_modules"));
+  for (const [path, text] of Object.entries({
+    "tsconfig.json": tsconfig,
+    "src/contract.ts": contract,
+    "src/index.ts": `export * from "./contract";\nexport * from "./ops";\n`,
+    "src/ops.ts": ops,
+    "cmds/server.ts": server,
+  })) {
+    mkdirSync(dirname(join(app, path)), { recursive: true });
+    writeFileSync(join(app, path), text);
   }
-  return printed.find((line) => line.startsWith(`serve cmds/server.ts#${address} `));
-}
+});
 
-test(
-  "a serve line names the address's operation and its hooks in the order they run",
-  { timeout: 60_000 },
-  () => {
-    const line = lineOf("a.add");
+/** Each test reads its own graph, so a mutation run knows which code each test runs. */
+beforeEach(() => {
+  printed = main(["graph", app], "/").out.split("\n");
+}, 60_000);
 
-    expect(line).toBe(
-      "serve cmds/server.ts#a.add runs{a.add.do} onStart{zed,ann} onSuccess{} onError{} onFinish{} retry{link=1}",
-    );
-  },
-);
+afterAll(() => rmSync(app, { recursive: true, force: true }));
 
-test("an operation written in place in a spread has its own name", { timeout: 60_000 }, () => {
+/** The serve line of one address. */
+const lineOf = (address: string) =>
+  printed.find((line) => line.startsWith(`serve cmds/server.ts#${address} `));
+
+test("a serve line names the address's operation and its hooks in the order they run", () => {
+  const line = lineOf("a.add");
+
+  expect(line).toBe(
+    "serve cmds/server.ts#a.add runs{a.add.do} onStart{zed,ann} onSuccess{} onError{} onFinish{} retry{link=1}",
+  );
+});
+
+test("an operation written in place in a spread has its own name", () => {
   const line = lineOf("a.drop");
 
   expect(line).toContain("#a.drop runs{a.drop.do} onStart{zed,ann} ");
 });
 
-test(
-  "an entry's hooks run after its capsule's, and its retry stands in for the capsule's",
-  { timeout: 60_000 },
-  () => {
-    const line = lineOf("a.own");
+test("an entry's hooks run after its capsule's, and its retry stands in for the capsule's", () => {
+  const line = lineOf("a.own");
 
-    expect(line).toContain(" runs{a.add.do} onStart{zed,ann,own} ");
-    expect(line).toContain(" retry{failed=2}");
-  },
-);
+  expect(line).toContain(" runs{a.add.do} onStart{zed,ann,own} ");
+  expect(line).toContain(" retry{failed=2}");
+});
 
-test("an entry with inherit: false has only its own hooks", { timeout: 60_000 }, () => {
+test("an entry with inherit: false has only its own hooks", () => {
   const line = lineOf("a.alone");
 
   expect(line).toContain(" runs{a.add.do} onStart{own} ");
   expect(line).toContain(" retry{}");
 });
 
-test("a hook list the call does not write is `?`, never a guess", { timeout: 60_000 }, () => {
+test("a hook list the call does not write is `?`, never a guess", () => {
   const line = lineOf("far.ask");
 
   expect(line).toContain(" runs{a.add.do} onStart{?} onSuccess{} ");
 });
 
-test(
-  "an address whose value the graph cannot name is `?` in each part",
-  { timeout: 60_000 },
-  () => {
-    const line = lineOf("odd.ask");
+test("an address whose value the graph cannot name is `?` in each part", () => {
+  const line = lineOf("odd.ask");
 
-    expect(line).toBe(
-      "serve cmds/server.ts#odd.ask runs{?} onStart{?} onSuccess{?} onError{?} onFinish{?} retry{?}",
-    );
-  },
-);
+  expect(line).toBe(
+    "serve cmds/server.ts#odd.ask runs{?} onStart{?} onSuccess{?} onError{?} onFinish{?} retry{?}",
+  );
+});
