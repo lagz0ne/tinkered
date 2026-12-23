@@ -110,8 +110,7 @@ export function listsOf(graph: Graph.Of): Lists {
   const reads = ops.flatMap((line): Entry[] => {
     const below = [...reachOf(byLabel, line.label)].map((label) => byLabel.get(label));
     const isKept = below.every(
-      (each) =>
-        each && isSteady(each) && !each.reads.length && each.uses.every((unit) => stores.has(unit)),
+      (each) => each && isSteady(each) && each.uses.every((unit) => stores.has(unit)),
     );
     const tables = uniq(
       below

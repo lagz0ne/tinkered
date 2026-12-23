@@ -145,7 +145,10 @@ export function graphOf(typed: Typed.App): Graph.Of {
   }
 
   const bound = boundTags(app.checker, app.files);
-  const held = new HeldState(app.files.map(({ source }) => source));
+  const held = new HeldState(
+    app.checker,
+    app.files.map(({ source }) => source),
+  );
   const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);

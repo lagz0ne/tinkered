@@ -2,8 +2,8 @@ import type { Graph } from "@/graph";
 
 import { graphFile, unseen } from "./file";
 
-/** What one operation needs and does to tables, by its label. */
-type Work = Pick<Graph.Line, "calls" | "writes" | "needs" | "tables">;
+/** What one operation reads, needs and does to tables, by its label. */
+type Work = Pick<Graph.Line, "calls" | "reads" | "writes" | "needs" | "tables">;
 
 type Works = ReadonlyMap<string, Work>;
 
@@ -40,11 +40,11 @@ export function reachOf(works: Works, start: string) {
 }
 
 /**
- * An operation the graph has whole, that writes nothing the graph sees, and needs nothing that
- * changes. A package it runs may still write: `needs{}` names it.
+ * An operation the graph has whole, that writes nothing the graph sees, and that reads no cell and
+ * needs nothing that changes: a cell may change between two calls. A package it runs may still write: `needs{}` names it.
  */
 export function isSteady(work: Work | undefined) {
-  if (!work || work.writes.length || !work.tables.every(isRead)) return false;
+  if (!work || work.reads.length || work.writes.length || !work.tables.every(isRead)) return false;
   return !work.needs.some((need) => changing.has(need) || need.startsWith("tag:"));
 }
 

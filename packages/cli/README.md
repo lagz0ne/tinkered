@@ -544,10 +544,14 @@ words:
   does not read its code, so it may write.
 - `given`: a function handed in, by the input or
   a tag, or one picked at run time
-  (`table[input]()`).
-- `state`: a value outside the `run` that keeps
-  what a call left: a `let`, a `const` map or
-  list made empty, or one the app's code changes.
+  (`table[input]()`). The graph does not read it,
+  so it may write, and `tables` does not say so.
+- `state`: a value outside the `run` that a call
+  can change: a `let`, or a `const` that some
+  code of the app changes. The graph follows each
+  use of the name: a part of it, another name, a
+  function it is given to, a class's own fields.
+  A use it has no rule for counts as a change.
 - `?`: a `run` the graph cannot read.
 
 The app's own plain functions are read in place:
@@ -576,6 +580,12 @@ store.message.flag needs{bun:sqlite}
   own code: what it writes is in `tables`.
 - Text the code does not have gives `read:?`:
   read it as "any table, any write".
+- So does each use of a database the reader has
+  no rule for: `db["run"](…)`, `db.query.bind`,
+  `sql.file(…)`, or a statement kept in a value
+  whose code does not say it.
+- A statement made outside the `run` counts where
+  the `run` names it: `stmts.byId.all()`.
 - A drizzle call names the table its `const` is
   made with: `sqliteTable("task", …)`.
 - Another database gives its package in `needs`,
@@ -672,8 +682,9 @@ It shows only work worth doing once: the
 operation, or one it calls, reads a table or runs
 a package. And only work that gives the same
 answer for the same input until a table is
-written: the graph sees no write, and it needs no
-clock, no host and no state. A package it runs
+written: the graph sees no write, it reads no
+cell, and it needs no clock, no host and no
+state. A package it runs
 may still write: `needs` names the package. The
 line does not say that the inputs are the same.
 Look at the callers.

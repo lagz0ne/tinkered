@@ -16,6 +16,7 @@ let app = "";
 const shipped = {
   "node_modules/bun-types/package.json": `{ "name": "bun-types", "types": "sqlite.d.ts" }`,
   "node_modules/bun-types/sqlite.d.ts": [
+    `/// <reference path="./sql.d.ts" />`,
     `declare module "bun:sqlite" {`,
     `  export class Statement { all(values?: object): unknown[]; run(values?: object): void }`,
     `  export class Database {`,
@@ -25,21 +26,34 @@ const shipped = {
     `  }`,
     `}`,
   ].join("\n"),
+  "node_modules/bun-types/sql.d.ts": [
+    `declare module "bun" {`,
+    `  export class SQL {`,
+    `    unsafe(text: string, values?: unknown[]): Promise<unknown[]>;`,
+    `    file(path: string): Promise<unknown[]>;`,
+    `    close(): Promise<void>;`,
+    `  }`,
+    `}`,
+  ].join("\n"),
   "node_modules/drizzle-orm/package.json": `{ "name": "drizzle-orm", "types": "index.d.ts" }`,
   "node_modules/drizzle-orm/index.d.ts": [
     `export declare function sqliteTable(name: string, columns: object): { name: string };`,
     `type Table = ReturnType<typeof sqliteTable>;`,
     `interface Rows extends Promise<object[]> { where(on: object): Rows; as(name: string): Table }`,
     `export declare function alias(table: Table, name: string): Table;`,
+    `interface View { existing(): Table; as(build: (from: Orm) => Rows): Table }`,
+    `export declare function pgView(name: string): View;`,
     `interface Query { findMany(on?: object): Promise<object[]> }`,
-    `export declare function sql(text: TemplateStringsArray, ...values: unknown[]): object;`,
+    `export declare class SQL { as(name: string): SQL }`,
+    `export declare function sql(text: TemplateStringsArray, ...values: unknown[]): SQL;`,
     `interface Changes { set(values: object): Rows }`,
     `export declare class Orm {`,
     `  select(): { from(table: Table): Rows };`,
     `  insert(table: Table): { values(row: object): Rows };`,
     `  update(table: Table): Changes;`,
     `  delete(table: Table): Rows;`,
-    `  execute(text: object): Promise<object[]>;`,
+    `  execute(text: SQL | string): Promise<object[]>;`,
+    `  refresh(name: string): Promise<void>;`,
     `  query: { task: Query };`,
     `}`,
     `export declare class OrmDatabase extends Orm {}`,
@@ -51,7 +65,7 @@ const shipped = {
 const units = [
   `/// <reference types="bun-types" />`,
   `import { Database } from "bun:sqlite";`,
-  `import { Orm, OrmDatabase, sqliteTable } from "drizzle-orm";`,
+  `import { OrmDatabase, sqliteTable } from "drizzle-orm";`,
   `import { capsule, resource } from "@tinkered/core";`,
   ``,
   `export const db = capsule({`,
@@ -68,7 +82,7 @@ const units = [
   `  hooks: {`,
   `    async start({ next }) {`,
   `      await next();`,
-  `      return new Orm();`,
+  `      return new OrmDatabase();`,
   `    },`,
   `  },`,
   `});`,
@@ -139,6 +153,10 @@ const impure = [
   `  at = Date.now();`,
   `}`,
   `const say = tag<(text: string) => string>({ label: "say2" });`,
+  `export const fill = () => {`,
+  `  cache.set("a", 1);`,
+  `  seen.push("a");`,
+  `};`,
   ``,
   `const op = { input: z.enum(["a", "b"]) };`,
   `export const a = operation({ label: "im.cached", ...op, run: (_, { input }) => cache.get(input) });`,
@@ -156,6 +174,93 @@ const impure = [
   `});`,
   `export const j = operation({ label: "im.fixed", ...op, run: () => [sizes.small, none, words.has("a")] });`,
   `export const k = operation({ label: "im.own", ...op, run: (_, { input }) => own(input) });`,
+].join("\n");
+
+/** Values outside a run, by name: each `run` reads one, and says if a call can change it. */
+const outer = {
+  "counter.next()": "state",
+  "Ids.next()": "state",
+  "hidden.next": "state",
+  "idsOf.next().value": "state",
+  "hit(seen)": "state",
+  "(inner.n += 1)": "state",
+  "(merged.n += 1)": "state",
+  "letters.push('c')": "state",
+  "rows.length": "state",
+  "rowsOf().length": "state",
+  "stepped.word.test('a')": "state",
+  "held.list.length": "state",
+  "all.shared.n": "state",
+  "called()": "state",
+  "new Intl.DateTimeFormat('en').format()": "Date.now",
+  "new Intl.DateTimeFormat('en').format(0)": "",
+  "new Counter().next()": "",
+  "hit({ n: 0 })": "",
+  "kinds.includes('a')": "",
+  "greeter.say('a')": "",
+  "total(prices)": "",
+  "Object.keys(prices)": "",
+  "prices.map((price) => price.n)": "",
+  "patterns.word.test('a')": "",
+} as const;
+
+const outside = [
+  `import { operation } from "@tinkered/core";`,
+  ``,
+  `import * as all from "./shared";`,
+  ``,
+  `class Counter {`,
+  `  private n = 0;`,
+  `  next() { return ++this.n; }`,
+  `}`,
+  `const counter = new Counter();`,
+  `class Ids {`,
+  `  static n = 0;`,
+  `  static next() { return ++Ids.n; }`,
+  `}`,
+  `class Hidden {`,
+  `  #n = 0;`,
+  `  get next() { return (this.#n += 1); }`,
+  `}`,
+  `const hidden = new Hidden();`,
+  `function* ids() { yield 1; yield 2; }`,
+  `const idsOf = ids();`,
+  `const seen = { n: 0 };`,
+  `const hit = (at: { n: number }) => (at.n += 1);`,
+  `const store = { hits: { n: 0 } };`,
+  `const { hits: inner } = store;`,
+  `const merged = Object.assign({ n: 0 }, {});`,
+  `const letters = "a b".split(" ");`,
+  `const rows = [{ n: 0 }];`,
+  `export const bump = () => rows.forEach((row) => { row.n += 1; });`,
+  `const names: string[] = ["a"];`,
+  `const rowsOf = () => names;`,
+  `export const more = () => rowsOf().push("b");`,
+  `const stepped = { word: /a/g };`,
+  `const queue = ["a"];`,
+  `const held = { list: queue };`,
+  `export const join = () => queue.push("b");`,
+  `const kinds = "a b".split(" ");`,
+  `class Greeter {`,
+  `  private hello: string;`,
+  `  constructor(hello: string) { this.hello = hello; }`,
+  `  say(name: string) { return this.hello + name; }`,
+  `}`,
+  `const greeter = new Greeter("hi ");`,
+  `const prices = [{ n: 1 }, { n: 2 }];`,
+  `const total = (list: { n: number }[]) => list.reduce((sum, { n }) => sum + n, 0);`,
+  `const patterns = { word: /a/ };`,
+  `function called() { return (called.n += 1); }`,
+  `called.n = 0;`,
+  ``,
+  ...Object.keys(outer).map(
+    (code, at) => `export const o${at} = operation({ label: "out.n${at}", run: () => ${code} });`,
+  ),
+].join("\n");
+
+const shared = [
+  `export const shared = { n: 0 };`,
+  `export const add = () => (shared.n += 1);`,
 ].join("\n");
 
 /** SQL texts, each with the tables it touches. */
@@ -184,6 +289,11 @@ const forms = {
   "alter table hit add column a": "set:hit",
   "call refresh_all()": "put:?,read:?",
   "pragma table_info(mail)": "",
+  "with task as (select * from task) update task set done = 1": "read:task,set:task.done",
+  "with mail as (select 1) insert into mail (id) values (1)": "put:mail",
+  "with hit as (select 1) select * from hit; select * from hit": "read:hit",
+  "select E'it\\'s from tag' from mail": "read:mail",
+  "table teams": "read:teams",
 };
 
 const written = [
@@ -307,6 +417,42 @@ const storing = [
   `});`,
 ].join("\n");
 
+/** What a run does with a database that no reader knows, and what it does by a value kept. */
+const reaching = [
+  `import { operation, resource } from "@tinkered/core";`,
+  `import { SQL } from "bun";`,
+  `import { pgView, sql } from "drizzle-orm";`,
+  ``,
+  `import { db, orm, task } from "./units";`,
+  ``,
+  `declare const bun: SQL;`,
+  `export const pg = resource({ label: "pg", factory: () => bun });`,
+  `export const stmts = resource({`,
+  `  label: "stmts",`,
+  `  depends: { db },`,
+  `  factory: ({ db }) => ({ byId: db.query("select * from mail where id = ?") }),`,
+  `});`,
+  `type Kept = { byId: ReturnType<ReturnType<typeof open>["query"]> };`,
+  `declare const open: () => import("bun:sqlite").Database;`,
+  `declare const kept: Kept;`,
+  `export const typed = resource({ label: "typed", factory: () => kept });`,
+  `const wipe = sql\`delete from \${task}\`;`,
+  `const active = pgView("active").as((from) => from.select().from(task));`,
+  ``,
+  `export const a = operation({ label: "at.text", depends: { orm }, run: ({ orm }) => orm.execute("delete from teams") });`,
+  `export const b = operation({ label: "at.const", depends: { orm }, run: ({ orm }) => orm.execute(wipe) });`,
+  `export const c = operation({ label: "at.view", depends: { orm }, run: ({ orm }) => orm.select().from(active) });`,
+  `export const d = operation({ label: "at.kept", depends: { stmts }, run: ({ stmts }) => stmts.byId.all() });`,
+  `export const e = operation({ label: "at.typed", depends: { typed }, run: ({ typed }) => typed.byId.all() });`,
+  `export const f = operation({ label: "at.member", depends: { db }, run: ({ db }) => db["run"]("delete from hit") });`,
+  `export const g = operation({ label: "at.bound", depends: { db }, run: ({ db }) => db.query.bind(db)("delete from hit") });`,
+  `export const h = operation({ label: "at.unsafe", depends: { pg }, run: ({ pg }) => pg.unsafe("delete from hit") });`,
+  `export const i = operation({ label: "at.file", depends: { pg }, run: ({ pg }) => pg.file("a.sql") });`,
+  `export const j = operation({ label: "at.other", depends: { orm }, run: ({ orm }) => orm.refresh("a") });`,
+  `export const k = operation({ label: "at.none", depends: { pg }, run: ({ pg }) => pg.close() });`,
+  `export const l = operation({ label: "at.taken", depends: { db }, run: ({ db: { query } }) => query("delete from hit") });`,
+].join("\n");
+
 const tagged = [
   `import { createScope, operation, tag } from "@tinkered/core";`,
   ``,
@@ -340,7 +486,7 @@ const renamed = [
 ].join("\n");
 
 const serving = [
-  `import { operation, rpc } from "@tinkered/core";`,
+  `import { data, operation, rpc } from "@tinkered/core";`,
   `import { parse } from "mail-parse";`,
   `import { z } from "zod";`,
   ``,
@@ -356,10 +502,16 @@ const serving = [
   `  input: z.string(),`,
   `  run: (_, { input }) => input.trim(),`,
   `});`,
+  `const limit = data({ label: "limit", initial: 1 });`,
+  `export const some = operation({`,
+  `  label: "mail.some",`,
+  `  depends: { limit: limit.controller, list },`,
+  `  run: ({ limit, list }) => [limit.get(), list.run()],`,
+  `});`,
   `export const text = operation({`,
   `  label: "mail.text",`,
-  `  depends: { parts, small, list },`,
-  `  run: ({ parts, small, list }) => [list.run(), small.run({ input: parts.run({ input: "a" }) })],`,
+  `  depends: { parts, small, list, some },`,
+  `  run: ({ parts, small, list, some }) => [some.run(), list.run(), small.run({ input: parts.run({ input: "a" }) })],`,
   `});`,
   `export const also = operation({`,
   `  label: "mail.also",`,
@@ -369,8 +521,9 @@ const serving = [
   `export const open = operation({`,
   `  label: "mail.open.do",`,
   `  output: z.string(),`,
-  `  depends: { parts, small, text, list, flag, also, helped },`,
-  `  run: ({ parts, small, text, list, flag, also, helped }) => {`,
+  `  depends: { parts, small, text, list, flag, also, helped, some },`,
+  `  run: ({ parts, small, text, list, flag, also, helped, some }) => {`,
+  `    some.run();`,
   `    list.run();`,
   `    text.run();`,
   `    flag.run();`,
@@ -406,6 +559,9 @@ beforeAll(() => {
     "src/needing.ts": needing,
     "src/storing.ts": storing,
     "src/impure.ts": impure,
+    "src/outside.ts": outside,
+    "src/shared.ts": shared,
+    "src/reaching.ts": reaching,
     "src/written.ts": written,
     "src/tagged.ts": tagged,
     "src/renamed.ts": renamed,
@@ -422,7 +578,7 @@ beforeAll(() => {
   }
 }, 60_000);
 
-// One graph per test, so a planted bug runs only the tests that reach it.
+/** One graph per test, so a planted bug runs only the tests that reach it. */
 beforeEach(() => {
   lines = main(["graph", app], "/").out.split("\n");
 }, 60_000);
@@ -454,6 +610,30 @@ test.each([
   ["im.own", ""],
 ])("what a run hides is a need: %s", (label, needs) => {
   expect(partOf(label, "needs")).toBe(`needs{${needs}}`);
+});
+
+test.each(Object.entries(outer).map(([code, needs], at) => [code, needs, at] as const))(
+  "a value outside the run is state when a call can change it: %s",
+  (_, needs, at) => {
+    expect(partOf(`out.n${at}`, "needs")).toBe(`needs{${needs}}`);
+  },
+);
+
+test.each([
+  ["at.text", "drop:teams"],
+  ["at.const", "drop:task"],
+  ["at.view", "read:task"],
+  ["at.kept", "read:mail"],
+  ["at.typed", "put:?,read:?"],
+  ["at.member", "put:?,read:?"],
+  ["at.bound", "put:?,read:?"],
+  ["at.unsafe", "drop:hit"],
+  ["at.file", "put:?,read:?"],
+  ["at.other", "put:?,read:?"],
+  ["at.none", ""],
+  ["at.taken", "put:?,read:?"],
+])("what a run does to tables with no plain statement: %s", (label, tables) => {
+  expect(partOf(label, "tables")).toBe(`tables{${tables}}`);
 });
 
 test("SQL that reads the time is a need", () => {
@@ -534,6 +714,6 @@ test("one table has one name, however its const and the SQL text spell it", () =
 test("a served call that reaches the same heavy work from two operations has a twice line", () => {
   expect(lines.filter((line) => line.startsWith("twice "))).toEqual([
     "twice mail.open mail.parts by{mail.open.do,mail.text}",
-    "twice mail.open sql.list by{mail.open.do,mail.text}",
+    "twice mail.open sql.list by{mail.open.do,mail.some,mail.text}",
   ]);
 });
