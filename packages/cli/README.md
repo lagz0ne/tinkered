@@ -728,8 +728,16 @@ state pr.status#new>draft by{approvals.create}
   guard it is each operation where a call can
   start.
 - A check counts only where it must hold: not in
-  a `try`, not in a branch that may not run, and
-  not a word that the caller sent.
+  a `try`, and not in a branch that may not run.
+- A check counts only for a row that the code
+  read from that table: not for a word that the
+  caller sent. The graph follows the row through
+  names, calls and answers.
+- `any` can also mean a check that the graph
+  cannot follow: one in a plain function, in
+  `rows.filter(…)`, or in the `where` of the read.
+  Write it as an `if` in the `run`, or in the
+  `where` of the write.
 - A guard you remove changes these lines, so
   `tinker check` fails until you read the diff.
 - `?` is a word the graph cannot read. An update

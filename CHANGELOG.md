@@ -48,7 +48,9 @@ They move to one version together.
   operation that holds its guard:
   `state pr.status#draft>requested
   where{approvals.request}`. `any` in place of
-  the word before means that nothing checks it.
+  the word before means that the graph sees no
+  check of it. A check counts only for a row that
+  the code read from that table.
   A guard you remove by mistake is now a finding.
 - `tinker.graph` prints each order in which a
   call locks rows of two tables or more:

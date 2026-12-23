@@ -442,6 +442,28 @@ const orders: Record<string, Form> = {
   },
 };
 
+/** Eighteen operations, and each calls the next one two times with an input of its own. */
+const calls = Array.from({ length: 18 }, (_, at) => {
+  const send = (word: string) => `await next.run({ input: { ...input, at${at}: "${word}" } });`;
+  return `const call${at} = operation({ label: "deep.call${at}", input: z.any(), depends: { next: call${at + 1}.controller }, run: async ({ next }, { input }) => { ${send("x")} ${send("y")} } });`;
+});
+
+/** Eighteen tables, and each is locked or not. */
+const tables = Array.from({ length: 18 }, (_, at) => `t${at}`);
+
+const deep: Record<string, Form> = {
+  deep: {
+    other: [
+      `import { operation } from "@tinkered/core"; import { eq } from "drizzle-orm"; import { integer, pgTable } from "drizzle-orm/pg-core"; import { z } from "zod"; import { deep } from "./schema"; import { tx } from "./store";`,
+      `const call18 = operation({ label: "deep.call18", input: z.any(), depends: { tx }, run: async ({ tx }) => { await tx.update(deep).set({ status: "b" }).where(eq(deep.id, 1)); } });`,
+      ...calls.toReversed(),
+      ...tables.map((name) => `export const ${name} = pgTable("${name}", { id: integer("id") });`),
+    ].join("\n"),
+    go: tables.map((name, at) => `if (row.id > ${at}) await tx.delete(other.${name});`).join(" "),
+    lines: ["any>b by{deep.call0}", `lock ${tables.join(">")} by`],
+  },
+};
+
 test.each([
   ["a row read before the lock is checked, not locked, however the code holds it", before],
   ["a row read under the lock is locked, however the code holds it", after],
@@ -451,6 +473,7 @@ test.each([
   ["each word a write may put has a line", words],
   ["a check counts however the code asks it", tests],
   ["an order of locks holds only when one lock surely comes after the other", orders],
+  ["code with 262,144 ways through it is read in seconds", deep],
 ])("%s", { timeout: 60_000 }, (_, forms) => {
   const lines = linesOf(forms);
 

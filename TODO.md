@@ -139,8 +139,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
-  Verify: `tests/state-line.test.ts` 6/6, `tests/state-forms.test.ts` 9/9 with 169 code forms, 57 of the 71 newest red on the first reader, `tests/lock-line.test.ts` 1/1; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. A second reader broke the first reader: NOT READY; the reader was written again.
+  Next: the third review, then Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
+  Verify: `tests/state-line.test.ts`, `tests/state-forms.test.ts` and `tests/state-reads.test.ts` with 268 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
