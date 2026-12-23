@@ -1734,6 +1734,9 @@ Titles that name no user-facing guarantee (type checks, budgets, past-bug regres
 - Get on a rejected build returns its rejection.
 - Concurrent resolves share one tracked build.
 - A release waits for every borrower, not just the first done.
+- A release ends what it dropped one at a time, latest first. A close waits for the last of those
+  ends.
+- A run holds a resource it reads through a slot tag, also an `optional` or an `all` one.
 - A build that releases itself still rebuilds on the next resolve.
 
 ### Operations

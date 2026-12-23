@@ -1,0 +1,26 @@
+// What the remote model keeps of Core between steps: handles and gates, not state.
+type Reader = { get: () => unknown; watch: (fn: (next: never, prev: never) => void) => () => void };
+
+export const world: {
+  part: (name: string) => Reader;
+  status: (name: string) => { status: string } | undefined;
+  all: () => readonly { g: string; id: string; n: number }[];
+  loads: Map<number, { ok: () => void; no: () => void }>;
+  stops: Map<string, () => void>;
+  told: (part: object) => Promise<unknown>;
+  ask: (part: object) => Promise<unknown>;
+  drop: () => Promise<unknown>;
+  advance: (ms: number) => void;
+  close: () => Promise<unknown>;
+} = {
+  part: () => ({ get: () => undefined, watch: () => () => {} }),
+  status: () => undefined,
+  all: () => [],
+  loads: new Map(),
+  stops: new Map(),
+  told: () => Promise.resolve(),
+  ask: () => Promise.resolve(),
+  drop: () => Promise.resolve(),
+  advance: () => {},
+  close: () => Promise.resolve(),
+};

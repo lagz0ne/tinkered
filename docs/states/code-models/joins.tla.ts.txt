@@ -1,0 +1,183 @@
+// Watchers that join and leave between writes, inside a batch and inside a watcher, on the real
+// Core code. Rules: README "Data" (a watcher measures against the value at subscribe time; no
+// watcher hears a write in a batch until its work ends; a watcher that throws ends its own telling
+// only), ADR 0152 d1-d4, ADR 0207 d2-d7.
+//
+// One cell, a root and a session under it. W1 and W2 watch at the root, C1 and C2 at the session,
+// N1 and N2 at the root in a namespace. W1 and N1 may react when they hear.
+import { batch, createScope, data, namespace } from "../src/main";
+import { world } from "./joins.world";
+
+type Name = "W1" | "W2" | "C1" | "C2" | "N1" | "N2";
+type Act =
+  | "root0" | "root1" | "root2" | "child1" | "drop" | "named1"
+  | "+W1" | "-W1" | "+W2" | "-W2" | "+C1" | "-C1" | "+C2" | "-C2" | "+N1" | "-N1" | "+N2" | "-N2";
+
+/** A round ended early by a throw may skip a watcher: what it knows is then open. */
+const SKIPPED = -1;
+
+let begun = false;
+/** What W1 or N1 does when it hears: the plan. */
+let plan: string[] = ["quiet", "quiet"];
+/** The value each watcher knows: the value at its join, then the last one it heard. */
+let known: { [name: string]: number } = {};
+/** Each telling: watcher, prev, next. */
+let told: string[] = [];
+let working = false;
+let threw = "";
+let thrown = "";
+/** The first broken promise that only the moment of the telling can see. */
+let broke: string[] = [];
+let calls = 0;
+let reacted = 0;
+
+const placeOf = (name: Name) =>
+  name.startsWith("W") ? "root" : name.startsWith("C") ? "child" : "named";
+
+const join = (name: Name): void => {
+  if (known[name] !== undefined) return;
+  const place = placeOf(name);
+  known = { ...known, [name]: world.read(place) };
+  const mine = {};
+  let live = true;
+  const stop = world.watch(place, (next, prev) => {
+    void mine;
+    told = [...told, `${name} ${prev}>${next}`];
+    if (working) broke = [...broke, "told in the work"];
+    if (!live) {
+      broke = [...broke, "told after it left"];
+      return;
+    }
+    if (known[name] !== SKIPPED && prev !== known[name]) broke = [...broke, "prev is not what it knew"];
+    if (next === prev) broke = [...broke, "told with no change"];
+    known = { ...known, [name]: next };
+    react(name);
+  });
+  world.stops.set(name, () => {
+    live = false;
+    stop();
+  });
+};
+const leave = (name: Name): void => {
+  if (known[name] === undefined) return;
+  world.stops.get(name)?.();
+  const { [name]: _gone, ...rest } = known;
+  known = rest;
+};
+const react = (name: Name): void => {
+  const does = name === "W1" ? plan[0] : name === "N1" ? plan[1] : "quiet";
+  const other: Name = name === "W1" ? "W2" : "N2";
+  if (does === "quiet" || reacted >= 3) return;
+  reacted += 1;
+  if (does === "throws") {
+    if (thrown === "") thrown = name;
+    known = Object.fromEntries(Object.keys(known).map((who) => [who, SKIPPED]));
+    throw new Error(name);
+  }
+  if (does === "joins") join(other);
+  if (does === "leaves") leave(other);
+  if (does === "writes") world.put("root", world.read("root") === 1 ? 2 : 1);
+  if (does === "joinsChild") join("C1");
+};
+const act = (what: Act): void => {
+  if (what.startsWith("+")) return join(what.slice(1) as Name);
+  if (what.startsWith("-")) return leave(what.slice(1) as Name);
+  if (what === "drop") return world.drop();
+  if (what === "child1") return world.put("child", 1);
+  if (what === "named1") return world.put("named", 1);
+  world.put("root", Number(what.slice(4)));
+};
+
+/** The cell, the scope and the plan. */
+export const begin = (
+  w1: "quiet" | "writes" | "joins" | "leaves" | "joinsChild" | "throws",
+  n1: "quiet" | "joins" | "leaves" | "throws",
+) => {
+  if (begun) return;
+  begun = true;
+  plan = [w1, n1];
+  const cell = data({ label: "joins.cell", initial: 0 });
+  const ns = namespace();
+  const root = createScope();
+  const child = root.createSession();
+  const at = {
+    root: root.controller(cell),
+    child: child.controller(cell),
+    named: root.controller(cell, { ns }),
+  };
+  world.root = root;
+  world.read = (place) => at[place].get();
+  world.put = (place, value) => at[place].set(value);
+  world.drop = () => child.release(cell);
+  world.watch = (place, fn) => at[place].watch(fn);
+};
+
+const call = (work: () => void): void => {
+  threw = "";
+  thrown = "";
+  reacted = 0;
+  calls += 1;
+  try {
+    work();
+  } catch (error) {
+    threw = error instanceof Error ? error.message : "other";
+  }
+  // ADR 0152, "Watchers of one round": when one throws, the later ones of that round are skipped.
+  if (thrown !== "") known = Object.fromEntries(Object.keys(known).map((name) => [name, SKIPPED]));
+};
+/** One act on its own. */
+export const one = (what: Act) => {
+  if (!begun || calls >= 4) return;
+  call(() => act(what));
+};
+/** Three acts in a batch. */
+export const three = (a: Act, b: Act, c: Act) => {
+  if (!begun || calls >= 4) return;
+  call(() =>
+    batch(() => {
+      working = true;
+      try {
+        act(a);
+        act(b);
+        act(c);
+      } finally {
+        working = false;
+      }
+    }),
+  );
+};
+
+/** Two acts in a batch inside a batch, then one act in the outer batch. */
+export const nested = (a: Act, b: Act, c: Act) => {
+  if (!begun || calls >= 4) return;
+  call(() =>
+    batch(() => {
+      working = true;
+      try {
+        batch(() => {
+          act(a);
+          act(b);
+        });
+        act(c);
+      } finally {
+        working = false;
+      }
+    }),
+  );
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** Each telling starts from what the watcher knew: its value at the join, or the last one. */
+export const prevIsWhatItKnew = () => !broke.includes("prev is not what it knew");
+/** A telling is a change. */
+export const toldOnlyChanges = () => !broke.includes("told with no change");
+/** A watcher that left hears nothing. */
+export const leftHearsNothing = () => !broke.includes("told after it left");
+/** No watcher hears while the work of a batch runs. */
+export const silentInWork = () => !broke.includes("told in the work");
+/** At rest each watcher knows the value of its place. */
+export const knowsTheValueAtRest = () =>
+  Object.entries(known).every(([name, value]) => value === SKIPPED || value === world.read(placeOf(name as Name)));
+/** The first watcher error goes to the caller. */
+export const firstErrorToCaller = () => threw === thrown;

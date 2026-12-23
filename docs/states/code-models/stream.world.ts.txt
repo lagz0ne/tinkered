@@ -1,0 +1,24 @@
+// What the stream model keeps of Core between steps: handles and gates, not state.
+export const world: {
+  open: (signal: boolean) => Promise<AsyncIterable<number> & { stop: () => void }>;
+  reader: (AsyncIterable<number> & { stop: () => void }) | undefined;
+  loop: AsyncIterator<number> | undefined;
+  send: (value: number) => void;
+  closed: () => boolean;
+  end: (how: "ok" | "no") => void;
+  abort: () => void;
+  client: () => Promise<unknown>;
+  server: () => Promise<unknown>;
+  kind: (error: unknown) => string;
+} = {
+  open: () => Promise.reject(new Error("no")),
+  reader: undefined,
+  loop: undefined,
+  send: () => {},
+  closed: () => false,
+  end: () => {},
+  abort: () => {},
+  client: () => Promise.resolve(),
+  server: () => Promise.resolve(),
+  kind: String,
+};

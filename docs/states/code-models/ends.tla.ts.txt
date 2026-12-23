@@ -1,0 +1,221 @@
+// The order of ends (cleanups) when they are async, checked on the real Core code.
+// Rules: ADR 0026 d1 (last first, one at a time, awaited), d2 (a release waits for the runs that
+// borrow), ADR 0063 d4 (a dependent finishes before its dependency), d6 (a close keeps ADR 0026),
+// ADR 0027 (a close always resolves), and the README line "a later onClose before an earlier
+// resource cleanup".
+//
+// One scope. E has one end. X reads E and has two ends. Y reads E and has one end.
+// With `slot`, X reads E through D, a resource with no ctx that takes E from a slot tag.
+// Each end waits for its gate. The app resolves, runs, releases E, and closes, in any order.
+import { createScope, operation, resource, tag, type Resource } from "../src/main";
+import { world } from "./ends.world";
+
+type Unit = "X" | "Y";
+
+let shape: "none" | "direct" | "slot" = "none";
+/** Each end, in the order it was registered: `x1.b` is the second end of X's first build. */
+let registered: string[] = [];
+/** Ends that started, and ends that finished, in order. */
+let started: string[] = [];
+let finished: string[] = [];
+/** Which E build each X or Y build read: `x1>e1`. */
+let uses: string[] = [];
+/** Runs that borrow now, each with the build it borrows: `runX>x1`. */
+let runs: string[] = [];
+/** Builds so far. */
+let builds = { e: 0, x: 0, y: 0 };
+let released = 0;
+/** The builds of the release that no run used at that moment. */
+let free: string[] = [];
+/** The builds of the release that a run used at that moment. */
+let lent: string[] = [];
+let closeAsked = false;
+let closed = false;
+let hooked = false;
+/** The first broken promise that only the moment of the step can see. */
+let broke = "";
+
+const turns = async (n = 24): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+const buildOf = (end: string) => end.split(".")[0] ?? "";
+
+const startEnd = (end: string): Promise<void> => {
+  const build = buildOf(end);
+  if (runs.some((run) => run.endsWith(`>${build}`))) broke = `${end} started, a run borrows it`;
+  if (free.includes(build) && runs.some((run) => lent.includes(run.split(">")[1] ?? ""))) {
+    broke ||= `${end} started while a run uses a build of its release`;
+  }
+  if (started.some((other) => buildOf(other) === build && !finished.includes(other))) {
+    broke = `${end} started beside another end of ${build}`;
+  }
+  for (const use of uses) {
+    const [dependent, dependency] = use.split(">");
+    if (dependency !== build || dependent === undefined) continue;
+    const open = registered.some((other) => buildOf(other) === dependent && !finished.includes(other));
+    if (open) broke = `${end} started before ${dependent} finished`;
+  }
+  started = [...started, end];
+  return new Promise((resolve) => {
+    world.gates.set(end, () => {
+      finished = [...finished, end];
+      resolve();
+    });
+  });
+};
+
+/** The scope and its units. */
+export const begin = (how: "direct" | "slot") => {
+  if (shape !== "none") return;
+  shape = how;
+  const e = resource({
+    label: "ends.e",
+    factory: (_deps, ctx) => {
+      builds = { ...builds, e: builds.e + 1 };
+      const build = `e${builds.e}`;
+      registered = [...registered, `${build}.a`];
+      ctx.defer(() => startEnd(`${build}.a`));
+      return builds.e;
+    },
+  });
+  const slot = tag<Resource.Handle<number>>({ label: "ends.slot" });
+  const d = resource({
+    label: "ends.d",
+    depends: { held: slot.required },
+    factory: ({ held }) => held as unknown as number,
+  });
+  const x = resource({
+    label: "ends.x",
+    depends: { e: how === "slot" ? d : e },
+    factory: (deps, ctx) => {
+      builds = { ...builds, x: builds.x + 1 };
+      const build = `x${builds.x}`;
+      uses = [...uses, `${build}>e${deps.e}`];
+      registered = [...registered, `${build}.a`, `${build}.b`];
+      ctx.defer(() => startEnd(`${build}.a`));
+      ctx.defer(() => startEnd(`${build}.b`));
+      return builds.x;
+    },
+  });
+  const y = resource({
+    label: "ends.y",
+    depends: { e },
+    factory: (deps, ctx) => {
+      builds = { ...builds, y: builds.y + 1 };
+      const build = `y${builds.y}`;
+      uses = [...uses, `${build}>e${deps.e}`];
+      registered = [...registered, `${build}.a`];
+      ctx.defer(() => startEnd(`${build}.a`));
+      return builds.y;
+    },
+  });
+  world.e = e;
+  world.x = x;
+  world.y = y;
+  world.runX = operation({
+    label: "ends.runX",
+    depends: { x },
+    run: async ({ x: got }) => {
+      runs = [...runs, `runX>x${got}`];
+      await new Promise<void>((resolve) => world.gates.set("runX", resolve));
+      runs = runs.filter((run) => !run.startsWith("runX"));
+    },
+  });
+  world.runY = operation({
+    label: "ends.runY",
+    depends: { y },
+    run: async ({ y: got }) => {
+      runs = [...runs, `runY>y${got}`];
+      await new Promise<void>((resolve) => world.gates.set("runY", resolve));
+      runs = runs.filter((run) => !run.startsWith("runY"));
+    },
+  });
+  world.scope = createScope({ tags: [slot(e)] });
+};
+
+/** The app resolves X or Y. */
+export const resolveUnit = (which: Unit | "E") => {
+  const { scope, e, x, y } = world;
+  if (scope === undefined || e === undefined || x === undefined || y === undefined || closeAsked) return;
+  if (which === "E") {
+    if (builds.e === 0) scope.resolve(e);
+    return;
+  }
+  if (which === "X" ? builds.x > 0 : builds.y > 0) return;
+  scope.resolve(which === "X" ? x : y);
+};
+
+/** The app adds one onClose hook. */
+export const addOnClose = () => {
+  if (world.scope === undefined || closeAsked || hooked) return;
+  hooked = true;
+  registered = [...registered, "hook.a"];
+  world.scope.onClose(() => startEnd("hook.a"));
+};
+
+/** A run of an operation that reads X or Y starts: it borrows the resource. */
+export const startRun = async (which: Unit) => {
+  const { scope, runX, runY } = world;
+  if (scope === undefined || runX === undefined || runY === undefined || closeAsked) return;
+  if (world.gates.has(`run${which}`)) return;
+  if (which === "X" ? builds.x > 1 : builds.y > 1) return;
+  void scope.run(which === "X" ? runX : runY);
+  await turns();
+};
+
+/** A gate opens: a run goes on, or an end finishes. */
+export const open = async (gate: "runX" | "runY" | "e1.a" | "x1.a" | "x1.b" | "y1.a" | "hook.a") => {
+  const go = world.gates.get(gate);
+  if (go === undefined) return;
+  world.gates.set(gate, () => {});
+  if (gate.startsWith("run") ? !runs.some((run) => run.startsWith(gate)) : finished.includes(gate)) return;
+  go();
+  await turns();
+};
+
+/** The app releases E: X and Y go with it. */
+export const release = async () => {
+  if (world.scope === undefined || world.e === undefined || closeAsked || released > 0) return;
+  if (builds.e === 0) return;
+  released += 1;
+  const unlinked = [...new Set(registered.map(buildOf))].filter((build) => build !== "hook");
+  lent = unlinked.filter((build) => runs.some((run) => run.endsWith(`>${build}`)));
+  free = unlinked.filter((build) => !lent.includes(build));
+  world.scope.release(world.e);
+  await turns();
+};
+
+/** The app closes the scope. */
+export const close = async (mode: "forced" | "graceful") => {
+  if (world.scope === undefined || closeAsked) return;
+  closeAsked = true;
+  void world.scope.close({ graceful: mode === "graceful" }).then(() => {
+    closed = true;
+  });
+  await turns();
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** ADR 0026 d1: the ends of one instance run one at a time. */
+export const oneEndAtATime = () => !broke.includes("beside another end");
+/** ADR 0063 d4: a dependency finishes after each instance built on it, async ends too. */
+export const dependentFinishesFirst = () => !broke.includes("before");
+/** ADR 0026 d2: an end waits for the runs that borrow its instance. */
+export const endWaitsForBorrower = () => !broke.includes("borrows");
+/** ADR 0063 "As built": an instance that nothing holds waits for the runs on the rest of
+ * its release. */
+export const releaseWaitsForItsRuns = () => !broke.includes("of its release");
+/** An end runs once. */
+export const endRunsOnce = () => new Set(started).size === started.length;
+/** ADR 0026 d1, 0063 d6: with no release before, a close starts the ends last first. */
+export const closeEndsLastFirst = () =>
+  released > 0 || started.every((end, at) => end === registered[registered.length - 1 - at]);
+/** ADR 0026 d1: a close with no release before runs one end at a time in the whole scope. */
+export const closeRunsOneAtATime = () => released > 0 || started.length - finished.length <= 1;
+/** ADR 0027: when no gate waits, the close has resolved, and each end ran. */
+export const closeResolves = () =>
+  !closeAsked ||
+  runs.length > 0 ||
+  started.length > finished.length ||
+  (closed && started.length === registered.length);

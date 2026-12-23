@@ -1,0 +1,271 @@
+// Keyed remote data, end to end on the real Core code: a serving root with a load, a reading root,
+// and the in-memory link. Rules: ADR 0137 d2-d3, 0138 d16, 0139 d1 and d4, 0140, 0147 d4, 0164,
+// 0184, and the README lines on a keyed board.
+//
+// Rows x and y in part a, z in part b. Readers: A1 and A2 read where(a), X reads of(x), B reads
+// where(b). Each load gives the rows as they were when it began, and the app delivers it later, in
+// any order, or fails it. The server can refuse, its streams can drop, and the client's clock moves.
+import { createScope, data, operation, remoteData, transport } from "../src/main";
+import { makeTestClock, memory } from "../src/testing";
+import { world } from "./remote.world";
+
+type Name = "A1" | "A2" | "X" | "B";
+type Row = { g: string; id: string; n: number };
+const HELD = 3;
+
+let begun = false;
+let auto = false;
+/** The rows in the store. */
+let rows: Row[] = [];
+let writes = 0;
+/** Readers in use, and the value each one last heard or read. */
+let known: { [name: string]: string } = {};
+/** Loads that wait: their number and part. */
+let held: string[] = [];
+let loads = 0;
+let refusing = false;
+/** Parts that a fault that is an answer left waiting for a trigger. */
+let stuck: string[] = [];
+/** X joined while A was in use, so it has no stream of its own. */
+let rides = false;
+/** A stream ended and its client sleeps before it opens again. */
+let sleeping = false;
+/** Invalidates of the client: asked, and done. */
+let asked = 0;
+let answered = 0;
+let closed = false;
+let closing = false;
+let broke: string[] = [];
+let actions = 0;
+/** What is on the screen now, read after each step. */
+let views: { [name: string]: string } = {};
+let states: { [name: string]: string } = {};
+let members = "";
+
+const turns = async (n = 160): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+const note = (what: string): void => {
+  if (!broke.includes(what)) broke = [...broke, what];
+};
+const partOf = (name: string) => (name.startsWith("A") ? "A" : name);
+const text = (value: unknown): string => JSON.stringify(value) ?? "none";
+const byId = (list: readonly Row[]) => [...list].sort((p, q) => (p.id < q.id ? -1 : 1));
+const right = (part: string): string =>
+  part === "X"
+    ? text(rows.find((row) => row.id === "x"))
+    : text(byId(rows.filter((row) => row.g === (part === "A" ? "a" : "b"))));
+const shown = (part: string): string => {
+  const value = world.part(part).get();
+  return Array.isArray(value) ? text(byId(value as Row[])) : text(value);
+};
+const parts = () => [...new Set(Object.keys(known).map(partOf))];
+
+const look = (): void => {
+  if (closing) return;
+  views = Object.fromEntries(parts().map((part) => [part, shown(part)]));
+  states = Object.fromEntries(parts().map((part) => [part, world.status(part)?.status ?? "none"]));
+  members = byId(world.all()).map((row) => row.id).join("");
+};
+const step = async (): Promise<void> => {
+  await turns();
+  look();
+};
+
+/** The two roots. `delivers`: each load lands at once, so only the order of the steps varies. */
+export const begin = async (delivers: boolean) => {
+  if (begun) return;
+  begun = true;
+  auto = delivers;
+  const cell = data({ label: "remote.rows", mode: "keyed", key: (row: Row) => ({ g: row.g, id: row.id }) });
+  const board = remoteData({ rows: cell });
+  const load = operation({
+    label: "remote.load",
+    input: (raw: unknown) => raw as { g: string; id?: string },
+    run: async (_deps, { input }) => {
+      loads += 1;
+      const mine = loads;
+      const part = input.id ? "X" : input.g === "a" ? "A" : "B";
+      if (input.id === undefined && !parts().includes(part)) note("a load for a part with no reader");
+      const got = rows.filter((row) => row.g === input.g && (input.id === undefined || row.id === input.id));
+      if (auto) return got;
+      held = [...held, `${mine}${input.g}${input.id ?? ""}`];
+      await new Promise<void>((resolve, reject) => {
+        world.loads.set(mine, { ok: resolve, no: () => reject(new Error("load")) });
+      });
+      return got;
+    },
+  });
+  const guard = operation({
+    label: "remote.guard",
+    input: transport.hook.start,
+    run: (_deps, { input }) => (refusing ? input.refuse({}) : undefined),
+  });
+  const server = await createScope({
+    capsules: [board({ serve: true, load: { rows: load }, onStart: [guard] }), memory.server({ services: [board] })],
+  }).ready;
+  const clock = makeTestClock();
+  const client = await createScope({
+    clock,
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+  const reads = {
+    A: board.rows.where({ g: "a" }),
+    B: board.rows.where({ g: "b" }),
+    X: board.rows.of({ g: "a", id: "x" }),
+  };
+  world.part = (part) => client.resolve(reads[part as "A"]) as never;
+  world.status = (part) => client.resolve(board.status(reads[part as "A"])).get();
+  world.all = () => client.resolve(board.rows).get();
+  world.told = (part) => server.run(board.invalidate, { input: { rows: part as never } });
+  world.ask = (part) => client.run(board.invalidate, { input: { rows: part as never } });
+  world.drop = () => server.run(board.drop);
+  world.advance = (ms) => clock.advance(ms);
+  world.close = () => client.close();
+};
+const ready = () => begun && !closing && actions < 14;
+
+/** A reader of a part joins. */
+export const join = async (name: Name) => {
+  if (!ready() || known[name] !== undefined) return;
+  actions += 1;
+  const part = partOf(name);
+  if (!parts().includes(part)) {
+    // X rides A while A is in use: it takes A's fault, and waits with it.
+    if (refusing || (part === "X" && parts().includes("A") && stuck.includes("A"))) stuck = [...stuck, part];
+    else stuck = stuck.filter((one) => one !== part);
+    if (part === "X") rides = parts().includes("A");
+  }
+  known = { ...known, [name]: "" };
+  const reader = world.part(part);
+  world.stops.set(
+    name,
+    reader.watch((next) => {
+      const value = next as unknown;
+      known = { ...known, [name]: Array.isArray(value) ? text(byId(value as Row[])) : text(value) };
+    }),
+  );
+  known = { ...known, [name]: shown(part) };
+  await step();
+};
+/** A reader leaves. */
+export const leave = async (name: Name) => {
+  if (!ready() || known[name] === undefined) return;
+  actions += 1;
+  const { [name]: _gone, ...rest } = known;
+  known = rest;
+  world.stops.get(name)?.();
+  if (partOf(name) === "A" && !parts().includes("A") && parts().includes("X") && rides) {
+    rides = false;
+    stuck = refusing ? [...stuck, "X"] : stuck.filter((part) => part !== "X");
+  }
+  await step();
+};
+/** The store changes, and the server tells its readers. */
+export const write = async (id: "x" | "y" | "z", how: "set" | "drop") => {
+  if (!ready() || writes >= 4) return;
+  const g = id === "z" ? "b" : "a";
+  if (how === "drop" && !rows.some((row) => row.id === id)) return;
+  actions += 1;
+  writes += 1;
+  rows = rows.filter((row) => row.id !== id);
+  if (how === "set") rows = [...rows, { g, id, n: writes }];
+  void world.told({ g, id });
+  await step();
+};
+/** Two members of A change in one go, so one pass tells both. */
+export const writeBoth = async () => {
+  if (!ready() || writes >= 4) return;
+  actions += 1;
+  writes += 1;
+  rows = [...rows.filter((row) => row.g !== "a"), { g: "a", id: "x", n: writes }, { g: "a", id: "y", n: writes }];
+  void world.told({ g: "a", id: "x" });
+  void world.told({ g: "a", id: "y" });
+  await step();
+};
+/** The client asks again for a part. */
+export const invalidate = async (g: "a" | "b") => {
+  if (!ready() || asked >= 3) return;
+  actions += 1;
+  asked += 1;
+  if (!refusing) stuck = stuck.filter((part) => (part === "B") !== (g === "b"));
+  world.ask({ g }).then(
+    () => {
+      answered += 1;
+    },
+    () => note("invalidate rejected"),
+  );
+  await step();
+};
+/** A load that waits lands, or fails. */
+export const deliver = async (at: 0 | 1 | 2, how: "ok" | "no") => {
+  const mine = held[at];
+  if (mine === undefined) return;
+  held = held.filter((_, i) => i !== at);
+  if (how === "no") stuck = ["A", "X", "B"];
+  world.loads.get(Number.parseInt(mine, 10))?.[how]();
+  await step();
+};
+/** The server begins, or stops, to refuse. */
+export const refuse = async (on: boolean) => {
+  if (!ready() || refusing === on) return;
+  actions += 1;
+  refusing = on;
+  if (on) stuck = ["A", "X", "B"];
+  await step();
+};
+/** Each stream of the server ends. */
+export const drop = async () => {
+  if (!ready() || sleeping) return;
+  actions += 1;
+  sleeping = true;
+  void world.drop();
+  await step();
+};
+/** Time passes at the client. */
+export const tick = async () => {
+  if (!ready() || !sleeping) return;
+  sleeping = false;
+  world.advance(6000);
+  await step();
+};
+/** The client closes. */
+export const close = async () => {
+  if (!begun || closing) return;
+  closing = true;
+  known = {};
+  void world.close().then(() => {
+    closed = true;
+  });
+  await turns(400);
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+const quiet = () => begun && !closing && held.length === 0 && !refusing && !sleeping;
+/** ADR 0137: when nothing is on its way, each part in use shows the store. */
+export const showsTheStore = () =>
+  !quiet() || parts().every((part) => stuck.includes(part) || views[part] === right(part));
+/** Each reader heard what its part shows. */
+export const readersHeard = () =>
+  !quiet() || closing || Object.entries(known).every(([name, value]) => value === views[partOf(name)]);
+/** ADR 0139 d1: a part in use has a state; at rest it is ready. */
+export const partHasState = () => closing || parts().every((part) => states[part] !== "none");
+export const readyAtRest = () =>
+  !quiet() || parts().every((part) => stuck.includes(part) || states[part] === "ready");
+/** ADR 0137, 0138: the client keeps only members that a part in use holds. */
+export const keepsOnlyUsed = () => {
+  if (!quiet()) return true;
+  const use = parts();
+  return [...members].every((id) =>
+    id === "z" ? use.includes("B") : use.includes("A") || (id === "x" && use.includes("X")),
+  );
+};
+/** ADR 0136 d3: no load for a part with no reader. */
+export const nothingForNoReader = () => !broke.includes("a load for a part with no reader");
+/** ADR 0147 d4: each invalidate ends when nothing is on its way. */
+export const invalidateEnds = () => !quiet() || answered === asked;
+export const invalidateNeverRejects = () => !broke.includes("invalidate rejected");
+/** ADR 0027: the close ends once the in-memory server's loads are over. */
+export const closeEnds = () => !closing || closed || held.length > 0;
+void HELD;

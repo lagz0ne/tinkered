@@ -159,13 +159,20 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **bun/linked-file** — ADR 0218: `tinker check --write` writes `tinker.linked.ts` from the graph; `ws.server({ linked })`, `http.server({ linked })` and `shortcuts(linked)` take it (Duke, 2026-12-23: "generate shortcut path for the work based off the graph").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: Duke picks: the rpc entry is 130 B over its size cap; then land.
+  Next: Duke picks: the rpc entry is 130 B over its size cap (36,149 of 36,019 B); then land.
   Verify: `packages/bun/tests/linked.test.ts`, `shortcuts.test.ts`, `packages/cli/tests/linked.test.ts`; omarchy-mail's 120 server tests with the file on; wait per call in ADR 0218.
 
 - **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
+
+- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
+  Owner: Claude lead (thread "Formally verify Core with tla-ts").
+  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
+  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
+  Next: the green `mutation` run on main, then Done.
+  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
@@ -240,12 +247,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: lander. Next: land after mutation.
   Verify: Core 920, dist 1164, ticket exit 0; size 16,360 B within the 16,384 B cap.
   Proof: [Core progress](docs/roadmap/core-v1/PROGRESS.md#final-startup-fixes).
-- **core/release-before-first-hold** — bug 20, [resource-life](docs/states/resource-life/README.md) (ADR 0027, ADR 0063 d3). No cycle. A factory with no `ctx` gets its instance at its first hold. Its first dependency releases it before that; the instance is then made for the replaced build, holds the pool, and no release reaches it. The pool's release and `close()` never end. The same with a named resource and `releaseNs`. Found 2026-12-21 by the Codex check of bug 19; it fails on main `5354ac4`.
-  Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  The fix: the hold callback of `buildTrackedResource` unlinks the late instance as `released` when the build is no longer the current one, and clears it from the record. 4 lines of code, the form the Codex agent ran through its attack tests in round 3. A release does the same to an instance that exists.
-  Size: +29 B. No-rpc 24,784 B, rpc 35,611 B. Both caps moved to those numbers (Duke, 2026-12-21 12:38 UTC card: "Raise caps by 29 B").
-  Next: the green `mutation` run on main, then Done (Duke's go for main: 2026-12-21 23:42 UTC). No fourth Codex round: its agent could not start a command in its sandbox on the box.
-  Verify: path 6 in `tests/statechart/resource-life-paths.test.ts`, both cases, fails without the fix; `pnpm run check` and the Core tests green (1,698); `scripts/check-slots.mjs` exit 0; the size check passes at both caps; 2,000 random graphs with releases from inside factories close on the final code, and none ends a dependency early; the resource-life code model shows 0 breaks. Bench queue, main against the fix: `lifecycle` and `taggedres` (61 pairs each) and a case made only of the changed line say no difference we can see; the five fast-code lanes pass on Node 26.13.1.
 
 ## Blocked
 
@@ -294,6 +295,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/release-before-first-hold**. Bug 20 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved when a dependency released a resource before that resource's first hold (ADR 0027, ADR 0063 d3).
+  On `afe8230`, the hold callback of the build unlinks the late instance as `released`.
+  Path 6 in `tests/statechart/resource-life-paths.test.ts`, default and named: both fail without the fix.
+  The bench queue shows no difference on `lifecycle`, `taggedres` and a case made only of the changed line.
+  Size: +29 B, caps 24,784 B and 35,611 B (Duke, 2026-12-21). The `mutation` run 50928483012 is green.
 
 - **core/resource-cycle-twice**. Bug 19 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved after a failed resource cycle (ADR 0027).
   On `abae29c`, a build that fails while it resolves its dependencies gives back the holds it took.

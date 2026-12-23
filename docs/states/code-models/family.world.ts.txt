@@ -1,0 +1,16 @@
+// What the family model keeps of Core between steps: handles, not state.
+type Reader = { get: () => unknown; watch: (fn: (next: never, prev: never) => void) => () => void };
+
+export const world: {
+  readers: Map<string, () => Reader>;
+  held: Map<string, Reader>;
+  put: (what: string) => void;
+  stops: Map<string, () => void>;
+  close: () => Promise<unknown>;
+} = {
+  readers: new Map(),
+  held: new Map(),
+  put: () => {},
+  stops: new Map(),
+  close: () => Promise.resolve(),
+};
