@@ -94,7 +94,7 @@ function isLimits(value: unknown) {
     isRecord(value) &&
     Object.entries(value).every(
       ([name, limit]) =>
-        ["complexity", "copies"].includes(name) &&
+        ["complexity", "copies", "repeats"].includes(name) &&
         isRecord(limit) &&
         Object.keys(limit).join() === "max" &&
         Number.isInteger(limit.max) &&
@@ -143,7 +143,7 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
   [
     ["limits"],
     isLimits,
-    "`limits` holds `complexity` and `copies`, each { max: <a whole number> }",
+    "`limits` holds `complexity`, `copies` and `repeats`, each { max: <a whole number> }",
   ],
 ];
 

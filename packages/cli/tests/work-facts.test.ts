@@ -571,6 +571,7 @@ beforeAll(() => {
     "src/renamed.ts": renamed,
     "src/serving.ts": serving,
     "cmds/server.ts": cmd,
+    "cmds/second.ts": cmd,
     ...shipped,
   };
   for (const [path, text] of Object.entries(files)) {
@@ -715,7 +716,7 @@ test("one table has one name, however its const and the SQL text spell it", () =
   expect(partOf("orm.people", "tables")).toBe("tables{drop:person,read:person}");
 });
 
-test("a served call that reaches the same heavy work from two operations has a twice line", () => {
+test("a served call that reaches the same heavy work from two operations has one twice line, also when two commands serve it", () => {
   expect(lines.filter((line) => line.startsWith("twice "))).toEqual([
     "twice mail.open mail.parts by{mail.open.do,mail.text}",
     "twice mail.open sql.list by{mail.open.do,mail.some,mail.text}",

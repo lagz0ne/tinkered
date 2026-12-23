@@ -94,11 +94,13 @@ export declare namespace Check {
   };
   /**
    * `complexity` is the most an operation's own complexity may be (default 15). `copies` is the
-   * most operations that may have the same part of a tree (default 2).
+   * most operations that may have the same part of a tree (default 2). `repeats` is the most
+   * operations that may ask for the same work in one call (default 2).
    */
   type Limits = {
     complexity?: { max: number };
     copies?: { max: number };
+    repeats?: { max: number };
   };
   /** The tool of the `types` stage (ADR 0190). */
   type Types = "tsc" | "tsrs";

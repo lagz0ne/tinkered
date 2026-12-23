@@ -80,6 +80,10 @@ They move to one version together.
 - `tables{}` names a table taken out of the
   schema by a pattern (`const { pr } = schema`).
   It was `?`.
+- `tinker check` warns of a third kind:
+  `tinker/repeat`, work that more than 2
+  operations of one call ask for. `"repeats"` in
+  `limits` sets the number (ADR 0223).
 - `tinker build` and `tinker dev` (ADR 0220).
   `build` in `tinker.json` names the page and the
   server; an app with no `build` stays as it is.

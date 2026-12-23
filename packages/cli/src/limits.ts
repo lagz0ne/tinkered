@@ -9,7 +9,7 @@ export declare namespace Limits {
   type Warning = {
     path: string;
     line: number;
-    rule: "tinker/complexity" | "tinker/copy";
+    rule: "tinker/complexity" | "tinker/copy" | "tinker/repeat";
     what: string;
   };
 }
@@ -20,15 +20,19 @@ const complexityMax = 15;
 /** The rule of three: two copies may stand, the third is one too many. */
 const copiesMax = 2;
 
+/** The same rule for one call: a third operation that asks for the same work. */
+const repeatsMax = 2;
+
 /** A long list of old code is noise in each run: `--json` holds every warning. */
 const shown = 5;
 
-/** The operations a copy's line names before `<n> more`. */
+/** The operations a line names before `<n> more`. */
 const shownNames = 3;
 
 const rules: readonly { rule: Limits.Warning["rule"]; fix: string }[] = [
   { rule: "tinker/complexity", fix: "move a part of the run to an operation of its own" },
   { rule: "tinker/copy", fix: "move the shared part to one operation that each of them calls" },
+  { rule: "tinker/repeat", fix: "run it once in the call, and pass its answer on" },
 ];
 
 /** An op's own complexity: none when the graph cannot see its `run`. */
@@ -84,14 +88,42 @@ function copiesOver(
     );
 }
 
+/** A twice line's parts: `twice`, the address, the operation, then `by{…}`, who calls it. */
+function repeatIn(label: string) {
+  const [, address = "", name = "", by = ""] = label.split(" ");
+  return { address, name, callers: by.slice("by{".length, -1).split(",") };
+}
+
+/** The work that more than `max` operations below one address ask for. */
+function repeatsOver(
+  { ops, twice }: Pick<Graph.Of, "ops" | "twice">,
+  max: number,
+): Limits.Warning[] {
+  return twice
+    .map(({ label }) => repeatIn(label))
+    .filter(({ callers }) => callers.length > max)
+    .sort((a, b) => b.callers.length - a.callers.length)
+    .flatMap(({ address, name, callers }) =>
+      ops
+        .filter(({ label }) => label === name)
+        .map(({ path, line }) => ({
+          path,
+          line,
+          rule: "tinker/repeat" as const,
+          what: `a call of ${address} may run ${name} from ${callers.length} operations, over ${max}: ${namesText(callers)}`,
+        })),
+    );
+}
+
 /** What the graph holds over the app's limits, each rule's biggest first (ADR 0223). */
 export function warningsOf(
-  graph: Pick<Graph.Of, "ops" | "copies">,
-  { complexity, copies }: Check.Limits = {},
+  graph: Pick<Graph.Of, "ops" | "copies" | "twice">,
+  { complexity, copies, repeats }: Check.Limits = {},
 ): Limits.Warning[] {
   return [
     ...complexityOver(graph.ops, complexity?.max ?? complexityMax),
     ...copiesOver(graph, copies?.max ?? copiesMax),
+    ...repeatsOver(graph, repeats?.max ?? repeatsMax),
   ];
 }
 

@@ -136,7 +136,8 @@ mark             4.3    4.4
 - The build waits for the graph: 1 s in the
   template, 6 s in omarchy-mail.
 - Core's entry with rpc grows by 101 B. Duke
-  allowed 130 B.
+  allowed 130 B. Its cap is 36,254 B: 26 B of
+  that are the fix of 0.51.3.
 - One process must write the database (ADR 0218).
 
 ## Rejected

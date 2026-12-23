@@ -1170,8 +1170,9 @@ check finds no copy by itself.
 ## The limits
 
 The check warns of an operation that grows too
-big, and of a part that many operations repeat
-(ADR 0223). It reads both from the graph.
+big, of a part that many operations repeat, and
+of work that one call repeats (ADR 0223). It
+reads all three from the graph.
 
 ```text
 warnings: 2 (they do not fail the check)
@@ -1193,6 +1194,11 @@ tinker check: OK
 - `tinker/copy`: a copy line (see above). The
   default limit is 2 operations. One operation
   that has the part twice counts once.
+- `tinker/repeat`: a twice line (see above). The
+  default limit is 2: the third operation below
+  one address that asks for the same work is one
+  too many. The inputs may differ: look at the
+  callers.
 - A warning is no finding: the exit status and
   `tinker check: OK` stay the same.
 - Each rule shows its 5 biggest. `--json` gives
@@ -1205,7 +1211,8 @@ name keeps its default:
 ```json
 { "limits": {
   "complexity": { "max": 20 },
-  "copies": { "max": 3 }
+  "copies": { "max": 3 },
+  "repeats": { "max": 3 }
 } }
 ```
 

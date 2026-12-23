@@ -159,7 +159,10 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   const scales = new Scales(trees);
   const ops = lines.map((line) => weighed(line, trees, scales));
 
-  const serves = files.flatMap((file) => file.serves);
+  const serves = distinct(
+    files.flatMap((file) => file.serves),
+    lineText,
+  );
   const served = servedBy(serves);
   const scripts = new Map(read.map(({ label, script }) => [label, script]));
   const app = { checker, code, kept, flow: new Flow(checker, code, kept) };
@@ -185,12 +188,19 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   return graph;
 }
 
-/** Each address the serve lines name, and the operation it runs. */
-const servedBy = (serves: readonly Graph.Row[]) =>
-  serves.map(({ label, parts: [runs = ""] }) => ({
+/** Each thing once, by a text that names it: the first one stays. */
+const distinct = <Of>(all: readonly Of[], keyOf: (of: Of) => string) => [
+  ...new Map(all.toReversed().map((of) => [keyOf(of), of])).values(),
+];
+
+/** Each address the serve lines name, and the operation it runs: two commands may serve one. */
+function servedBy(serves: readonly Graph.Row[]) {
+  const all = serves.map(({ label, parts: [runs = ""] }) => ({
     address: label.slice(label.indexOf("#") + 1),
     op: runs.slice("runs{".length, -1),
   }));
+  return distinct(all, ({ address, op }) => `${address} ${op}`);
+}
 
 /** The operations whose call may run a statement: their own code has one, or one they call has. */
 function withStatements(scripts: ReadonlyMap<string, Reading.Script>) {

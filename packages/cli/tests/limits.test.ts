@@ -85,6 +85,44 @@ function appOf(ops: string[], config: object = {}) {
   return folder;
 }
 
+/** An op that calls these ops, by their labels. */
+const caller = (label: string, ...called: string[]) => {
+  const names = called.map((each) => each.replace(".", "_"));
+  return [
+    `export const ${label.replace(".", "_")} = operation({`,
+    `  label: "${label}",`,
+    `  depends: { ${names.join(", ")} },`,
+    `  run: (deps) => ${names.map((name) => `deps.${name}.run()`).join(" + ")},`,
+    `});`,
+  ].join("\n");
+};
+
+/** `text.trim` runs a package: work worth doing once. */
+const heavy = [
+  `import { isIdentifier } from "typescript-api/ast/is";`,
+  ``,
+  `export const text_trim = operation({`,
+  `  label: "text.trim",`,
+  `  run: () => String(isIdentifier).length,`,
+  `});`,
+].join("\n");
+
+/** An address that runs `op`, as this many servers of the app install it. */
+const served = (address: string, op: string, servers = 1) => {
+  const names = Array.from({ length: servers }, (_, at) => `scope${at}`);
+  return [
+    `import { createScope, rpc } from "@tinkered/core";`,
+    `import { z } from "zod";`,
+    ``,
+    `const api = rpc({ "${address}": { input: z.void(), output: z.number() } });`,
+    ...names.flatMap((name) => [
+      `export const ${name} = createScope({`,
+      `  capsules: [api({ implement: { "${address}": ${op.replace(".", "_")} } })],`,
+      `});`,
+    ]),
+  ].join("\n");
+};
+
 /** What the check prints after its `ran:` line. */
 const after = (out: string) => out.split("\n").slice(1);
 
@@ -200,6 +238,35 @@ test(
   },
 );
 
+test(
+  "work that 3 ops of one call ask for is a warning at that work; 2 are not (ADR 0223)",
+  { timeout: 60_000 },
+  () => {
+    const calls = [
+      heavy,
+      caller("m.a", "text.trim"),
+      caller("m.b", "text.trim"),
+      caller("m.open", "text.trim", "m.a", "m.b"),
+      caller("m.two", "m.a", "m.b"),
+    ];
+    const three = appOf([...calls, served("mail.open", "m.open", 2)]);
+    const two = appOf([...calls, served("mail.two", "m.two")]);
+    const one = appOf([...calls, served("mail.two", "m.two")], { limits: { repeats: { max: 1 } } });
+    const repeats = (folder: string) =>
+      main(["check", folder], "/")
+        .out.split("\n")
+        .filter((line) => line.includes("tinker/repeat"));
+
+    expect(repeats(three)).toEqual([
+      "src/ops.ts:7 tinker/repeat a call of mail.open may run text.trim from 3 operations, over 2: m.a, m.b, m.open",
+    ]);
+    expect(repeats(two)).toEqual([]);
+    expect(repeats(one)).toEqual([
+      "src/ops.ts:7 tinker/repeat a call of mail.two may run text.trim from 2 operations, over 1: m.a, m.b",
+    ]);
+  },
+);
+
 test.each([
   [{ limits: 15 }],
   [{ limits: { complexity: 15 } }],
@@ -214,6 +281,6 @@ test.each([
 
   expect(result.code).toBe(2);
   expect(result.err).toContain(
-    "tinker.json: `limits` holds `complexity` and `copies`, each { max: <a whole number> }",
+    "tinker.json: `limits` holds `complexity`, `copies` and `repeats`, each { max: <a whole number> }",
   );
 });
