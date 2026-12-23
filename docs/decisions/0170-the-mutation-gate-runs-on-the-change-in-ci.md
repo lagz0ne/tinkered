@@ -363,3 +363,39 @@ Trap: `tsconfig.json` stays in Core's
 `ignorePatterns`. Stryker 10 rewrites one in
 its sandbox with an API that TypeScript 7
 does not have, and stops.
+
+## Amended 2026-12-23: React stops at the first kill
+
+React's lane was the longest after the cli:
+63 min for 597 mutants, about 15 s for each
+killed one. Two causes, both measured:
+
+- A browser test waits for its page until the
+  test's limit, 8 s here. A broken mutant
+  fails many tests, one after another.
+- Vitest's `bail` stops the other files on
+  the first run only. Stryker keeps one
+  Vitest for all mutants, so each later
+  mutant ran every file after its first
+  failure. Vitest also runs the longest file
+  first.
+
+Precedent: PIT runs the quickest test first
+and stops at the first kill.
+
+Proof, all 549 mutants, cloud container:
+
+- 5 min 55 s with 3 workers. The night's
+  lane took 63 min on CI with 2.
+- The same 75 mutants survive, compared by
+  text with the night's report.
+
+Decision:
+
+21. React's lane runs on
+    `scripts/first-kill`, a small wrapper
+    around Stryker's Vitest runner. It runs
+    one test file at a time, most kills per
+    ms first, and stops at the first kill. A
+    browser test's limit is 3 s and 3 times
+    its own time in the dry run.
