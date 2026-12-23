@@ -174,7 +174,7 @@ export function readApp(app: Typed.App) {
  *
  * @throws `BadConfig` when that file is not the shape `Check.Config` names.
  * @throws `MissingTool` when that file names `tsrs` and the app has no `tsrs`.
- * @throws `NeedsNode` under Bun, before any work: TS 7's API runs only under Node (ADR 0190).
+ * @throws `NeedsNode` under Bun on Windows, before any work (ADR 0220).
  */
 export function check(root: string): Check.Report {
   const { sources, found, doc } = withTypes(root, readApp);

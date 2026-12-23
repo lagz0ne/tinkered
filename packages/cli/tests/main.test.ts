@@ -368,21 +368,32 @@ test("a tsrs that is no release of the CLI's TypeScript line exits 2 and names t
   }
 });
 
-test(
-  "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
-  { timeout: 60_000 },
-  () => {
-    const folder = appOf({ "src/a.ts": `export {};\n` });
+test("under Bun, the graph is the one Node reads (ADR 0220)", { timeout: 60_000 }, () => {
+  const folder = appOf({
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      include: ["src"],
+    }),
+    "src/a.ts": [
+      `import { data, operation } from "@tinkered/core";`,
+      `export const total = data({ label: "total", initial: 0 });`,
+      `export const add = operation({`,
+      `  label: "add",`,
+      `  depends: { total: total.write },`,
+      `  run: ({ total }) => total.set(1),`,
+      `});`,
+      ``,
+    ].join("\n"),
+  });
+  mkdirSync(join(folder, "node_modules/@tinkered"), { recursive: true });
+  symlinkSync(core, join(folder, "node_modules/@tinkered/core"), "dir");
 
-    const run = spawnSync("bun", [cli, "check", folder], { encoding: "utf8" });
+  const bun = spawnSync("bun", [cli, "graph", folder], { encoding: "utf8" });
 
-    expect({ code: run.status, out: run.stdout, err: run.stderr }).toEqual({
-      code: 2,
-      out: "",
-      err: "tinker check needs Node: the TypeScript 7 API cannot run under Bun. Run `tinker check` without `--bun`.\n",
-    });
-  },
-);
+  expect({ code: bun.status, err: bun.stderr }).toEqual({ code: 0, err: "" });
+  expect(bun.stdout).toContain("add");
+  expect(bun.stdout).toBe(main(["graph", folder], "/").out);
+});
 
 /** The first page (ADR 0194 decision 1), word for word. */
 const firstPage = [

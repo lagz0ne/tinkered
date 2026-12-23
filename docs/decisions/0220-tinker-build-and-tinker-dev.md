@@ -1,0 +1,119 @@
+# 0220 `tinker build` and `tinker dev`
+
+Accepted by Duke on 2026-12-23 (06:32 UTC,
+option "The server and the page").
+Follows: ADR 0160 decision 6. Changes: ADR 0190
+(the graph needed Node), ADR 0218 (the file the
+app commits, and the servers' `linked` option).
+
+## What the user said
+
+- "some of the underneath optimization can be
+  done automatically in an unfair way, like prod
+  mode and dev mode" (04:13).
+- "we'd make it a part of the cli (build and dev)
+  and to be embedded onto core" (04:13).
+
+## The need
+
+- The shortcuts of ADR 0218 ask an app for four
+  steps: a file, an import, a capsule, an option
+  on the server. Each one can be forgotten.
+- A stale file could give an old answer in
+  production.
+- Each app keeps its own copy of the same build:
+  the template has five scripts for it.
+
+## Precedent
+
+- **SvelteKit, TanStack Start, React Router**: one
+  Vite plugin holds the framework's page
+  settings. The app's `vite.config.ts` keeps its
+  own.
+- **GraalVM native image, Next.js**: the build
+  sees the whole program, so the build is where
+  the shortcuts go in. It prints what it did.
+- **React Strict Mode**: development does the
+  work twice, to show what is not pure.
+- **Bun's `bunfig.toml`**: a list of paths names
+  the app's own bundler plugins.
+
+## Decision
+
+1. `tinker build` makes the page, then the
+   server, in `dist/`. `tinker.json` says what:
+
+   ```json
+   {
+     "build": {
+       "page": "cmds/index.html",
+       "server": [
+         "cmds/host.ts",
+         "cmds/telemetry-worker.ts"
+       ],
+       "plugins": ["./scripts/runtime.ts"]
+     }
+   }
+   ```
+
+   - `server`: the entry, then its workers.
+   - `page`: left out, there is no page.
+   - `plugins`: the app's own Bun plugins, each
+     the default export of a file.
+
+2. The page is a Vite build with the app's
+   `vite.config.ts`. `tinker()`, from
+   `@tinkered/cli/vite`, gives it the root, the
+   aliases, the output folder, the proxy to the
+   server and the page guard.
+3. The server is one Bun binary with bytecode, as
+   before. The page's files go inside it.
+   `pages` from `@tinkered/bun/pages` holds them:
+   empty in dev and in tests.
+4. The build reads the graph each time, so the
+   shortcuts are never stale. It adds them to
+   the file whose `createScope` serves the rpc.
+   The app writes nothing and commits nothing.
+5. The build writes what it linked to
+   `dist/linked.ts`, to read. It prints how many
+   calls and reads are short, and what stopped
+   each other read.
+6. The build stops when a page or a server holds
+   test code, or a page holds server code.
+7. `tinker dev` runs Vite and the server with
+   `--hot`. Each operation runs in full. Where
+   production would keep an answer, dev compares
+   it with the new one, and logs an error when
+   they differ.
+8. The logic is `shortcuts(linked)`, in the entry
+   `@tinkered/core/linked`. The main entry does
+   not load it, so a page does not carry it. The
+   servers find the addresses through it. So
+   `ws.server({ linked })` and
+   `http.server({ linked })` go away.
+9. The graph runs on Bun too. TypeScript 7's API
+   needs the file numbers of its child's pipes,
+   which Bun does not give. On POSIX, two named
+   pipes give them. So a build machine needs no
+   Node.
+10. Steps only one app has, such as migrations
+    made from a folder, stay in the app's own
+    script before `tinker build`.
+
+## What it costs
+
+- The build waits for the graph: 1 s in the
+  template, 6 s in omarchy-mail.
+- Core's entry with rpc grows by 101 B. Duke
+  allowed 130 B.
+- One process must write the database (ADR 0218).
+
+## Rejected
+
+- **A file the app commits.** It was Duke's first
+  pick (2026-12-22). A build that reads the graph
+  each time gives the same file with no way to go
+  stale. `tinker.graph` still shows the facts in
+  a diff.
+- **Only the server.** Less work, but each app
+  would keep its page scripts.

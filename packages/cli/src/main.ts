@@ -829,7 +829,7 @@ function commandOf(call: Call, cwd: string, self: Main.Self): Main.Result {
     }
 
     if (!isError(error, "NeedsNode")) throw error;
-    const why = `the TypeScript 7 API cannot run under ${error.payload.runtime}`;
+    const why = `on Windows the TypeScript 7 API cannot run under ${error.payload.runtime}`;
     return {
       code: 2,
       out: "",
