@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { build } from "vite-plus";
+import { build, resolveConfig } from "vite-plus";
+import type { UserConfig } from "vite-plus";
 import { afterAll, expect, test } from "vitest";
 
-import { pageGuard } from "@/vite";
+import { pageGuard, tinker } from "@/vite";
 
 const folders: string[] = [];
 
@@ -107,4 +108,95 @@ test("a page that takes only types from a server file builds", async () => {
   });
 
   expect(error).toBeUndefined();
+});
+
+/** Runs `ask` as a Vite command does: in the app's folder, not in a Vitest run. */
+async function inApp<T>(app: string, env: Record<string, string>, ask: () => Promise<T> | T) {
+  const [cwd, before] = [process.cwd(), { ...process.env }];
+  process.chdir(app);
+  process.env = { ...before, VITEST: "", ...env };
+  try {
+    return await ask();
+  } finally {
+    process.chdir(cwd);
+    process.env = before;
+  }
+}
+
+const pageApp = (files: Record<string, string> = {}) =>
+  realpathSync(
+    pageOf({
+      "tinker.json": JSON.stringify({ build: { page: "cmds/index.html", server: ["cmds/x.ts"] } }),
+      "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+      "cmds/index.html": '<script type="module" src="./page.ts"></script>\n',
+      "cmds/page.ts": `import { now } from "@/clock";\nconsole.log(now);\n`,
+      "src/clock.ts": `export const now = 1;\n`,
+      ...files,
+    }),
+  );
+
+test("tinker() gives a page its shared settings; the app's own win, one by one", async () => {
+  const app = pageApp();
+  const settings = (own: UserConfig, env = {}) =>
+    inApp(app, env, () =>
+      resolveConfig({ ...own, plugins: [tinker({ server: ["/rpc"] })] }, "serve"),
+    );
+
+  const shared = await settings({});
+  expect(shared.root).toBe(join(app, "cmds"));
+  expect(shared.resolve.tsconfigPaths).toBe(true);
+  expect(shared.build).toMatchObject({ outDir: join(app, "dist/client"), emptyOutDir: true });
+  expect(shared.server).toMatchObject({
+    port: 5173,
+    strictPort: true,
+    proxy: { "/rpc": { target: "http://127.0.0.1:3001", ws: true } },
+  });
+
+  const own = await settings(
+    { server: { strictPort: false }, build: { outDir: "out" } },
+    { DEV_PORT: "81", API_PORT: "82" },
+  );
+  expect(own.build).toMatchObject({ outDir: "out", emptyOutDir: true });
+  expect(own.server).toMatchObject({
+    port: 81,
+    strictPort: false,
+    proxy: { "/rpc": { target: "http://127.0.0.1:82" } },
+  });
+});
+
+test("tinker() builds the page, and stops one that holds server code or test code", async () => {
+  const errorOf = (files: Record<string, string>) => {
+    const app = pageApp(files);
+    return inApp(app, {}, async () => {
+      try {
+        await build({ logLevel: "silent", plugins: [tinker()] });
+        return existsSync(join(app, "dist/client/index.html")) ? "built" : "no page";
+      } catch (error) {
+        return String(error);
+      }
+    });
+  };
+
+  expect(await errorOf({})).toBe("built");
+  expect(
+    await errorOf({
+      "cmds/page.ts": `import { now } from "@/clock.testing";\nconsole.log(now);\n`,
+      "src/clock.testing.ts": `export const now = () => performance.now();\n`,
+    }),
+  ).toContain("test code in the page: src/clock.testing.ts");
+  expect(
+    await errorOf({
+      "src/clock.ts": `export { now } from "./db.server";\n`,
+      "src/db.server.ts": `export const now = 1;\n`,
+    }),
+  ).toContain(`page imports server code "./db.server" from ../src/clock.ts`);
+});
+
+test("tinker() does nothing in a Vitest run, and needs a page in tinker.json", async () => {
+  const app = pageApp({ "tinker.json": "{}" });
+
+  expect(await inApp(app, { VITEST: "true" }, () => tinker())).toEqual([]);
+  await expect(inApp(app, {}, () => tinker())).rejects.toThrow(
+    '`tinker()` needs `"build": { "page": "cmds/index.html" }`',
+  );
 });

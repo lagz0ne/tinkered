@@ -339,6 +339,29 @@ async function until(ask: () => Promise<unknown>, want: unknown) {
   }
 }
 
+test("dev ends when its server ends, with that code; the server gets the ports", async () => {
+  const app = appOf({
+    "tinker.json": JSON.stringify({ build: { server: ["cmds/host.ts"] } }),
+    "cmds/host.ts": [
+      `const { PORT, API_PORT, DEV_PORT, PUBLIC_ORIGIN } = process.env;`,
+      `const said = { PORT, API_PORT, DEV_PORT, PUBLIC_ORIGIN, isHot: process.execArgv.includes("--hot") };`,
+      `await Bun.write("said.json", JSON.stringify(said));`,
+      `process.exit(3);`,
+    ].join("\n"),
+  });
+  const { code, out, err, dev } = main(["dev", app], "/");
+  expect({ code, out, err }).toEqual({ code: 0, out: "", err: "" });
+
+  expect(await dev?.()).toBe(3);
+  expect(JSON.parse(readFileSync(join(app, "said.json"), "utf8"))).toEqual({
+    PORT: "3001",
+    API_PORT: "3001",
+    DEV_PORT: "5173",
+    PUBLIC_ORIGIN: "http://localhost:5173",
+    isHot: true,
+  });
+});
+
 test(
   "dev runs the page and the server, takes an edit, and ends both",
   { timeout: 60_000 },
