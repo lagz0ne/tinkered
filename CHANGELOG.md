@@ -24,6 +24,9 @@ Changes:
   `event.op` inside the arguments of an
   `event.is(...)` became `event.targetrget`.
   Now it becomes `event.target`.
+- The same for an `event.op` in the event
+  itself, as in `near(event.op).is(op)`. It
+  was left as it was.
 
 ## 0.51.1
 
