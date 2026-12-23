@@ -26,16 +26,20 @@ const TESTS = [
   { id: "middle.test.ts#d", timeSpentMs: 200 },
 ];
 
-/** A runner whose answer per file is known. It keeps each run: the file, its tests, the limits. */
-async function setup(answers) {
+/**
+ * A runner whose answer per file is known. It keeps each run: the file, its tests, the limits.
+ * A file in `unloaded` fails with that message before it has a test.
+ */
+async function setup(answers, unloaded = {}) {
   const runs = [];
+  let files = [];
   const projects = [
     { config: { browser: { enabled: true }, testTimeout: 8000 } },
     { config: { browser: { enabled: false }, testTimeout: 5000 } },
   ];
 
   const runner = new FirstKill({
-    ctx: { projects },
+    ctx: { projects, state: { getFiles: () => files } },
     dryRun: async () => ({ status: "complete", tests: TESTS }),
     async mutantRun({ testFilter }) {
       const [file] = testFilter[0].split(".");
@@ -44,6 +48,10 @@ async function setup(answers) {
         tests: testFilter.length,
         limits: projects.map((p) => p.config.testTimeout),
       });
+      const message = unloaded[file];
+      files = [{ result: message ? { state: "fail", errors: [{ message }] } : { state: "pass" } }];
+      if (message) return { status: "survived", nrOfTests: 0 };
+
       const answer = answers[file] ?? { status: "survived" };
       if (answer instanceof Error) throw answer;
       return { nrOfTests: testFilter.length, ...answer };
@@ -80,6 +88,18 @@ void test("a mutant survives when the tests of every file pass; a static one run
 
   assert.deepEqual(await runner.mutantRun({}), { status: "survived", nrOfTests: 4 });
   assert.deepEqual(files(), ["quick", "middle", "slow"]);
+});
+
+void test("a file that no longer loads is a kill, as `vitest run` fails on it", async () => {
+  const { runner, files } = await setup({}, { middle: "no export" });
+
+  assert.deepEqual(await runner.mutantRun(all), {
+    status: "killed",
+    killedBy: ["middle.test.ts#d"],
+    failureMessage: "no export",
+    nrOfTests: 1,
+  });
+  assert.deepEqual(files(), ["quick", "middle"]);
 });
 
 void test("a file that breaks does not hide a kill in another file", async () => {

@@ -77,15 +77,27 @@ export class FirstKill {
     return [...groups].sort(([a], [b]) => this.gain(b) - this.gain(a));
   }
 
+  /**
+   * A file that a mutant keeps from loading has no test to fail, and Stryker's runner reads that
+   * as a pass. `vitest run` fails on it, so it is a kill by each test the file did not run.
+   */
+  loaded(ran, { testFilter }) {
+    const broken = this.inner.ctx.state.getFiles().find(({ result }) => result?.state === "fail");
+    if (!broken) return ran;
+
+    const failureMessage = broken.result.errors?.[0]?.message ?? "the test file did not load";
+
+    return { ...ran, status: "killed", killedBy: testFilter, failureMessage };
+  }
+
   /** One file's tests. A Node test keeps its own limit: it waits for no page. */
   async runFile(file, options) {
     for (const { config } of this.inner.ctx.projects) {
       if (config.browser.enabled) config.testTimeout = limitOf(this.files[file].slowest);
     }
 
-    const result = await this.inner
-      .mutantRun(options)
-      .catch((error) => ({ status: "error", error }));
+    const ran = await this.inner.mutantRun(options).catch((error) => ({ status: "error", error }));
+    const result = ran.status === "survived" ? this.loaded(ran, options) : ran;
 
     const { runs, kills } = this.seen.get(file) ?? { runs: 0, kills: 0 };
     this.seen.set(file, { runs: runs + 1, kills: kills + Number(isKill(result)) });
