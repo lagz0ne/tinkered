@@ -259,6 +259,45 @@ test("an app that names no server is told what to write", () => {
   });
 });
 
+test("a build that is not as tinker.json needs it stops both commands, with the reason", () => {
+  const faults = [
+    [`{ "build": 1 }`, "`build` is an object"],
+    [
+      `{ "build": { "server": "a.ts" } }`,
+      "`build.server` lists the server's entry, then its workers",
+    ],
+    [`{ "build": { "server": [] } }`, "`build.server` lists the server's entry, then its workers"],
+    [`{ "build": { "server": [1] } }`, "`build.server` lists the server's entry, then its workers"],
+    [`{ "build": { "page": 1 } }`, "`build.page` is the page's `.html`"],
+    [
+      `{ "build": { "plugins": "a.ts" } }`,
+      "`build.plugins` lists files, each with a Bun plugin as default",
+    ],
+    [`{ "graph": { "pure": ["zod"] } }`, "`graph.pure` maps a package to a reason"],
+  ] as const;
+
+  for (const [text, reason] of faults) {
+    const app = appOf({ "tinker.json": text });
+    for (const command of ["build", "dev"]) {
+      const { code, out, err } = main([command, app], "/");
+      expect({ code, out }).toEqual({ code: 2, out: "" });
+      expect(err).toContain(reason);
+    }
+  }
+});
+
+test("build and dev take one folder that is there", () => {
+  for (const command of ["build", "dev"]) {
+    expect(main([command, "nowhere"], "/")).toEqual({
+      code: 2,
+      out: "",
+      err: `tinker ${command}: no folder at /nowhere\n`,
+    });
+    expect(main([command, "a", "b"], "/")).toMatchObject({ code: 2, out: "" });
+    expect(main([command, "--fast"], "/").err).toContain("--fast");
+  }
+});
+
 /** The mail app with a test of its own, as `tinker check` runs it. */
 const tested = (...body: string[]) => ({
   "cmds/host.ts": files["cmds/host.ts"].replace(/  observe: .*\n/, ""),
