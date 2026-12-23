@@ -40,7 +40,7 @@ import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { keyText } from "./units";
-import { fieldOf, unseenValue, wordsIn } from "./words";
+import { fieldOf, oneOf, unseenValue, wordsIn } from "./words";
 import type { Value } from "./words";
 
 /** An expression with no `await`, no parentheses and no type words around it. */
@@ -147,7 +147,7 @@ export class Names {
   private either({ condition, whenTrue, whenFalse }: ConditionalExpression): Value {
     const flag = this.flag(condition);
     if (flag !== undefined) return this.value(flag ? whenTrue : whenFalse);
-    return { kind: "either", items: [this.value(whenTrue), this.value(whenFalse)] };
+    return oneOf([this.value(whenTrue), this.value(whenFalse)]);
   }
 
   /** A name's value: what the run holds in it, or its `const` in a module. */

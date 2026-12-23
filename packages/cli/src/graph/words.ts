@@ -17,6 +17,10 @@ export const unseenValue: Value = { kind: "unseen" };
 
 export const givenValue: Value = { kind: "given" };
 
+/** One of some values. With nothing to read in any of them it is unseen, as a row is. */
+export const oneOf = (items: Value[]): Value =>
+  items.every(({ kind }) => kind === "unseen") ? unseenValue : { kind: "either", items };
+
 /** The words a value may be, or a list may hold: `undefined` when one of them is unseen. */
 export function wordsIn(value: Value): string[] | undefined {
   if (value.kind === "word") return [value.word];
@@ -29,7 +33,7 @@ export function wordsIn(value: Value): string[] | undefined {
 export function fieldOf(value: Value, key: string): Value {
   if (value.kind === "record") return value.fields[key] ?? value.rest ?? unseenValue;
   if (value.kind !== "either") return value.kind === "given" ? value : unseenValue;
-  return { kind: "either", items: value.items.map((item) => fieldOf(item, key)) };
+  return oneOf(value.items.map((item) => fieldOf(item, key)));
 }
 
 /** The words a check lets through: only these, or every word but these. */

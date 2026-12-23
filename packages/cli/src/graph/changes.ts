@@ -63,7 +63,7 @@ import { Names, asksSame, bare } from "./names";
 import { functionOf } from "./reader";
 import { tableAt } from "./tables";
 import type { Tables } from "./tables";
-import { fieldOf, unseenValue, wordsIn } from "./words";
+import { fieldOf, oneOf, unseenValue, wordsIn } from "./words";
 import type { Value } from "./words";
 import { valueAt, writtenIn } from "./written";
 
@@ -106,8 +106,7 @@ const comparisons = new Map([
 ]);
 
 /** One item of a list: any of its values. */
-const eachOf = (value: Value): Value =>
-  value.kind === "list" ? { kind: "either", items: value.items } : unseenValue;
+const eachOf = (value: Value): Value => (value.kind === "list" ? oneOf(value.items) : unseenValue);
 
 /** `null`, or `undefined`. */
 const isNothing = (node: Expression) =>
