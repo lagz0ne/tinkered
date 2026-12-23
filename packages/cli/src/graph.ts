@@ -188,18 +188,18 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   return graph;
 }
 
-/** Each thing once, by a text that names it: the first one stays. */
-const distinct = <Of>(all: readonly Of[], keyOf: (of: Of) => string) => [
-  ...new Map(all.toReversed().map((of) => [keyOf(of), of])).values(),
+/** One of the items that say the same: the check finds one line for each, not two. */
+const distinct = <Item>(items: readonly Item[], say: (item: Item) => string) => [
+  ...new Map(items.map((item) => [say(item), item])).values(),
 ];
 
-/** Each address the serve lines name, and the operation it runs: two commands may serve one. */
+/** Each address the serve lines name, and the operation it runs. Two commands may serve one. */
 function servedBy(serves: readonly Graph.Row[]) {
-  const all = serves.map(({ label, parts: [runs = ""] }) => ({
+  const served = serves.map(({ label, parts: [runs = ""] }) => ({
     address: label.slice(label.indexOf("#") + 1),
     op: runs.slice("runs{".length, -1),
   }));
-  return distinct(all, ({ address, op }) => `${address} ${op}`);
+  return distinct(served, ({ address, op }) => `${address} ${op}`);
 }
 
 /** The operations whose call may run a statement: their own code has one, or one they call has. */

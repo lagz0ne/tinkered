@@ -65,6 +65,7 @@ const server = [
   `    odd({ implement: oddOps }),`,
   `  ],`,
   `});`,
+  `export const beside = createScope({ capsules: [odd({ implement: oddOps })] });`,
 ].join("\n");
 
 const tsconfig = JSON.stringify({
@@ -80,8 +81,8 @@ beforeEach(() => {
   printed = undefined;
 });
 
-/** The serve line of one address, from one graph of the app. */
-function lineOf(address: string) {
+/** The serve lines of one address, from one graph of the app. */
+function linesOf(address: string) {
   if (printed === undefined) {
     const folder = mkdtempSync(join(tmpdir(), "tinker-serve-line-"));
     folders.push(folder);
@@ -98,8 +99,10 @@ function lineOf(address: string) {
     }
     printed = main(["graph", folder], "/").out.split("\n");
   }
-  return printed.find((line) => line.startsWith(`serve cmds/server.ts#${address} `));
+  return printed.filter((line) => line.startsWith(`serve cmds/server.ts#${address} `));
 }
+
+const lineOf = (address: string) => linesOf(address)[0];
 
 test(
   "a serve line names the address's operation and its hooks in the order they run",
@@ -152,5 +155,15 @@ test(
     expect(line).toBe(
       "serve cmds/server.ts#odd.ask runs{?} onStart{?} onSuccess{?} onError{?} onFinish{?} retry{?}",
     );
+  },
+);
+
+test(
+  "an address that one file serves twice in the same way has one line",
+  { timeout: 60_000 },
+  () => {
+    const lines = linesOf("odd.ask");
+
+    expect(lines).toHaveLength(1);
   },
 );

@@ -146,22 +146,27 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude (thread "Formally verify Core with tla-ts").
   Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
   Next: Duke's go for main, with format 5. After that the lint is the longest part.
-  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 791 CLI tests.
+  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 792 CLI tests.
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: Duke's go for main, asked again with the new times. It lands with format 5, together with the other graph cards in this lane.
+  Next: the green `mutation` run on main, then Done.
   Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves,items}.test.ts` with 510 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.
+  Next: the green `mutation` run on main, then Done.
   Verify: `tests/work-facts.test.ts` 90/90; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
 
 - **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: lands with format 5, so apps meet one format change.
+  Next: the green `mutation` run on main, then Done.
   Verify: `tests/named-deps.test.ts` 5/5; cli tests 447/447; operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
+
+- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
+  Owner: Claude (thread "Learn from HyperJS speed for Tinker").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
 
 - **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
   Owner: Claude (thread "Generate shortcut paths from the graph").
@@ -170,17 +175,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: format 5 lands first, from the thread "Formally verify Core with tla-ts"; then merge main and land. After the release, move the template and the apps.
+  Next: land, once 0.53.0 with format 5 is on npm. After the release, move the template and the apps.
   Verify: `packages/cli/tests/build.test.ts`, `linked.test.ts`, `packages/core/tests/shortcuts.test.ts`, `packages/bun/tests/linked.test.ts`; copies of the template and omarchy-mail build and pass `tinker check`; wait per call in ADR 0220.
-
-- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
-  Owner: Claude (thread "Learn from HyperJS speed for Tinker").
-  Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
-  Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
-- **react/no-document** — ADR 0221 (Duke, 2026-12-23, option 1). A view in a renderer with no `document` drew once and kept its first value. The hooks now have one path.
-  Owner: Claude lead (thread "One stack").
-  Next: a green `mutation` run on main, then Done.
-  Proof: 3 tests in `no-document.server.test.tsx`, red on main before it. An independent review found that a streamed server page could lose a keyed resource early; one test pins the fix. 183 React tests green, 8,251 B of 10,240.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
