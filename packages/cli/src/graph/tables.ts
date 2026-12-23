@@ -2,6 +2,7 @@ import type {
   CallExpression,
   Expression,
   Node,
+  ObjectLiteralElementLike,
   TaggedTemplateExpression,
   TemplateExpression,
 } from "typescript-api/ast";
@@ -11,6 +12,7 @@ import {
   isIdentifier,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isTaggedTemplateExpression,
   isTemplateExpression,
   isTypeNode,
@@ -104,14 +106,15 @@ function stepsIn(sql: string, at: Node): Tables.Step[] {
 /** The values a call is given: its arguments, and those in an object it is given. */
 const givenTo = (call: CallExpression) =>
   call.arguments.flatMap((each): Node[] =>
-    isObjectLiteralExpression(each)
-      ? each.properties.map((property) => memberName(property) ?? property)
-      : [each],
+    isObjectLiteralExpression(each) ? each.properties.map(valueOfProperty) : [each],
   );
+
+const valueOfProperty = (property: ObjectLiteralElementLike): Node =>
+  isPropertyAssignment(property) ? property.initializer : (memberName(property) ?? property);
 
 /** Packages that write only as the code says: the statement that does is read where it is. */
 const isKnownPackage = (name: string) =>
-  name === "drizzle-orm" || name === "bun-types" || name.startsWith("@tinkered");
+  name === "drizzle-orm" || name === "bun-types" || /^@(?:tinkered|typescript)\//.test(name);
 
 /** The package that declares what a call calls. */
 function calledPackage(checker: Typed.Checker, { expression }: CallExpression) {
@@ -123,13 +126,16 @@ function calledPackage(checker: Typed.Checker, { expression }: CallExpression) {
 /**
  * The package a call hands a database to, that may write with it at a time of its own: a sign-in
  * package. One whose answer the code drops only loads something, as an extension of SQLite does.
+ * What the package itself gives is no database: `z.string()` in `z.object({ … })`.
  */
 export function handedTo(checker: Typed.Checker, node: Node) {
   if (!isCallExpression(node) || isExpressionStatement(node.parent)) return undefined;
-  if (!givenTo(node).some((each) => isDatabase(checker, each))) return undefined;
 
   const name = calledPackage(checker, node);
-  return name && !isKnownPackage(name) ? name : undefined;
+  if (!name || isKnownPackage(name)) return undefined;
+  const isOwn = (each: Node) => isCallExpression(each) && calledPackage(checker, each) === name;
+  const isHanded = givenTo(node).some((each) => !isOwn(each) && isDatabase(checker, each));
+  return isHanded ? name : undefined;
 }
 
 const anyRead = (at: Node): Tables.Step => ({ verb: "read", table: unseen, columns: [], at });
@@ -154,6 +160,7 @@ const drizzleWrites = new Map<string, Sql.Verb>([
 
 /** The value a name's own `const` is made with, across files. */
 function madeWith(checker: Typed.Checker, node: Node) {
+  if (!isIdentifier(node)) return undefined;
   const made = ownSymbol(checker, node)?.valueDeclaration?.resolve();
   return made && isVariableDeclaration(made) ? made.initializer : undefined;
 }
@@ -175,14 +182,27 @@ function isNamedQuery(checker: Typed.Checker, node: Node | undefined) {
   return made !== undefined && calleeName(made) === "as";
 }
 
-/** The name a drizzle table is made with: `sqliteTable("task", …)`. An alias is its table. */
-function tableAt(checker: Typed.Checker, node: Expression | undefined) {
-  const made = node && makerOf(checker, node);
-  if (!made || calleeName(made) === "as") return unseen;
+/** The name in a drizzle table's own type, for a table with no `const` of its own to read. */
+function typedName(checker: Typed.Checker, node: Expression) {
+  const own = checker.getTypeAtLocation(node).getProperty("_");
+  const name = own && checker.getTypeOfSymbol(own)?.getProperty("name");
+  const type = name && checker.getTypeOfSymbol(name);
+  return type?.isStringLiteralType() ? nameOf(type.value) : unseen;
+}
+
+/**
+ * The name a drizzle table is made with: `sqliteTable("task", …)`. An alias is its table. A table
+ * taken out of a module (`const { task } = schema`) says it in its type.
+ */
+export function tableAt(checker: Typed.Checker, node: Expression | undefined): string {
+  if (!node) return unseen;
+  const made = makerOf(checker, node);
+  if (!made) return typedName(checker, node);
+  if (calleeName(made) === "as") return unseen;
 
   const [name] = made.arguments;
   if (calleeName(made) === "alias") return tableAt(checker, name);
-  return name && isStringLiteralLike(name) ? nameOf(name.text) : unseen;
+  return name && isStringLiteralLike(name) ? nameOf(name.text) : typedName(checker, node);
 }
 
 /** The columns a drizzle `update(t).set({ … })` writes; a set the code does not write is `?`. */
@@ -290,7 +310,7 @@ function sentSteps(checker: Typed.Checker, call: CallExpression) {
 /** A statement a name holds, made outside the code that uses it: `stmts.byId`, `wipe`. */
 function keptBy(checker: Typed.Checker, node: Node) {
   const made = isIdentifier(node) ? madeAt(checker, node) : undefined;
-  if (!made || isTableMaker(checker, made)) return undefined;
+  if (!made || made.parent === node.parent || isTableMaker(checker, made)) return undefined;
   return isPartOfStatement(checker, made) ? made : undefined;
 }
 

@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **cli/tests-shared-modules** — found on `cli/graph-state-lines`. Twelve test files give each app one link to the package's `node_modules`, and then run `tinker check` on the app. Vite writes a short-lived `node_modules/.vite-temp/*.mjs` there. The linter skips a real `node_modules` folder, but it walks into a link. So a check can stop with `lint/unknown Failed to open file` when another test removes that file. 2 of 12 runs failed under load; `state-line.test.ts` has the fix.
+  Owner: none yet.
+  Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
+  Verify: six runs of each file at the same time, two rounds, all green.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -137,6 +142,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first". Now, in the cloud container, middle of three rounds turn by turn (format 4, first form, now): acountee 3.2, 5.8, 4.4 s; omarchy-mail 3.7, 6.5, 4.6 s; Hedl 6.5, 14.3, 9.3 s.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Next: it lands with format 5. Hedl asks TypeScript 23,000 questions, 61,000 at first and 14,600 in format 4. What is left has no large part: the walk of the changes (1.9 s in Hedl), where a value comes from (1.4 s), and one batch of types (0.4 s).
+  Verify: 0 lines differ in the graphs of the three apps; 597 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
+
+- **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Next: Duke's go for main, asked again with the new times. It lands with format 5, together with the other graph cards in this lane.
+  Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves,items}.test.ts` with 510 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
+
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
   Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.
@@ -161,23 +176,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
-
-- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send: the server's cell had the value and no client heard of it. And when a watcher wrote a plain cell again, as one that trims a title, each client ended on the first value.
-  Owner: the lead of `core/set-many`.
-  Now: the write and its send are one `batch`, so the server's watchers hear it after it is sent. A throw still goes to the writer.
-  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main. The review found that a first form signaled the clients of a refused write; a test pins that it does not. With rpc Core is 29 B under its cap: the send operation no longer checks its own list, so `array` left `rpc-shape.ts`.
-  Next: the green `mutation` run on main, then Done.
-
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
-- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
-  Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
-  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
-  Next: the green `mutation` run on main, then Done.
-  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
@@ -303,6 +301,23 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
+  Owner: Claude lead (thread "Formally verify Core with tla-ts").
+  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
+  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
+  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
+  Proof: landed on main as `eeaa81aa` (2026-12-23), a test import fixed in `d346661e`. `mutation` run 51241583174 is green on it, and `ci` run 51245708635 is green on 4679708b, which holds both.
+
+- **core/served-watcher-throw** — found by the review of `core/set-many`. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send, and one that wrote a plain cell again left each client on the first value.
+  On `dd7ee52f`, the write and its send are one `batch`: the server's watchers hear it after it is sent, and a throw still goes to the writer.
+  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main before it. The review found that a first form signaled the clients of a refused write; a test pins that it does not.
+  Size: 36,098 B with rpc, 29 B under the cap. The `mutation` run 51251645675 is green.
+
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. On `4679708b`, a keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Proof: `keyed-set-many.test.ts`, the served test and the session test, each red on main before it. 4,000 members take 2.5 ms, where 4,000 sets in a `batch` take 1,298 ms (container, Node, not in the bench queue).
+  An independent review and 6,000 random runs against the same sets in a `batch` found no difference.
+  Size: +106 B and +108 B, caps 25,274 B and 36,127 B (ADR 0211 decision 9). The `mutation` run 51245708569 is green.
 
 - **core/release-before-first-hold**. Bug 20 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved when a dependency released a resource before that resource's first hold (ADR 0027, ADR 0063 d3).
   On `afe8230`, the hold callback of the build unlinks the late instance as `released`.

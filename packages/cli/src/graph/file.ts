@@ -40,11 +40,12 @@ export function formatOf(text: string) {
 }
 
 /**
- * A name of two words: a view's, a hook's or an address's, `view`, `hook` or `serve` then a `<where>#<name>` word; an
+ * A name of two words: a view's, a hook's, an address's or a status change's, `view`, `hook`,
+ * `serve` or `state` then a `<where>#<name>` word; a lock line's, `lock` then its tables; an
  * outside line's, `outside` then a folder; or a capsule line's, `capsule` then its name. An op
- * may be labelled `view`, `hook`, `serve`, `outside` or `capsule`: its second word is a part, with a `{`.
+ * may be labelled with one of these words: its second word is a part, with a `{`.
  */
-const twoWords = /^(?:(?:view|hook|serve) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
+const twoWords = /^(?:(?:view|hook|serve|state) [^ ]*#|lock [^ {]+>|(?:outside|capsule) [^ {]+ )/;
 
 /**
  * A mark line: `mark`, a unit's label, then a `<where>#<name>` word (ADR 0178). The whole line
@@ -53,10 +54,11 @@ const twoWords = /^(?:(?:view|hook|serve) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
 const markLabel = /^mark [^ {]+ [^ {]*#/;
 
 /**
- * A copy line: `copy`, a tree shape, then ops (ADR 0186). The whole line is its label. An op
- * labelled `copy` has `exits{…}` as its second word.
+ * A copy line: `copy`, a tree shape, then ops (ADR 0186); a twice line: `twice`, an address, an
+ * op, then who calls it. The whole line is its label. An op labelled `copy` or `twice` has
+ * `exits{…}` as its second word.
  */
-const copyLabel = /^copy (?!exits\{)/;
+const copyLabel = /^(?:copy|twice) (?!exits\{)/;
 
 /** The words of a line: split at each space outside `{…}`, so `tree{if(a b)}` is one word. */
 function wordsOf(line: string) {

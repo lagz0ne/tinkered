@@ -54,8 +54,9 @@ function declarationOf(checker: Typed.Checker, symbol: TsSymbol | undefined) {
 
 /** The Core function a call names, by Core's own name for it: `data`, `operation`. */
 export function coreName({ expression }: CallExpression) {
-  const local = expression.getText();
-  const item = coreImports(expression.getSourceFile()).find(({ name }) => name.text === local);
+  if (!isIdentifier(expression)) return undefined;
+  const { text } = expression;
+  const item = coreImports(expression.getSourceFile()).find(({ name }) => name.text === text);
   return item && (item.propertyName ?? item.name).text;
 }
 

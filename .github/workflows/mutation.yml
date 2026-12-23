@@ -45,7 +45,10 @@ jobs:
       # its dry run finds no test (vitest related), on main too.
       matrix:
         include:
-          - { lane: core, dir: packages/core, config: stryker.config.json }
+          # Core runs on the Bun runner, as its tests do (`bun test`): 2.7x
+          # faster than the Vitest runner on the same mutants. A new lane name
+          # keeps the Vitest runner's results out of its base.
+          - { lane: core-bun, dir: packages/core, config: stryker.config.json }
           - { lane: react, dir: packages/react, config: stryker.config.json }
           # A new cache key keeps the Vitest runner results out of the command run.
           - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
@@ -138,6 +141,35 @@ jobs:
               config: stryker.config.json,
               shard: cli,
               mutate: "src/graph/views.ts",
+            }
+          # The files of graph format 5 (ADR 0218, ADR 0219), by what they read.
+          - {
+              lane: cli-graph-changes,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/changes.ts",
+            }
+          - {
+              lane: cli-graph-states,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/checks.ts,src/graph/functions.ts,src/graph/locks.ts,src/graph/reads.ts,src/graph/states.ts,src/graph/syntax.ts,src/graph/written.ts",
+            }
+          - {
+              lane: cli-graph-values,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/altered.ts,src/graph/altering.ts,src/graph/names.ts,src/graph/plain-schema.ts,src/graph/remains.ts,src/graph/words.ts",
+            }
+          - {
+              lane: cli-graph-facts,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/change.ts,src/graph/database.ts,src/graph/held-state.ts,src/graph/needs.ts,src/graph/serves.ts,src/graph/sql.ts,src/graph/tables.ts,src/graph/tag-needs.ts,src/graph/twice.ts",
             }
           - {
               lane: cli-3,
@@ -323,7 +355,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/changes.ts,!src/graph/checks.ts,!src/graph/names.ts,!src/graph/states.ts,!src/graph/words.ts,!src/graph/written.ts,!src/graph/altered.ts,!src/graph/locks.ts,!src/graph/syntax.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/reads.ts,!src/graph/change.ts,!src/graph/database.ts,!src/graph/altering.ts,!src/graph/functions.ts,!src/graph/plain-schema.ts,!src/graph/remains.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -338,27 +370,6 @@ jobs:
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.5.x
-
-      - name: Install
-        run: |
-          npm install --global pnpm@12.4.1
-          pnpm install --frozen-lockfile
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-
-      - name: Browser for the React tests
-        if: matrix.lane == 'react'
-        run: pnpm --dir packages/react exec playwright install --with-deps chromium
-
-      - name: Build
-        run: pnpm -r run build
 
       # Stryker sees only the command. A test edit must select a fresh base.
       - name: Include UI tests in the cache key
@@ -380,6 +391,7 @@ jobs:
           echo "BASE_PREFIX=$BASE_PREFIX$BUN_HASH/" >> "$GITHUB_ENV"
 
       - name: Restore the newest base
+        id: base
         if: env.FORCE != 'true'
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
@@ -387,7 +399,75 @@ jobs:
           key: ${{ env.BASE_PREFIX }}${{ github.sha }}
           restore-keys: ${{ env.BASE_PREFIX }}
 
+      # No file of the lane's package changed since its base: incremental
+      # would reuse every mutant and give the base's report, after a full
+      # install, build and dry run. So the lane takes the base as it is.
+      # Incremental never sees a change outside the package either (deps,
+      # lockfile); the nightly --force run is the check for those.
+      # A release bumps every package.json and skill: incremental sees
+      # neither (no mutant, no test), so they do not count as a change.
+      - name: Did the package change since the base?
+        id: change
+        if: env.FORCE != 'true' && steps.base.outputs.cache-matched-key != ''
+        env:
+          KEY: ${{ steps.base.outputs.cache-matched-key }}
+          DIR: ${{ matrix.dir }}
+        run: |
+          sha=$(echo "$KEY" | grep -oE '[0-9a-f]{40}-[0-9]+$' | cut -d- -f1)
+          if [ -n "$sha" ] && git fetch --quiet --depth=1 origin "$sha" \
+            && git diff --quiet "$sha" HEAD -- "$DIR" .github/workflows/mutation.yml \
+              ":!$DIR/package.json" ":(glob,exclude)$DIR/**/*.md"; then
+            echo "No change in $DIR since $sha: its base is this run's report."
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The base must still pass: a failed lane saves its base too.
+      - name: Take the base
+        if: steps.change.outputs.same == 'true'
+        working-directory: ${{ matrix.dir }}
+        env:
+          CONFIG: ${{ matrix.config }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p reports/mutation
+          cp "$BASE" reports/mutation/mutation.json
+          if [ -z "$SHARD" ]; then
+            floor=$(node --input-type=module -e '
+              const f = process.argv[1];
+              const c = f.endsWith(".json")
+                ? JSON.parse((await import("node:fs")).readFileSync(f, "utf8"))
+                : (await import(`${process.cwd()}/${f}`)).default;
+              console.log(c.thresholds.break);' "$CONFIG")
+            node "$GITHUB_WORKSPACE/scripts/mutation-score.mjs" "$floor" "$BASE"
+          fi
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: steps.change.outputs.same != 'true'
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.change.outputs.same != 'true'
+        with:
+          bun-version: 1.5.x
+
+      - name: Install
+        if: steps.change.outputs.same != 'true'
+        run: |
+          npm install --global pnpm@12.4.1
+          pnpm install --frozen-lockfile
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Browser for the React tests
+        if: steps.change.outputs.same != 'true' && matrix.lane == 'react'
+        run: pnpm --dir packages/react exec playwright install --with-deps chromium
+
+      - name: Build
+        if: steps.change.outputs.same != 'true'
+        run: pnpm -r run build
+
       - name: Mutation
+        if: steps.change.outputs.same != 'true'
         working-directory: ${{ matrix.dir }}
         env:
           CONFIG: ${{ matrix.config }}
@@ -417,7 +497,7 @@ jobs:
 
       # A failed lane saves too: its results are still true (ADR 0170 d3).
       - name: Save the base
-        if: success() || failure()
+        if: (success() || failure()) && steps.change.outputs.same != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ matrix.dir }}/${{ env.BASE }}
@@ -435,6 +515,6 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 37
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 41
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json

@@ -684,9 +684,10 @@ store.message.flag needs{bun:sqlite}
 ```
 
 - The SQL text is read where it goes to
-  `bun:sqlite`: a string, or a template whose
-  holes are `const` strings. A choice of two
-  texts gives both.
+  `bun:sqlite`, to Bun's SQL client, or into
+  drizzle's `sql`: a string, or a template whose
+  holes are `const` strings or tables. A choice
+  of two texts gives both.
 - Each statement of a text counts, one after
   `with` too. `public.teams` is `teams`.
 - An app function the `run` calls counts as its
@@ -801,6 +802,96 @@ state. A package it runs
 may still write: `needs` names the package. The
 line does not say that the inputs are the same.
 Look at the callers.
+
+### State lines
+
+One per change of a status column (ADR 0219). All
+of them together are the state chart of a table,
+read from the code.
+
+```text
+state pr.status#draft>requested
+  where{approvals.request}
+state pr.status#requested>approved
+  locked{approvals.approve}
+state task.status#started>done
+  check{hedl.task.finish}
+state invoices.status#any>imported
+  by{invoices.reimport}
+state pr.status#new>draft by{approvals.create}
+```
+
+- A status column is a column that the app writes
+  with two or more different words, where the
+  code of an update names one. You mark nothing.
+- After the `#` come the word before and the word
+  after. `new` is an insert. `any` means that the
+  graph sees no check of the word before.
+- The part says where the guard is:
+  - `where`: in the `where` of the write. The
+    database holds it.
+  - `locked`: in the code, on a row that was read
+    after a row lock on that table.
+  - `check`: in the code, with no lock before the
+    read. Safe with one writer (SQLite). With
+    Postgres, two calls at once can both pass it.
+  - `by`: no guard.
+- The operation is the lowest one that holds the
+  guard, or that inserts. For an update with no
+  guard it is each operation where a call can
+  start.
+- A check counts only where it must hold: not in
+  a `try`, and not in a branch that may not run.
+- A check counts only for a row that the code
+  read from that table: not for a word that the
+  caller sent. The graph follows the row through
+  names, calls and answers.
+- `any` can also mean a check that the graph
+  cannot follow: one in a plain function, in
+  `rows.filter(…)`, or in the `where` of the read.
+  Write it as an `if` in the `run`, or in the
+  `where` of the write.
+- What the graph has no rule for counts as
+  unknown. So a field that the code changes after
+  it made the value gives `any`, by any name and
+  in any file: `row.status = "a"`. So does a call
+  that may change it: `rules[0](row)`.
+- When the code picks the new word by the old one
+  (`row.status === "a" ? "b" : "c"`), the lines
+  are only the pairs it can write: `a>b`, `b>c`.
+- For two changes of one row in one call, both
+  lines have the word that the code checked: `a>b`
+  and `a>c`.
+- The limits are in ADR 0219.
+- A guard you remove changes these lines, so
+  `tinker check` fails until you read the diff.
+- `?` is a word the graph cannot read. An update
+  by SQL text gives `#?>?`, also in drizzle's
+  `sql` tag. So does one in a plain function that
+  the `run` calls, when the column is a status
+  column.
+
+### Lock lines
+
+One per order in which a call locks rows of two
+tables or more (ADR 0219).
+
+```text
+lock teams>users by{admin.updateTeam}
+lock users>teams by{admin.deleteTeam}
+```
+
+- A row lock is a `.for("update")`, an update or
+  a delete on a Postgres transaction. It holds
+  until the transaction ends.
+- Each way through the code gives an order of its
+  own: an `if` with two sides gives two.
+- Two lines with two tables in opposite order can
+  deadlock when two calls run at once, unless an
+  earlier table of both lines makes one wait.
+- SQLite has one writer, so it has no lock line.
+- No graph rule reads a state line or a lock
+  line.
 
 ### Tree, depth and weight
 

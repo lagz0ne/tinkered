@@ -85,6 +85,10 @@ function useOf(checker: Typed.Checker, key: TsSymbol, options: ObjectLiteralExpr
 }
 
 /** The resources an operation's `depends` names: a fact from `depends` alone, not from `run`. */
-export function usesOf(checker: Typed.Checker, { options }: Exits.Operation) {
-  return new Set(dependsOf(checker, options).flatMap((key) => useOf(checker, key, options)));
+export function usesOf(
+  checker: Typed.Checker,
+  { options }: Exits.Operation,
+  depends: readonly TsSymbol[],
+) {
+  return new Set(depends.flatMap((key) => useOf(checker, key, options)));
 }

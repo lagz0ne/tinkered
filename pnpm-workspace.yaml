@@ -40,6 +40,7 @@ catalog:
   "@tanstack/intent": 0.5.6
   "@stackblitz/sdk": 1.11.1
   tsrs: 7.1.0
+  drizzle-orm: 1.0.0-rc.4
 overrides:
   rolldown@*: "catalog:"
   rolldown-plugin-dts@*: "catalog:"

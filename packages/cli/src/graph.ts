@@ -1,10 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isCallExpression } from "typescript-api/ast/is";
+
 import { configOf } from "./config";
 import { readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { capsuleRowsIn } from "./graph/capsules";
+import { Changes } from "./graph/changes";
 import {
   apart,
   formatOf,
@@ -23,11 +26,13 @@ import { factsOf, faultsIn } from "./graph/reader";
 import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
 import { serveRowsIn } from "./graph/serves";
+import { States } from "./graph/states";
 import { straysIn } from "./graph/strays";
 import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./graph/tables";
+import type { Tables } from "./graph/tables";
 import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
-import { usesOf } from "./graph/uses";
+import { dependsOf, usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
 import { marksIn } from "./marks";
 import { findModuleState } from "./module-state";
@@ -89,6 +94,9 @@ export declare namespace Graph {
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
    * whole line is its name.
+   * `states` are the state lines (ADR 0219): one per change of a status column, `where{…}`,
+   * `locked{…}`, `check{…}` and `by{…}` for the operations that make it, by where their guard is.
+   * `locks` are the lock lines: one per order in which a call locks two tables or more.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
    * its code in `lib/` needs a `tinker.graph`. A finding on one points at `tinker.graph`.
@@ -102,6 +110,8 @@ export declare namespace Graph {
     marks: Row[];
     copies: Row[];
     twice: Row[];
+    states: Row[];
+    locks: Row[];
     outside: Row[];
     strays: Row[];
     schema: Schema.Own;
@@ -137,6 +147,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
       marks: [],
       copies: [],
       twice: [],
+      states: [],
+      locks: [],
       outside: [],
       strays: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
@@ -145,12 +157,12 @@ export function graphOf(typed: Typed.App): Graph.Of {
     };
   }
 
+  app.checker.askTypes(app.operations.map(({ run }) => run));
   const bound = boundTags(app.checker, app.files);
-  const held = new HeldState(
-    app.checker,
-    app.files.map(({ source }) => source),
-  );
+  const sources = app.files.map(({ source }) => source);
+  const held = new HeldState(app.checker, sources);
   const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
+  const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
   const ops = read.map(({ line }) => weighed(line, trees, scales));
@@ -159,6 +171,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const serves = app.files.flatMap((file) => serveRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
+  const entries = entriesOf(scripts, servedBy(serves));
+  const states = new States(new Changes(app.checker, sources, scripts), ops, entries);
   const found = [
     ...findWatches(app.checker, app.files),
     ...findSpreads(app.checker, app.files),
@@ -173,6 +187,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
     twice: twiceOf(new Map(ops.map((line) => [line.label, line])), servedBy(serves)).sort(byLabel),
+    states: states.states().sort(byLabel),
+    locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed),
     strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
     schema: schemaOf(root),
@@ -188,24 +204,66 @@ const servedBy = (serves: readonly Graph.Row[]) =>
     op: runs.slice("runs{".length, -1),
   }));
 
-/** One op's line, before its weight, and its own tree. */
+/** The operations whose call may run a statement: their own code has one, or one they call has. */
+function withStatements(scripts: ReadonlyMap<string, Changes.Script>) {
+  const all = [...scripts];
+  const calls = all.flatMap(([from, { sites }]) => [...sites.values()].map((to) => ({ from, to })));
+  const own = all.filter(([, { steps, beside }]) => steps.size + beside.length > 0);
+
+  const found = new Set(own.map(([label]) => label));
+  for (const label of found) {
+    for (const { from, to } of calls) if (to === label) found.add(from);
+  }
+  return found;
+}
+
+/**
+ * The operations a call starts at: an address runs it, or no code of another one calls it. One
+ * that runs no statement changes no status and locks no table.
+ */
+function entriesOf(
+  scripts: ReadonlyMap<string, Changes.Script>,
+  served: readonly { op: string }[],
+) {
+  const called = [...scripts].flatMap(([label, { sites }]) =>
+    [...sites].flatMap(([site, op]) => (isCallExpression(site) && op !== label ? [op] : [])),
+  );
+  const inner = new Set(called);
+  for (const { op } of served) inner.delete(op);
+  const running = withStatements(scripts);
+  return [...scripts.keys()].filter((label) => running.has(label) && !inner.has(label));
+}
+
+/** Whether a statement is in the code of a run itself, not in a plain function that it calls. */
+const isIn = (run: Exits.Operation["run"], { at }: Tables.Step) =>
+  at.getSourceFile() === run.getSourceFile() && at.pos >= run.pos && at.end <= run.end;
+
+/** Each statement of a run by its call: a call of SQL text may do more than one thing. */
+function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
+  const byCall = new Map<Tables.Step["at"], Tables.Step[]>();
+  for (const step of steps) byCall.set(step.at, [...(byCall.get(step.at) ?? []), step]);
+  return byCall;
+}
+
+/** One op's line, before its weight, its own tree, and what a walk of its code needs. */
 function opLineOf(
   checker: Typed.Checker,
   operation: Exits.Operation,
   { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
 ) {
-  const { facts, tree } = factsOf(checker, operation);
+  const depends = dependsOf(checker, operation.options);
+  const { facts, tree, sites } = factsOf(checker, operation, depends);
   const { path, line, end, label, name, isExported, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
-  const uses = sorted(usesOf(checker, operation));
+  const uses = sorted(usesOf(checker, operation, depends));
   const own = needsOf(checker, operation, held);
   const steps = tablesOf(checker, operation, own.helpers);
   const needs = sorted([
     ...own.needs,
     ...sqlNeeds(checker, steps),
-    ...tagNeeds(checker, operation, bound),
+    ...tagNeeds(checker, operation, depends, bound),
   ]);
   const tables = sorted(tableFacts(steps));
 
@@ -240,6 +298,12 @@ function opLineOf(
       tables,
     },
     tree,
+    script: {
+      operation,
+      sites,
+      steps: stepsBy(steps.filter((step) => isIn(operation.run, step))),
+      beside: steps.filter((step) => !isIn(operation.run, step)),
+    },
   };
 }
 

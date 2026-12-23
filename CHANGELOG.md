@@ -24,7 +24,9 @@ They move to one version together.
   runs{issue.move.do} onStart{…} onSuccess{…}
   onError{…} onFinish{…} retry{…}`.
   Run `tinker check --write` once, read the
-  diff, and commit it.
+  diff, and commit it. The new lines take time:
+  the graph of an app of 383 operations goes
+  from 3.2 to 4.4 s.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place
@@ -42,6 +44,24 @@ They move to one version together.
   names work one served call may do twice:
   `twice mail.open render.readMime
   by{invite.of,render.brief}` (ADR 0218).
+- `tinker.graph` prints the state chart of each
+  status column, read from your drizzle calls
+  (ADR 0219). One line per change, with the
+  operation that holds its guard:
+  `state pr.status#draft>requested
+  where{approvals.request}`. `any` in place of
+  the word before means that the graph sees no
+  check of it. A check counts only for a row that
+  the code read from that table, and only while
+  the code leaves that field as it was.
+  A guard you remove by mistake is now a finding.
+- `tinker.graph` prints each order in which a
+  call locks rows of two tables or more:
+  `lock teams>users by{admin.updateTeam}`. Two
+  lines in opposite order can deadlock.
+- `tables{}` names a table taken out of the
+  schema by a pattern (`const { pr } = schema`).
+  It was `?`.
 - `tinker build` and `tinker dev` (ADR 0220).
   `build` in `tinker.json` names the page and the
   server; an app with no `build` stays as it is.
@@ -66,14 +86,32 @@ They move to one version together.
     package with a reason.
 - The CLI runs on Bun too, so a build machine
   needs no Node. On Windows it still needs Node.
-- A server sends a served write before it tells
-  its own watchers. Two bugs are gone:
-  - a server watcher that threw stopped the
-    send, so no client heard of the write;
-  - a server watcher that wrote a plain cell
-    again, as one that trims a title, left each
-    client on the first value.
-    The throw still goes to the writer.
+
+## 0.51.0
+
+`setMany` writes many members of a keyed cell
+in one copy. `close()`, releases, late watchers
+and served writes keep their rules in more
+cases.
+
+Upgrade:
+
+- No step is needed for Core, React and Bun.
+- Where a loop of `set` fills a keyed cell,
+  use `setMany`. Then run
+  `bunx tinker check --write`: the graph line
+  changes.
+- An app on `"types": "tsrs"` moves to `tsrs`
+  7.1.0.
+- An app whose `tsconfig.json` lists
+  `contentMappers` adds
+  `"runExternalCode": true` to `tinker.json`.
+- Check a cleanup that counted on two
+  resources that end at the same time: they
+  end one at a time now, latest first.
+
+Changes:
+
 - A keyed cell has `setMany(members)`: many
   members in one write, with one copy of the
   cell (ADR 0211). Use it where a loop of
@@ -92,19 +130,16 @@ They move to one version together.
   `writes{<cell>.setMany}`: run
   `bunx tinker check --write` after the change.
 
-- The packages are built by tsdown on
-  Rolldown 1.2.11, not by Vite+ (ADR 0217).
-  The JavaScript you install is the same,
-  byte for byte. The `.d.mts` files now come
-  from TypeScript 7.1.2. Nothing to change.
-- Contributors: the repo no longer runs on
-  `vp` (ADR 0217); the site and the examples
-  keep Vite+. After a pull:
-  1. `pnpm install` (it also moves the git
-     hooks to `.githooks/`);
-  2. `pnpm -r run build`;
-  3. `pnpm run check`, then
-     `pnpm -r run test`.
+- A server sends a served write before it tells
+  its own watchers. Two bugs are gone:
+  - a server watcher that threw stopped the
+    send, so no client heard of the write;
+  - a server watcher that wrote a plain cell
+    again, as one that trims a title, left each
+    client on the first value.
+
+  The throw still goes to the writer.
+
 - `close()` resolves after a resource cycle
   when you resolve two of its members.
   A reads B and B reads A: each resolve throws
@@ -173,6 +208,19 @@ They move to one version together.
   made before `ready` when Node shows that
   test only as an `at async` frame (Vitest 5.1
   does so).
+- The packages are built by tsdown on
+  Rolldown 1.2.11, not by Vite+ (ADR 0217).
+  The JavaScript you install is the same,
+  byte for byte. The `.d.mts` files now come
+  from TypeScript 7.1.2. Nothing to change.
+- Contributors: the repo no longer runs on
+  `vp` (ADR 0217); the site and the examples
+  keep Vite+. After a pull:
+  1. `pnpm install` (it also moves the git
+     hooks to `.githooks/`);
+  2. `pnpm -r run build`;
+  3. `pnpm run check`, then
+     `pnpm -r run test`.
 
 ## 0.50.0
 

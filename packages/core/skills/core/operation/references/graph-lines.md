@@ -116,3 +116,32 @@ it. The operation reads a table or runs a
 package, and gives the same answer for the same
 input until a table is written. The line does not
 say that the inputs are the same.
+
+A state line names one change of a status column:
+the word before, the word after, and the
+operation that holds the guard.
+
+```text
+state pr.status#draft>requested where{pr.request}
+state pr.status#requested>approved locked{pr.ok}
+state job.status#started>done check{job.finish}
+state pr.status#any>draft by{pr.reset}
+```
+
+`where` is a guard in the `where` of the write.
+`locked` is a check in code after a row lock.
+`check` is a check in code with no lock: with
+Postgres, two calls at once can both pass it, so
+put the word in the `where` too. `by` with `any`
+is a change that nothing checks. `new` is an
+insert, and `?` a word the graph cannot read. A
+line that goes from a word to `any`
+says that your edit lost a guard.
+
+A lock line names one order in which a call locks
+rows of two tables or more on a Postgres
+transaction: `lock teams>users by{team.rename}`.
+Two lines with two tables in opposite order can
+deadlock: make both operations lock in the same
+order. No graph rule reads a state line or a lock
+line.

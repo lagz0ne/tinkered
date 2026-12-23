@@ -10,7 +10,7 @@ import {
   isPropertyAssignment,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
-import type { Type } from "typescript-api/sync";
+import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
 import { memberName } from "@/typed";
@@ -18,7 +18,7 @@ import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
 import { callAt, coreName, keyText, unitAt } from "./units";
-import { dependsOf, depUnit, isResource } from "./uses";
+import { depUnit, isResource } from "./uses";
 
 /** The keys whose value only names a tag: it binds none. */
 const naming = new Set(["depends", "config"]);
@@ -94,9 +94,10 @@ function isOperation(checker: Typed.Checker, type: Type) {
 export function tagNeeds(
   checker: Typed.Checker,
   { options }: Exits.Operation,
+  depends: readonly TsSymbol[],
   bound: ReadonlySet<string>,
 ) {
-  return dependsOf(checker, options).flatMap((key) => {
+  return depends.flatMap((key) => {
     const unit = depUnit(checker, key.valueDeclaration?.resolve());
     if (unit) return unit.made === "tag" && bound.has(unit.label) ? [`tag:${unit.label}`] : [];
 

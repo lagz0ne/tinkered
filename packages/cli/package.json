@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/cli",
-  "version": "0.50.0",
+  "version": "0.51.0",
   "description": "The tinker command: one check that corrects the writer (types, then rules, each finding with its fix from the skill), and the skills.",
   "keywords": [
     "tanstack-intent"
@@ -55,6 +55,7 @@
     "@types/bun": "^1.5.0",
     "@types/node": "^26.1.1",
     "@types/react": "^19",
+    "drizzle-orm": "catalog:",
     "react": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",

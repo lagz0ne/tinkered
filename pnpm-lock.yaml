@@ -203,6 +203,9 @@ catalogs:
     ai:
       specifier: ^7.0.105
       version: 7.0.105
+    drizzle-orm:
+      specifier: 1.0.0-rc.4
+      version: 1.0.0-rc.4
     effect:
       specifier: ^3.22.2
       version: 3.22.2
@@ -563,6 +566,9 @@ importers:
       '@types/react':
         specifier: ^19
         version: 19.3.0
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.4(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2)
       react:
         specifier: 'catalog:'
         version: 19.3.0
@@ -587,12 +593,12 @@ importers:
 
   packages/core:
     devDependencies:
+      '@hughescr/stryker-bun-runner':
+        specifier: 'catalog:'
+        version: 1.6.0(@stryker-mutator/core@10.0.0(@types/node@26.5.1))(typescript@7.1.2)
       '@stryker-mutator/core':
         specifier: 'catalog:'
         version: 10.0.0(@types/node@26.5.1)
-      '@stryker-mutator/vitest-runner':
-        specifier: 'catalog:'
-        version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@26.5.1))(vitest@5.0.1)
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1
