@@ -108,9 +108,6 @@ export function nameOfFn(fn: Functions.Fn): Identifier | undefined {
   return name && isIdentifier(name) ? name : undefined;
 }
 
-export const isClassOf = (node: Node, fn: Functions.Fn) =>
-  isConstructorDeclaration(fn) && isClassDeclaration(node) && fn.parent === node;
-
 /** The object in a `const` that has a method: what `this` is in the method. */
 export function holderOf(node: Node): Node | undefined {
   const method = upTo(node, (each) => isFn(each) && !isArrowFunction(each));

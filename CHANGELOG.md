@@ -26,7 +26,7 @@ They move to one version together.
   Run `tinker check --write` once, read the
   diff, and commit it. The new lines take time:
   the graph of an app of 383 operations goes
-  from 3.2 to 4.4 s.
+  from 4.0 to 5.0 s.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place

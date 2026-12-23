@@ -13,7 +13,7 @@ import {
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
-import { memberName } from "@/typed";
+import { codeIn, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
@@ -49,15 +49,7 @@ function isScopeWide(node: Node): boolean {
  * operation that depends on one may answer two callers in two ways.
  */
 export function boundTags(checker: Typed.Checker, files: readonly Exits.File[]) {
-  const nodes = files.flatMap(({ source }) => {
-    const found: Node[] = [];
-    const visit = (node: Node) => {
-      node.forEachChild(visit);
-      found.push(node);
-    };
-    visit(source);
-    return found;
-  });
+  const nodes = files.flatMap(({ source }) => codeIn(source));
 
   const made = nodes.flatMap((node) => {
     if (!isVariableDeclaration(node) && !isPropertyAssignment(node)) return [];

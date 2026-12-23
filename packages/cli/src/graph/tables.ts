@@ -129,13 +129,18 @@ function calledPackage(checker: Typed.Checker, { expression }: CallExpression) {
  * What the package itself gives is no database: `z.string()` in `z.object({ … })`.
  */
 export function handedTo(checker: Typed.Checker, node: Node) {
-  if (!isCallExpression(node) || isExpressionStatement(node.parent)) return undefined;
+  const { name, given } = handing(checker, node);
+  return given.some((each) => isDatabase(checker, each)) ? name : undefined;
+}
+
+/** What a call gives a package that may be a database: its type says if it is one. */
+export function handing(checker: Typed.Checker, node: Node): { name?: string; given: Node[] } {
+  if (!isCallExpression(node) || isExpressionStatement(node.parent)) return { given: [] };
 
   const name = calledPackage(checker, node);
-  if (!name || isKnownPackage(name)) return undefined;
+  if (!name || isKnownPackage(name)) return { given: [] };
   const isOwn = (each: Node) => isCallExpression(each) && calledPackage(checker, each) === name;
-  const isHanded = givenTo(node).some((each) => !isOwn(each) && isDatabase(checker, each));
-  return isHanded ? name : undefined;
+  return { name, given: givenTo(node).filter((each) => !isOwn(each)) };
 }
 
 const anyRead = (at: Node): Tables.Step => ({ verb: "read", table: unseen, columns: [], at });

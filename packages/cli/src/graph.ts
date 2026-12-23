@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isCallExpression } from "typescript-api/ast/is";
+import type { Symbol as TsSymbol } from "typescript-api/sync";
 
 import { configOf } from "./config";
 import { readOperations } from "./exits";
@@ -160,7 +161,10 @@ export function graphOf(typed: Typed.App): Graph.Of {
   const bound = boundTags(app.checker, app.files);
   const sources = app.files.map(({ source }) => source);
   const held = new HeldState(app.checker, sources);
-  const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
+  const depends = app.checker.inRounds(app.operations, dependsOf);
+  const read = app.operations.map((operation, at) =>
+    opLineOf(app.checker, operation, { bound, held, depends: depends[at] ?? [] }),
+  );
   const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
@@ -189,7 +193,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
     states: states.states().sort(byLabel),
     locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed),
-    strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
+    strays: straysIn(app.checker, app.files, app.operations),
     schema: schemaOf(root),
     pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
     found,
@@ -244,13 +248,15 @@ function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
   return byCall;
 }
 
+/** What the lines of all operations share, and the deps of this one. */
+type Known = { bound: ReadonlySet<string>; held: HeldState; depends: readonly TsSymbol[] };
+
 /** One op's line, before its weight, its own tree, and what a walk of its code needs. */
 function opLineOf(
   checker: Typed.Checker,
   operation: Exits.Operation,
-  { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
+  { bound, held, depends }: Known,
 ) {
-  const depends = dependsOf(checker, operation.options);
   const { facts, tree, sites } = factsOf(checker, operation, depends);
   const { path, line, end, label, name, exits } = operation;
   const faults = faultsIn(facts);

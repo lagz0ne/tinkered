@@ -1,4 +1,4 @@
-import type { Expression, Node } from "typescript-api/ast";
+import type { Expression } from "typescript-api/ast";
 import {
   isCallExpression,
   isObjectLiteralExpression,
@@ -10,6 +10,7 @@ import {
 import { coreName, valueOf } from "./core-code";
 import type { Exits } from "./exits";
 import type { Tools } from "./tools";
+import { callsIn } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls that make a unit from an object of options. */
@@ -51,19 +52,15 @@ function spreadUnit(checker: Typed.Checker, options: Expression): string | undef
  */
 export function findSpreads(checker: Typed.Checker, files: readonly Exits.File[]) {
   return files.flatMap(({ path, source }) => {
-    const found: Tools.Found[] = [];
-    const visit = (node: Node) => {
-      const maker = isCallExpression(node) ? coreName(checker, node.expression) : undefined;
-      const [options] = isCallExpression(node) ? node.arguments : [];
-      const from = maker && makers.has(maker) && options && spreadUnit(checker, options);
-      if (from) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-        const what = `\`${maker}\` made from a spread of \`${from}\``;
-        found.push({ path, line, rule: "tinker/unit-spread", what });
-      }
-      node.forEachChild(visit);
-    };
-    visit(source);
-    return found;
+    return callsIn(source).flatMap((call): Tools.Found[] => {
+      const [options] = call.arguments;
+      const from = options && spreadUnit(checker, options);
+      const maker = from && coreName(checker, call.expression);
+      if (!maker || !makers.has(maker)) return [];
+
+      const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+      const what = `\`${maker}\` made from a spread of \`${from}\``;
+      return [{ path, line, rule: "tinker/unit-spread", what }];
+    });
   });
 }

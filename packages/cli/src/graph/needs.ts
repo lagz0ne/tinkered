@@ -35,7 +35,7 @@ import type { NodeHandle } from "typescript-api/sync";
 import { isCoreFile, ownSymbol } from "@/core-code";
 import type { Exits } from "@/exits";
 import { packageOf } from "@/place";
-import { isStringLiteralLike } from "@/typed";
+import { isStringLiteralLike, once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { isFunction } from "./change";
@@ -59,9 +59,11 @@ const sources: readonly { file: RegExp; word: string }[] = [
 const free = new Set(["language", "@tinkered/core", "zod"]);
 
 /** The host or the package a file is of; none for a file of the app. */
-const sourceOf = (path: string) =>
-  sources.find(({ file }) => file.test(path))?.word ??
-  (isCoreFile(path) ? "@tinkered/core" : packageOf(path)?.replace("@types/", ""));
+const sourceOf = once(
+  (path: string) =>
+    sources.find(({ file }) => file.test(path))?.word ??
+    (isCoreFile(path) ? "@tinkered/core" : packageOf(path)?.replace("@types/", "")),
+);
 
 /** What the language gives that is not the same on each call. */
 const changing = new Set(["Date.now", "Math.random", "Temporal.Now"]);

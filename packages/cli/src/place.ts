@@ -2,11 +2,18 @@ import { relative } from "node:path";
 
 import type { Symbol as TsSymbol } from "typescript-api/sync";
 
-/** The package of a file under `node_modules`: `@easel/world`, or `zod`. */
-export const packageOf = (file: string) =>
-  /[/\\]node_modules[/\\]((?:@[^/\\]+[/\\])?[^/\\]+)[/\\](?!.*[/\\]node_modules[/\\])/.exec(
-    file,
-  )?.[1];
+import { once } from "./typed";
+
+/**
+ * The package of a file under `node_modules`: `@easel/world`, or `zod`. The graph asks it of the
+ * file of each name in the code, and those are few files.
+ */
+export const packageOf = once(
+  (file: string) =>
+    /[/\\]node_modules[/\\]((?:@[^/\\]+[/\\])?[^/\\]+)[/\\](?!.*[/\\]node_modules[/\\])/.exec(
+      file,
+    )?.[1],
+);
 
 /** A package's name, or a file's path from the app's root. */
 const whereOf = (root: string, file: string) =>

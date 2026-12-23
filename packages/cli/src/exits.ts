@@ -21,8 +21,8 @@ import {
   isVariableDeclaration,
   isVariableStatement,
 } from "typescript-api/ast/is";
-import { TypeFlags } from "typescript-api/sync";
-import type { Type } from "typescript-api/sync";
+import { TypeFlags, all } from "typescript-api/sync";
+import type { APIRequestGenerator, Checker, Type } from "typescript-api/sync";
 
 import type { Tools } from "./tools";
 import { checkerOf, isStringLiteralLike, memberName } from "./typed";
@@ -76,30 +76,29 @@ const testFile = /\.test\.[mc]?tsx?$/;
 /** A union's members, or the type alone. */
 const partsOf = (type: Type) => (type.isUnionType() ? type.getTypes() : undefined) ?? [type];
 
-function kindsOf(checker: Typed.Checker, type: Type) {
-  const kind = type.getProperty("kind");
+function* kindsOf(checker: Checker, type: Type): APIRequestGenerator<string[]> {
+  const kind = yield* type.getProperty.gen("kind");
   if (!kind) return [];
 
-  const of = checker.getTypeOfSymbol(kind);
-  const parts = partsOf(of);
+  const parts = partsOf(yield* checker.getTypeOfSymbol.gen(kind));
   return parts.every((part) => part.isStringLiteralType()) ? parts.map((part) => part.value) : [];
 }
 
-/** Each exit a return type holds: a union gives one per member, and a promise gives its value's. */
-function exitsOf(checker: Typed.Checker, returned: Type) {
-  const type = checker.getAwaitedType(returned) ?? returned;
+function* exitsOfPart(checker: Checker, part: Type): APIRequestGenerator<string[]> {
+  if ((yield* checker.typeToString.gen(part)) === refusal) return ["refused"];
+  const kinds = yield* kindsOf(checker, part);
+  return kinds.length ? kinds : [plain];
+}
+
+/** Each exit of a `run`: a union gives one per member, and a promise gives its value's. */
+function* exitsOf(checker: Checker, run: ObjectLiteralElementLike): APIRequestGenerator<string[]> {
+  const returned = yield* returnOf(checker, run);
+  if (!returned) return [];
+  const type = (yield* checker.getAwaitedType.gen(returned)) ?? returned;
   if (type.flags & TypeFlags.Never) return [];
 
-  const exits = new Set<string>();
-  for (const part of partsOf(type)) {
-    if (checker.typeToString(part) === refusal) {
-      exits.add("refused");
-      continue;
-    }
-    const kinds = kindsOf(checker, part);
-    for (const kind of kinds.length ? kinds : [plain]) exits.add(kind);
-  }
-  return [...exits].sort();
+  const exits = yield* all(...partsOf(type).map((part) => exitsOfPart(checker, part)));
+  return [...new Set(exits.flat())].sort();
 }
 
 /** The names a file imports from a package, by name: `import { a, b as c } from "…"`. */
@@ -138,12 +137,18 @@ function member(options: ObjectLiteralExpression, name: string) {
 }
 
 /** The return type of an operation's `run`, written as a property or as a method. */
-function returnOf(checker: Typed.Checker, run: ObjectLiteralElementLike) {
+function* returnOf(
+  checker: Checker,
+  run: ObjectLiteralElementLike,
+): APIRequestGenerator<Type | undefined> {
   if (isMethodDeclaration(run)) {
-    return checker.getSignatureFromDeclaration(run)?.getReturnType();
+    const signature = yield* checker.getSignatureFromDeclaration.gen(run);
+    return signature && (yield* signature.getReturnType.gen());
   }
   if (!isPropertyAssignment(run)) return undefined;
-  return checker.getTypeAtLocation(run.initializer).getCallSignatures()[0]?.getReturnType();
+  const type = yield* checker.getTypeAtLocation.gen(run.initializer);
+  const [signature] = yield* type.getCallSignatures.gen();
+  return signature && (yield* signature.getReturnType.gen());
 }
 
 /** The options of a call of `operation`, when the call has them as a literal. */
@@ -171,9 +176,10 @@ function exportedAs({ parent }: Node) {
   return isExport ? parent.name.text : undefined;
 }
 
-function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) {
+/** The operations a file writes, in the order they end; their exits are asked later. */
+function operationsIn(source: SourceFile, path: string) {
   const operation = coreOperation(source);
-  const found: Exits.Operation[] = [];
+  const found: Omit<Exits.Operation, "exits">[] = [];
   if (!operation) return found;
 
   const visit = (node: Node) => {
@@ -183,11 +189,9 @@ function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) 
     const run = options && member(options, "run");
     if (!label || !run) return;
 
-    const returned = returnOf(checker, run);
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
-    const exits = returned ? exitsOf(checker, returned) : [];
-    found.push({ path, line, end, label, name: exportedAs(node), options, run, exits });
+    found.push({ path, line, end, label, name: exportedAs(node), options, run });
   };
   visit(source);
   return found;
@@ -212,7 +216,9 @@ export function readOperations(app: Typed.App): Exits.App | undefined {
     project,
     files.map(({ source }) => source),
   );
-  const operations = files.flatMap(({ path, source }) => operationsIn(checker, source, path));
+  const found = files.flatMap(({ path, source }) => operationsIn(source, path));
+  const exits = checker.inRounds(found, (each, { run }) => exitsOf(each, run));
+  const operations = found.map((each, at) => ({ ...each, exits: exits[at] ?? [] }));
   return { checker, files, operations };
 }
 

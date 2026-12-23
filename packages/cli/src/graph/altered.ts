@@ -2,6 +2,7 @@ import type {
   CallExpression,
   Expression,
   Identifier,
+  MemberName,
   NewExpression,
   Node,
   ParameterDeclaration,
@@ -27,7 +28,7 @@ import {
 import { SymbolFlags } from "typescript-api/sync";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
-import { once } from "@/typed";
+import { codeIn, once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { changesAt } from "./altering";
@@ -37,7 +38,6 @@ import {
   besides,
   fnOf,
   holderOf,
-  isClassOf,
   isFixedName,
   isFn,
   isGiven,
@@ -98,8 +98,7 @@ export class Altered {
   private given = new Map<TsSymbol, Given[]>();
   private fields = new Map<string, TsSymbol>();
   /** Each place of a name in the code, by its text. */
-  private uses = new Map<string, Identifier[]>();
-  private usesOfFn = new Map<Node, readonly Node[]>();
+  private places = new Map<string, Identifier[]>();
   /** The calls of each function of the app, and those of a function the graph cannot tell. */
   private callsOf = new Map<Node, Node[]>();
   private untold: Call[] = [];
@@ -142,16 +141,12 @@ export class Altered {
     });
   });
 
-  private changesIn(node: Node): Change[] {
-    if (isTypeNode(node)) return [];
-    if (isIdentifier(node)) put(this.uses, node.text, node);
-    if (isCallExpression(node) || isNewExpression(node)) this.noteCall(node);
-
-    const found = changesAt(node);
-    node.forEachChild((child) => {
-      found.push(...this.changesIn(child));
+  private changesIn(file: SourceFile): Change[] {
+    return codeIn(file).flatMap((node) => {
+      if (isIdentifier(node)) put(this.places, node.text, node);
+      if (isCallExpression(node) || isNewExpression(node)) this.noteCall(node);
+      return changesAt(node);
     });
-    return found;
   }
 
   private note({ target, fields, given, whole, own }: Change) {
@@ -247,12 +242,12 @@ export class Altered {
   }
 
   /** Whether a name is a parameter that a call the graph cannot follow may give a value. */
-  private isGivenByUntold(name: TsSymbol) {
+  private isGivenByUntold = once((name: TsSymbol) => {
     const declared = this.declaredBy(name);
     const fn = declared && paramOf(declared)?.parent;
     if (!fn || !isFn(fn) || this.sent(fn)) return false;
     return !isSentOn(fn) || this.ranBy(fn.parent.expression) !== false;
-  }
+  });
 
   /** The bit of a changed field in an object of a type. */
   private bitOf(field: string, type: Type) {
@@ -260,14 +255,16 @@ export class Altered {
     return 1n << BigInt(known < 0 ? this.losses.push({ field, type }) - 1 : known);
   }
 
-  private symbolAt(node: Node | undefined): TsSymbol[] {
-    if (!node || !(isIdentifier(node) || isPrivateIdentifier(node))) return [];
-    const isPrivate = isPrivateIdentifier(node);
-    const symbol = isPrivate
-      ? this.checker.getSymbolAtLocation(node)
-      : symbolOf(this.checker, node);
-    return symbol ? [this.fieldOf(symbol)] : [];
+  private symbolAt(node: Node | undefined): readonly TsSymbol[] {
+    return node && (isIdentifier(node) || isPrivateIdentifier(node)) ? this.namedAt(node) : [];
   }
+
+  private namedAt = once((name: MemberName): readonly TsSymbol[] => {
+    const symbol = isPrivateIdentifier(name)
+      ? this.checker.getSymbolAtLocation(name)
+      : symbolOf(this.checker, name);
+    return symbol ? [this.fieldOf(symbol)] : [];
+  });
 
   /** The one symbol of a field: a class has another one for its own code than for the rest. */
   private fieldOf(symbol: TsSymbol) {
@@ -321,9 +318,9 @@ export class Altered {
     return [...on, ...args, ...answered].flatMap((each) => this.originsIn(each, true));
   }
 
-  private declaredBy({ valueDeclaration: handle }: TsSymbol) {
-    return handle && !isOfPackage(handle.path) ? handle.resolve() : undefined;
-  }
+  private declaredBy = once(({ valueDeclaration: handle }: TsSymbol) =>
+    handle && !isOfPackage(handle.path) ? handle.resolve() : undefined,
+  );
 
   private fnAt(name: TsSymbol) {
     const declared = this.declaredBy(name);
@@ -373,40 +370,48 @@ export class Altered {
   }
 
   /** The places that use a function, by its name or by another name that the code gives it. */
-  private usesOf(fn: Functions.Fn): readonly Node[] {
-    const known = this.usesOfFn.get(fn);
-    if (known) return known;
-
+  private usesOf = once((fn: Functions.Fn): readonly Node[] => {
     const found = new Set(this.callsOf.get(fn));
     const name = nameOfFn(fn);
     const names = new Map(name ? [[name.text, name]] : []);
     for (const [text, own] of names) {
-      const places = (this.uses.get(text) ?? []).filter((each) => each !== own);
-      for (const use of places.filter((each) => this.mayBe(each, fn)).map(useOf)) {
+      const uses = this.placesOf(text, fn).filter((each) => each !== own);
+      for (const use of uses.map(useOf)) {
         const other = otherName(use);
         if (!other) found.add(use);
         else if (!names.has(other.text)) names.set(other.text, other);
       }
     }
-
-    const uses = [...found];
-    this.usesOfFn.set(fn, uses);
-    return uses;
-  }
-
-  /** The code that a name in the code may be of: `false` for a package's, none for any. */
-  private namedBy = once((use: Identifier) => {
-    const [symbol] = this.symbolAt(use);
-    if (!symbol?.valueDeclaration) return undefined;
-    const declared = this.declaredBy(symbol);
-    return declared ? { declared, own: fnOf(declared) } : false;
+    return [...found];
   });
 
-  /** Whether a name may be of this function: it is not when it is of some other one. */
-  private mayBe(use: Identifier, fn: Functions.Fn) {
-    const named = this.namedBy(use);
-    if (!named) return named === undefined;
-    return named.own === undefined || named.own === fn || isClassOf(named.declared, fn);
+  /** The places of a text that may name this function: not those of some other one. */
+  private placesOf(text: string, fn: Functions.Fn) {
+    const { sure, open } = this.placesBy(text);
+    return [...open, ...(sure.get(fn) ?? [])];
+  }
+
+  /**
+   * The places of a text by the function that each one names. `open` are those the graph cannot
+   * tell, and those of a value that is no function: any function may be in it.
+   */
+  private placesBy = once((text: string) => {
+    const open: Identifier[] = [];
+    const sure = new Map<Node, Identifier[]>();
+    for (const place of this.places.get(text) ?? []) {
+      const own = this.fnNamedAt(place);
+      if (own) put(sure, own, place);
+      else if (own === undefined) open.push(place);
+    }
+    return { sure, open };
+  });
+
+  /** The function a place names: `false` for a name of a package, `undefined` for any other. */
+  private fnNamedAt(place: Identifier) {
+    const [symbol] = this.symbolAt(place);
+    const declared = symbol && this.declaredBy(symbol);
+    if (declared) return fnOf(declared);
+    return symbol?.valueDeclaration ? false : undefined;
   }
 }
 
@@ -421,7 +426,7 @@ const isSentOn = (fn: Functions.Fn): fn is Functions.Fn & { parent: Call } =>
   (isCallExpression(fn.parent) || isNewExpression(fn.parent)) && fn.parent.expression !== fn;
 
 /** Whether a file is a package's: its types, or code the app installs. */
-const isOfPackage = (path: string) => /\/node_modules\/|\.d\.[cm]?ts$/.test(path);
+const isOfPackage = once((path: string) => /\/node_modules\/|\.d\.[cm]?ts$/.test(path));
 
 /** What a call is made on, and the name it calls: `rows` and `map`, or only `open`. */
 const calledOn = (called: Expression) =>

@@ -43,6 +43,7 @@ import type { Type } from "typescript-api/sync";
 
 import { isCoreFile, ownSymbol } from "@/core-code";
 import { packageOf } from "@/place";
+import { codeIn } from "@/typed";
 import type { Typed } from "@/typed";
 
 import {
@@ -155,7 +156,7 @@ export class HeldState {
 
   constructor(checker: Typed.Checker, files: readonly SourceFile[]) {
     this.checker = checker;
-    for (const file of files) this.index(file);
+    for (const node of files.flatMap(codeIn)) this.index(node);
   }
 
   /** Whether what a declaration outside a `run` makes is state. */
@@ -164,7 +165,6 @@ export class HeldState {
   }
 
   private index(node: Node) {
-    if (isTypeNode(node)) return;
     if (isName(node)) {
       const uses = this.uses.get(node.text);
       if (uses) uses.push(node);
@@ -174,7 +174,6 @@ export class HeldState {
       const from = (node.propertyName ?? node.name).text;
       this.others.set(from, (this.others.get(from) ?? new Set()).add(node.name.text));
     }
-    node.forEachChild((child) => this.index(child));
   }
 
   /**
