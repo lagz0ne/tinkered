@@ -120,10 +120,25 @@ Measured with a scratch reader:
    table. `locked` needs the lock before the
    read, wherever the check is.
 
-   A value that the code changes after it made it
-   has no known word, by any name and in any
-   file. A `let` that only gets whole values
-   holds one of them.
+   **What the graph has no rule for is unknown.**
+   It reads only the calls, schemas, keys and
+   options that this record or the README names.
+   All others lose the word they touch, and only
+   that one:
+
+   - A field that the code changes after it made
+     the value has no known word, by any name and
+     in any file. A `let` that only gets whole
+     values holds one of them.
+   - A row that may be missing (`row?.status`) can
+     be none of the words. So `!== "a"` with a
+     `return` is a guard. `=== "b"` with a
+     `return` is none: no row also gets past it.
+   - A schema gives the row back only when each
+     call in it changes no word.
+   - A lock holds only after the code waits for
+     it. A part of a transaction that fails gives
+     its locks back.
 
 4. An item in the part is the **lowest
    operation** that makes this change whoever
@@ -172,8 +187,9 @@ Measured with a scratch reader:
 ## Limits
 
 A line may miss a guard, and then it says `any`.
-It must not name one that does not hold. So each
-limit here gives `any` or `?`, or no line.
+It must not name one that does not hold. So a
+limit here gives `any` or `?`, or no line. The
+few that can give a wrong word have a **mark**.
 
 **Checks that read as `any`:**
 
@@ -193,6 +209,13 @@ limit here gives `any` or `?`, or no line.
   holds (`and(...tests)`).
 - A row whose name gets a second row, or that
   comes out of a `Map`.
+- Work that starts in one place and is waited for
+  in another: `const work = part.run()`, or an
+  update kept in a `const` and awaited later.
+- A function that a list holds.
+
+This list is not complete. A form that is not
+here can also read as `any`.
 
 **Words and tables:**
 
@@ -207,7 +230,16 @@ limit here gives `any` or `?`, or no line.
   "b"`), does not make a status column alone. The
   code of one update must name a word.
 - A table that the code picks (`paid ? pr :
-  invoices`) has no state line.
+  invoices`) has no state line, nor has a write
+  in `$with(…).as(…)`, in `$onUpdate`, or in a
+  function that a function returns.
+- A lock whose options the graph cannot read
+  (`for("update", options)`) counts as no lock.
+- **Mark:** a row that a package changes, or that
+  code changes behind a cast to a type that does
+  not fit, still reads as the row.
+- **Mark:** `db.transaction` beside the `tx`
+  resource reads as the same transaction.
 - `null` is no word: a row with no status shows
   in no line.
 - A check of a word that the app never writes in
@@ -222,8 +254,13 @@ limit here gives `any` or `?`, or no line.
 
 **Rows:**
 
-- Two rows of one table in one operation read as
-  one row.
+- **Mark:** two rows of one table in one operation
+  read as one row.
+- **Mark:** two changes of one row in one call. A
+  check of `a`, then a
+  write of `b`, then of `c` prints `a>b` and
+  `a>c`. The second move is in truth `b>c`: the
+  graph keeps the word that the code checked.
 - Two checks that cannot both hold are of two
   rows, or of two moments. Then the `where` of
   the write counts, or else the check of the
@@ -268,26 +305,29 @@ Measured on 2026-12-23, on each app's main:
   approve and unapprove, and six lock lines
   change.
 
-- **Two reviews broke the first two readers.**
-  Each reviewer wrote small operations to fool
-  the reader. The first one, with 84 cases, broke
-  a reader that looked at each check alone. The
-  second, with 250, broke one that followed each
-  way through the code, but took a check by the
-  name of the column and not by its row. So a
-  check of what the caller sent, or of a row read
-  before the lock, was a guard. The rule of item
-  3 (a row that the code read) came from that.
-- **Code forms**: 268 small operations, one per
-  way to write a check, a write or a lock
-  (`packages/cli/tests/state-forms.test.ts` and
-  `state-reads.test.ts`), and one with 262,144
-  ways through it. The second reader fails each
-  group of the newest 98.
+- **Three reviews broke the first three
+  readers.** Each reviewer wrote small operations
+  to fool the reader:
+  - The first, with 84, broke a reader that
+    looked at each check alone.
+  - The second, with 250, broke one that followed
+    each way through the code, but took a check
+    by the name of the column and not by its row.
+    So a check of what the caller sent, or of a
+    row read before the lock, was a guard. The
+    rule "a row that the code read" came from
+    that.
+  - The third, with 324, broke one that knew a
+    list of changes and took all others as no
+    change. The rule "what the graph has no rule
+    for is unknown" came from that.
+- **Code forms**: 403 small operations, one per
+  way to write a check, a change, a write or a
+  lock (`packages/cli/tests/state-*.test.ts`),
+  and one with 262,144 ways through it.
 - **The apps**: the lines of the four apps stayed
-  the same through all three readers, but for
-  one lock line of acountee `476fb18` that was
-  false.
+  the same through all four readers, but for one
+  lock line of acountee `476fb18` that was false.
 - **Two calls in one**: in Hedl one operation
   claims a task and then ends it. The check of
   the claim hid the check of the end, and four

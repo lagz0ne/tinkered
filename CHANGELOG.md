@@ -50,7 +50,8 @@ They move to one version together.
   where{approvals.request}`. `any` in place of
   the word before means that the graph sees no
   check of it. A check counts only for a row that
-  the code read from that table.
+  the code read from that table, and only while
+  the code leaves that field as it was.
   A guard you remove by mistake is now a finding.
 - `tinker.graph` prints each order in which a
   call locks rows of two tables or more:

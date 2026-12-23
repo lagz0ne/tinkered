@@ -738,12 +738,21 @@ state pr.status#new>draft by{approvals.create}
   `rows.filter(…)`, or in the `where` of the read.
   Write it as an `if` in the `run`, or in the
   `where` of the write.
+- What the graph has no rule for counts as
+  unknown. So a field that the code changes after
+  it made the value gives `any`, by any name and
+  in any file: `row.status = "a"`.
+- For two changes of one row in one call, both
+  lines have the word that the code checked: `a>b`
+  and `a>c`.
+- The limits are in ADR 0219.
 - A guard you remove changes these lines, so
   `tinker check` fails until you read the diff.
 - `?` is a word the graph cannot read. An update
   by SQL text gives `#?>?`, also in drizzle's
-  `sql` tag, and so does one in a plain function
-  that the `run` calls.
+  `sql` tag. So does one in a plain function that
+  the `run` calls, when the column is a status
+  column.
 
 ### Lock lines
 
