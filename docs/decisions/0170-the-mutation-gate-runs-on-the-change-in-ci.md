@@ -363,3 +363,43 @@ Trap: `tsconfig.json` stays in Core's
 `ignorePatterns`. Stryker 10 rewrites one in
 its sandbox with an API that TypeScript 7
 does not have, and stops.
+
+## Amended 2026-12-23: the cli keeps its tools' answers
+
+The cli's lanes were 27 of the 31 job hours
+of a night. Each test runs `tinker` on a
+small app, and `tinker` runs lint, types and
+the app's own tests. Of 233 s for a whole
+pass, about 190 s were in these tools. No
+mutant changes them.
+
+Precedent: Bazel's action cache. An action
+is a command, its env and its input files.
+The same action has the same answer.
+
+Proof, `src/marks.ts`, 155 mutants, cloud
+container, 4 workers:
+
+- A whole pass: 40 s, before 233 s.
+- The lane: 4 min 2 s. The night's lane
+  took 63 min on CI.
+- No killed mutant survives now.
+- 27 timeouts of CI are now real kills.
+- 6 timeouts of CI now survive. The plain
+  suite, with no memo, passes with each of
+  the 6: they were false timeouts.
+
+Decisions:
+
+21. The cli's lanes set `TOOL_MEMO`, a
+    folder. `packages/cli/tests/tool-memo.ts`
+    keeps the answer of `vp lint`, `tsc`,
+    `tsrs` and an app's test command there,
+    by the content of the app, the command
+    and the env. A mutant that changes one
+    of them runs the tool.
+22. CI keeps the folder between runs. Its
+    key is the lockfile, our lint rules and
+    the packages that a test's app links. No
+    other key restores it.
+23. A normal test run has no memo.
