@@ -51,7 +51,7 @@ jobs:
           - { lane: core-warm, dir: packages/core, config: stryker.config.json }
           - { lane: react, dir: packages/react, config: stryker.config.json }
           # A new cache key keeps the Vitest runner results out of the command run.
-          - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
+          - { lane: ui, dir: packages/ui, config: stryker.config.json }
           # cli runs as shards: one job ran past 5 hours. Whole files only, so
           # no mutant falls between two shards. cli-7-rest takes every other file,
           # so a new file is always in one. The cli-score job checks the floor.
@@ -339,17 +339,11 @@ jobs:
       BASE_PREFIX: mutation/${{ matrix.lane }}/
       BASE: reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
+      # The cli's tests keep the answers of lint, tsc and an app's tests by
+      # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d22).
+      TOOL_MEMO: ${{ matrix.dir == 'packages/cli' && format('{0}/.tool-memo', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      # Stryker sees only the command. A test edit must select a fresh base.
-      - name: Include UI tests in the cache key
-        if: matrix.lane == 'ui-command'
-        env:
-          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vitest.config.ts') }}
-        run: |
-          test -n "$UI_HASH"
-          echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"
 
       # A static mutant (a label, a default) runs every test and keeps no
       # test list, so incremental reuses its old result after a test edit.
@@ -473,6 +467,27 @@ jobs:
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         run: pnpm -r run build
 
+      # One store for every cli lane and every run with the same tools: the
+      # lockfile, our lint rules, and the packages an app of the tests links.
+      # A release moves only their versions, and no tool reads those. An
+      # exact key only: an answer of other tools is no answer.
+      - name: Name the tools
+        id: tools
+        if: env.TOOL_MEMO != '' && (steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true')
+        env:
+          FILES: ${{ hashFiles('pnpm-lock.yaml', 'packages/*/src/**', '!packages/cli/src/**', 'packages/cli/lint/**', 'packages/cli/budget/**', 'packages/cli/tests/tool-memo.ts') }}
+        run: |
+          manifests=$(jq -S 'del(.version)' packages/*/package.json | sha256sum | cut -c1-16)
+          echo "key=tool-memo/$manifests/$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the tools' answers
+        id: memo
+        if: steps.tools.outputs.key != ''
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.tools.outputs.key }}
+
       - name: Mutation
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
@@ -500,6 +515,13 @@ jobs:
             if [ -n "$MUTATE" ]; then flags="$flags --mutate $MUTATE"; fi
             npx stryker run "$config" $flags
           fi
+
+      - name: Save the tools' answers
+        if: (success() || failure()) && env.TOOL_MEMO != '' && steps.memo.outcome == 'success' && steps.memo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.memo.outputs.cache-primary-key }}
 
       - name: No mutant to test
         if: steps.scope.outputs.mode == 'none' || (steps.scope.outputs.mode == 'lines' && steps.pick.outputs.run != 'true')

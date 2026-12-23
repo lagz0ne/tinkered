@@ -435,14 +435,6 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
     const out = json ? `${JSON.stringify(report)}\n` : text(report);
     return { code: codes[report.kind], out, err: "" };
   } catch (error) {
-    if (isError(error, "BadConfig")) {
-      const { path, reason } = error.payload;
-      return { code: 2, out: "", err: `${path}: ${reason}\n` };
-    }
-    if (isError(error, "MissingTool")) {
-      const { tool, reason } = error.payload;
-      return { code: 2, out: "", err: `tinker check: no ${tool}: ${reason}\n` };
-    }
     if (!isError(error, "ToolFailed")) throw error;
     const { tool, output } = error.payload;
     return { code: 2, out: "", err: `tinker check: ${tool} failed and named no file:\n${output}` };
@@ -717,10 +709,6 @@ function pinsCommand(root: string, since: string | undefined, json: boolean): Ma
     const out = json ? `${JSON.stringify(report)}\n` : pinsText(report);
     return { code: report.kind === "ran" ? 0 : 1, out, err: "" };
   } catch (error) {
-    if (isError(error, "BadConfig")) {
-      const { path, reason } = error.payload;
-      return { code: 2, out: "", err: `${path}: ${reason}\n` };
-    }
     if (!isError(error, "ToolFailed")) throw error;
     const { tool, output } = error.payload;
     return { code: 2, out: "", err: `tinker pins: ${tool} failed:\n${output}` };
@@ -789,7 +777,7 @@ function isNoticed(call: Call) {
   return (call.command === "check" || call.command === "pins") && !call.json;
 }
 
-/** Run the call. */
+/** Run the call. A config, a tool or a runtime no command can use ends each of them here. */
 function commandOf(call: Call, cwd: string, self: Main.Self): Main.Result {
   try {
     return run(call, cwd, self);
