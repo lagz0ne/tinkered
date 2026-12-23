@@ -35,7 +35,11 @@ const shipped = {
   "node_modules/drizzle-orm/index.d.ts": [
     `export declare function sqliteTable(name: string, columns: object): { name: string };`,
     `interface Changes { set(values: object): Promise<void> }`,
-    `export declare class OrmDatabase { update(table: { name: string }): Changes }`,
+    `interface Rows { from(table: { name: string }): Promise<object[]> }`,
+    `export declare class OrmDatabase {`,
+    `  update(table: { name: string }): Changes;`,
+    `  select(): Rows;`,
+    `}`,
   ].join("\n"),
   "node_modules/sign-in/package.json": `{ "name": "sign-in", "types": "index.d.ts" }`,
   "node_modules/sign-in/index.d.ts": [
@@ -158,6 +162,46 @@ test("only an address with no hook around it takes the direct path", () => {
   expect({ servers, routes, keeps }).toEqual({ servers: ["cmds/server.ts"], routes: 1, keeps: 4 });
 });
 
+test("the file, line by line", () => {
+  const one = [mail.slice(0, mail.indexOf("export const")), op("tags", "select name from tag")];
+  const inside = op("hidden", "insert into mail values (1)", "").replaceAll("\n", "\n  ");
+  const made = `export const made = () => {\n  ${inside}\n  return hidden;\n};`;
+  const { lines } = written({
+    "src/mail.ts": [...one, op("rename", "update tag set name = 1"), made].join("\n"),
+  });
+
+  expect(lines).toEqual([
+    "// Written by `tinker build` from the code's graph (ADR 0220). The server has it inside.",
+    `import { createScope as start } from "@tinkered/core";`,
+    `import { shortcuts } from "@tinkered/core/linked";`,
+    `import type { Linked } from "@tinkered/core/linked";`,
+    "",
+    `import * as mail from "../src/mail";`,
+    `export * from "@tinkered/core";`,
+    "",
+    "/** Made at the call: by then each file above has run. */",
+    "const linked = (): Linked => ({",
+    "  routes: [",
+    `    "say.plain",`,
+    "  ],",
+    "  keeps: [",
+    `    [mail.tags, "tag", "tag.name"],`,
+    "  ],",
+    "  writes: [",
+    `    [mail.rename, "tag.name"],`,
+    "  ],",
+    "});",
+    "",
+    "/** Core's own, with the shortcuts first. */",
+    "export const createScope = ((options) =>",
+    "  start({ ...options, capsules: [shortcuts(linked()), options.capsules] })) as typeof start;",
+    "",
+    "// In full on each call:",
+    "// - mail.hidden writes mail: give it a `const` of its own",
+    "",
+  ]);
+});
+
 test("a private operation is listed, and the bundle exports it for the file", () => {
   const { lines, listed, opened } = written({
     "src/mail.ts": `${mail}\n${op("hidden", "insert into mail values (1)", "")}`,
@@ -277,33 +321,6 @@ test("a view reads tables of its own: a read of it ends with any write", () => {
   expect(listed("tags")).toEqual(["*"]);
 });
 
-test("a drizzle set ends each read of its table: SQL text may spell its column another way", () => {
-  const { listed } = written({
-    "src/orm.ts": [
-      `import { capsule } from "@tinkered/core";`,
-      `import { OrmDatabase, sqliteTable } from "drizzle-orm";`,
-      ``,
-      `export const tag = sqliteTable("tag", {});`,
-      `export const orm = capsule({`,
-      `  label: "orm",`,
-      `  hooks: { start: async ({ next }) => (await next(), new OrmDatabase()) },`,
-      `});`,
-    ].join("\n"),
-    "src/mail.ts": [
-      mail,
-      `import { orm, tag } from "./orm";`,
-      `export const usedAt = operation({`,
-      `  label: "mail.usedAt",`,
-      `  depends: { orm },`,
-      `  run: ({ orm }) => orm.update(tag).set({ usedAt: 1 }),`,
-      `});`,
-      op("used", "select used_at from tag"),
-    ].join("\n"),
-  });
-  expect(listed("usedAt")).toEqual(["tag"]);
-  expect(listed("used,")).toEqual(["tag"]);
-});
-
 /** An operation that reads a table and hands a row to a package. */
 const parsed = {
   "node_modules/mail-parse/package.json": `{ "name": "mail-parse", "types": "index.d.ts" }`,
@@ -318,6 +335,128 @@ const parsed = {
     `});`,
   ].join("\n"),
 };
+
+/** A drizzle database over the `tag` table. */
+const orm = {
+  "src/orm.ts": [
+    `import { capsule } from "@tinkered/core";`,
+    `import { OrmDatabase, sqliteTable } from "drizzle-orm";`,
+    ``,
+    `export const tag = sqliteTable("tag", {});`,
+    `export const orm = capsule({`,
+    `  label: "orm",`,
+    `  hooks: { start: async ({ next }) => (await next(), new OrmDatabase()) },`,
+    `});`,
+  ].join("\n"),
+};
+
+/** An operation on the drizzle database. */
+const ormOp = (name: string, run: string) =>
+  [
+    `export const ${name} = operation({`,
+    `  label: "mail.${name}",`,
+    `  depends: { orm },`,
+    `  run: ({ orm }) => ${run},`,
+    `});`,
+  ].join("\n");
+
+test("a drizzle set ends each read of its table: SQL text may spell its column another way", () => {
+  const { listed } = written({
+    ...orm,
+    "src/mail.ts": [
+      mail,
+      `import { orm, tag } from "./orm";`,
+      ormOp("usedAt", "orm.update(tag).set({ usedAt: 1 })"),
+      op("used", "select used_at from tag"),
+    ].join("\n"),
+  });
+  expect(listed("usedAt")).toEqual(["tag"]);
+  expect(listed("used,")).toEqual(["tag"]);
+});
+
+test("a read with no SQL text of its own may read each column of its table", () => {
+  const { listed } = written({
+    ...orm,
+    "src/mail.ts": [
+      mail,
+      `import { orm, tag } from "./orm";`,
+      ormOp("rows", "orm.select().from(tag)"),
+      op("mark", "update tag set used = 1 where id = 1"),
+    ].join("\n"),
+  });
+  expect(listed("rows")).toEqual(["tag", "tag.used"]);
+  expect(listed("tags")).toEqual(["tag"]);
+});
+
+test("SQL in capitals names the same columns", () => {
+  const { listed } = written({
+    "src/mail.ts": `${mail}\n${op("loud", "SELECT SEEN FROM mail")}`,
+  });
+  expect(listed("loud")).toEqual(["mail", "mail.seen"]);
+});
+
+test("a write is listed only when it may end a kept read", () => {
+  const { listed } = written({
+    "src/mail.ts": `${mail}\n${op("note", "insert into diary values (1)")}`,
+  });
+  expect(listed("note")).toBeUndefined();
+  expect(listed("drop")).toEqual(["mail"]);
+
+  const writers = [mail.slice(0, mail.indexOf("export const")), op("drop", "delete from mail")];
+  const alone = written({
+    "src/mail.ts": writers.join("\n"),
+    "migrations/1.sql": "create trigger seen after update on mail begin delete from tag; end;",
+  });
+  expect(alone.keeps).toBe(0);
+  expect(alone.listed("drop")).toBeUndefined();
+});
+
+test("a write to a table the graph cannot name ends every read", () => {
+  const { listed } = written({
+    "src/mail.ts": [
+      mail,
+      `import { z } from "zod";`,
+      `export const wipe = operation({`,
+      `  label: "mail.wipe",`,
+      `  input: z.string(),`,
+      `  depends: { db },`,
+      `  run: ({ db }, { input }) => db.run("delete from " + input),`,
+      `});`,
+    ].join("\n"),
+  });
+  expect(listed("wipe")).toEqual(["*"]);
+  expect(listed("titles")).toEqual(["mail", "mail.seen"]);
+});
+
+test("an answer with no table is kept only when one call may ask for it twice", () => {
+  const pure = (label: string, depends: string, run: string) =>
+    `export const ${label} = operation({ label: "${label}", depends: { ${depends} }, run: ${run} });`;
+  const { lines } = written({
+    ...parsed,
+    "tinker.json": JSON.stringify({ graph: { pure: { "mail-parse": "It only reads text." } } }),
+    "src/open.ts": [
+      `import { operation } from "@tinkered/core";`,
+      `import { parse } from "mail-parse";`,
+      pure("text", "", `() => parse({})`),
+      pure("lone", "", `() => parse([])`),
+      pure("left", "text", `({ text }) => text.run()`),
+      pure("right", "text", `({ text }) => text.run()`),
+      pure(
+        "open",
+        "left, right, lone",
+        `({ left, right, lone }) => [left.run(), right.run(), lone.run()].join()`,
+      ),
+    ].join("\n"),
+    "cmds/server.ts": [
+      `import { createScope, rpc } from "@tinkered/core";`,
+      `import { z } from "zod";`,
+      `import { open } from "../src/open";`,
+      `const api = rpc({ open: { output: z.string() } });`,
+      `createScope({ capsules: [api({ implement: { open } })] });`,
+    ].join("\n"),
+  });
+  expect(lines.filter((line) => line.startsWith("    [open."))).toEqual(["    [open.text],"]);
+});
 
 test("a package may write: its answer is kept only when tinker.json names it as pure", () => {
   const unnamed = written(parsed);

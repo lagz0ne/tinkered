@@ -186,8 +186,16 @@ async function start(app: string) {
 test("the binary holds the page, and answers from a kept answer", { timeout: 60_000 }, async () => {
   const app = appOf();
   const made = main(["build", app], "/");
-  expect(made).toMatchObject({ code: 0, err: "" });
-  expect(made.out).toContain("short   2 calls in one run, 2 answers kept: dist/linked.ts");
+  expect(made).toEqual({
+    code: 0,
+    out: [
+      "page    dist/client, inside the server",
+      "server  dist/server",
+      "short   2 calls in one run, 2 answers kept: dist/linked.ts",
+      "",
+    ].join("\n"),
+    err: "",
+  });
 
   const { url, lines, call } = await start(app);
   const page = await fetch(new URL("/deep/link", url));
