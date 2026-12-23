@@ -147,28 +147,28 @@ type Found = { edits: Edit[]; asked: Asked[]; byHand: Node[] };
  * Note what one property access on an event needs. An event that may be undefined or null
  * (`x?.op`, `x?.is(y)`, or after any `?.`) is left to the writer: `isEventFor(x, y)` would
  * read it where `x?.is(y)` did not. So is an `is` that is not called, or called as
- * `x.is?.(y)`. An `is` that is called is kept as a call to rewrite, and given back, so the
- * walk reads only its arguments.
+ * `x.is?.(y)`. True for an `is` that is called, a call to rewrite: the walk does not read its
+ * `x`, which the rewrite moves. The call itself gives the walk its arguments.
  */
 function accessed(checker: Typed.Checker, access: PropertyAccessExpression, found: Found) {
   const member = removedMember(checker, access);
-  if (!member) return undefined;
+  if (!member) return false;
   if (access.flags & NodeFlags.OptionalChain) {
     found.byHand.push(access);
-    return undefined;
+    return false;
   }
   if (member !== "is") {
     found.edits.push({ start: access.name.getStart(), end: access.end, text: "target" });
-    return undefined;
+    return false;
   }
 
   const call = access.parent;
   if (isCallExpression(call) && call.expression === access && !call.questionDotToken) {
     found.asked.push({ call, access });
-    return call;
+    return true;
   }
   found.byHand.push(access);
-  return undefined;
+  return false;
 }
 
 /** The edits one file needs, and the lines of each place it leaves to the writer. */
@@ -176,8 +176,7 @@ function editsIn(checker: Typed.Checker, source: SourceFile) {
   const found: Found = { edits: [], asked: [], byHand: [] };
   const visit = (node: Node): void => {
     if (destructured(checker, node)) found.byHand.push(node);
-    const call = isPropertyAccessExpression(node) ? accessed(checker, node, found) : undefined;
-    if (call) return call.arguments.forEach(visit);
+    if (isPropertyAccessExpression(node) && accessed(checker, node, found)) return;
     node.forEachChild(visit);
   };
   visit(source);
