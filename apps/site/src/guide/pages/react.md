@@ -62,6 +62,9 @@ Put a `<Suspense>` above each view that waits.
 Preact shows its fallback during the wait, never
 the old view.
 
+A click in a portal does not reach the parent of
+the view. A popover in a dialog needs `modal`.
+
 ## Banned
 
 - `useState`, `useReducer`: a cell holds state.

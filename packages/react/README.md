@@ -54,6 +54,9 @@ resolve: {
 - During a wait Preact shows the fallback, never
   the old view.
 - Preact has no `Activity`.
+- A click in a portal does not reach the React
+  parent. A popover in a Radix dialog needs
+  `modal`, or a click in it closes the dialog.
 - Keep React for a native window.
 
 ## 60-second example

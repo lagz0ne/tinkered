@@ -99,6 +99,8 @@ createRoot(document.body).render(
   `react` and `react-dom` to `preact/compat`. Then
   put a `<Suspense>` above each view that waits,
   and above a provider whose scope still starts.
+  A popover in a dialog needs `modal`: a click in
+  a portal does not reach the view's parent.
 - Outside the capsule's file, read through the
   install: `useData(tally.count)`,
   `useRun(tally.add)`.

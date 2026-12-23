@@ -75,7 +75,7 @@ The 16 tagged tests are about these points.
   gone. It holds the first `create` function of a
   provider while the provider is mounted.
 
-Two more, with no tagged test:
+Three more, with no tagged test:
 
 - **A wait with no `<Suspense>` above** is an
   error. React waits with an empty page. A
@@ -88,6 +88,12 @@ Two more, with no tagged test:
   again. Two such views can do that to each other
   without end. Give each its own `<Suspense>`.
   None of our apps reads one like this.
+- **Events in a portal.** React sends an event to
+  the parent in the component tree. Preact sends
+  it to the parent on the page. In acountee, a
+  click in a Radix popover then closed the drawer
+  that holds it. `modal` on the popover fixes it,
+  as on Radix's own select.
 
 ## Not in
 
