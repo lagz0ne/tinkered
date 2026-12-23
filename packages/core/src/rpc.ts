@@ -14,6 +14,7 @@ import type {
   OnFinish,
   OnStart,
   OnSuccess,
+  Plain,
   Reply,
   Stream,
   Watch,
@@ -110,7 +111,16 @@ type Job<C extends Contracts> =
 
 type Config<C extends Contracts> = Job<C> & Hooks;
 
-const reserved = ["answer", "stream", "fault", "receive", "contracts", "addresses", "uploads"];
+const reserved = [
+  "answer",
+  "stream",
+  "fault",
+  "receive",
+  "contracts",
+  "addresses",
+  "uploads",
+  "plainRuns",
+];
 
 /**
  * The call's own fault, thrown on the calling side and told apart by its definition's brand:
@@ -566,7 +576,24 @@ const steps = resource({
         );
     };
 
-    return { check, runKey, serve };
+    /**
+     * Each key whose answer is one run of the app's operation: a reply, no bytes, and no hook or
+     * retry around it. A transport may run it with no step between (ADR 0218).
+     */
+    const plainOf = ({ keys, contracts, bytesOf }: Def, config: Read) =>
+      new Map(
+        keys.flatMap((key) => {
+          if (!config.implement.present) return [];
+          const entry = config.implement.value[key];
+          const { onStart, onSuccess, onError, onFinish, retry } = flow.hooksOf(config, entry);
+          const around = { ...onStart, ...onSuccess, ...onError, ...onFinish, ...retry };
+          return contracts[key]!.mode === "stream" || bytesOf[key] || Object.keys(around).length
+            ? []
+            : [[key, flow.runOf(entry) as Operation.Handle<unknown, unknown>]];
+        }),
+      );
+
+    return { check, plainOf, runKey, serve };
   },
 });
 
@@ -692,6 +719,7 @@ export function rpc<const C extends Contracts>(
   });
   const def: Def = { name, contracts, keys, bytesOf, fault, answer, stream, receive };
   const own = data<Steps | null>({ label: `${name}.steps`, initial: null });
+  const plainRuns = data<Plain | null>({ label: `${name}.plainRuns`, initial: null });
 
   const configShape = {
     remote: remoteKey.optional,
@@ -709,12 +737,14 @@ export function rpc<const C extends Contracts>(
       ...(ops as Readonly<Record<string, Operation.Handle<any, any>>>),
       answer: answer as Answer,
       stream: stream as Stream,
+      plainRuns,
     },
     hooks: {
       async start({ config, load, next, raise }) {
         const s = await load(steps, held);
         s.check(def, config as Read, raise as never);
         load(own, held).set(s);
+        load(plainRuns, held).set(s.plainOf(def, config as Read));
         return next();
       },
       run(event) {
@@ -747,6 +777,7 @@ export function rpc<const C extends Contracts>(
     Ops<C> & {
       readonly answer: Answer;
       readonly stream: Stream;
+      readonly plainRuns: Data.Cell<Plain | null>;
       /** A stream reader's process span for one push: `run(api.receive, { input: { key, meta } })`. */
       readonly receive: typeof receive;
       readonly fault: typeof fault;

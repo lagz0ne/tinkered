@@ -4,6 +4,8 @@
 export { createWs, ws } from "./ws";
 export { createHttp, http } from "./http-server";
 export type { HttpDoor } from "./http-server";
+export { linked } from "./direct";
+export type { Linked } from "./direct";
 export { serve } from "./serve";
 export type { Handler } from "./serve";
 export { run } from "./run";
