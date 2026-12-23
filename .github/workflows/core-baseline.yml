@@ -1,0 +1,50 @@
+# Branch only: one full Core run on today's runner, every verdict kept,
+# to compare a faster runner with. Not for main.
+name: core-baseline
+
+on:
+  push:
+    branches: [claude/project-thread-o93pl9]
+
+permissions:
+  contents: read
+
+jobs:
+  lane:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, mutate: "src/index.ts:1-1600" }
+          - { n: 2, mutate: "src/index.ts:1601-3200" }
+          - { n: 3, mutate: "src/index.ts:3201-4800" }
+          - { n: 4, mutate: "src/index.ts:4801-6400" }
+          - { n: 5, mutate: "src/index.ts:6401-8000" }
+          - { n: 6, mutate: "src/index.ts:8001-9716" }
+          - { n: 7, mutate: "src/remote-data.ts,src/memory.ts" }
+          - { n: 8, mutate: "src/**/*.ts,!src/index.ts,!src/remote-data.ts,!src/memory.ts" }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.x
+      - run: |
+          npm install --global pnpm@12.4.1
+          pnpm install --frozen-lockfile
+          pnpm -r run build
+      - name: Mutation
+        working-directory: packages/core
+        run: |
+          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("stryker.config.json","utf8"));c.thresholds.break=null;fs.writeFileSync("stryker.shard.json",JSON.stringify(c));'
+          time npx stryker run stryker.shard.json --mutate "${{ matrix.mutate }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success() || failure()
+        with:
+          name: core-baseline-${{ matrix.n }}
+          path: packages/core/reports/mutation/mutation.json
+          retention-days: 7

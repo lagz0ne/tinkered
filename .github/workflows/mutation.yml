@@ -41,36 +41,522 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
+      # tools/blueprint is out until card tools/blueprint-mutation-lane:
+      # its dry run finds no test (vitest related), on main too.
       matrix:
         include:
-          - { n: 1, mutate: "src/index.ts:1-1600" }
-          - { n: 2, mutate: "src/index.ts:1601-3200" }
-          - { n: 3, mutate: "src/index.ts:3201-4800" }
-          - { n: 4, mutate: "src/index.ts:4801-6400" }
-          - { n: 5, mutate: "src/index.ts:6401-8000" }
-          - { n: 6, mutate: "src/index.ts:8001-9716" }
-          - { n: 7, mutate: "src/remote-data.ts,src/memory.ts" }
-          - { n: 8, mutate: "src/**/*.ts,!src/index.ts,!src/remote-data.ts,!src/memory.ts" }
+          # Core runs on the Bun runner, as its tests do (`bun test`): 2.7x
+          # faster than the Vitest runner on the same mutants. A new lane name
+          # keeps the Vitest runner's results out of its base.
+          - { lane: core-bun, dir: packages/core, config: stryker.config.json }
+          - { lane: react, dir: packages/react, config: stryker.config.json }
+          # A new cache key keeps the Vitest runner results out of the command run.
+          - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
+          # cli runs as shards: one job ran past 5 hours. Whole files only, so
+          # no mutant falls between two shards. cli-7-rest takes every other file,
+          # so a new file is always in one. The cli-score job checks the floor.
+          - {
+              lane: cli-1,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/plain.ts",
+            }
+          # cli-graph-* replace cli-2: one whole graph file per lane. Fresh
+          # names, so no old cli-2 base is restored into them. cli-7-rest
+          # names each file, so a new graph file goes to it.
+          - {
+              lane: cli-graph-main,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph.ts",
+            }
+          - {
+              lane: cli-graph-capsules,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/capsules.ts",
+            }
+          - {
+              lane: cli-graph-deps,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/deps.ts",
+            }
+          - {
+              lane: cli-graph-file,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/file.ts",
+            }
+          - {
+              lane: cli-graph-hooks,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/hooks.ts",
+            }
+          - {
+              lane: cli-graph-made-rows,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/made-rows.ts",
+            }
+          - {
+              lane: cli-graph-reader,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/reader.ts",
+            }
+          - {
+              lane: cli-graph-unit-of,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/unit-of.ts",
+            }
+          - {
+              lane: cli-graph-units,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/units.ts",
+            }
+          - {
+              lane: cli-graph-uses,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/uses.ts",
+            }
+          - {
+              lane: cli-graph-views,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/views.ts",
+            }
+          - {
+              lane: cli-3,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/tools.ts",
+            }
+          # cli-four-* split cli-4: three files in one job ran past 5 hours
+          # (job 153286780677). Fresh names, so no old cli-4 base is restored.
+          - {
+              lane: cli-four-main,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/main.ts",
+            }
+          - {
+              lane: cli-four-test,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/test.ts",
+            }
+          - {
+              lane: cli-four-closure,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/closure.ts",
+            }
+          - {
+              lane: cli-5,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/check.ts,src/exits.ts",
+            }
+          # Each cli-6 file is one shard: few mutants, but each is covered by
+          # many slow `tinker check` tests, and four files at once ran past 5
+          # hours on a stale base (2026-11-30).
+          - {
+              lane: cli-6,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/page.ts",
+            }
+          - {
+              lane: cli-8,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/skills.ts",
+            }
+          - {
+              lane: cli-9,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/link.ts",
+            }
+          - {
+              lane: cli-10,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/gaps.ts",
+            }
+          - {
+              lane: cli-11,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/event-target.ts,src/codemods.ts",
+            }
+          - {
+              lane: cli-12,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/upgrade.ts,src/notice.ts,src/version.ts",
+            }
+          # cli-13..25 split cli-7, which ran past 5 hours on a push
+          # (job 153224112761). Groups follow the mutant counts in artifact
+          # 16966473960 (run 49724177585).
+          - {
+              lane: cli-13,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/weight.ts",
+            }
+          - {
+              lane: cli-14,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/config.ts",
+            }
+          - {
+              lane: cli-15,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/outside.ts",
+            }
+          - {
+              lane: cli-16,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/help.ts",
+            }
+          - {
+              lane: cli-17,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/pins.ts",
+            }
+          - {
+              lane: cli-18,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/typed.ts",
+            }
+          - {
+              lane: cli-19,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/marks.ts",
+            }
+          - {
+              lane: cli-20,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/spread.ts",
+            }
+          - {
+              lane: cli-21,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/watch.ts,src/vite.ts",
+            }
+          - {
+              lane: cli-22,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/module-state.ts,src/core-code.ts",
+            }
+          - {
+              lane: cli-23,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/module.ts,src/barrel.ts",
+            }
+          - {
+              lane: cli-24,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph-rules.ts,src/budget.ts,src/mutant.ts",
+            }
+          - {
+              lane: cli-25,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/effects.ts,src/lazy.ts",
+            }
+          # Was cli-7. The new name gives a fresh cache: the old cli-7 base
+          # holds results for the files cli-13..25 took, and Stryker would
+          # restore them into this report as duplicates.
+          - {
+              lane: cli-7-rest,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
+            }
+          - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
+          - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
+          - { lane: bun-run, dir: packages/bun, config: stryker.run.config.mjs }
+          - { lane: entry, dir: packages/entry, config: stryker.config.mjs }
+          - { lane: entry-run, dir: packages/entry, config: stryker.run.config.mjs }
+          - { lane: flight-trial, dir: tools/flight-trial, config: stryker.config.json }
+    env:
+      CI: "true"
+      BASE_PREFIX: mutation/${{ matrix.lane }}/
+      BASE: reports/${{ matrix.lane }}.incremental.json
+      FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # Stryker sees only the command. A test edit must select a fresh base.
+      - name: Include UI tests in the cache key
+        if: matrix.lane == 'ui-command'
+        env:
+          UI_HASH: ${{ hashFiles('packages/ui/tests/**', 'packages/ui/stryker.config.json', 'packages/ui/vitest.config.ts') }}
+        run: |
+          test -n "$UI_HASH"
+          echo "BASE_PREFIX=$BASE_PREFIX$UI_HASH/" >> "$GITHUB_ENV"
+
+      # A static mutant (a label, a default) runs every test and keeps no
+      # test list, so incremental reuses its old result after a test edit.
+      - name: Include the Bun tests in the cache key
+        if: matrix.lane == 'bun'
+        env:
+          BUN_HASH: ${{ hashFiles('packages/bun/tests/**') }}
+        run: |
+          test -n "$BUN_HASH"
+          echo "BASE_PREFIX=$BASE_PREFIX$BUN_HASH/" >> "$GITHUB_ENV"
+
+      - name: Restore the newest base
+        id: base
+        if: env.FORCE != 'true'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ matrix.dir }}/${{ env.BASE }}
+          key: ${{ env.BASE_PREFIX }}${{ github.sha }}
+          restore-keys: ${{ env.BASE_PREFIX }}
+
+      # The last commit whose changed lines this lane passed (ADR 0170 d12).
+      - name: Restore the last checked commit
+        id: checked
+        if: env.FORCE != 'true'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ matrix.dir }}/reports/checked.sha
+          key: mutation-checked/${{ matrix.lane }}/${{ github.sha }}
+          restore-keys: mutation-checked/${{ matrix.lane }}/
+
+      # A push tests the lines changed since the last checked commit, or
+      # since the base when the lane has none. A failed lane saves no mark,
+      # so its lines stay in the next push's set. No base and no mark: a
+      # whole incremental run, as before. A release bumps every package.json
+      # and skill: neither holds a mutant, so they do not count.
+      - name: What does this run test?
+        id: scope
+        env:
+          CHECKED: ${{ steps.checked.outputs.cache-matched-key }}
+          KEY: ${{ steps.base.outputs.cache-matched-key }}
+          DIR: ${{ matrix.dir }}
+        run: |
+          if [ "$FORCE" = true ]; then echo "mode=all" >> "$GITHUB_OUTPUT"; exit 0; fi
+          sha=$(echo "$CHECKED" | grep -oE '[0-9a-f]{40}-[0-9]+$' | cut -d- -f1 || true)
+          if [ -z "$sha" ]; then
+            sha=$(echo "$KEY" | grep -oE '[0-9a-f]{40}-[0-9]+$' | cut -d- -f1 || true)
+          fi
+          if [ -z "$sha" ] || ! git fetch --quiet --depth=1 origin "$sha"; then
+            echo "No base and no checked commit: every mutant, incremental."
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$sha" HEAD -- "$DIR" \
+            ":!$DIR/package.json" ":(glob,exclude)$DIR/**/*.md"; then
+            echo "No change in $DIR since $sha."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          else
+            echo "Lines changed in $DIR since $sha."
+            echo "mode=lines" >> "$GITHUB_OUTPUT"
+            echo "since=$sha" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The package floor holds on the last full run (the nightly base). A
+      # shard hands its base to the cli-score job instead.
+      - name: The package floor, on the base
+        if: steps.base.outputs.cache-matched-key != '' && steps.scope.outputs.mode != 'all'
+        working-directory: ${{ matrix.dir }}
+        env:
+          CONFIG: ${{ matrix.config }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p reports/mutation
+          if [ -n "$SHARD" ]; then
+            cp "$BASE" reports/mutation/base.json
+            exit 0
+          fi
+          floor=$(node --input-type=module -e '
+            const f = process.argv[1];
+            const c = f.endsWith(".json")
+              ? JSON.parse((await import("node:fs")).readFileSync(f, "utf8"))
+              : (await import(`${process.cwd()}/${f}`)).default;
+            console.log(c.thresholds.break);' "$CONFIG")
+          node "$GITHUB_WORKSPACE/scripts/mutation-score.mjs" "$floor" "$BASE"
+
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: steps.scope.outputs.mode != 'none'
         with:
           node-version: 22
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.scope.outputs.mode != 'none'
         with:
           bun-version: 1.5.x
-      - run: |
+
+      - name: Install
+        if: steps.scope.outputs.mode != 'none'
+        run: |
           npm install --global pnpm@12.4.1
           pnpm install --frozen-lockfile
-          pnpm -r run build
-      - name: Mutation
-        working-directory: packages/core
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      # About one mutant per changed line, as Google's diff mutation does.
+      - name: Pick the changed lines
+        id: pick
+        if: steps.scope.outputs.mode == 'lines'
+        working-directory: ${{ matrix.dir }}
+        env:
+          SINCE: ${{ steps.scope.outputs.since }}
+          CONFIG: ${{ matrix.config }}
+          MUTATE: ${{ matrix.mutate }}
         run: |
-          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("stryker.config.json","utf8"));c.thresholds.break=null;fs.writeFileSync("stryker.shard.json",JSON.stringify(c));'
-          time npx stryker run stryker.shard.json --mutate "${{ matrix.mutate }}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: success() || failure()
+          mkdir -p reports
+          node "$GITHUB_WORKSPACE/scripts/mutation-lines.mjs" "$SINCE" "$CONFIG" "$MUTATE" > reports/ranges.txt
+          if [ -s reports/ranges.txt ] && [ "$(cat reports/ranges.txt)" != "" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Browser for the React tests
+        if: matrix.lane == 'react' && (steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true')
+        run: pnpm --dir packages/react exec playwright install --with-deps chromium
+
+      - name: Build
+        if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
+        run: pnpm -r run build
+
+      - name: Mutation
+        if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
+        working-directory: ${{ matrix.dir }}
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+          CONFIG: ${{ matrix.config }}
+          MUTATE: ${{ matrix.mutate }}
+        run: |
+          config="$CONFIG"
+          if [ -n "$MUTATE" ]; then
+            # A shard has no break of its own: the package floor is checked
+            # on all its shards together (scripts/mutation-score.mjs).
+            node -e 'const fs = require("node:fs");
+              const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              c.thresholds.break = null;
+              fs.writeFileSync("stryker.shard.json", JSON.stringify(c));' "$CONFIG"
+            config=stryker.shard.json
+          fi
+          if [ "$MODE" = lines ]; then
+            # The break applies to the picked mutants: the floor on the change.
+            npx stryker run "$config" --mutate "$(cat reports/ranges.txt)"
+          else
+            flags="--incremental --incrementalFile $BASE"
+            if [ "$FORCE" = true ]; then flags="$flags --force"; fi
+            if [ -n "$MUTATE" ]; then flags="$flags --mutate $MUTATE"; fi
+            npx stryker run "$config" $flags
+          fi
+
+      - name: No mutant to test
+        if: steps.scope.outputs.mode == 'none' || (steps.scope.outputs.mode == 'lines' && steps.pick.outputs.run != 'true')
+        working-directory: ${{ matrix.dir }}
+        run: |
+          mkdir -p reports/mutation
+          echo '{"files":{}}' > reports/mutation/mutation.json
+
+      - name: Keep the shard's report
+        if: matrix.shard && (success() || failure())
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: core-baseline-${{ matrix.n }}
-          path: packages/core/reports/mutation/mutation.json
+          name: mutation-${{ matrix.lane }}
+          path: |
+            ${{ matrix.dir }}/reports/mutation/mutation.json
+            ${{ matrix.dir }}/reports/mutation/base.json
           retention-days: 7
+
+      # Only a run of every mutant is a base. A failed lane saves too: its
+      # results are still true (ADR 0170 d3).
+      - name: Save the base
+        if: (success() || failure()) && steps.scope.outputs.mode == 'all'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ matrix.dir }}/${{ env.BASE }}
+          key: ${{ env.BASE_PREFIX }}${{ github.sha }}-${{ github.run_id }}
+
+      - name: Mark this commit checked
+        if: steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines'
+        run: echo "$GITHUB_SHA" > ${{ matrix.dir }}/reports/checked.sha
+
+      - name: Save the mark
+        if: steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ matrix.dir }}/reports/checked.sha
+          key: mutation-checked/${{ matrix.lane }}/${{ github.sha }}-${{ github.run_id }}
+
+  # The cli floor, on all its shards together (ADR 0170 d4).
+  cli-score:
+    needs: lane
+    if: success() || failure()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: mutation-cli-*
+          path: shards
+      - name: Every shard gave a report
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 37
+      - name: Score
+        run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
+      # A push scores its changed lines above; the package floor holds on
+      # the shards' bases, the last full run.
+      - name: The package floor, on the bases
+        run: |
+          if ls shards/*/base.json > /dev/null 2>&1; then
+            node scripts/mutation-score.mjs 85 shards/*/base.json
+          fi
