@@ -91,12 +91,8 @@ const isClass = (node: Node): node is ClassLikeDeclaration =>
 const usedAs = (use: MemberName): Node =>
   isPropertyAccessExpression(use.parent) && use.parent.name === use ? use.parent : use;
 
-/** Whether a name in a value is a member's or a property's, and not a value itself. */
-function isLabel(name: Node) {
-  const { parent } = name;
-  if (isPropertyAccessExpression(parent)) return parent.name === name;
-  return isPropertyAssignment(parent) && parent.name === name;
-}
+/** The key of a property. A member's name is no key: `all.hits` may be a `const` of a module. */
+const isKey = (name: Node) => isPropertyAssignment(name.parent) && name.parent.name === name;
 
 /** The function some code is in. */
 function functionAround(node: Node): Node {
@@ -237,7 +233,7 @@ export class HeldState {
   /** Whether each value one is made of is fixed too: `const all = { hits }`. */
   private isFixed(value: Node): boolean {
     if (isTypeNode(value) || isFunction(value)) return true;
-    if (isIdentifier(value) && !isLabel(value) && this.isNameHeld(value)) return false;
+    if (isIdentifier(value) && !isKey(value) && this.isNameHeld(value)) return false;
 
     let isAll = true;
     value.forEachChild((child) => {
