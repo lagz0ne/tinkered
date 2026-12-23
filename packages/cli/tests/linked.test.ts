@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, expect, test } from "vitest";
 
 import { graphOf } from "@/graph";
-import { linkingOf } from "@/linked";
+import { keptFindings, linkingOf, namedOf } from "@/linked";
 import { withTypes } from "@/typed";
 
 /** This package's folder: an app links its `node_modules`, with Core and zod. */
@@ -126,7 +126,7 @@ function written(more: Record<string, string> = {}) {
     symlinkSync(at(`node_modules/${name}`), join(app, "node_modules", name));
   }
 
-  const { text, opened } = linkingOf(withTypes(app, graphOf));
+  const { text, opened, servers, routes, keeps } = linkingOf(withTypes(app, graphOf));
   const lines = text.split("\n");
   /** The tables an operation is listed with, in `keeps` or in `writes`. */
   const listed = (name: string) =>
@@ -134,7 +134,7 @@ function written(more: Record<string, string> = {}) {
       .find((line) => line.startsWith(`    [mail.${name}`))
       ?.match(/"[^"]+"/g)
       ?.map((word) => word.slice(1, -1));
-  return { lines, listed, opened };
+  return { root: app, lines, listed, opened, servers, routes, keeps };
 }
 
 test("the file names each read with its tables, and the columns it may see that are set alone", () => {
@@ -152,9 +152,10 @@ test("a write is listed by the columns it sets, a nested query's own words left 
 });
 
 test("only an address with no hook around it takes the direct path", () => {
-  const { lines } = written();
+  const { lines, servers, routes, keeps } = written();
   expect(lines).toContain(`    "say.plain",`);
   expect(lines).not.toContain(`    "say.logged",`);
+  expect({ servers, routes, keeps }).toEqual({ servers: ["cmds/server.ts"], routes: 1, keeps: 4 });
 });
 
 test("a private operation is listed, and the bundle exports it for the file", () => {
@@ -190,6 +191,47 @@ test("a write outside an operation keeps the reads of its table out", () => {
   expect(listed("tags")).toBeUndefined();
   expect(listed("titles")).toEqual(["mail", "mail.seen"]);
   expect(lines).toContain("// - src/loose.ts:2 writes tag: no operation");
+});
+
+test("a write as a capsule starts is no stray; one that runs later, or in another hook, is", () => {
+  const db = `import { Database } from "bun:sqlite";`;
+  const { lines } = written({
+    "src/start.ts": [
+      db,
+      `const made = new Database();`,
+      `export const hooks = {`,
+      `  start: async () => {`,
+      `    made.run("delete from a1");`,
+      `    ["x"].forEach((word) => made.run("delete from a2", [word]));`,
+      `    ["x"].map(function (word) { made.run("delete from a3", [word]); });`,
+      `    made.transaction(() => made.run("delete from a4"))();`,
+      `    setTimeout(() => made.run("delete from b1"), 9);`,
+      `    return { clear: () => made.run("delete from b2") };`,
+      `  },`,
+      `  "stop": () => made.run("delete from b3"),`,
+      `  close() { made.run("delete from b4"); },`,
+      `};`,
+    ].join("\n"),
+    "src/again.ts": [
+      db,
+      `const made = new Database();`,
+      `export const hooks = { start() { made.run("delete from a5"); } };`,
+      `export const start = () => made.run("delete from b5");`,
+      `made.run("delete from b6");`,
+      `export const any = (table: string) => made.run("delete from " + table);`,
+      `made.query("select id from a6").all();`,
+    ].join("\n"),
+  });
+
+  expect(lines.filter((line) => line.endsWith(": no operation"))).toEqual([
+    "// - src/again.ts:4 writes b5: no operation",
+    "// - src/again.ts:5 writes b6: no operation",
+    "// - src/again.ts:6 writes *: no operation",
+    "// - src/start.ts:9 writes b1: no operation",
+    "// - src/start.ts:10 writes b2: no operation",
+    "// - src/start.ts:12 writes b3: no operation",
+    "// - src/start.ts:13 writes b4: no operation",
+  ]);
 });
 
 test("a package that keeps the database may write any table: no read is kept", () => {
@@ -298,4 +340,54 @@ test("a read whose SQL asks for the time is not kept", () => {
   });
   expect(listed("late")).toBeUndefined();
   expect(listed("titles")).toEqual(["mail", "mail.seen"]);
+});
+
+test("the tests prove the same lists, by the operations' labels", () => {
+  const app = written();
+  const { keeps, writes } = withTypes(app.root, (typed) => namedOf(graphOf(typed)));
+
+  expect(keeps).toMatchObject({ "mail.count": ["mail"], "mail.tags": ["tag"] });
+  expect(writes).toMatchObject({ "mail.drop": ["mail"], "mail.look": ["mail.at", "mail.seen"] });
+});
+
+test("a natural join names no column: each column of its tables counts", () => {
+  const { listed } = written({
+    "src/mail.ts": `${mail}\n${op("both", "select id from mail natural join tag")}`,
+  });
+  expect(listed("both")).toEqual(["mail", "mail.at", "mail.seen", "tag"]);
+});
+
+test("a read no top-level const holds runs in full, and the file says so", () => {
+  const inside = op("inner", "select name from tag", "").replaceAll("\n", "\n  ");
+  const { lines, listed } = written({
+    "src/mail.ts": `${mail}\nexport const made = () => {\n  ${inside}\n  return inner;\n};`,
+  });
+
+  expect(listed("inner")).toBeUndefined();
+  expect(lines).toContain("// - mail.inner: give it a `const` of its own");
+});
+
+test("a kept answer that changed is one finding, with its first test and what ends it", () => {
+  const app = written();
+  const ops = withTypes(app.root, (typed) => graphOf(typed).ops);
+  const lineOf = (label: string) => ops.find((each) => each.label === label)?.line;
+  const keeps = { "mail.tags": ["mail", "tag"], "mail.all": [], "mail.count": ["mail"] };
+  const lines = ["mail.tags\tb.test.ts:2", "mail.tags\ta.test.ts:1", "mail.all", "", "gone\tx:1"];
+
+  const why = "its answer changed, and no operation wrote what it reads";
+  const found = keptFindings(lines, ops, { keeps, writes: {} });
+  expect(found).toEqual([
+    {
+      path: "src/mail.ts",
+      line: lineOf("mail.all"),
+      rule: "tinker/kept",
+      what: `mail.all: ${why} (no test's call). \`tinker build\` keeps it for good`,
+    },
+    {
+      path: "src/mail.ts",
+      line: lineOf("mail.tags"),
+      rule: "tinker/kept",
+      what: `mail.tags: ${why} (a.test.ts:1). \`tinker build\` keeps it until mail or tag is written`,
+    },
+  ]);
 });

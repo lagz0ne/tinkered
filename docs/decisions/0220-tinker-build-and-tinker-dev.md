@@ -139,6 +139,12 @@ mark             4.3    4.4
   allowed 130 B. Its cap is 36,254 B: 26 B of
   that are the fix of 0.51.3.
 - One process must write the database (ADR 0218).
+- Three files run only in a process of their own:
+  `bundle.ts`, `dev-page.ts` and `bun-pipes.ts`.
+  Planted faults cannot reach them there, so the
+  mutation lanes leave them out, as `cli.ts`.
+  `tests/build.test.ts` runs them for real: it
+  makes a binary, starts it and asks it.
 
 ## Rejected
 
