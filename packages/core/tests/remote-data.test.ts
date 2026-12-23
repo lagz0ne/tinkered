@@ -71,6 +71,41 @@ test("the same plain cell on both sides: no label, a Date crosses through the co
   expect(server.resolve(board.todos).get()).toEqual(["a", "b"]); // the server copies each write
 });
 
+test("a server watcher that writes the cell again: each client ends on its value", async () => {
+  const title = data({ initial: "" });
+  const board = remoteData({ title });
+  const { server, client } = await pair(board);
+  const at = server.controller(title);
+  closers.push(at.watch((next) => at.set(next.trim())));
+
+  at.set(" hi ");
+  await until(() => client.resolve(board.title).get() !== "");
+  await tick();
+
+  expect([client.resolve(board.title).get(), server.resolve(board.title).get()]).toEqual([
+    "hi",
+    "hi",
+  ]);
+});
+
+test("a server watcher that throws does not stop the send of the write", async () => {
+  const title = data({ initial: "" });
+  const board = remoteData({ title });
+  const { server, client } = await pair(board);
+  const at = server.controller(title);
+  const boom = new Error("boom");
+  closers.push(
+    at.watch(() => {
+      throw boom;
+    }),
+  );
+
+  expect(() => at.set("hi")).toThrow(boom);
+  await until(() => client.resolve(board.title).get() === "hi");
+
+  expect(server.resolve(board.title).get()).toBe("hi");
+});
+
 test("two definitions in one app: each key is its own address", async () => {
   const todos = data({ initial: ["a"] });
   const theme = data({ initial: "light" });
