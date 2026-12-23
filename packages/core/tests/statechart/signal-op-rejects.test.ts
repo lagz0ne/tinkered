@@ -1,11 +1,11 @@
 /** Bug 28 of docs/states/code-models: a stream stopped by its caller's signal. The paths come from
  * the `stream` model. Only a stream over the memory link, or one that runs where it is
  * implemented, shows them: a WebSocket client ends the watch itself on the abort. */
+import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 import { z } from "zod";
 
 import { channel, createScope, isError, operation, rpc } from "@/main";
-import { memory } from "@/testing";
 
 test("bug 28: the caller's signal ends the loop clean when the op rejects on the stop (ADR 0169 d2)", async () => {
   const api = rpc({ ticks: { mode: "stream", input: z.null(), output: z.number() } });
