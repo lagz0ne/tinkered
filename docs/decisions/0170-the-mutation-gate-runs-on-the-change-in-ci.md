@@ -214,7 +214,11 @@ Decisions:
     Incremental would give the same report:
     no mutant and no test of the package
     changed. A change to `mutation.yml`
-    runs every lane.
+    runs every lane. A package's
+    `package.json` and Markdown files do
+    not count: a release bumps them in
+    every package, and incremental sees
+    neither.
 11. Core's lane runs on the Bun runner
     (`@hughescr/stryker-bun-runner`), as
     its tests run on `bun test`. It runs in
