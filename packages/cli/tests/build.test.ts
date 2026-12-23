@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 
 import { main } from "@/index";
 
@@ -35,6 +35,11 @@ const children: ChildProcess[] = [];
 afterAll(() => {
   for (const child of children) child.kill();
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const files = {
@@ -184,8 +189,9 @@ async function start(app: string) {
 }
 
 test("the binary holds the page, and answers from a kept answer", { timeout: 60_000 }, async () => {
-  const app = appOf();
+  const app = appOf({ "dist/old/server.txt": "of the build before" });
   const made = main(["build", app], "/");
+  expect(existsSync(join(app, "dist/old"))).toBe(false);
   expect(made).toEqual({
     code: 0,
     out: [
@@ -253,7 +259,11 @@ test("an app's own Bun plugin takes part in the build", { timeout: 60_000 }, () 
     "cmds/host.ts": `import { word } from "word";\nconsole.log(word);\n`,
   });
 
-  expect(main(["build", app], "/")).toMatchObject({ code: 0 });
+  expect(main(["build", app], "/")).toEqual({
+    code: 0,
+    out: "server  dist/server\nshort   0 calls in one run, 2 answers kept: dist/linked.ts\n",
+    err: "",
+  });
   expect(readFileSync(join(app, "dist/meta.json"), "utf8")).toContain("word:word");
 });
 
@@ -292,6 +302,29 @@ test("a build that is not as tinker.json needs it stops both commands, with the 
       expect(err).toContain(reason);
     }
   }
+});
+
+test("a machine with no bun, or an app with no vp, is told what is missing", async () => {
+  const bare = appOf();
+  rmSync(join(bare, "node_modules/vite-plus"));
+  expect(main(["build", bare], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: "tinker build: no vp: `build.page` needs it; add vite-plus\n",
+  });
+
+  const app = appOf();
+  vi.stubEnv("PATH", "");
+  expect(main(["build", app], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: "tinker build: no bun: spawnSync bun ENOENT\n",
+  });
+
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  expect(await main(["dev", app], "/").dev?.()).toBe(1);
+  const line = ["tinker dev: spawn bun ENOENT"];
+  expect(said.mock.calls).toEqual([line, line]);
 });
 
 test("build and dev take one folder that is there", () => {

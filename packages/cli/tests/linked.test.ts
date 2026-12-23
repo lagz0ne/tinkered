@@ -237,6 +237,17 @@ test("a write outside an operation keeps the reads of its table out", () => {
   expect(lines).toContain("// - src/loose.ts:2 writes tag: no operation");
 });
 
+test("a place that writes two tables names both", () => {
+  const both = "with old as (delete from tag returning id) insert into mail select id from old";
+  const { lines } = written({
+    "src/loose.ts": [
+      `import type { Database } from "bun:sqlite";`,
+      `export const move = (db: Database) => db.run("${both}");`,
+    ].join("\n"),
+  });
+  expect(lines).toContain("// - src/loose.ts:2 writes mail, tag: no operation");
+});
+
 test("a write as a capsule starts is no stray; one that runs later, or in another hook, is", () => {
   const db = `import { Database } from "bun:sqlite";`;
   const { lines } = written({
@@ -464,6 +475,14 @@ test("a package may write: its answer is kept only when tinker.json names it as 
   expect(unnamed.listed("titles")).toEqual(["mail", "mail.seen"]);
   expect(unnamed.lines).toContain(
     "// - mail.parsed: mail-parse may write; if not, name it in `graph.pure` of tinker.json",
+  );
+
+  const twice = parsed["src/mail.ts"].replace(
+    /export const parsed[^]*/,
+    (text) => `${text}\n${text.replaceAll("parsed", "again")}`,
+  );
+  expect(written({ ...parsed, "src/mail.ts": twice }).lines).toContain(
+    "// - mail.again, mail.parsed: mail-parse may write; if not, name it in `graph.pure` of tinker.json",
   );
 
   const named = written({
