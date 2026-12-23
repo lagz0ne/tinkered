@@ -157,6 +157,10 @@ Measured with a scratch reader:
   property and by its words: `row.status` with a
   word of `pr.status`. Two rows of one table in
   one operation read as one row.
+- Two checks that cannot both hold are of two
+  rows, or of two moments. Then the `where` of
+  the write counts, or else the check of the
+  lowest operation. With neither the word is `?`.
 - A property that a package declares is no
   column of a row: the `status` of what `settle`
   gives.
@@ -202,11 +206,15 @@ Measured on 2026-12-23, on each app's main:
   missed guard and 2 changes with no line. All
   are fixed, and the traps are tests now
   (`packages/cli/tests/state-line.test.ts`).
-- **Code forms**: 80 small operations, one per
+- **Code forms**: 86 small operations, one per
   way to write a check, a write or a lock
   (`packages/cli/tests/state-forms.test.ts`).
   They found one more missed guard: a row out of
   a list literal or a `? :`.
+- **Two calls in one**: in Hedl one operation
+  claims a task and then ends it. The check of
+  the claim hid the check of the end, and four
+  lines said `?`. They are gone.
 
 ## Rejected
 

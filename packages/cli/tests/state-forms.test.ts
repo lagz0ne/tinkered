@@ -394,6 +394,31 @@ const written = (name: string, code: string) =>
     .replaceAll(/to\((".")\)/g, `tx.update(${name}).set({ status: $1 }).where(eq(${name}.id, 1))`)
     .replaceAll("find()", `read.run({ input })`);
 
+const again: Record<string, Form> = {
+  twice: {
+    go: `if (row.status !== "a") return; await to("b"); await to("c");`,
+    lines: ["a>b check", "a>c check"],
+  },
+  newCheck: {
+    go: `if (row.status !== "a") return; await to("b"); if ((await find()).status === "b") await to("c");`,
+    lines: ["?>c locked", "a>b check"],
+  },
+  twiceInPart: {
+    part: `await to("b"); if ((await find()).status === "b") await to("c");`,
+    go: `if (row.status === "a") await part.run({ input: row });`,
+    lines: ["a>b check", "b>c locked{twiceInPart.part}"],
+  },
+  guardAfter: {
+    part: `if ((await find()).status !== "a") return null; await to("b"); return input;`,
+    go: `const done = await part.run({ input: row }); if (done) await tx.update(guardAfter).set({ status: "c" }).where(eq(guardAfter.status, "b"));`,
+    lines: ["a>b check{guardAfter.part}", "b>c where"],
+  },
+  noWordLeft: {
+    go: `if (row.status === "a" || row.status === "b" || row.status === "c") return; await to("a");`,
+    lines: ["?>a check"],
+  },
+};
+
 /** The operations of a form. `go` also inserts `a` and `c`, so the column has three words. */
 const opsOf = ([name, { part, go }]: [string, Form]) => [
   `{`,
@@ -565,6 +590,14 @@ test("the where of an update is a guard on the words of its own table", { timeou
 test("the words of a write come from its value, or else from its type", { timeout }, () => {
   expect(linesOf(writes)).toEqual(wanted(writes));
 });
+
+test(
+  "of two checks that cannot both hold, the where counts, then the lowest operation",
+  { timeout },
+  () => {
+    expect(linesOf(again)).toEqual(wanted(again));
+  },
+);
 
 test("a check is locked only when the call holds a lock of that table", { timeout }, () => {
   expect(linesOf(locks)).toEqual(wanted(locks));

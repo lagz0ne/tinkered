@@ -37,15 +37,22 @@ function placeOf(checks: Check[], table: string): Place {
   return checks.some((check) => check.after.includes(table)) ? "locked" : "check";
 }
 
+/** The words that pass each check the graph can read, of those the app knows. */
+function passingAll(checks: Check[], words: ReadonlySet<string>) {
+  const known = checks.map(({ pass }) => pass).filter((pass) => !wordsOf(pass).includes(unseen));
+  return known.length ? passing(known.reduce(bothPass), [...words]) : [];
+}
+
 /**
- * The words the checks let through, of those the app knows: `any` when nothing checks. Checks
- * that let nothing through are of two rows the graph cannot tell apart, so the word is unseen.
+ * The words the checks let through: `any` when nothing checks. Checks that let nothing through
+ * are of two rows, or of two moments. The database holds the ones in the `where` of the write,
+ * so those count then; with none, the word is unseen.
  */
 function fromOf(checks: Check[], words: ReadonlySet<string>) {
   if (!checks.length) return ["any"];
-  const known = checks.map(({ pass }) => pass).filter((pass) => !wordsOf(pass).includes(unseen));
-  const from = known.length ? passing(known.reduce(bothPass), [...words]) : [];
-  return from.length ? from : [unseen];
+  const inWrite = checks.filter(({ table }) => table !== undefined);
+  const from = [checks, inWrite].map((each) => passingAll(each, words));
+  return from.find(({ length }) => length > 0) ?? [unseen];
 }
 
 function moveOf(change: Change, words: ReadonlySet<string>): Move {
@@ -122,7 +129,7 @@ export class States {
     if (!isStatus(written, wrote)) return [];
 
     return written.flatMap((change) => {
-      const move = moveOf(change, words);
+      const move = this.moveIn(change, words);
       const op = this.holderOf(change, move, words);
       return move.from.flatMap((from) =>
         move.to
@@ -137,25 +144,41 @@ export class States {
   }
 
   /**
+   * The move of a call. When the checks on the way to it let no word through, the first
+   * operation on the way whose own checks do says it: its guard holds whoever calls it.
+   */
+  private moveIn(change: Change, words: ReadonlySet<string>) {
+    const move = moveOf(change, words);
+    if (!move.from.includes(unseen)) return move;
+    const moves = change.through.flatMap((_, index) =>
+      this.sameIn(change, index).map((each) => moveOf(each, words)),
+    );
+    return moves.find(({ from }) => !from.includes(unseen)) ?? move;
+  }
+
+  /** The same change as one operation on the way to it makes it, whoever calls that one. */
+  private sameIn({ through, at, verb, column }: Change, index: number) {
+    const rest = through.slice(index + 1).join();
+    return this.alone(through[index] ?? "").changes.filter(
+      (each) =>
+        each.at === at &&
+        each.verb === verb &&
+        each.column === column &&
+        each.through.join() === rest,
+    );
+  }
+
+  /**
    * The operation a line names: the lowest one that makes the change whoever calls it, so it holds
    * the guard and its words. With no guard anywhere on the way, it is where the call starts.
    */
   private holderOf(change: Change, move: Move, words: ReadonlySet<string>) {
-    const { through, at, verb } = change;
+    const { through, verb } = change;
     const [entry = ""] = through;
     if (move.place === "by" && verb !== "put") return entry;
 
-    const makes = (label: string, index: number) => {
-      const rest = through.slice(index + 1).join();
-      return this.alone(label).changes.some(
-        (each) =>
-          each.at === at &&
-          each.verb === verb &&
-          each.column === change.column &&
-          each.through.join() === rest &&
-          isWithin(move, moveOf(each, words)),
-      );
-    };
+    const makes = (_: string, index: number) =>
+      this.sameIn(change, index).some((each) => isWithin(move, moveOf(each, words)));
     return through.findLast(makes) ?? entry;
   }
 
