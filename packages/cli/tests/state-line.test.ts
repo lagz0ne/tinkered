@@ -2,6 +2,7 @@ import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -437,7 +438,12 @@ const app = {
 function folderOf() {
   const folder = mkdtempSync(join(tmpdir(), "tinker-state-line-"));
   folders.push(folder);
-  symlinkSync(at("node_modules"), join(folder, "node_modules"));
+
+  mkdirSync(join(folder, "node_modules"));
+  for (const name of readdirSync(at("node_modules"))) {
+    symlinkSync(at(`node_modules/${name}`), join(folder, "node_modules", name));
+  }
+
   for (const [path, text] of Object.entries(app)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);

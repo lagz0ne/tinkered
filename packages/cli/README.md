@@ -741,7 +741,11 @@ state pr.status#new>draft by{approvals.create}
 - What the graph has no rule for counts as
   unknown. So a field that the code changes after
   it made the value gives `any`, by any name and
-  in any file: `row.status = "a"`.
+  in any file: `row.status = "a"`. So does a call
+  that may change it: `rules[0](row)`.
+- When the code picks the new word by the old one
+  (`row.status === "a" ? "b" : "c"`), the lines
+  are only the pairs it can write: `a>b`, `b>c`.
 - For two changes of one row in one call, both
   lines have the word that the code checked: `a>b`
   and `a>c`.

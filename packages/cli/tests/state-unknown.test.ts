@@ -158,6 +158,15 @@ const schemas: Record<string, Form> = {
     go: `await part.run(input.paid ? { rawInput: row } : { input: { id: 1, status: "a" } });`,
     lines: ["any>b by"],
   },
+  lazyPlain: parsed(`z.lazy(() => found)`, ["a>b check"]),
+  lazyChanged: parsed(
+    `z.object({ status: z.lazy(() => z.string().transform((each) => (each === "c" ? "a" : "c"))) })`,
+    ["any>b by"],
+  ),
+  readChanged: parsed(
+    `z.object({ get status() { return z.string().transform((each) => (each === "c" ? "a" : "c")); } })`,
+    ["any>b by"],
+  ),
   rawChanged: {
     beside: `const flips = found.extend({ status: z.string().transform((each) => (each === "c" ? "a" : "c")) });
       const flip = operation({ label: "rawChanged.flip", input: flips, depends: { tx }, run: async ({ tx }, { input }) => { if (input.status !== "a") return; await to("b"); } });

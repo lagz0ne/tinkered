@@ -96,6 +96,7 @@ import {
   isList,
   mayBeNothing,
   oneOf,
+  otherWord,
   readIn,
   sentAs,
   solid,
@@ -113,7 +114,8 @@ export declare namespace Changes {
    * One write of a column: the words it writes, and the checks that hold there. A column that is
    * `?` is one the code does not name. A `text` is an update the graph reads no word of. `written`
    * is true when the words are in the code, not only in a type. `at` is its statement, and
-   * `through` the operations called on the way to it, the first one first.
+   * `through` the operations called on the way to it, the first one first. `by` are the words it
+   * writes for each word that the code read before, when that one says which.
    */
   type Change = {
     table: string;
@@ -121,10 +123,14 @@ export declare namespace Changes {
     verb: "put" | "set" | "text";
     to: string[];
     written: boolean;
+    by?: ByWord;
     checks: Checks.Check[];
     at: Node;
     through: string[];
   };
+
+  /** What a write puts in a column by the word it had: `others` for each word not in `words`. */
+  type ByWord = { words: Record<string, string[]>; others: string[] };
 
   /**
    * What one call of an operation does, its own calls included. `locks` are the row locks where
@@ -865,7 +871,7 @@ class Walk {
 
   private upserts(step: Tables.Step, write: Write, set: Expression | undefined) {
     if (!set) return this.texts(step);
-    this.writes({ ...write, verb: "set" }, rowsIn(this.checker, this.names, set).flat());
+    this.updates(write, set);
   }
 
   /** The columns an insert may leave out, and that its table has a word for. */
@@ -880,14 +886,43 @@ class Walk {
     const [value] = calls.get("set") ?? [];
     const guards = where ? this.guards(where, write.table) : [];
 
-    const checks = [...guards, ...write.checks];
-    const rows = value ? rowsIn(this.checker, this.names, value) : [];
-    this.writes({ ...write, verb: "set", checks }, rows.flat());
+    if (value) this.updates({ ...write, checks: [...guards, ...write.checks] }, value);
   }
 
-  private writes(change: Write & Pick<Changes.Change, "verb">, columns: Rows.Column[]) {
-    for (const { column, to, written } of columns) {
-      this.changes.push({ ...change, column, to, written, through: [] });
+  private updates(write: Write, value: Expression) {
+    const rows = rowsIn(this.checker, this.names, value);
+    for (const row of rows) {
+      const columns = row.map((each) => {
+        const isOne = rows.length === 1 && each.sure && each.to.length === 1;
+        return { ...each, by: isOne ? undefined : this.pickedBy(write, each.column, value) };
+      });
+      this.writes({ ...write, verb: "set" }, columns);
+    }
+  }
+
+  /** `row.status === "a" ? "b" : "c"`: what a write puts in a column for each word it had. */
+  private pickedBy({ table, checks }: Write, column: string, value: Expression) {
+    if (column === unseen) return undefined;
+    const own = checks.filter((check) => check.column === column);
+    const asked = new Set(own.flatMap(({ pass }) => ("only" in pass ? pass.only : pass.but)));
+    const wordsBy = (word: string) => {
+      const names = this.names.supposing({ table, column, word, asked });
+      const all = rowsIn(this.checker, names, value).flat();
+      return [...new Set(all.flatMap((each) => (each.column === column ? each.to : [])))];
+    };
+
+    const others = wordsBy(otherWord);
+    const words: Changes.ByWord["words"] = {};
+    for (const word of asked) words[word] = wordsBy(word);
+    return { words, others };
+  }
+
+  private writes(
+    change: Write & Pick<Changes.Change, "verb">,
+    columns: Array<Rows.Column & Pick<Changes.Change, "by">>,
+  ) {
+    for (const { column, to, written, by } of columns) {
+      this.changes.push({ ...change, column, to, written, by, through: [] });
     }
   }
 
@@ -918,7 +953,8 @@ class Walk {
 
     const words = truth ? this.names.words(given) : sureWords(this.names.value(given));
     const pass = passed(words?.length ? words : [unseen], truth);
-    return [{ table, column, pass, after: [], isWhere: true }];
+    const isAsRead = readIn(this.names.value(given))?.column === column;
+    return [{ table, column, pass, after: [], isWhere: true, isAsRead }];
   }
 
   /** `pr.status` in a query: a column of this table, and not of another row by `alias(pr, …)`. */
@@ -926,8 +962,14 @@ class Walk {
     const node = bare(read);
     if (!isPropertyAccessExpression(node)) return undefined;
     const made = this.names.codeOf(node.expression);
-    if (isCallExpression(made) && made.expression.getText() === "alias") return undefined;
+    if (isCallExpression(made) && this.isAlias(made)) return undefined;
     return tableAt(this.checker, node.expression) === table ? node.name.text : undefined;
+  }
+
+  /** `alias(pr, "other")`, by any name that the app imports it with. */
+  private isAlias({ expression }: CallExpression) {
+    const name = isPropertyAccessExpression(expression) ? expression.name : expression;
+    return ownSymbol(this.checker, name)?.name === "alias";
   }
 
   /** What holds when a test passes, or when it does not. */

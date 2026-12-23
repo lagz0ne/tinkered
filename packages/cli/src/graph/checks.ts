@@ -5,7 +5,8 @@ export declare namespace Checks {
   /**
    * A check of a column that holds at some place of a run: the words that pass, and the tables the
    * run had locked when it read the value. With no `table`, the code does not say which one the
-   * row is of. `isWhere` is a check in the `where` of a write.
+   * row is of. `isWhere` is a check in the `where` of a write, and `isAsRead` one that asks for
+   * the word that the code read before.
    */
   type Check = {
     table?: string;
@@ -13,6 +14,7 @@ export declare namespace Checks {
     pass: Words.Pass;
     after: string[];
     isWhere: boolean;
+    isAsRead?: boolean;
   };
 
   /**
@@ -41,7 +43,8 @@ export function eitherWay(one: Checks.Check[], other: Checks.Check[]): Checks.Ch
     const match = other.find((each) => twin(check, each));
     if (!match) return [];
     const after = shared(check.after, match.after);
-    return [{ ...check, pass: eitherPass(check.pass, match.pass), after }];
+    const isAsRead = check.isAsRead && match.isAsRead;
+    return [{ ...check, pass: eitherPass(check.pass, match.pass), after, isAsRead }];
   });
 }
 

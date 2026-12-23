@@ -20,6 +20,7 @@ import {
   isNewExpression,
   isObjectLiteralExpression,
   isParameterDeclaration,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isTypeNode,
 } from "typescript-api/ast/is";
@@ -37,17 +38,20 @@ import {
   fnOf,
   holderOf,
   isClassOf,
+  isFixedName,
   isFn,
   isGiven,
   isThis,
   isWrapped,
+  makerOf,
   nameOfFn,
   otherName,
+  paramOf,
   sentAt,
   useOf,
 } from "./functions";
 import type { Functions } from "./functions";
-import { symbolOf } from "./names";
+import { bare, symbolOf } from "./names";
 import type { Remains } from "./remains";
 import { isCallback } from "./syntax";
 
@@ -62,14 +66,18 @@ const listing = new Set(
 /** A name that a value may come from. `isDeep`: the value may also be a part of what it holds. */
 type Origin = { name: TsSymbol; isDeep: boolean };
 
+type Call = CallExpression | NewExpression;
+
 /** Code that puts a value in a name. `isPart`: the name holds a list or an object that gets it. */
 type Given = { node: Node; isPart: boolean; isInside: boolean };
 
 /**
  * What the code of an app changes after it made it: `words.push("a")`, or `patch.status = "b"`.
  * A change through one name counts for each name the value came from, as in `const same = patch`,
- * or in a function that is given `patch`, however it is called. Only the field that changes is
- * lost. A `let` that only gets whole values, as in `next = "b"`, holds one of them.
+ * or in a function that is given `patch`, however it is called. A call of a function that the
+ * graph cannot tell, as in `rules[0](patch)`, may make each change that some function of the app
+ * makes of what it is given. Only the field that changes is lost. A `let` that only gets whole
+ * values, as in `next = "b"`, holds one of them.
  */
 export class Altered {
   private checker: Typed.Checker;
@@ -83,9 +91,15 @@ export class Altered {
   private lostOwn = new Map<TsSymbol, bigint>();
   private lostDeep = new Map<TsSymbol, bigint>();
   private given = new Map<TsSymbol, Given[]>();
+  private fields = new Map<string, TsSymbol>();
   /** Each place of a name in the code, by its text. */
   private uses = new Map<string, Identifier[]>();
   private usesOfFn = new Map<Node, readonly Node[]>();
+  /** The calls of each function of the app, and those of a function the graph cannot tell. */
+  private callsOf = new Map<Node, Node[]>();
+  private untold: Call[] = [];
+  /** The changes that such a function may make of what it is given. */
+  private byUntold = 0n;
 
   constructor(
     checker: Typed.Checker,
@@ -124,6 +138,8 @@ export class Altered {
   private changesIn(node: Node): Change[] {
     if (isTypeNode(node)) return [];
     if (isIdentifier(node)) put(this.uses, node.text, node);
+    if (isCallExpression(node) || isNewExpression(node)) this.noteCall(node);
+
     const found = changesAt(node);
     node.forEachChild((child) => {
       found.push(...this.changesIn(child));
@@ -152,15 +168,58 @@ export class Altered {
     for (const node of nodes) put(this.given, name, { node, ...how });
   }
 
-  /** Takes each change to the names that the value may come from, step by step. */
-  private follow(changes: readonly Change[]) {
-    const all = changes.flatMap(({ target, fields }) => {
-      const type = fields.length ? this.checker.getTypeAtLocation(target) : undefined;
-      const lost = type ? fields.map((field) => this.bitOf(field, type)) : [];
-      const bits = lost.reduce((one, other) => one | other, 0n);
-      return this.originsIn(target, false).map((origin) => ({ ...origin, bits }));
-    });
+  private noteCall(call: Call) {
+    const fn = this.ranBy(call.expression);
+    if (fn) put(this.callsOf, fn, call.expression);
+    else if (fn === undefined && call.arguments?.length) this.untold.push(call);
+  }
 
+  /**
+   * The function of the app that a call runs: `false` for one of a package, and `undefined` for
+   * one the graph cannot tell: an item of a list, a parameter, or what a call gives.
+   */
+  private ranBy(called: Expression): Functions.Fn | false | undefined {
+    const callee = bare(called);
+    if (isCallback(callee)) return callee;
+
+    const [symbol] = this.symbolAt(calledOn(callee).name);
+    const handle = symbol && (symbol.valueDeclaration ?? symbol.declarations[0]);
+    return handle && (isOfPackage(handle.path) ? false : this.heldFn(handle.resolve()));
+  }
+
+  /** The function that a declaration of the app holds, by its own code or by another name. */
+  private heldFn(declared: Node | undefined): Functions.Fn | false | undefined {
+    if (!declared) return undefined;
+    const fn = fnOf(declared) ?? makerOf(declared);
+    if (fn !== undefined || !isGiven(declared) || !isFixedName(declared)) return fn;
+    return declared.initializer && this.ranBy(declared.initializer);
+  }
+
+  /**
+   * Takes each change to the names that the value may come from. What a function may change of
+   * what it is given counts for each call of a function the graph cannot tell.
+   */
+  private follow(changes: readonly Change[]) {
+    this.spread(
+      changes.flatMap(({ target, fields }) => {
+        const type = fields.length ? this.checker.getTypeAtLocation(target) : undefined;
+        const lost = type ? fields.map((field) => this.bitOf(field, type)) : [];
+        const bits = lost.reduce((one, other) => one | other, 0n);
+        return this.originsIn(target, false).map((origin) => ({ ...origin, bits }));
+      }),
+    );
+
+    const sent = this.untold.flatMap(({ arguments: args = [] }) =>
+      args.flatMap((each) => this.originsIn(each, true)),
+    );
+    for (let done = 0n; this.byUntold & ~done;) {
+      const bits = this.byUntold & ~done;
+      done |= bits;
+      this.spread(sent.map((origin) => ({ ...origin, bits })));
+    }
+  }
+
+  private spread(all: Array<Origin & { bits: bigint }>) {
     for (const { name, isDeep, bits } of all) {
       const known = isDeep ? this.lostDeep : this.lostOwn;
       const before = known.get(name) ?? 0n;
@@ -168,8 +227,17 @@ export class Altered {
       if (!added) continue;
 
       known.set(name, before | added);
+      if (this.isGivenByUntold(name)) this.byUntold |= added;
       for (const origin of this.originsOf(name, isDeep)) all.push({ ...origin, bits: added });
     }
+  }
+
+  /** Whether a name is a parameter that a call the graph cannot follow may give a value. */
+  private isGivenByUntold(name: TsSymbol) {
+    const declared = this.declaredBy(name);
+    const fn = declared && paramOf(declared)?.parent;
+    if (!fn || !isFn(fn) || this.sent(fn)) return false;
+    return !isSentOn(fn) || this.ranBy(fn.parent.expression) !== false;
   }
 
   /** The bit of a changed field in an object of a type. */
@@ -179,8 +247,23 @@ export class Altered {
   }
 
   private symbolAt(node: Node | undefined): TsSymbol[] {
-    const symbol = node && isIdentifier(node) ? symbolOf(this.checker, node) : undefined;
-    return symbol ? [symbol] : [];
+    if (!node || !(isIdentifier(node) || isPrivateIdentifier(node))) return [];
+    const isPrivate = isPrivateIdentifier(node);
+    const symbol = isPrivate
+      ? this.checker.getSymbolAtLocation(node)
+      : symbolOf(this.checker, node);
+    return symbol ? [this.fieldOf(symbol)] : [];
+  }
+
+  /** The one symbol of a field: a class has another one for its own code than for the rest. */
+  private fieldOf(symbol: TsSymbol) {
+    const { flags, valueDeclaration: at } = symbol;
+    if (!at || !(flags & SymbolFlags.Property)) return symbol;
+
+    const place = `${at.path} ${at.index}`;
+    const first = this.fields.get(place) ?? symbol;
+    this.fields.set(place, first);
+    return first;
   }
 
   /** The names that the value of an expression may come from. */
@@ -200,11 +283,14 @@ export class Altered {
     return found;
   }
 
-  /** The object of a member, or the member of a module. A member of `this` is of both. */
+  /**
+   * The object of a member, or the member of a module. A member of `this`, and one that a function
+   * gives, is of both.
+   */
   private originsOfMember({ expression, name }: PropertyAccessExpression, isDeep: boolean) {
     const own = this.symbolAt(name).map((each) => ({ name: each, isDeep }));
     const on = this.originsIn(expression, true);
-    if (isThis(expression)) return [...own, ...on];
+    if (isThis(expression) || own.some((each) => this.fnAt(each.name))) return [...own, ...on];
     return on.some((each) => each.name.flags & SymbolFlags.Module) ? own : on;
   }
 
@@ -222,7 +308,7 @@ export class Altered {
   }
 
   private declaredBy({ valueDeclaration: handle }: TsSymbol) {
-    return handle && !handle.path.includes("/node_modules/") ? handle.resolve() : undefined;
+    return handle && !isOfPackage(handle.path) ? handle.resolve() : undefined;
   }
 
   private fnAt(name: TsSymbol) {
@@ -260,14 +346,16 @@ export class Altered {
 
   /** What the code gives a parameter: the list of `rows.map((row) => …)`, or a call's argument. */
   private sentTo(param: ParameterDeclaration): Functions.Source[] {
-    const { parent: fn } = param;
+    const { parent: fn, initializer } = param;
     if (!isFn(fn)) return [];
-    if (isCallExpression(fn.parent) || isNewExpression(fn.parent)) return besides(fn.parent, fn);
+    const own = initializer ? [{ node: initializer, isInside: false }] : [];
+    if (isSentOn(fn)) return [...own, ...besides(fn.parent, fn)];
 
     const at = fn.parameters.indexOf(param);
     const sent = this.sent(fn);
     if (sent) return at === 0 ? [] : sent.map((node) => ({ node, isInside: true }));
-    return this.usesOf(fn).flatMap((use) => sentAt(use, at, param.dotDotDotToken !== undefined));
+    const isRest = param.dotDotDotToken !== undefined;
+    return [...own, ...this.usesOf(fn).flatMap((use) => sentAt(use, at, isRest))];
   }
 
   /** The places that use a function, by its name or by another name that the code gives it. */
@@ -275,20 +363,21 @@ export class Altered {
     const known = this.usesOfFn.get(fn);
     if (known) return known;
 
-    const found: Node[] = [];
+    const found = new Set(this.callsOf.get(fn));
     const name = nameOfFn(fn);
     const names = new Map(name ? [[name.text, name]] : []);
     for (const [text, own] of names) {
       const places = (this.uses.get(text) ?? []).filter((each) => each !== own);
       for (const use of places.filter((each) => this.mayBe(each, fn)).map(useOf)) {
         const other = otherName(use);
-        if (!other) found.push(use);
+        if (!other) found.add(use);
         else if (!names.has(other.text)) names.set(other.text, other);
       }
     }
 
-    this.usesOfFn.set(fn, found);
-    return found;
+    const uses = [...found];
+    this.usesOfFn.set(fn, uses);
+    return uses;
   }
 
   /** Whether a name may be of this function: it is not when it is of some other one. */
@@ -308,6 +397,13 @@ function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
   if (known) known.push(item);
   else all.set(key, [item]);
 }
+
+/** Whether a function is written in a call, as one of its arguments. */
+const isSentOn = (fn: Functions.Fn): fn is Functions.Fn & { parent: Call } =>
+  (isCallExpression(fn.parent) || isNewExpression(fn.parent)) && fn.parent.expression !== fn;
+
+/** Whether a file is a package's: its types, or code the app installs. */
+const isOfPackage = (path: string) => /\/node_modules\/|\.d\.[cm]?ts$/.test(path);
 
 /** What a call is made on, and the name it calls: `rows` and `map`, or only `open`. */
 const calledOn = (called: Expression) =>

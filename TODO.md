@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **cli/tests-shared-modules** — found on `cli/graph-state-lines`. Twelve test files give each app one link to the package's `node_modules`, and then run `tinker check` on the app. Vite writes a short-lived `node_modules/.vite-temp/*.mjs` there. The linter skips a real `node_modules` folder, but it walks into a link. So a check can stop with `lint/unknown Failed to open file` when another test removes that file. 2 of 12 runs failed under load; `state-line.test.ts` has the fix.
+  Owner: none yet.
+  Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
+  Verify: six runs of each file at the same time, two rounds, all green.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -139,8 +144,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: the last check by a separate reader, then Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
-  Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown}.test.ts` with 403 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
+  Next: the planted-bug run, then Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
+  Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves}.test.ts` with 469 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").

@@ -130,15 +130,27 @@ Measured with a scratch reader:
      the value has no known word, by any name and
      in any file. A `let` that only gets whole
      values holds one of them.
-   - A row that may be missing (`row?.status`) can
-     be none of the words. So `!== "a"` with a
-     `return` is a guard. `=== "b"` with a
-     `return` is none: no row also gets past it.
+   - A call of a function that the graph cannot
+     tell, as in `rules[0](row)`, may make each
+     change that some function of the app makes of
+     what it is given.
+   - A value that may be missing is none of the
+     words: `!== "a"` with a `return` is a guard,
+     and `=== "b"` with a `return` is none.
    - A schema gives the row back only when each
      call in it changes no word.
    - A lock holds only after the code waits for
      it. A part of a transaction that fails gives
      its locks back.
+
+   **Two words before and two after:** the code
+   may pick one by the other, as in
+   `row.status === "a" ? "b" : "c"`. The graph
+   reads the write again for each word before, so
+   it prints `a>b` and `b>c`, and no `a>c`. With
+   only a `where` that lets both through, and no
+   lock, it prints all three: another call can
+   change the row between the read and the write.
 
 4. An item in the part is the **lowest
    operation** that makes this change whoever
@@ -211,7 +223,8 @@ few that can give a wrong word have a **mark**.
   comes out of a `Map`.
 - Work that starts in one place and is waited for
   in another: `const work = part.run()`, or an
-  update kept in a `const` and awaited later.
+  update kept in a `const` and awaited later. Its
+  locks are in no lock line.
 - A function that a list holds.
 
 This list is not complete. A form that is not
@@ -235,9 +248,10 @@ here can also read as `any`.
   function that a function returns.
 - A lock whose options the graph cannot read
   (`for("update", options)`) counts as no lock.
-- **Mark:** a row that a package changes, or that
-  code changes behind a cast to a type that does
-  not fit, still reads as the row.
+- **Mark:** a row that a package changes, that a
+  `refine` of a schema changes, or that code
+  changes behind a cast to a type that does not
+  fit, still reads as the row.
 - **Mark:** `db.transaction` beside the `tx`
   resource reads as the same transaction.
 - `null` is no word: a row with no status shows
@@ -256,6 +270,15 @@ here can also read as `any`.
 
 - **Mark:** two rows of one table in one operation
   read as one row.
+- **Mark:** a row that is missing counts as a row
+  that needs no change: `mine?.status === "b"`
+  with a `return` is a guard. That is wrong when
+  the write finds its row by other columns than
+  the read did.
+- **Mark:** when the code picks the word before and
+  the word after together, but not by the row
+  (`from[next]`, or a `next` that a caller sends),
+  the graph prints a line for each pair.
 - **Mark:** two changes of one row in one call. A
   check of `a`, then a
   write of `b`, then of `c` prints `a>b` and
@@ -305,8 +328,8 @@ Measured on 2026-12-23, on each app's main:
   approve and unapprove, and six lock lines
   change.
 
-- **Three reviews broke the first three
-  readers.** Each reviewer wrote small operations
+- **Four reviews broke the first four readers.**
+  Each reviewer wrote small operations
   to fool the reader:
   - The first, with 84, broke a reader that
     looked at each check alone.
@@ -321,12 +344,18 @@ Measured on 2026-12-23, on each app's main:
     list of changes and took all others as no
     change. The rule "what the graph has no rule
     for is unknown" came from that.
-- **Code forms**: 403 small operations, one per
+  - The fourth, with 344, broke one that lost a
+    change when it could not follow the function
+    that made it, and that joined each word before
+    with each word after. It found no false lock
+    line. The rules for `rules[0](row)` and for
+    two words before and after came from that.
+- **Code forms**: 469 small operations, one per
   way to write a check, a change, a write or a
   lock (`packages/cli/tests/state-*.test.ts`),
   and one with 262,144 ways through it.
 - **The apps**: the lines of the four apps stayed
-  the same through all four readers, but for one
+  the same through all five readers, but for one
   lock line of acountee `476fb18` that was false.
 - **Two calls in one**: in Hedl one operation
   claims a task and then ends it. The check of

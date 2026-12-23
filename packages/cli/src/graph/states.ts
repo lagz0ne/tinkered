@@ -14,7 +14,7 @@ const places = ["where", "locked", "check", "by"] as const;
 type Place = (typeof places)[number];
 
 /** One write of a status column by a call that starts at `entry`, as a line says it. */
-type Move = { from: string[]; to: string[]; place: Place };
+type Move = Pick<Changes.Change, "to" | "by"> & { from: string[]; place: Place };
 
 /** A line before the lines of one change join: its label, and one operation in one part. */
 type Item = { label: string; place: Place; op: string };
@@ -45,14 +45,19 @@ function passingAll(checks: Checks.Check[], words: ReadonlySet<string>) {
 }
 
 /**
- * The words the checks let through: `any` when nothing checks. Checks that let nothing through
- * are of two rows, or of two moments. The database holds the ones in the `where` of the write,
- * so those count then; with none, the word is unseen.
+ * The words the checks let through. Checks that let nothing through are of two rows, or of two
+ * moments. The database holds the ones in the `where` of the write, so those count then; with
+ * none, the word is unseen.
  */
 function fromOf(checks: Checks.Check[], words: ReadonlySet<string>) {
-  if (!checks.length) return ["any"];
   const from = [checks, checks.filter(isWhere)].map((each) => passingAll(each, words));
   return from.find(({ length }) => length > 0) ?? [unseen];
+}
+
+/** The words that a write puts over one word: the code may pick them by it. */
+function toFrom({ to, by }: Pick<Changes.Change, "to" | "by">, from: string) {
+  if (!by || from === "any" || from === unseen) return to;
+  return Object.hasOwn(by.words, from) ? (by.words[from] ?? []) : by.others;
 }
 
 /**
@@ -60,30 +65,45 @@ function fromOf(checks: Checks.Check[], words: ReadonlySet<string>) {
  * than all of them do. A `where` that lets more through than the code before it is not the guard.
  */
 function placeOf(change: Changes.Change, checks: Checks.Check[], words: ReadonlySet<string>) {
-  if (!checks.length) return "by";
   const movesOf = (some: Checks.Check[]) =>
     sorted(fromOf(some, words).filter((from) => change.to.some((to) => to !== from))).join();
 
   const all = movesOf(checks);
   const holds = (some: Checks.Check[]) => some.length > 0 && movesOf(some) === all;
   if (holds(checks.filter(isWhere))) return "where";
-  const locked = checks.filter((check) => check.isWhere || check.after.includes(change.table));
-  return holds(locked) ? "locked" : "check";
+  return holds(checks.filter((check) => isAfterLock(check, change))) ? "locked" : "check";
 }
+
+const isAfterLock = ({ isWhere: inWhere, after }: Checks.Check, { table }: Changes.Change) =>
+  inWhere || after.includes(table);
+
+/**
+ * Whether the row still has the word that the code read, when it picks the new one by it. With a
+ * `where` that lets more words through and no lock, another call may have changed it.
+ */
+const isStillRead = (change: Changes.Change, checks: Checks.Check[], place: Place) =>
+  place !== "where" ||
+  checks.some((check) => check.isAsRead || (!check.isWhere && isAfterLock(check, change)));
 
 function moveOf(change: Changes.Change, words: ReadonlySet<string>): Move {
   if (change.verb === "put") return { from: ["new"], to: change.to, place: "by" };
   if (change.verb === "text") return { from: [unseen], to: change.to, place: "by" };
   const checks = checksOn(change, words);
-  return { from: fromOf(checks, words), to: change.to, place: placeOf(change, checks, words) };
+  if (!checks.length) return { from: ["any"], to: change.to, place: "by" };
+
+  const place = placeOf(change, checks, words);
+  const by = isStillRead(change, checks, place) ? change.by : undefined;
+  return { from: fromOf(checks, words), to: change.to, by, place };
 }
 
 /**
  * Each change of a move, from one word to one other. A guard that lets only the word of the write
  * through is a check of some other thing: a payment that is `paid`, and not the row.
  */
-function changesOf({ from, to, place }: Move): Array<{ from: string; to: string }> {
-  const all = from.flatMap((each) => to.map((word) => ({ from: each, to: word })));
+function changesOf({ from, to, by, place }: Move): Array<{ from: string; to: string }> {
+  const all = from.flatMap((each) =>
+    toFrom({ to, by }, each).map((word) => ({ from: each, to: word })),
+  );
   const moved = all.filter((each) => each.from !== each.to || each.to === unseen);
   if (moved.length || place === "where") return moved;
   return to.map((word) => ({ from: unseen, to: word }));

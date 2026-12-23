@@ -25,14 +25,13 @@ import {
 
 import { isStringLiteralLike, memberName } from "@/typed";
 
-import { isThis } from "./functions";
 import { keyText } from "./units";
 import { anyField, fewerItems, moreItems } from "./words";
 
 /**
  * A change of a value after the code made it. The value of `target` gets something else in its
  * `fields`, or with none, the name `target` gets a new value: `whole`, when the code shows it.
- * `given` is what the code puts there. `own` is the field of `this` that gets it.
+ * `given` is what the code puts there. `own` is the name of the field that gets it.
  */
 export type Change = {
   target: Node;
@@ -73,7 +72,8 @@ const isCounted = (node: Node): node is PrefixUnaryExpression | PostfixUnaryExpr
 function changedBy({ expression, arguments: args }: CallExpression): Change[] {
   if (!isPropertyAccessExpression(expression)) return [];
   const { name, expression: on } = expression;
-  if (adding.has(name.text)) return [{ target: on, fields: [moreItems], given: args }];
+  const isAdding = adding.has(name.text) || (name.text === "set" && args.length === 2);
+  if (isAdding) return [{ target: on, fields: [moreItems], given: args }];
   if (moving.has(name.text)) return [{ target: on, fields: [fewerItems], given: [] }];
 
   const [target, ...given] = args;
@@ -101,7 +101,7 @@ function changeAt(place: Node, given: readonly Node[]): Change {
   if (isPropertyAccessExpression(place)) {
     const { expression: target, name } = place;
     const field = name.text === "length" ? moreItems : name.text;
-    return { target, fields: [field], given, own: isThis(target) ? name : undefined };
+    return { target, fields: [field], given, own: name };
   }
   if (!isElementAccessExpression(place)) return { target: place, fields: [], given };
   const { expression: target, argumentExpression: key } = place;

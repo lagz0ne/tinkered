@@ -1,10 +1,10 @@
 import type { CallExpression, Expression, Identifier, Node } from "typescript-api/ast";
 import {
   isCallExpression,
+  isGetAccessorDeclaration,
   isIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isShorthandPropertyAssignment,
   isTypeNode,
 } from "typescript-api/ast/is";
 import { SymbolFlags } from "typescript-api/sync";
@@ -12,6 +12,7 @@ import { SymbolFlags } from "typescript-api/sync";
 import { constOf } from "@/core-code";
 import type { Typed } from "@/typed";
 
+import { answersOf } from "./functions";
 import { symbolOf } from "./names";
 import { isCallback } from "./syntax";
 
@@ -23,7 +24,7 @@ const keeping = new Set(
   [
     "object strictObject looseObject record array tuple union discriminatedUnion intersection",
     "string number int bigint boolean date enum nativeEnum literal unknown any never custom",
-    "nullable nullish optional nonoptional readonly brand describe meta register lazy",
+    "nullable nullish optional nonoptional readonly brand describe meta register",
     "extend safeExtend merge pick omit partial required strict strip passthrough loose keyof",
     "refine superRefine check min max length nonempty regex includes startsWith endsWith",
     "email url uuid cuid cuid2 ulid nanoid iso datetime time positive negative nonnegative",
@@ -57,12 +58,15 @@ export class PlainSchemas {
   }
 
   private isKept(node: Node): boolean {
-    if (isCallback(node) || isTypeNode(node)) return true;
+    if (isCallback(node)) return !isGetAccessorDeclaration(node) || this.isAnswerPlain(node);
+    if (isTypeNode(node)) return true;
     if (isIdentifier(node)) return this.isNamed(node);
     if (isPropertyAccessExpression(node)) return this.isPlain(node.expression);
+    return isCallExpression(node) ? this.isCalled(node) : this.isMadeOfPlain(node);
+  }
+
+  private isMadeOfPlain(node: Node): boolean {
     if (isPropertyAssignment(node)) return this.isPlain(node.initializer);
-    if (isShorthandPropertyAssignment(node)) return this.isPlain(node.name);
-    if (isCallExpression(node)) return this.isCalled(node);
 
     let isPlain = true;
     node.forEachChild((child) => {
@@ -75,9 +79,16 @@ export class PlainSchemas {
   private isCalled({ expression, arguments: args }: CallExpression) {
     const name = nameOf(expression);
     if (name === "createSelectSchema") return args.length === 1;
+    if (name === "lazy") return args.every((each) => this.isAnswerPlain(each));
     return (
       keeping.has(name) && this.isPlain(expression) && args.every((each) => this.isPlain(each))
     );
+  }
+
+  /** Whether a function gives a plain schema: `z.lazy(() => row)`, or `get child() { … }`. */
+  private isAnswerPlain(node: Node) {
+    const answers = answersOf(node);
+    return answers.length > 0 && answers.every((each) => this.isPlain(each));
   }
 
   /** `z`, or a schema in a `const`. A package's own schema, or a parameter, may do anything. */

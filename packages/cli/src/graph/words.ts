@@ -40,6 +40,9 @@ export declare namespace Words {
   type Pass = { only: string[] } | { but: string[] };
 }
 
+/** A word that is none of those the code asks for: no app writes one with a space first. */
+export const otherWord = " other";
+
 /** A change of a field that the code does not name. */
 export const anyField = "*";
 

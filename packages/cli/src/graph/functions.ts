@@ -1,4 +1,4 @@
-import { SyntaxKind } from "typescript-api/ast";
+import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
   ConstructorDeclaration,
@@ -7,6 +7,7 @@ import type {
   Identifier,
   NewExpression,
   Node,
+  ParameterDeclaration,
   PropertyAssignment,
   PropertyDeclaration,
   VariableDeclaration,
@@ -14,6 +15,8 @@ import type {
 import {
   isArrowFunction,
   isAsExpression,
+  isBindingElement,
+  isBindingPattern,
   isBlock,
   isCallExpression,
   isClassDeclaration,
@@ -24,6 +27,7 @@ import {
   isImportSpecifier,
   isNewExpression,
   isNonNullExpression,
+  isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -32,6 +36,7 @@ import {
   isSatisfiesExpression,
   isSpreadElement,
   isVariableDeclaration,
+  isVariableDeclarationList,
 } from "typescript-api/ast/is";
 
 import { isCallback } from "./syntax";
@@ -62,6 +67,26 @@ export function fnOf(node: Node): Functions.Fn | undefined {
   const made = isGiven(node) ? node.initializer : undefined;
   return made && isCallback(made) ? made : undefined;
 }
+
+/**
+ * The function that `new` runs for a class: `false` when it has none. A class that extends some
+ * other one, with no `constructor` of its own, runs that one's.
+ */
+export function makerOf(node: Node): Functions.Fn | false | undefined {
+  if (!isClassDeclaration(node)) return undefined;
+  return node.members.find(isConstructorDeclaration) ?? (node.heritageClauses ? undefined : false);
+}
+
+/** The parameter that a name is, or that it is taken out of. */
+export function paramOf(node: Node): ParameterDeclaration | undefined {
+  if (isParameterDeclaration(node)) return node;
+  const isTaken = isBindingElement(node) || isBindingPattern(node);
+  return isTaken ? paramOf(node.parent) : undefined;
+}
+
+/** Whether a name keeps the value it is declared with: any but a `let` or a `var`. */
+export const isFixedName = ({ parent }: Node) =>
+  !isVariableDeclarationList(parent) || (parent.flags & NodeFlags.Const) !== 0;
 
 /** What a function gives back: the value of an arrow, or of each `return` in it. */
 export function answersOf(node: Node): Expression[] {

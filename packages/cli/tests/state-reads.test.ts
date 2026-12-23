@@ -371,6 +371,11 @@ const tests: Record<string, Form> = {
     go: `const up = alias($T, "up"); await tx.update($T).set({ status: "b" }).from(up).where(and(eq(up.id, $T.id), eq(up.status, "a")));`,
     lines: ["any>b by"],
   },
+  aliasOfModule: {
+    other: `export * as pg from "drizzle-orm/pg-core";`,
+    go: `const up = other.pg.alias($T, "up"); await tx.update($T).set({ status: "b" }).from(up).where(and(eq(up.id, $T.id), eq(up.status, "a")));`,
+    lines: ["any>b by"],
+  },
   sameAsRead: {
     go: `await tx.update($T).set({ status: "b" }).where(and(eq($T.id, 1), eq($T.status, row.status)));`,
     lines: ["?>b where"],

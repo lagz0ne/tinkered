@@ -115,6 +115,11 @@ export declare namespace Names {
    * it holds what that code has under it.
    */
   type Held = { value: Words.Value; from?: Expression; key?: string };
+  /**
+   * What the graph takes a column to hold, to see what the code picks by it. `asked` gets each
+   * word that the code compares it with.
+   */
+  type Supposed = { table: string; column: string; word: string; asked: Set<string> };
   /** Code that gives a name to a value: a parameter may have a value of its own for no value. */
   type Named = Pick<VariableDeclaration | ParameterDeclaration, "name" | "initializer">;
 }
@@ -135,11 +140,28 @@ export class Names {
   private altered: Names.App["altered"];
   private held = new Map<TsSymbol, Names.Held>();
   private results = new Map<Node, Words.Value>();
+  private supposed?: Names.Supposed;
 
   constructor(app: Names.App) {
     this.app = app;
     this.checker = app.checker;
     this.altered = app.altered;
+  }
+
+  /** The same names, where a column that a statement read has one word. */
+  supposing(supposed: Names.Supposed) {
+    const names = new Names(this.app);
+    names.held = new Map(this.held);
+    names.results = this.results;
+    names.supposed = supposed;
+    return names;
+  }
+
+  private supposedOf(value: Words.Value): Words.Value {
+    const { supposed } = this;
+    if (!supposed || !hasColumn(value, supposed)) return value;
+    if (value.kind === "either") return oneOf(value.items.map((each) => this.supposedOf(each)));
+    return { kind: "word", word: supposed.word };
   }
 
   /** What a statement or a call of an operation gave, by its last call. */
@@ -284,7 +306,7 @@ export class Names {
   }
 
   value(expression: Expression): Words.Value {
-    const value = this.whole(expression);
+    const value = this.supposedOf(this.whole(expression));
     return value.kind === "unseen" ? this.typed(bare(expression)) : value;
   }
 
@@ -304,19 +326,30 @@ export class Names {
   /**
    * The type of an expression. TypeScript narrows it by the code just before, and does not see
    * what a callback puts in a name. So a name that gets a later value has the type it was
-   * declared with, and an expression with such a name in it has none.
+   * declared with, as a copy of it has, and an expression with such a name in it has none.
    */
   typeOf(expression: Expression): Type | undefined {
     const node = bare(expression);
     if (!this.isMoved(node)) return this.checker.getTypeAtLocation(node);
+    const copied = this.copiedFrom(node);
+    if (copied) return this.typeOf(copied);
+
     const name = isPropertyAccessExpression(node) ? node.name : node;
     const symbol = this.checker.getSymbolAtLocation(name);
     return symbol && this.checker.getTypeOfSymbol(symbol);
   }
 
+  /** The name, or the member, that `const final = next` is a copy of. */
+  private copiedFrom(node: Node) {
+    const from = isIdentifier(node) ? this.heldBy(node)?.from : undefined;
+    const code = from && bare(from);
+    const isCopy = code && (isIdentifier(code) || isPropertyAccessExpression(code));
+    return isCopy && this.isMoved(code) ? code : undefined;
+  }
+
   /** Whether a name in an expression gets a later value, or one of the `fields` read from it. */
   private isMoved(node: Node, fields: PropertyAccessExpression[] = []): boolean {
-    if (node.kind === SyntaxKind.ThisKeyword) return true;
+    if (node.kind === SyntaxKind.ThisKeyword || this.copiedFrom(node)) return true;
     if (isIdentifier(node)) return this.isMovedIn(symbolOf(this.checker, node), fields);
     if (isPropertyAccessExpression(node)) return this.isMoved(node.expression, [...fields, node]);
 
@@ -396,7 +429,16 @@ export class Names {
     const on = this.on(node);
     if (isNumericLiteral(argumentExpression)) return fieldOf(on, argumentExpression.text);
     const key = this.value(argumentExpression);
-    return key.kind === "word" ? fieldOf(on, key.word) : oneOf([eachOf(on), undefinedValue]);
+    if (key.kind !== "word") return oneOf([eachOf(on), undefinedValue]);
+
+    if (on.kind === "record") this.asks(key.word, Object.keys(on.fields));
+    return fieldOf(on, key.word);
+  }
+
+  /** Notes the words that the code compares with the one a column is taken to hold. */
+  private asks(word: string, words: readonly string[]) {
+    if (word !== this.supposed?.word) return;
+    for (const each of words) this.supposed.asked.add(each);
   }
 
   /** `new Set(["a"])`: a test asks it as it asks the list. */
@@ -419,7 +461,7 @@ export class Names {
 
   /** `schema.parse(row)`: the row, when the schema changes no word. */
   private parsed(schema: Expression, given: Expression | undefined) {
-    return given && this.app.schemas.has(schema) ? parsedFrom(this.value(given)) : unseenValue;
+    return given && this.app.schemas.has(schema) ? parsedFrom(this.whole(given)) : unseenValue;
   }
 
   /** What a function of the language gives: a value, a copy of it, or a list of its fields. */
@@ -437,9 +479,19 @@ export class Names {
   /** A name's value: what the run holds in it, or its `const` in a module. */
   private named(name: Identifier): Words.Value {
     if (name.text === "undefined") return undefinedValue;
-    const held = this.heldBy(name);
-    if (held) return held.value;
-    return this.shownInModule(name) ?? unseenValue;
+    return (
+      this.pickedBySupposed(name) ??
+      this.heldBy(name)?.value ??
+      this.shownInModule(name) ??
+      unseenValue
+    );
+  }
+
+  /** What a name holds when a column has the word it is taken to have. */
+  private pickedBySupposed(name: Identifier) {
+    const symbol = this.supposed && symbolOf(this.checker, name);
+    const made = symbol && this.madeBy(name);
+    return made && this.leftOf(symbol, this.value(made));
   }
 
   /** What an element of a list adds to it: an item, or the items of a list. */
@@ -490,8 +542,11 @@ export class Names {
   private compared(node: BinaryExpression) {
     const asked = asksSame(node);
     const [left, right] = [this.value(node.left), this.value(node.right)];
-    const known = asked !== undefined && left.kind === "word" && right.kind === "word";
-    return known ? (left.word === right.word) === asked : undefined;
+    if (asked === undefined || left.kind !== "word" || right.kind !== "word") return undefined;
+
+    this.asks(left.word, [right.word]);
+    this.asks(right.word, [left.word]);
+    return (left.word === right.word) === asked;
   }
 }
 
@@ -517,6 +572,13 @@ function literalOf(node: Expression): Words.Value {
   if (node.kind === SyntaxKind.NullKeyword) return { kind: "nothing", word: "null" };
   const flag = node.kind === SyntaxKind.TrueKeyword;
   return flag || node.kind === SyntaxKind.FalseKeyword ? { kind: "flag", flag } : unseenValue;
+}
+
+/** Whether a value is what a statement read from a column, or may be, and the code left it so. */
+function hasColumn(value: Words.Value, place: Pick<Names.Supposed, "table" | "column">): boolean {
+  if (value.kind === "either") return value.items.some((each) => hasColumn(each, place));
+  if (value.kind !== "read" || value.column !== place.column) return false;
+  return !value.tables || value.tables.includes(place.table);
 }
 
 const keyOf = ({ propertyName, name }: BindingElement) => keyText(propertyName ?? name);

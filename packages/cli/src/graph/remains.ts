@@ -21,9 +21,10 @@ export const isChangeable = (type: Type): boolean =>
     ? type.getTypes().some(isChangeable)
     : isLoose(type) || (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) !== 0;
 
+const loose = TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter | TypeFlags.NonPrimitive;
+
 /** Whether a value of this type may have any other type too. */
-const isLoose = (type: Type) =>
-  (type.flags & (TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter)) !== 0;
+const isLoose = (type: Type) => (type.flags & loose) !== 0;
 
 const deepIn = (losses: readonly Remains.Loss[]) => losses.filter(({ isDeep }) => isDeep);
 
@@ -183,7 +184,8 @@ export class Remains {
 
 /**
  * An object type and its fields: `needed` are the names of those each object of it has. It is
- * `isOpen` when an object may have others too, and `isLoose` when it may have any type.
+ * `isOpen` when an object may have others too, and `isLoose` when it may have any type, as a
+ * `Record<Key, string>` of a parameter `Key` may.
  */
 type Shape = {
   type: Type;
@@ -194,8 +196,15 @@ type Shape = {
   isLoose: boolean;
 };
 
+/** Whether the keys of a mapped type depend on a type parameter, so that it has none by itself. */
+const isUnmapped = (type: Type) =>
+  type.isMappedType() && !type.getProperties().length && !type.getStringIndexType();
+
 function shapeOf(type: Type): Shape {
-  if (isLoose(type)) return { type, fields: new Map(), needed: [], isOpen: true, isLoose: true };
+  if (isLoose(type) || isUnmapped(type)) {
+    return { type, fields: new Map(), needed: [], isOpen: true, isLoose: true };
+  }
+
   const all = type.getProperties();
   const isNeeded = ({ flags }: TsSymbol) => (flags & SymbolFlags.Optional) === 0;
   return {
