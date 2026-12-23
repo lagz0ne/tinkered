@@ -364,42 +364,38 @@ Trap: `tsconfig.json` stays in Core's
 its sandbox with an API that TypeScript 7
 does not have, and stops.
 
-## Amended 2026-12-23: the cli keeps its tools' answers
+## Amended 2026-12-23: React stops at the first kill
 
-The cli's lanes were 27 of the 31 job hours
-of a night. Each test runs `tinker` on a
-small app, and `tinker` runs lint, types and
-the app's own tests. Of 233 s for a whole
-pass, about 190 s were in these tools. No
-mutant changes them.
+React's lane was the longest after the cli:
+63 min for 597 mutants, about 15 s for each
+killed one. Two causes, both measured:
 
-Precedent: Bazel's action cache. An action
-is a command, its env and its input files.
-The same action has the same answer.
+- A browser test waits for its page until the
+  test's limit, 8 s here. A broken mutant
+  fails many tests, one after another.
+- Vitest's `bail` stops the other files on
+  the first run only. Stryker keeps one
+  Vitest for all mutants, so each later
+  mutant ran every file after its first
+  failure. Vitest also runs the longest file
+  first.
 
-Proof, `src/marks.ts`, 155 mutants, cloud
-container, 4 workers:
+Precedent: PIT runs the quickest test first
+and stops at the first kill.
 
-- A whole pass: 40 s, before 233 s.
-- The lane: 4 min 2 s. The night's lane
-  took 63 min on CI.
-- No killed mutant survives now.
-- 27 timeouts of CI are now real kills.
-- 6 timeouts of CI now survive. The plain
-  suite, with no memo, passes with each of
-  the 6: they were false timeouts.
+Proof, all 549 mutants, cloud container:
 
-Decisions:
+- 5 min 55 s with 3 workers. The night's
+  lane took 63 min on CI with 2.
+- The same 75 mutants survive, compared by
+  text with the night's report.
 
-21. The cli's lanes set `TOOL_MEMO`, a
-    folder. `packages/cli/tests/tool-memo.ts`
-    keeps the answer of `vp lint`, `tsc`,
-    `tsrs` and an app's test command there,
-    by the content of the app, the command
-    and the env. A mutant that changes one
-    of them runs the tool.
-22. CI keeps the folder between runs. Its
-    key is the lockfile, our lint rules and
-    the packages that a test's app links. No
-    other key restores it.
-23. A normal test run has no memo.
+Decision:
+
+21. React's lane runs on
+    `scripts/first-kill`, a small wrapper
+    around Stryker's Vitest runner. It runs
+    one test file at a time, most kills per
+    ms first, and stops at the first kill. A
+    browser test's limit is 3 s and 3 times
+    its own time in the dry run.

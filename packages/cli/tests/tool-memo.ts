@@ -16,14 +16,14 @@ import { basename, dirname, join, relative, sep } from "node:path";
 
 /**
  * Keeps the answer of a tool by the content it reads, as Bazel's action cache does (ADR 0170
- * d21): `vp lint`, `tsc`, `tsrs`, and the app's own test command. Only the mutation lanes load
+ * d22): `vp lint`, `tsc`, `tsrs`, and the app's own test command. Only the mutation lanes load
  * it. Most of the cli's test time is in these tools, and no mutant changes them. A mutant that
  * changes the arguments, the env or a file asks something else, so the tool runs.
  */
 type Options = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
-  encoding?: string;
+  encoding?: BufferEncoding;
   maxBuffer?: number;
   shell?: boolean;
   timeout?: number;
@@ -43,11 +43,13 @@ type Answer = {
 /** One tool run: the app's folder, the folder the env names for its output, and its key. */
 type Action = { app: string; output?: string; before: Files; path: string };
 
-/** Lint and types only read; with a shell, it is the test command of `tinker.json`. */
-const known = (bin: string, args: readonly string[], { shell }: Options) =>
-  shell === true ||
-  ["tsc", "tsrs"].includes(basename(bin)) ||
-  (basename(bin) === "vp" && args[0] === "lint");
+/** Lint and types only read; with a shell, it is the test command of `tinker.json`. The memo keeps
+ * text, so a run that does not ask for text is not one of these. */
+const known = (bin: string, args: readonly string[], { shell, encoding }: Options) =>
+  encoding === "utf8" &&
+  (shell === true ||
+    ["tsc", "tsrs"].includes(basename(bin)) ||
+    (basename(bin) === "vp" && args[0] === "lint"));
 
 /** The folder right under the temp folder that holds this path. */
 function tempOf(path: string) {
@@ -162,11 +164,13 @@ export function toolMemo(store: string) {
   return (bin: string, ...rest: [readonly string[], Options] | [Options]) => {
     const [args, options] = rest.length === 2 ? rest : [[], rest[0]];
     const action = actionOf(store, bin, args, options);
-    const answer = action && replay(action);
+    if (action === undefined) return real(bin, args, options);
+
+    const answer = replay(action);
     if (answer) return answer;
 
     const done = real(bin, args, { ...options, encoding: "utf8" });
-    if (action && done.status !== null && !done.error) keep(action, done, done.status);
+    if (done.status !== null && !done.error) keep(action, done, done.status);
     return done;
   };
 }

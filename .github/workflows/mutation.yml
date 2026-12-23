@@ -340,7 +340,7 @@ jobs:
       BASE: reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
       # The cli's tests keep the answers of lint, tsc and an app's tests by
-      # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d21).
+      # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d22).
       TOOL_MEMO: ${{ matrix.dir == 'packages/cli' && format('{0}/.tool-memo', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
