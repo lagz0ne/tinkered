@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { build, resolveConfig } from "vite-plus";
 import type { UserConfig } from "vite-plus";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test, vi } from "vitest";
 
 import { pageGuard, tinker } from "@/vite";
 
@@ -110,15 +110,18 @@ test("a page that takes only types from a server file builds", async () => {
   expect(error).toBeUndefined();
 });
 
-/** Runs `ask` as a Vite command does: in the app's folder, not in a Vitest run. */
+/**
+ * Runs `ask` as a Vite command does: in the app's folder, not in a Vitest run. A worker has no
+ * folder of its own, so the test says which one it is.
+ */
 async function inApp<T>(app: string, env: Record<string, string>, ask: () => Promise<T> | T) {
-  const [cwd, before] = [process.cwd(), { ...process.env }];
-  process.chdir(app);
+  const before = { ...process.env };
+  const cwd = vi.spyOn(process, "cwd").mockReturnValue(app);
   process.env = { ...before, VITEST: "", ...env };
   try {
     return await ask();
   } finally {
-    process.chdir(cwd);
+    cwd.mockRestore();
     process.env = before;
   }
 }
