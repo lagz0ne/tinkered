@@ -108,16 +108,16 @@ test.each<[string, unknown, string | undefined]>([
 
 test("a swap changes the one exit of the one op it names", async () => {
   const value = { kind: "gone" };
-  const fault = { kind: "swap", op: "move", from: "moved", to: "gone", value } as const;
+  const fault = { kind: "swap", op: "move", from: "shifted", to: "gone", value } as const;
   const { operation, scope } = await faulty(fault);
   const to = (label: string) =>
     operation({ label, input: (raw) => ({ kind: String(raw) }), run: (_, { input }) => input });
   const [move, turn] = [to("move"), to("turn")];
   const root = scope();
 
-  expect(await root.run(move, { rawInput: "moved" })).toEqual({ kind: "gone" });
+  expect(await root.run(move, { rawInput: "shifted" })).toEqual({ kind: "gone" });
   expect(await root.run(move, { rawInput: "stuck" })).toEqual({ kind: "stuck" });
-  expect(await root.run(turn, { rawInput: "moved" })).toEqual({ kind: "moved" });
+  expect(await root.run(turn, { rawInput: "shifted" })).toEqual({ kind: "shifted" });
   await root.close();
 });
 
@@ -195,7 +195,7 @@ test("a fail stops the one call of the one op it names", async () => {
     payload: { op: "enter", callee: "ring" },
   });
   expect(await root.run(calls("enter", knock))).toBe("knock");
-  expect(await root.run(calls("leave", ring))).toBe("ring");
+  expect(await root.run(calls("quit", ring))).toBe("ring");
   expect(await root.run(ring)).toBe("ring");
   await root.close();
 });
