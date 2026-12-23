@@ -9,7 +9,21 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.53.0
+
+`tinker.graph` shows how a status changes, which
+tables a call locks, and what each served address
+runs. `tinker check` is faster.
+
+Upgrade:
+
+- Run `bunx tinker check --write` once. Read the
+  diff of `tinker.graph`, and commit it: the
+  format goes from 4 to 5.
+- Read each `state` line with `any` in it. It is a
+  change of a status that no check guards.
+
+Changes:
 
 - `serve` hands a handler Bun's own request when
   the body is up to 64 KiB and its
@@ -23,10 +37,8 @@ They move to one version together.
   `serve cmds/server.ts#issue.move
   runs{issue.move.do} onStart{…} onSuccess{…}
   onError{…} onFinish{…} retry{…}`.
-  Run `tinker check --write` once, read the
-  diff, and commit it. The new lines take time:
-  a full read of an app of 383 operations goes
-  from 3.0 to 3.7 s.
+  The new lines take time: a full read of an app
+  of 383 operations goes from 3.0 to 3.7 s.
 - `tinker check` runs the types, the lint and the
   graph at the same time (ADR 0190). In CI, before
   the tests, an app of 383 operations takes 7.1 s,

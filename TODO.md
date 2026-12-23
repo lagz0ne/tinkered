@@ -145,7 +145,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
   Owner: Claude (thread "Formally verify Core with tla-ts").
   Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
-  Next: Duke's go for main, with format 5. After that the lint is the longest part.
+  Next: the green `mutation` run on main, then Done. After that the lint is the longest part.
   Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 792 CLI tests.
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
