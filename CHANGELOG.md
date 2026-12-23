@@ -9,6 +9,34 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.52.0
+
+`tinker check` warns of an operation that is too
+complex, and of code that operations repeat.
+
+Upgrade:
+
+- No step is needed. A warning never fails the
+  check.
+
+Changes:
+
+- `tinker/complexity`: an operation with
+  complexity over 15 (`own{n}` in
+  `tinker.graph`).
+- `tinker/copy`: the same part in more than 2
+  operations (a `copy` line).
+- The text shows the 5 biggest of each, with a
+  fix. `--json` holds all of them.
+- `limits` in `tinker.json` sets the numbers:
+
+```json
+{ "limits": {
+  "complexity": { "max": 20 },
+  "copies": { "max": 3 }
+} }
+```
+
 ## 0.51.3
 
 An rpc call with a large answer is faster.

@@ -19,7 +19,7 @@ metadata:
     socket.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.51.3'
+  library_version: '0.52.0'
 requires:
   - core
   - operation

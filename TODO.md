@@ -274,6 +274,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/limits** — ADR 0223 (Duke, 2026-12-23). `tinker check` warns of complexity over 15 and of the same part in more than 2 operations. `limits` in `tinker.json` sets both. The check stays OK.
+  Proof: `limits.test.ts`, 13 tests; planted faults in the new lines, 97% caught. On copies of the apps' main: Hedl 112 warnings (105 and 7) and OK, omarchy-mail 1.
+
 - **site/server-draw** — ADR 0222. File routes, the server draws the first screen, and models of the shared sea and Play.
   The deploy script compares the live `/index.html`, and looks for drawn text on `/`.
   Proof: `ci`, `mutation` and `playground` green on 61476205. On the live site, in Chromium: `/`, `/guide/rpc`, `/live`, `/play` and `/bench` have drawn text and no error, Play builds, and both sea frames get data.

@@ -772,6 +772,48 @@ A write or a resource the graph marks `?` is not
 tested: it is not known. No rule, no finding: the
 check finds no copy by itself.
 
+## The limits
+
+The check warns of an operation that grows too
+big, and of a part that many operations repeat
+(ADR 0223). It reads both from the graph.
+
+```text
+warnings: 2 (they do not fail the check)
+src/cart/ops.ts:12 tinker/complexity
+  cart.fill has complexity 21, over 15
+  fix: move a part of the run to an operation
+  of its own
+src/cart/ops.ts:40 tinker/copy
+  3 operations have for(if(stock.save)), over 2:
+  cart.fill, order.place, order.retry
+  fix: move the shared part to one operation
+  that each of them calls
+tinker check: OK
+```
+
+- `tinker/complexity`: the op's `own{n}`. The
+  default limit is 15, SonarQube's bar for one
+  function.
+- `tinker/copy`: a copy line (see above). The
+  default limit is 2 operations. One operation
+  that has the part twice counts once.
+- A warning is no finding: the exit status and
+  `tinker check: OK` stay the same.
+- Each rule shows its 5 biggest. `--json` gives
+  every one, as `warnings`.
+- They print once the graph stage is clean.
+
+Set a number in `tinker.json`. One you do not
+name keeps its default:
+
+```json
+{ "limits": {
+  "complexity": { "max": 20 },
+  "copies": { "max": 3 }
+} }
+```
+
 ## A watch outside a unit
 
 The graph stage also finds each `watch` of a Core
@@ -1742,6 +1784,7 @@ Each exception carries its reason as text.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
 - `budgets`: see The start budget above.
+- `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types
   stage, lint (`tsrs-lint`) and the graph
