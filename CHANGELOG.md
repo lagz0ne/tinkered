@@ -11,6 +11,14 @@ They move to one version together.
 
 ## Unreleased
 
+- A server sends a served write before it tells
+  its own watchers. Two bugs are gone:
+  - a server watcher that threw stopped the
+    send, so no client heard of the write;
+  - a server watcher that wrote a plain cell
+    again, as one that trims a title, left each
+    client on the first value.
+    The throw still goes to the writer.
 - A keyed cell has `setMany(members)`: many
   members in one write, with one copy of the
   cell (ADR 0211). Use it where a loop of

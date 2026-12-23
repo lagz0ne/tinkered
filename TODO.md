@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. On a served keyed cell with no `load`, a watcher on the server that throws makes the write throw before the parts are marked, so no client hears of a member the cell already holds. `set` and `setMany` do it; sets in a `batch` do not.
-  Owner: none yet.
-  Next: a red test: `server.controller(cell).watch(() => { throw … })`, one `set`, and a client's part gets the member. Then in `remote-data.ts`, `root`: mark the parts and fill the copy also when `adopt` throws.
-  Verify: the test, red on main; the served keyed tests green; both caps as they are, or the exact size for Duke.
-
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -141,6 +136,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
 ## Review
+
+- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send: the server's cell had the value and no client heard of it. And when a watcher wrote a plain cell again, as one that trims a title, each client ended on the first value.
+  Owner: the lead of `core/set-many`.
+  Now: the write and its send are one `batch`, so the server's watchers hear it after it is sent. A throw still goes to the writer.
+  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main. The review found that a first form signaled the clients of a refused write; a test pins that it does not. With rpc Core is 29 B under its cap: the send operation no longer checks its own list, so `array` left `rpc-shape.ts`.
+  Next: the green `mutation` run on main, then Done.
 
 - **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
   Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
