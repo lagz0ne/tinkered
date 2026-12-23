@@ -60,11 +60,17 @@ export function boundTags(checker: Typed.Checker, files: readonly Exits.File[]) 
   });
 
   const made = nodes.flatMap((node) => {
-    if (!isVariableDeclaration(node) || !isIdentifier(node.name)) return [];
+    if (!isVariableDeclaration(node) && !isPropertyAssignment(node)) return [];
+    if (!isIdentifier(node.name)) return [];
     const call = node.initializer;
     return call && isCallExpression(call) && coreName(call) === "tag" ? [node.name.text] : [];
   });
   const names = new Set(made);
+  for (const node of nodes) {
+    const isRenamed = isImportSpecifier(node) || isExportSpecifier(node);
+    const first = isRenamed ? node.propertyName : undefined;
+    if (isRenamed && first && names.has(first.text)) names.add(node.name.text);
+  }
   const uses = nodes.filter((node) => isIdentifier(node) && names.has(node.text));
   return new Set(
     uses.flatMap((node) => {

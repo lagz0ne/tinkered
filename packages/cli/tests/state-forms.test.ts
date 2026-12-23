@@ -14,9 +14,10 @@ const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url
  * One way to write a change of a status, and the lines it must give. The code runs in the
  * operation `<name>.go`, with a `row` of the table `<name>`, whose status is `a`, `b` or `c`.
  * `to("b")` is the update to `b`, and `find()` a read of the row. `part` is the code of a second
- * operation, `<name>.part`, that `go` can call, and `deep` of a third one that `part` can call. A line with no name is for `<name>.go`.
+ * operation, `<name>.part`, that `go` can call, and `deep` of a third one that `part` can call.
+ * `beside` is a plain function next to them. A line with no name is for `<name>.go`.
  */
-type Form = { go: string; part?: string; deep?: string; lines: string[] };
+type Form = { go: string; part?: string; deep?: string; beside?: string; lines: string[] };
 
 const conditions: Record<string, Form> = {
   and: { go: `if (row.status === "a" && input.id > 0) await to("b");`, lines: ["a>b check"] },
@@ -575,6 +576,20 @@ const writes: Record<string, Form> = {
     go: "await tx.execute(sql`insert into ${insertText} (id, status) values (1, 'b')`); await to(\"b\");",
     lines: ["any>b by", "new>? by"],
   },
+  insertOrUpdate: {
+    go: "await tx.execute(sql`insert into ${insertOrUpdate} (id, status) values (1, 'b') on conflict (id) do update set status = 'b'`); await to(\"b\");",
+    lines: ["?>? by", "any>b by", "new>? by"],
+  },
+  inFunction: {
+    beside: `const mark = (tx: Tx) => tx.update(inFunction).set({ status: "b" });`,
+    go: `await mark(tx); await to("b");`,
+    lines: ["?>? by", "any>b by"],
+  },
+  insertInFunction: {
+    beside: `const add = (tx: Tx) => tx.insert(insertInFunction).values({ id: 3 });`,
+    go: `await add(tx); await to("b");`,
+    lines: ["any>b by", "new>? by"],
+  },
   insertSelect: {
     go: `await tx.insert(insertSelect).select(tx.select().from(insertSelect)); await to("b");`,
     lines: ["any>b by", "new>? by"],
@@ -779,10 +794,11 @@ const again: Record<string, Form> = {
  * The operations of a form, with `to(…)` and `find()` written out for its table. `go` also
  * inserts `a` and `c`, so the column has three words.
  */
-const opsOf = ([name, { deep, part, go }]: [string, Form]) =>
+const opsOf = ([name, { beside, deep, part, go }]: [string, Form]) =>
   [
     `{`,
     `  const { ${name} } = table;`,
+    `  ${beside ?? ""}`,
     `  const read = operation({`,
     `    label: "${name}.read",`,
     `    input,`,
@@ -837,7 +853,7 @@ const settings = {
     `import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";`,
     ``,
     `type Db = PgAsyncDatabase<PgQueryResultHKT>;`,
-    `type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
+    `export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
     `declare const opened: { db: Db; tx: Tx };`,
     `export const db = resource({ label: "db", factory: () => opened.db });`,
     `export const tx = resource({ label: "tx", factory: () => opened.tx });`,
@@ -852,6 +868,7 @@ const head = [
   ``,
   `import * as table from "./schema";`,
   `import { db, tx } from "./store";`,
+  `import type { Tx } from "./store";`,
   ``,
   `const word = z.enum(["a", "b", "c"]);`,
   `const found = z.object({ id: z.number(), status: z.string() });`,

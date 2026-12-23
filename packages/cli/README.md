@@ -535,12 +535,19 @@ words:
 - A tool from the second parameter: `clock`,
   `raise`, `log`, `signal`, `random`.
 - `Date.now`, `Math.random`: the language's own.
+- `sql.now`, `sql.random`: SQL that reads the
+  clock (`unixepoch()`) or makes a random value.
 - `page`, `bun`, `node`: something of the host,
-  such as `fetch` or a file.
-- A package's name: `postal-mime`.
+  such as `fetch` or a file. Bun's database is
+  `bun:sqlite`: `tables` says what it does.
+- A package's name: `postal-mime`. The graph
+  does not read its code, so it may write.
 - `given`: a function handed in, by the input or
-  a tag.
-- `state`: a `let` at the top of a module.
+  a tag, or one picked at run time
+  (`table[input]()`).
+- `state`: a value outside the `run` that keeps
+  what a call left: a `let`, a `const` map or
+  list made empty, or one the app's code changes.
 - `?`: a `run` the graph cannot read.
 
 The app's own plain functions are read in place:
@@ -554,17 +561,22 @@ statement: `read`, `put` (an insert), `set` (an
 update, one per column) and `drop` (a delete).
 
 ```text
-store.message.flag needs{bun}
+store.message.flag needs{bun:sqlite}
   tables{read:messages,set:folders.unread,
   set:messages.unread}
 ```
 
 - The SQL text is read where it goes to
-  `bun:sqlite`: a string, or a template whose
-  holes are `const` strings. A choice of two
-  texts gives both.
-- Text the code does not have gives `read:?`:
-  read it as "any table, any write".
+  `bun:sqlite`, to Bun's SQL client, or into
+  drizzle's `sql`: a string, or a template whose
+  holes are `const` strings or tables. A choice
+  of two texts gives both.
+- Each statement of a text counts, one after
+  `with` too. `public.teams` is `teams`.
+- An app function the `run` calls counts as its
+  own code: what it writes is in `tables`.
+- Text the code does not have gives `read:?` and
+  `put:?`: read it as "any table, any write".
 - A drizzle call names the table its `const` is
   made with: `sqliteTable("task", …)`.
 - Another database gives its package in `needs`,
@@ -661,9 +673,11 @@ It shows only work worth doing once: the
 operation, or one it calls, reads a table or runs
 a package. And only work that gives the same
 answer for the same input until a table is
-written: it writes nothing and needs no clock, no
-host and no state. The line does not say that the
-inputs are the same. Look at the callers.
+written: the graph sees no write, and it needs no
+clock, no host and no state. A package it runs
+may still write: `needs` names the package. The
+line does not say that the inputs are the same.
+Look at the callers.
 
 ### State lines
 
@@ -692,15 +706,16 @@ state pr.status#new>draft by{approvals.create}
 - The part says where the guard is:
   - `where`: in the `where` of the write. The
     database holds it.
-  - `locked`: in the code, after a row lock on
-    that table.
-  - `check`: in the code, with no lock before it.
-    Safe with one writer (SQLite). With Postgres,
-    two calls at once can both pass it.
+  - `locked`: in the code, on a row that was read
+    after a row lock on that table.
+  - `check`: in the code, with no lock before the
+    read. Safe with one writer (SQLite). With
+    Postgres, two calls at once can both pass it.
   - `by`: no guard.
 - The operation is the lowest one that holds the
-  guard. For a change with no guard it is each
-  operation where a call can start.
+  guard, or that inserts. For an update with no
+  guard it is each operation where a call can
+  start.
 - A check counts only where it must hold: not in
   a `try`, not in a branch that may not run, and
   not a word that the caller sent.
@@ -708,7 +723,8 @@ state pr.status#new>draft by{approvals.create}
   `tinker check` fails until you read the diff.
 - `?` is a word the graph cannot read. An update
   by SQL text gives `#?>?`, also in drizzle's
-  `sql` tag.
+  `sql` tag, and so does one in a plain function
+  that the `run` calls.
 
 ### Lock lines
 
@@ -723,6 +739,8 @@ lock users>teams by{admin.deleteTeam}
 - A row lock is a `.for("update")`, an update or
   a delete on a Postgres transaction. It holds
   until the transaction ends.
+- Each way through the code gives an order of its
+  own: an `if` with two sides gives two.
 - Two lines with two tables in opposite order can
   deadlock when two calls run at once, unless an
   earlier table of both lines makes one wait.
@@ -1966,6 +1984,11 @@ Each exception carries its reason as text.
   Default: `src/**`.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
+- `graph.pure`: the packages whose calls only
+  make a value, each with a reason:
+  `{ "postal-mime": "It reads mail text." }`.
+  `tinker.linked.ts` keeps an answer that ran a
+  package only when it is named here.
 - `budgets`: see The start budget above.
 - `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types

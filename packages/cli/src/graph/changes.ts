@@ -1,4 +1,3 @@
-import { SyntaxKind } from "typescript-api/ast";
 import type {
   ArrowFunction,
   BinaryExpression,
@@ -8,15 +7,10 @@ import type {
   Expression,
   ForOfStatement,
   FunctionDeclaration,
-  FunctionExpression,
-  GetAccessorDeclaration,
   Identifier,
   IfStatement,
-  MethodDeclaration,
   Node,
-  PrefixUnaryExpression,
   ReturnStatement,
-  SetAccessorDeclaration,
   SourceFile,
   Statement,
   SwitchStatement,
@@ -26,8 +20,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
-  isAwaitExpression,
   isBinaryExpression,
   isBlock,
   isBreakStatement,
@@ -35,33 +27,19 @@ import {
   isCaseClause,
   isConditionalExpression,
   isContinueStatement,
-  isDoStatement,
   isExpressionStatement,
-  isForInStatement,
   isForOfStatement,
-  isForStatement,
   isFunctionDeclaration,
-  isFunctionExpression,
-  isGetAccessorDeclaration,
   isIdentifier,
   isIfStatement,
-  isLabeledStatement,
-  isMethodDeclaration,
-  isNonNullExpression,
-  isParenthesizedExpression,
-  isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isReturnStatement,
-  isSatisfiesExpression,
-  isSetAccessorDeclaration,
   isSwitchStatement,
-  isTaggedTemplateExpression,
   isThrowStatement,
   isTryStatement,
   isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
-  isWhileStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
@@ -79,6 +57,25 @@ import { eitherAt, nextAt, noLock, nowhere } from "./locks";
 import type { Locks } from "./locks";
 import { Names, asksSame, bare } from "./names";
 import { functionOf } from "./reader";
+import {
+  isNothing,
+  isBranching,
+  isRepeating,
+  isCallback,
+  isNot,
+  ands,
+  ors,
+  fallbacks,
+  isOneOf,
+  isShort,
+  isSettled,
+  isWaitedFor,
+  chainOf,
+  startOf,
+  statementOf,
+  isUpsertText,
+} from "./syntax";
+import type { Syntax } from "./syntax";
 import { tableAt } from "./tables";
 import type { Tables } from "./tables";
 import { eachOf, fieldOf, givenValue, shared, sureWords, unseenValue, wordsIn } from "./words";
@@ -115,11 +112,15 @@ export declare namespace Changes {
     answers: Checks.Answers;
   };
 
-  /** An operation the walk reads: its code, its calls of others, and its statements. */
+  /**
+   * An operation the walk reads: its code, its calls of others, and its statements. `beside` are
+   * the statements of the plain functions it calls: the walk does not follow those.
+   */
   type Script = {
     operation: Exits.Operation;
     sites: Weight.Sites;
     steps: ReadonlyMap<Node, Tables.Step[]>;
+    beside: readonly Tables.Step[];
   };
 
   /**
@@ -137,114 +138,9 @@ const comparisons = new Map([
   ["notInArray", false],
 ]);
 
-/** `null`, or `undefined`. */
-const isNothing = (node: Expression) =>
-  node.kind === SyntaxKind.NullKeyword || (isIdentifier(node) && node.text === "undefined");
-
-/** A statement whose code runs only sometimes, or that ends the code after it. */
-const isBranching = (node: Node): node is Statement =>
-  isIfStatement(node) ||
-  isBlock(node) ||
-  isReturnStatement(node) ||
-  isSwitchStatement(node) ||
-  isTryStatement(node) ||
-  isForOfStatement(node);
-
-/** Code that runs any number of times. A `break` can also leave a block with a label early. */
-const isRepeating = (node: Node) =>
-  isWhileStatement(node) ||
-  isDoStatement(node) ||
-  isForStatement(node) ||
-  isForInStatement(node) ||
-  isLabeledStatement(node);
-
-type Callback =
-  | ArrowFunction
-  | FunctionExpression
-  | FunctionDeclaration
-  | MethodDeclaration
-  | GetAccessorDeclaration
-  | SetAccessorDeclaration;
-
-/** A function in the code of a run: nothing says that it runs, or how many times. */
-const isCallback = (node: Node): node is Callback =>
-  isArrowFunction(node) ||
-  isFunctionExpression(node) ||
-  isMethodDeclaration(node) ||
-  isGetAccessorDeclaration(node) ||
-  isSetAccessorDeclaration(node);
-
-/** `!test`. */
-const isNot = (node: Expression): node is PrefixUnaryExpression =>
-  isPrefixUnaryExpression(node) && node.operator === SyntaxKind.ExclamationToken;
-
-const ands = [SyntaxKind.AmpersandAmpersandToken, SyntaxKind.AmpersandAmpersandEqualsToken];
-const ors = [SyntaxKind.BarBarToken, SyntaxKind.BarBarEqualsToken];
-const fallbacks = [SyntaxKind.QuestionQuestionToken, SyntaxKind.QuestionQuestionEqualsToken];
-
-const isOneOf = (node: Node, operators: SyntaxKind[]): node is BinaryExpression =>
-  isBinaryExpression(node) && operators.includes(node.operatorToken.kind);
-
-/** `left && right`, `left || right`, `left ?? right`, and their `&&=` kind: right may not run. */
-const isShort = (node: Node): node is BinaryExpression =>
-  isOneOf(node, [...ands, ...ors, ...fallbacks]);
-
-/** `op.settle(…)`: it answers also when the operation fails, so its checks need not hold. */
-const isSettled = ({ expression }: CallExpression) =>
-  isPropertyAccessExpression(expression) && expression.name.text === "settle";
-
-/** An expression whose value is that of a part of it. */
-const isAround = (node: Node) =>
-  isParenthesizedExpression(node) ||
-  isAsExpression(node) ||
-  isSatisfiesExpression(node) ||
-  isNonNullExpression(node) ||
-  isConditionalExpression(node) ||
-  isShort(node);
-
-/** Whether the run waits for a promise where it is made, or hands it on to its caller. */
-function isWaitedFor(node: Node): boolean {
-  const { parent } = node;
-  if (isAround(parent)) return isWaitedFor(parent);
-  const isResult = isArrowFunction(parent) && parent.body === node;
-  return isResult || isAwaitExpression(parent) || isReturnStatement(parent);
-}
-
 const nothing: Changes.Outcome = { changes: [], locks: noLock, begun: [], answers: new Map() };
 
 type Write = Pick<Changes.Change, "table" | "at" | "checks">;
-
-/**
- * The calls after a call in its chain, by method: `update(t)` gives `set` and `where`. `end` is
- * the last one of them.
- */
-type Chain = { calls: Map<string, readonly Expression[]>; end: Node };
-
-/** Where the statement of an SQL text is given: ``tx.execute(sql`…`)`` for its tag. */
-const statementOf = (at: Node) => {
-  const isRaw =
-    isCallExpression(at) &&
-    isPropertyAccessExpression(at.expression) &&
-    at.expression.name.text === "raw";
-  return isRaw || isTaggedTemplateExpression(at) ? at.parent : at;
-};
-
-function chainOf(at: Node): Chain {
-  const calls: Chain["calls"] = new Map();
-  let end = statementOf(at);
-  while (isPropertyAccessExpression(end.parent) && isCallExpression(end.parent.parent)) {
-    calls.set(end.parent.name.text, end.parent.parent.arguments);
-    end = end.parent.parent;
-  }
-  return { calls, end };
-}
-
-/** The value a chain starts from: `tx` in `tx.select(…).from(t)`. */
-function startOf(call: Node): Expression | undefined {
-  if (!isCallExpression(call) || !isPropertyAccessExpression(call.expression)) return undefined;
-  const on = call.expression.expression;
-  return isCallExpression(on) ? startOf(on) : on;
-}
 
 /**
  * Reads the calls of an app's operations as one transaction each: which words each write puts in
@@ -322,6 +218,11 @@ class Walk {
     const body = functionOf(this.script.operation.run)?.body;
     if (!body) return nothing;
     this.body(body, []);
+    for (const step of this.script.beside) {
+      if (step.verb === "set") this.texts(step);
+      if (step.verb === "put") this.unread(step, "put");
+    }
+
     const { changes, begun, answers } = this;
     return { changes, locks: eitherAt(this.locks, this.returns), begun, answers };
   }
@@ -552,7 +453,7 @@ class Walk {
    * A callback runs with what holds where it is written. Its first parameter is an item of the
    * list it is given to, as in `rows.map((row) => …)`; the graph follows no other one.
    */
-  private callback(fn: Callback, facts: Checks.Fact[]) {
+  private callback(fn: Syntax.Callback, facts: Checks.Fact[]) {
     const { body, parameters, parent } = fn;
     if (!body) return;
     const list = isCallExpression(parent) && isPropertyAccessExpression(parent.expression);
@@ -649,12 +550,13 @@ class Walk {
 
     const write = { table, at, checks: checksOf(facts) };
     if (verb === "put") this.puts(write, calls);
+    if (verb === "put" && isUpsertText(at)) this.texts(step);
     if (verb === "set" && calls.has("set")) this.sets(write, calls);
     else if (verb === "set") this.texts(step);
   }
 
   /** The row lock of a statement: of an update, a delete, or a `select … for update`. */
-  private locksRow({ verb, table, at }: Tables.Step, { calls, end }: Chain) {
+  private locksRow({ verb, table, at }: Tables.Step, { calls, end }: Syntax.Chain) {
     const clause = calls.get("for");
     const isLock = verb === "read" ? this.isOfTable(clause, table) : verb !== "put";
     if (!isLock || !this.inTransaction(at)) return;
@@ -681,14 +583,18 @@ class Walk {
   }
 
   /** An update the graph reads no word of: by SQL text, or with a `set` in some other place. */
-  private texts({ table, columns, at }: Tables.Step) {
-    for (const column of columns.length ? columns : [unseen]) {
-      const change = { table, column, at, to: [unseen], written: false, checks: [], through: [] };
-      this.changes.push({ ...change, verb: "text" });
+  private texts(step: Tables.Step) {
+    for (const column of step.columns.length ? step.columns : [unseen]) {
+      this.unread(step, "text", column);
     }
   }
 
-  private puts(write: Write, calls: Chain["calls"]) {
+  private unread({ table, at }: Tables.Step, verb: Changes.Change["verb"], column = unseen) {
+    const change = { table, column, at, to: [unseen], written: false, checks: [], through: [] };
+    this.changes.push({ ...change, verb });
+  }
+
+  private puts(write: Write, calls: Syntax.Chain["calls"]) {
     const [value] = calls.get("values") ?? [];
     const rows = value ? rowsIn(this.checker, this.names, value) : [[anyColumn]];
     for (const row of rows) {
@@ -708,7 +614,7 @@ class Walk {
     return own.filter(({ column }) => !row.some((each) => each.column === column && each.sure));
   }
 
-  private sets(write: Write, calls: Chain["calls"]) {
+  private sets(write: Write, calls: Syntax.Chain["calls"]) {
     const [where] = calls.get("where") ?? [];
     const [value] = calls.get("set") ?? [];
     const guards = where ? this.guards(where, write.table) : [];

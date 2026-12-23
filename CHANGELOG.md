@@ -11,24 +11,6 @@ They move to one version together.
 
 ## Unreleased
 
-- A keyed cell has `setMany(members)`: many
-  members in one write, with one copy of the
-  cell (ADR 0211). Use it where a loop of
-  `set` in a `batch` writes rows that arrive
-  together:
-
-  ```ts
-  items.setMany(page);
-  ```
-
-  4,000 rows on Node: about 1,300 ms with the
-  loop, about 3 ms with `setMany`. 100 rows:
-  about 1 ms and 0.06 ms.
-  `set` stays the way to write one member.
-  `tinker.graph` shows it as
-  `writes{<cell>.setMany}`: run
-  `bunx tinker check --write` after the change.
-
 - `serve` hands a handler Bun's own request when
   the body is up to 64 KiB and its
   `Content-Length` is within each handler's
@@ -87,7 +69,37 @@ They move to one version together.
     that only reads keeps its answer until a
     table it reads is written. Only for a
     database that one process writes.
+  - An answer that ran a package is kept only
+    when `graph.pure` in `tinker.json` names the
+    package with a reason: a package may send or
+    write, and the graph does not read it.
   - An app without the file runs as before.
+- A server sends a served write before it tells
+  its own watchers. Two bugs are gone:
+  - a server watcher that threw stopped the
+    send, so no client heard of the write;
+  - a server watcher that wrote a plain cell
+    again, as one that trims a title, left each
+    client on the first value.
+    The throw still goes to the writer.
+- A keyed cell has `setMany(members)`: many
+  members in one write, with one copy of the
+  cell (ADR 0211). Use it where a loop of
+  `set` in a `batch` writes rows that arrive
+  together:
+
+  ```ts
+  items.setMany(page);
+  ```
+
+  4,000 rows on Node: about 1,300 ms with the
+  loop, about 3 ms with `setMany`. 100 rows:
+  about 1 ms and 0.06 ms.
+  `set` stays the way to write one member.
+  `tinker.graph` shows it as
+  `writes{<cell>.setMany}`: run
+  `bunx tinker check --write` after the change.
+
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

@@ -51,7 +51,11 @@ function ownWritesOf(facts: readonly string[], { triggers, parents }: Schema.Own
 /** The tables an operation writes, and in a transaction those of what it calls. */
 function writesOf(line: Graph.Line, byLabel: ReadonlyMap<string, Graph.Line>, schema: Schema.Own) {
   const reached = hasTransaction(line) ? [...reachOf(byLabel, line.label)] : [line.label];
-  const facts = reached.flatMap((label) => byLabel.get(label)?.tables ?? []);
+  const facts = reached.flatMap((label) => {
+    const { tables = [], keyed } = byLabel.get(label) ?? {};
+    // A drizzle key is not the column's name in SQL text: such a set counts for the whole table.
+    return keyed ? tables.map((fact) => fact.replace(/^(set:[^.]+)\..*/, "$1")) : tables;
+  });
   const writes = facts.filter(isWrite);
   return uniq([...writes.map(targetOf), ...ownWritesOf(writes, schema)]);
 }
@@ -62,6 +66,15 @@ const mayRead = (sql: string | undefined, column: string) =>
   sql.replaceAll(/count\(\s*\*\s*\)/gi, "").includes("*") ||
   /\bnatural\b/i.test(sql) ||
   new RegExp(`\\b${column}\\b`, "i").test(sql);
+
+/** What a kept answer may need: a wait, a way out, a log line, and databases `tables{}` tells of. */
+const known = new Set(["await", "bun:sql", "bun:sqlite", "drizzle-orm", "log", "raise"]);
+
+/** The packages an operation reaches that the app has not named as pure: they may write. */
+const unnamedIn = (below: readonly (Graph.Line | undefined)[], pure: ReadonlySet<string>) =>
+  uniq(below.flatMap((each) => each?.needs ?? [])).filter(
+    (need) => !known.has(need) && !pure.has(need),
+  );
 
 /** The addresses with nothing around their run. */
 const plainRoutes = (serves: readonly Graph.Row[]) =>
@@ -76,7 +89,8 @@ const plainRoutes = (serves: readonly Graph.Row[]) =>
  * capsule, and every writer of those tables is in the file: a writer that is not exported, or a
  * write outside an operation, keeps each read of its table out.
  */
-export function listsOf({ ops, capsules, serves, twice, strays, schema }: Graph.Of): Lists {
+export function listsOf(graph: Graph.Of): Lists {
+  const { ops, capsules, serves, twice, strays, schema, pure } = graph;
   const byLabel = new Map(ops.map((line) => [line.label, line]));
   const stores = new Set(capsules.map(({ label }) => label.slice("capsule ".length)));
   const writers = ops
@@ -92,6 +106,7 @@ export function listsOf({ ops, capsules, serves, twice, strays, schema }: Graph.
     each.includes("."),
   );
   const again = new Set(twice.map(({ label }) => label.split(" ")[2]));
+  const packages = new Map<string, string[]>();
   const reads = ops.flatMap((line): Entry[] => {
     const below = [...reachOf(byLabel, line.label)].map((label) => byLabel.get(label));
     const isKept = below.every(
@@ -109,9 +124,12 @@ export function listsOf({ ops, capsules, serves, twice, strays, schema }: Graph.
         (each) => each?.tables.some((fact) => tableOf(fact) === table) && mayRead(each.sql, column),
       );
     });
-    return isKept && (tables.length || again.has(line.label))
-      ? [{ line, tables: uniq([...tables, ...columns]) }]
-      : [];
+    const isWorth = isKept && (tables.length > 0 || again.has(line.label));
+    if (!isWorth) return [];
+
+    const unnamed = unnamedIn(below, pure);
+    for (const name of unnamed) packages.set(name, [...(packages.get(name) ?? []), line.label]);
+    return unnamed.length ? [] : [{ line, tables: uniq([...tables, ...columns]) }];
   });
   const isFree = ({ tables }: Entry) => {
     if (!tables.length || !blocked.size) return true;
@@ -136,6 +154,10 @@ export function listsOf({ ops, capsules, serves, twice, strays, schema }: Graph.
       ...reads
         .filter((entry) => entry.line.name && !isFree(entry))
         .map(({ line, tables }) => `${line.label}: a writer of ${tables.join(", ")} is above`),
+      ...[...packages].map(
+        ([name, labels]) =>
+          `${labels.join(", ")}: ${name} may write; if not, name it in \`graph.pure\` of tinker.json`,
+      ),
     ],
   };
 }

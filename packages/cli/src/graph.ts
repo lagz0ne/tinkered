@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { configOf } from "./config";
 import { readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { capsuleRowsIn } from "./graph/capsules";
@@ -16,6 +17,7 @@ import {
   sorted,
   unseen,
 } from "./graph/file";
+import { HeldState } from "./graph/held-state";
 import { hookRowsIn } from "./graph/hooks";
 import { needsOf } from "./graph/needs";
 import { factsOf, faultsIn } from "./graph/reader";
@@ -24,7 +26,7 @@ import type { Schema } from "./graph/schema";
 import { serveRowsIn } from "./graph/serves";
 import { States } from "./graph/states";
 import { straysIn } from "./graph/strays";
-import { readText, tableFacts, tablesOf } from "./graph/tables";
+import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./graph/tables";
 import type { Tables } from "./graph/tables";
 import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
@@ -55,13 +57,14 @@ export declare namespace Graph {
    * fact is never a judgement: the reader of the line judges it (ADR 0161, amended). `writes`,
    * `calls` and `uses` are those facts, sorted, for the graph rules (ADR 0167, amended).
    * `faults` are the faults its calls of a contract member can end with, sorted. `end` is the
-   * last line of its `operation(…)` call.
+   * last line of its `operation(…)` call. `keyed` says that a drizzle set names its columns.
    */
   type Line = Row & {
     end: number;
     name: string | undefined;
     reads: string[];
     sql: string | undefined;
+    keyed: boolean;
     exits: string[];
     faults: string[];
     writes: string[];
@@ -109,6 +112,7 @@ export declare namespace Graph {
     outside: Row[];
     strays: Row[];
     schema: Schema.Own;
+    pure: ReadonlySet<string>;
     found: Tools.Found[];
   };
 }
@@ -145,12 +149,14 @@ export function graphOf(typed: Typed.App): Graph.Of {
       outside: [],
       strays: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
+      pure: new Set(),
       found: [],
     };
   }
 
   const bound = boundTags(app.checker, app.files);
-  const read = app.operations.map((operation) => opLineOf(app.checker, operation, bound));
+  const held = new HeldState(app.files.map(({ source }) => source));
+  const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
   const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
@@ -181,6 +187,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
     outside: outsideRowsOf(typed),
     strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
     schema: schemaOf(root),
+    pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
     found,
   };
 }
@@ -199,6 +206,10 @@ function entriesOf(ops: readonly Graph.Line[], served: readonly { op: string }[]
   return ops.map(({ label }) => label).filter((label) => starts.has(label) || !called.has(label));
 }
 
+/** Whether a statement is in the code of a run itself, not in a plain function that it calls. */
+const isIn = (run: Exits.Operation["run"], { at }: Tables.Step) =>
+  at.getSourceFile() === run.getSourceFile() && at.pos >= run.pos && at.end <= run.end;
+
 /** Each statement of a run by its call: a call of SQL text may do more than one thing. */
 function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
   const byCall = new Map<Tables.Step["at"], Tables.Step[]>();
@@ -207,15 +218,24 @@ function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
 }
 
 /** One op's line, before its weight, its own tree, and what a walk of its code needs. */
-function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: ReadonlySet<string>) {
+function opLineOf(
+  checker: Typed.Checker,
+  operation: Exits.Operation,
+  { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
+) {
   const { facts, tree, sites } = factsOf(checker, operation);
   const { path, line, end, label, name, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
   const uses = sorted(usesOf(checker, operation));
-  const needs = sorted([...needsOf(checker, operation), ...tagNeeds(checker, operation, bound)]);
-  const steps = tablesOf(checker, operation);
+  const own = needsOf(checker, operation, held);
+  const steps = tablesOf(checker, operation, own.helpers);
+  const needs = sorted([
+    ...own.needs,
+    ...sqlNeeds(checker, steps),
+    ...tagNeeds(checker, operation, bound),
+  ]);
   const tables = sorted(tableFacts(steps));
 
   const parts = [
@@ -240,6 +260,7 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: Rea
       parts,
       reads: sorted(facts.reads),
       sql: readText(checker, steps),
+      keyed: hasKeys(steps),
       writes,
       calls,
       uses,
@@ -247,7 +268,12 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: Rea
       tables,
     },
     tree,
-    script: { operation, sites, steps: stepsBy(steps) },
+    script: {
+      operation,
+      sites,
+      steps: stepsBy(steps.filter((step) => isIn(operation.run, step))),
+      beside: steps.filter((step) => !isIn(operation.run, step)),
+    },
   };
 }
 

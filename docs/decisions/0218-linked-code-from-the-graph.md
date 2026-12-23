@@ -203,6 +203,11 @@ to `createScope`, and Core needs no new option.
 - Code outside an operation writes its table.
 - A package is handed the database and may write
   by itself, such as a sign-in package.
+- It runs a package the app has not named in
+  `graph.pure` of `tinker.json`: the graph does
+  not read a package, and it may send or write.
+  The file says which package keeps what out.
+- Its SQL reads the clock or makes a random value.
 - A trigger or a cascade in the schema counts as
   a write of any table. So does SQL with a part
   the code does not have.
@@ -210,6 +215,26 @@ to `createScope`, and Core needs no new option.
 
 One process must write the database. The graph
 cannot see a second one.
+
+### What a second reader found
+
+On 2026-12-23 a second reader broke the facts
+with small apps. Each case is now a test:
+
+- `needs{}` was empty for a map of the module, a
+  changed module object, a class with
+  `Date.now()` in a field, `Temporal.Now`,
+  `table[input]()`, and a tag under another name.
+- `tables{}` missed a write after `with`, a
+  second statement, a second table in `from`,
+  `truncate`, and a write in a plain function
+  the `run` calls. Now a small SQL reader takes
+  the text apart, not a list of patterns.
+
+A `const` counts as state by its name in a file,
+not by its symbol. So a second value with the
+same name may keep an answer out by mistake. It
+never lets a wrong one in.
 
 ### Not built
 

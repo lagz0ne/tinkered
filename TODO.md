@@ -25,11 +25,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
-- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. On a served keyed cell with no `load`, a watcher on the server that throws makes the write throw before the parts are marked, so no client hears of a member the cell already holds. `set` and `setMany` do it; sets in a `batch` do not.
-  Owner: none yet.
-  Next: a red test: `server.controller(cell).watch(() => { throw … })`, one `set`, and a client's part gets the member. Then in `remote-data.ts`, `root`: mark the parts and fill the copy also when `adopt` throws.
-  Verify: the test, red on main; the served keyed tests green; both caps as they are, or the exact size for Duke.
-
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -142,19 +137,15 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
   Next: Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
-  Verify: `tests/state-line.test.ts` 6/6, `tests/state-forms.test.ts` 10/10; the cli tests green; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines.
+  Verify: `tests/state-line.test.ts` 6/6, `tests/state-forms.test.ts` 9/9 with 169 code forms, 57 of the 71 newest red on the first reader, `tests/lock-line.test.ts` 1/1; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. A second reader broke the first reader: NOT READY; the reader was written again.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
   Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.
-  Verify: `tests/work-facts.test.ts` 9/9; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
+  Verify: `tests/work-facts.test.ts` 48/48; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
 
 - **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
   Owner: Claude (thread "Generate shortcut paths from the graph").
@@ -168,13 +159,24 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **bun/linked-file** — ADR 0218: `tinker check --write` writes `tinker.linked.ts` from the graph; `ws.server({ linked })`, `http.server({ linked })` and `shortcuts(linked)` take it (Duke, 2026-12-23: "generate shortcut path for the work based off the graph").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: Duke picks: the rpc entry is 130 B over its size cap; then land.
+  Next: Duke picks how much `tinker build` and `tinker dev` own (2026-12-23: "a part of the cli (build and dev)"). The rpc entry is over its size cap: his pick covers the raise.
   Verify: `packages/bun/tests/linked.test.ts`, `shortcuts.test.ts`, `packages/cli/tests/linked.test.ts`; omarchy-mail's 120 server tests with the file on; wait per call in ADR 0218.
 
 - **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
+
+- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send: the server's cell had the value and no client heard of it. And when a watcher wrote a plain cell again, as one that trims a title, each client ended on the first value.
+  Owner: the lead of `core/set-many`.
+  Now: the write and its send are one `batch`, so the server's watchers hear it after it is sent. A throw still goes to the writer.
+  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main. The review found that a first form signaled the clients of a refused write; a test pins that it does not. With rpc Core is 29 B under its cap: the send operation no longer checks its own list, so `array` left `rpc-shape.ts`.
+  Next: the green `mutation` run on main, then Done.
+
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").

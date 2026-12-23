@@ -1,5 +1,5 @@
 import { isError, raise } from "./errors";
-import { capsule, data, operation, parse, resource, tag } from "./index";
+import { batch, capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
 import { keyText, matches, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
@@ -1219,7 +1219,7 @@ export function remoteData<const D extends Cells>(cells: D) {
     input: z.object({
       key: z.string(),
       value: z.unknown(),
-      watchers: z.array(z.custom<Push>((v) => typeof v === "function")),
+      watchers: z.custom<readonly Push[]>(Array.isArray),
     }),
     depends: { protocol },
     run: ({ protocol }, { input, obs, log }) => {
@@ -1301,19 +1301,24 @@ export function remoteData<const D extends Cells>(cells: D) {
         // sessions never lose each other's writes. The outer call sends, from the writer's own
         // owner, so the send span is in the writer's trace.
         if (rooting.has(cell)) return next();
-        rooting.add(cell);
-        try {
-          root(served, key, value, load(own, meta).get()!);
-        } finally {
-          rooting.delete(cell);
-        }
-        if (keyed.has(key)) return void run(stamp, { input: { key } }, sending);
 
-        const watchers = [...(served.watchers.get(key)?.keys() ?? [])];
+        // In one round: this root's watchers hear the write after it is sent. So one that throws
+        // stops no send, and one that writes the cell again sends after this one.
+        batch(() => {
+          rooting.add(cell);
+          try {
+            root(served, key, value, load(own, meta).get()!);
+          } finally {
+            rooting.delete(cell);
+          }
+          if (keyed.has(key)) return void run(stamp, { input: { key } }, sending);
 
-        void run(publish, { input: { key, value, watchers } }, sending).catch((error) =>
-          log.error("remoteData send failed", { address: key, cause: String(error) }),
-        );
+          const watchers = [...(served.watchers.get(key)?.keys() ?? [])];
+
+          void run(publish, { input: { key, value, watchers } }, sending).catch((error) =>
+            log.error("remoteData send failed", { address: key, cause: String(error) }),
+          );
+        });
       },
     },
   });

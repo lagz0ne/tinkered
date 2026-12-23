@@ -2,7 +2,17 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { batch, createScope, data, isError, operation, remoteData, rpc, transport } from "@/main";
+import {
+  batch,
+  capsule,
+  createScope,
+  data,
+  isError,
+  operation,
+  remoteData,
+  rpc,
+  transport,
+} from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -176,6 +186,73 @@ test("a write from a request session lands at the root, and no session keeps a c
   await session.close();
 
   expect(app.server.controller(tasks).of({ project: "p1", id: "a" }).get()?.title).toBe("renamed");
+});
+
+test("a server watcher that throws does not stop the signal of a keyed write", async () => {
+  const { server, client } = await boot();
+  const tab = await client();
+  const part = tab.resolve(board.tasks.where({ project: "p1" }));
+  closers.push(part.watch(() => undefined));
+  await until(() => part.get().length === 1);
+  const items = server.controller(tasks);
+  const boom = new Error("boom");
+  closers.push(
+    items.watch(() => {
+      throw boom;
+    }),
+  );
+
+  expect(() => items.set(task("p1", "c"))).toThrow(boom);
+  await until(() => part.get().length === 2);
+
+  expect(server.resolve(board.tasks).get()).toEqual([
+    task("p1", "a"),
+    task("p2", "b"),
+    task("p1", "c"),
+  ]);
+});
+
+test("a keyed write that a later hook refuses signals no client", async () => {
+  let asks = 0;
+  const count = operation({
+    label: "count",
+    input: hook.start,
+    run: (_, { input }) => void (asks += input.key === "tasks.ask" ? 1 : 0),
+  });
+  const refuser = capsule({
+    label: "refuser",
+    govern: { tasks },
+    hooks: {
+      write({ value, next }) {
+        if (value.some((t) => t.title === "bad")) throw new Error("refused");
+        next();
+      },
+    },
+  });
+  const server = await createScope({
+    capsules: [
+      board({ serve: true, onStart: [count] }),
+      refuser(),
+      memory.server({ services: [board] }),
+    ],
+  }).ready;
+  closers.push(() => server.close());
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+  closers.push(() => tab.close());
+  const part = tab.resolve(board.tasks.where({ project: "p1" }));
+  closers.push(part.watch(() => undefined));
+  const items = server.controller(tasks);
+  items.set(task("p1", "a"));
+  await until(() => part.get().length === 1);
+  const before = asks;
+
+  expect(() => items.set(task("p1", "b", "bad"))).toThrow("refused");
+  items.set(task("p2", "c"));
+  await new Promise((done) => setTimeout(done, 50));
+
+  expect([asks - before, server.resolve(board.tasks).get().length]).toEqual([0, 2]);
 });
 
 test("a client whose link drops asks again", async () => {
