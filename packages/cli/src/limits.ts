@@ -1,0 +1,112 @@
+import type { Check } from "./check";
+import type { Graph } from "./graph";
+
+export declare namespace Limits {
+  /**
+   * A number of the graph over the app's limit (ADR 0223), at its operation: for a copy, the
+   * first operation that has it. It is no finding, so it changes no exit status.
+   */
+  type Warning = {
+    path: string;
+    line: number;
+    rule: "tinker/complexity" | "tinker/copy";
+    what: string;
+  };
+}
+
+/** Sonar's bar for one function (rule S3776). */
+const complexityMax = 15;
+
+/** The rule of three: two copies may stand, the third is one too many. */
+const copiesMax = 2;
+
+/** A long list of old code is noise in each run: `--json` holds every warning. */
+const shown = 5;
+
+/** The operations a copy's line names before `<n> more`. */
+const shownNames = 3;
+
+const rules: readonly { rule: Limits.Warning["rule"]; fix: string }[] = [
+  { rule: "tinker/complexity", fix: "move a part of the run to an operation of its own" },
+  { rule: "tinker/copy", fix: "move the shared part to one operation that each of them calls" },
+];
+
+/** An op's own complexity: none when the graph cannot see its `run`. */
+const ownOf = ({ parts }: Graph.Line) =>
+  parts.flatMap((part) => /^own\{(\d+)\}$/.exec(part)?.[1] ?? []).map(Number);
+
+function complexityOver(ops: readonly Graph.Line[], max: number): Limits.Warning[] {
+  return ops
+    .flatMap((op) => ownOf(op).map((own) => ({ op, own })))
+    .filter(({ own }) => own > max)
+    .sort((a, b) => b.own - a.own)
+    .map(({ op: { path, line, label }, own }) => ({
+      path,
+      line,
+      rule: "tinker/complexity",
+      what: `${label} has complexity ${own}, over ${max}`,
+    }));
+}
+
+/** A copy line's parts: the shape is one node with its children in `( )`, then come the ops. */
+function copyIn(label: string) {
+  const end = label.lastIndexOf(") ") + 1;
+  return {
+    shape: label.slice("copy ".length, end),
+    names: [...new Set(label.slice(end + 1).split(" "))],
+  };
+}
+
+/** Up to 3 names, then how many more: `a, b, c, 2 more`. */
+function namesText(names: readonly string[]) {
+  const more = names.length - shownNames;
+  return [...names.slice(0, shownNames), ...(more > 0 ? [`${more} more`] : [])].join(", ");
+}
+
+/** The copies in more than `max` operations. One op twice is one operation. */
+function copiesOver(
+  { ops, copies }: Pick<Graph.Of, "ops" | "copies">,
+  max: number,
+): Limits.Warning[] {
+  return copies
+    .map(({ label }) => copyIn(label))
+    .filter(({ names }) => names.length > max)
+    .sort((a, b) => b.names.length - a.names.length)
+    .flatMap(({ shape, names }) =>
+      ops
+        .filter(({ label }) => label === names[0])
+        .map(({ path, line }) => ({
+          path,
+          line,
+          rule: "tinker/copy" as const,
+          what: `${names.length} operations have ${shape}, over ${max}: ${namesText(names)}`,
+        })),
+    );
+}
+
+/** What the graph holds over the app's limits, each rule's biggest first (ADR 0223). */
+export function warningsOf(
+  graph: Pick<Graph.Of, "ops" | "copies">,
+  { complexity, copies }: Check.Limits = {},
+): Limits.Warning[] {
+  return [
+    ...complexityOver(graph.ops, complexity?.max ?? complexityMax),
+    ...copiesOver(graph, copies?.max ?? copiesMax),
+  ];
+}
+
+/** The warnings as the check prints them: each rule's biggest, how many more, and its fix. */
+export function warningsText(warnings: readonly Limits.Warning[]): string[] {
+  if (!warnings.length) return [];
+  const blocks = rules.flatMap(({ rule, fix }) => {
+    const over = warnings.filter((warning) => warning.rule === rule);
+    const more = over.length - shown;
+    if (!over.length) return [];
+    return [
+      ...over.slice(0, shown).map(({ path, line, what }) => `${path}:${line} ${rule} ${what}`),
+      ...(more > 0 ? [`  ${more} more: \`tinker check --json\` lists them`] : []),
+      `  fix: ${fix}`,
+    ];
+  });
+  return [`warnings: ${warnings.length} (they do not fail the check)`, ...blocks];
+}

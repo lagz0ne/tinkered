@@ -1,5 +1,10 @@
-import { SymbolFlags, TypeFlags } from "typescript-api/sync";
-import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
+import { all, SymbolFlags, TypeFlags } from "typescript-api/sync";
+import type {
+  APIRequestGenerator,
+  Checker as TsChecker,
+  Symbol as TsSymbol,
+  Type,
+} from "typescript-api/sync";
 
 import { once } from "@/typed";
 import type { Typed } from "@/typed";
@@ -28,17 +33,18 @@ const isLoose = (type: Type) => (type.flags & loose) !== 0;
 
 const deepIn = (losses: readonly Remains.Loss[]) => losses.filter(({ isDeep }) => isDeep);
 
-const objectsIn = (type: Type): readonly Type[] =>
-  (type.isUnionType() ? type.getTypes() : [type]).filter(isChangeable);
+const anyItem = new Set([anyField, moreItems, fewerItems]);
 
 /**
  * What the graph still knows of a value when the code changes a part of it. A change counts only
- * for a type that fits the one it was made on: an object of another type is another object.
+ * for a type that fits the one it was made on: an object of another type is another object. The
+ * types of all the changes of a value are asked in one round.
  */
 export class Remains {
   private checker: Typed.Checker;
+  /** By the two types: whether an object may be of both. */
   private fitting = new Map<string, boolean>();
-  private shapesOf = once((type: Type) => objectsIn(type).map(shapeOf));
+  private shapes = new Map<Type, readonly Shape[]>();
   /** The types of the objects that an object, or each item of a list, has in it. */
   private partsOf = once((type: Type) => {
     const item = this.itemOf(type);
@@ -67,7 +73,8 @@ export class Remains {
 
   /** The fields that change in a value of a type itself, and not in a part of it. */
   private lostIn(type: Type | undefined, losses: readonly Remains.Loss[]): string[] {
-    return losses.filter((loss) => !type || this.fits(type, loss)).map(({ field }) => field);
+    const own = type ? this.fitsOf(type, losses) : losses;
+    return own.map(({ field }) => field);
   }
 
   /** Whether one field of a value of a type changes. */
@@ -155,32 +162,41 @@ export class Remains {
     return type && this.shapesOf(type).find(({ item }) => item !== undefined)?.item;
   }
 
-  /** Whether an object of a type may be the one that a change was made on. */
-  private fits(type: Type, { field, type: other }: Remains.Loss) {
-    const isNamed = ![anyField, moreItems, fewerItems].includes(field);
-    const mayHave = this.shapesOf(type).some((each) => each.isOpen || each.fields.has(field));
-    if (isNamed && !mayHave) return false;
-
-    const key = `${type.id} ${other.id}`;
-    const doesFit = this.fitting.get(key) ?? this.isLike(type, other);
-    this.fitting.set(key, doesFit);
-    return doesFit;
+  private shapesOf(type: Type) {
+    this.askShapes([type]);
+    return this.shapes.get(type) ?? [];
   }
 
-  private isLike(type: Type, other: Type) {
-    const others = this.shapesOf(other);
-    return this.shapesOf(type).some((one) => others.some((each) => this.isOneOf(one, each)));
+  private askShapes(types: readonly Type[]) {
+    const asked = [...new Set(types)].filter((type) => !this.shapes.has(type));
+    const found = this.checker.inRounds(asked, (_, type) => shapesIn(type));
+    asked.forEach((type, at) => this.shapes.set(type, found[at] ?? []));
   }
 
-  /** Whether an object may be of both types: the names of their fields say no at no cost. */
-  private isOneOf(one: Shape, other: Shape) {
-    if (one.isLoose || other.isLoose) return true;
-    const isAssignable = (from: Shape, to: Shape) =>
-      to.needed.every((name) => from.fields.has(name)) &&
-      this.checker.isTypeAssignableTo(from.type, to.type);
-    return isAssignable(one, other) || isAssignable(other, one);
+  /** The changes that may be of an object of a type: it may have the field, and be of both. */
+  private fitsOf(type: Type, losses: readonly Remains.Loss[]) {
+    const mayHave = (field: string) =>
+      anyItem.has(field) ||
+      this.shapesOf(type).some((each) => each.isOpen || each.fields.has(field));
+    const named = losses.filter(({ field }) => mayHave(field));
+    this.askFitting(
+      type,
+      named.map((each) => each.type),
+    );
+    return named.filter((each) => this.fitting.get(pairOf(type, each.type)));
+  }
+
+  private askFitting(type: Type, others: readonly Type[]) {
+    const asked = [...new Set(others)].filter((other) => !this.fitting.has(pairOf(type, other)));
+    this.askShapes(asked);
+    const found = this.checker.inRounds(asked, (checker, other) =>
+      isLike(checker, this.shapesOf(type), this.shapesOf(other)),
+    );
+    asked.forEach((other, at) => this.fitting.set(pairOf(type, other), found[at] === true));
   }
 }
+
+const pairOf = (type: Type, other: Type) => `${type.id} ${other.id}`;
 
 /**
  * An object type and its fields: `needed` are the names of those each object of it has. It is
@@ -196,23 +212,54 @@ type Shape = {
   isLoose: boolean;
 };
 
-/** Whether the keys of a mapped type depend on a type parameter, so that it has none by itself. */
-const isUnmapped = (type: Type) =>
-  type.isMappedType() && !type.getProperties().length && !type.getStringIndexType();
+/** Whether an object may be of a type of each side: the names of their fields say no at no cost. */
+function* isLike(
+  checker: Pick<TsChecker, "isTypeAssignableTo">,
+  ones: readonly Shape[],
+  others: readonly Shape[],
+): APIRequestGenerator<boolean> {
+  const pairs = ones.flatMap((one) => others.map((other) => [one, other] as const));
+  if (pairs.some(([one, other]) => one.isLoose || other.isLoose)) return true;
 
-function shapeOf(type: Type): Shape {
-  if (isLoose(type) || isUnmapped(type)) {
-    return { type, fields: new Map(), needed: [], isOpen: true, isLoose: true };
-  }
+  const asked = pairs
+    .flatMap(([one, other]) => [
+      { from: one, to: other },
+      { from: other, to: one },
+    ])
+    .filter(({ from, to }) => to.needed.every((name) => from.fields.has(name)));
+  const answers = yield* all(
+    ...asked.map(({ from, to }) => checker.isTypeAssignableTo.gen(from.type, to.type)),
+  );
+  return answers.includes(true);
+}
 
-  const all = type.getProperties();
+/** The shapes of the objects a value of a type may be: one for each type of a union. */
+function* shapesIn(type: Type): APIRequestGenerator<Shape[]> {
+  const types = type.isUnionType() ? yield* type.getTypes.gen() : [type];
+  return yield* all(...types.filter(isChangeable).map(shapeOf));
+}
+
+/**
+ * The shape of one object type. A mapped type whose keys depend on a type parameter has none by
+ * itself, so it may be of any.
+ */
+function* shapeOf(type: Type): APIRequestGenerator<Shape> {
+  const isAny: Shape = { type, fields: new Map(), needed: [], isOpen: true, isLoose: true };
+  if (isLoose(type)) return isAny;
+
+  const [fields, open, item] = yield* all(
+    type.getProperties.gen(),
+    type.getStringIndexType.gen(),
+    type.getNumberIndexType.gen(),
+  );
+  if (type.isMappedType() && !fields.length && !open) return isAny;
   const isNeeded = ({ flags }: TsSymbol) => (flags & SymbolFlags.Optional) === 0;
   return {
     type,
-    fields: new Map(all.map((each) => [each.name, each])),
-    needed: all.filter(isNeeded).map(({ name }) => name),
-    item: type.getNumberIndexType(),
-    isOpen: type.getStringIndexType() !== undefined,
+    fields: new Map(fields.map((each) => [each.name, each])),
+    needed: fields.filter(isNeeded).map(({ name }) => name),
+    item,
+    isOpen: open !== undefined,
     isLoose: false,
   };
 }

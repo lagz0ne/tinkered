@@ -21,6 +21,8 @@ import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
 import { gates, taught } from "./rules";
 import type { Kept } from "./test";
+import { started } from "./thread";
+import type { Thread } from "./thread";
 import { inNodeModules, sourceOf, tsrsWhy } from "./typed";
 import type { Typed } from "./typed";
 
@@ -88,12 +90,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * Run a tool in the app's folder. `stdout` is the tool's answer; `output` is all it said, and
- * why it could not start, for a failure.
- */
-function run(root: string, bin: string, args: readonly string[], env?: NodeJS.ProcessEnv) {
-  const done = spawnSync(bin, args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, env });
+/** Run a tool in the app's folder, and wait for it. */
+function run(root: string, bin: string, args: readonly string[]): Thread.Ran {
+  const done = spawnSync(bin, args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   const error = done.error ? `${done.error.message}\n` : "";
   const stdout = done.stdout ?? "";
   return { status: done.status, stdout, output: `${error}${stdout}${done.stderr ?? ""}` };
@@ -112,28 +111,30 @@ const typesWhy = {
 };
 
 /**
- * `tsc --noEmit`, or `tsrs` with the same flags (ADR 0190): each error line is one finding; a
- * project error lands on its tsconfig. `external` adds `--runExternalCode`, so the engine runs
- * the content mappers the tsconfig lists (ADR 0216).
+ * `tsc --noEmit`, or `tsrs` with the same flags (ADR 0190). `external` adds `--runExternalCode`,
+ * so the engine runs the content mappers the tsconfig lists (ADR 0216).
  *
  * @throws `BadConfig` for a solution tsconfig: with `references`, `--noEmit` checks no file.
  */
-function tsc(root: string, name: Check.Types, external: boolean): Tools.Found[] {
+function typesRun(root: string, name: Check.Types, external: boolean): Thread.Run {
   const bin = needed(root, name, typesWhy[name]);
   if (/"references"\s*:/.test(readFileSync(join(root, "tsconfig.json"), "utf8"))) {
     const reason = `it lists \`references\`, so \`${name} --noEmit\` checks no file; run the check per project`;
     raise("BadConfig", { path: "tsconfig.json", reason });
   }
   const flags = ["--noEmit", "--pretty", "false", ...(external ? ["--runExternalCode"] : [])];
-  const { status, output } = run(root, bin, flags);
+  return { root, bin, args: flags };
+}
 
+/** Each error line of `tsc` is one finding; a project error lands on its tsconfig. */
+function typesIn(tool: string, { status, output }: Thread.Ran) {
   const found = output.split("\n").flatMap((text) => {
     const match = tscLine.exec(text.trimEnd());
     if (!match) return [];
     const [, path = "tsconfig.json", line = "1", rule = "", what = ""] = match;
     return [{ path: path.replaceAll("\\", "/"), line: Number(line), rule, what }];
   });
-  if (status !== 0 && !found.length) raise("ToolFailed", { tool: name, output });
+  if (status !== 0 && !found.length) raise("ToolFailed", { tool, output });
   return found;
 }
 
@@ -177,7 +178,7 @@ function parsed(text: string): unknown {
  * The lint report's errors. Text that is not the report, or a failed lint with no error in
  * it, means the lint did not run.
  */
-function lintReport({ status, stdout, output }: ReturnType<typeof run>) {
+function lintReport({ status, stdout, output }: Thread.Ran) {
   const report = parsed(stdout.slice(Math.max(0, stdout.search(/\{\s*"diagnostics"/))));
   const errors =
     isRecord(report) && Array.isArray(report.diagnostics)
@@ -212,8 +213,7 @@ const isOn = (level: unknown): boolean =>
  * The gates the app's lint config does not run: a gate rule that is at error nowhere, in its
  * rules or in an override, and `typeAware`, which the kind gate needs.
  */
-function offGates(root: string, bin: string) {
-  const { stdout, output } = run(root, bin, ["lint", "--print-config"]);
+function offGates({ stdout, output }: Thread.Ran) {
   const config = parsed(stdout.slice(Math.max(0, stdout.search(/^\{\s*$/m))));
   if (!isRecord(config)) return raise("ToolFailed", { tool: "vp lint --print-config", output });
 
@@ -236,15 +236,25 @@ function lintEnv(root: string, tool: Check.Types) {
   return { ...process.env, OXLINT_TSGOLINT_PATH: needed(root, "tsrs-lint", tsrsWhy) };
 }
 
-/** `vp lint`: a gate's error goes to `types`, every other error to `rules`. */
-function lint(root: string, tool: Check.Types) {
+/**
+ * The config `vp lint` runs with, then the lint. They never run at the same time: `vp` writes a
+ * file beside its config for a moment, and the other one may see it as a file of the app.
+ */
+function lintRuns(root: string, tool: Check.Types) {
   const bin = needed(root, "vp", "the app has a vite.config; add vite-plus");
-  const off = offGates(root, bin);
+  const env = lintEnv(root, tool);
+  return {
+    config: { root, bin, args: ["lint", "--print-config"] },
+    lint: { root, bin, args: ["lint", "--format", "json"], ...(env ? { env } : {}) },
+  };
+}
+
+/** A gate's error goes to `types`, every other error to `rules`. */
+function lintIn(root: string, ran: Thread.Ran) {
   const types: Tools.Found[] = [];
   const rules: Tools.Found[] = [];
 
-  const args = ["lint", "--format", "json"];
-  for (const diagnostic of lintReport(run(root, bin, args, lintEnv(root, tool)))) {
+  for (const diagnostic of lintReport(ran)) {
     const { code, message, help, filename: path, span } = diagnostic;
     const line = span?.line ?? 1;
 
@@ -256,7 +266,7 @@ function lint(root: string, tool: Check.Types) {
     const rule = taught[code] ?? code.replace(/^(.+)\((.+)\)$/, "$1/$2");
     rules.push({ path, line, rule, what: message, ...(help ? { help } : {}) });
   }
-  return { types, rules, off };
+  return { types, rules };
 }
 
 /** A lint comment that turns rules off, and the rules it names (none names every rule). */
@@ -367,44 +377,68 @@ function once(app: Typed.App, found: readonly Tools.Found[]) {
   });
 }
 
+/** The app's tools at work. An answer waits for its tool to end; none when the app has no config. */
+type Started = {
+  tool: Check.Types;
+  types: (() => Record<"types", Thread.Ran>) | undefined;
+  lint: (() => Record<"config" | "lint", Thread.Ran>) | undefined;
+};
+
+function reportOf(
+  app: Typed.App,
+  sources: readonly Check.Source[],
+  { tool, types: typed, lint: linted }: Started,
+): Tools.Report {
+  const ran: string[] = [];
+  const skipped: string[] = [];
+  const types: Tools.Found[] = [];
+  const rules: Tools.Found[] = [];
+
+  if (typed) {
+    types.push(...typesIn(tool, typed().types));
+    ran.push(tool);
+  } else skipped.push(`${tool} (no tsconfig.json)`);
+
+  if (linted) {
+    const { config, lint } = linted();
+    const off = offGates(config);
+    const found = lintIn(app.root, lint);
+
+    types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
+    rules.push(...found.rules);
+    ran.push("lint");
+    if (off.length) skipped.push(`gates not at error in the lint config (${off.join(", ")})`);
+  } else skipped.push("lint (no vite.config)");
+
+  return { types: once(app, types), rules, ran, skipped };
+}
+
 /**
- * Run the app's own `tsc` and lint, each where the app has its config: `tsconfig.json` for
- * `tsc`, a `vite.config` for `vp lint`. The command has no config of its own for either.
+ * Starts the app's own `tsc` and lint side by side, each where the app has its config:
+ * `tsconfig.json` for `tsc`, a `vite.config` for `vp lint`. The command has no config of its own
+ * for either. Nothing starts when one of them is missing. The report waits for both.
  *
  * `sources` are the app files the rules read: a comment there that turns a gate off is a
  * `types` finding. `tool` is the engine `tinker.json` names: with `tsrs`, the stage runs
  * `tsrs` in place of `tsc`, and lint runs on `tsrs-lint`.
  *
  * @throws `MissingTool` when the config is there but the tool is not installed.
- * @throws `ToolFailed` when a tool fails and prints no finding.
+ * @throws `ToolFailed` from the report, when a tool fails and prints no finding.
  */
-export function runTools(
+export function startTools(
   app: Typed.App,
   sources: readonly Check.Source[],
   tool: Check.Types = "tsc",
-): Tools.Report {
-  const { root } = app;
-  const ran: string[] = [];
-  const skipped: string[] = [];
-  const types: Tools.Found[] = [];
-  const rules: Tools.Found[] = [];
+): () => Tools.Report {
+  const { root, config } = app;
+  const typed = existsSync(join(root, "tsconfig.json"))
+    ? typesRun(root, tool, config.runExternalCode ?? false)
+    : undefined;
+  const linted = globSync(viteConfig, { cwd: root }).length ? lintRuns(root, tool) : undefined;
 
-  if (existsSync(join(root, "tsconfig.json"))) {
-    types.push(...tsc(root, tool, app.config.runExternalCode ?? false));
-    ran.push(tool);
-  } else skipped.push(`${tool} (no tsconfig.json)`);
-
-  if (globSync(viteConfig, { cwd: root }).length) {
-    const found = lint(root, tool);
-    types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
-    rules.push(...found.rules);
-    ran.push("lint");
-    if (found.off.length) {
-      skipped.push(`gates not at error in the lint config (${found.off.join(", ")})`);
-    }
-  } else skipped.push("lint (no vite.config)");
-
-  return { types: once(app, types), rules, ran, skipped };
+  const types = typed && started({ types: typed });
+  const lint = linted && started(linted);
+  return () => reportOf(app, sources, { tool, types, lint });
 }
 
 /** A finding line of a stage from outside. A `tinker/` id is never a stage's own. */

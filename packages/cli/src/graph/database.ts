@@ -1,11 +1,14 @@
 import { SyntaxKind } from "typescript-api/ast";
-import type { CallExpression, Expression, Identifier, Node } from "typescript-api/ast";
+import type { CallExpression, Expression, Identifier, Node, SourceFile } from "typescript-api/ast";
 import {
   isAwaitExpression,
   isBindingElement,
   isCallExpression,
   isElementAccessExpression,
   isIdentifier,
+  isImportClause,
+  isImportSpecifier,
+  isNamespaceImport,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isVariableDeclaration,
@@ -14,6 +17,7 @@ import type { Type } from "typescript-api/sync";
 
 import { ownSymbol } from "@/core-code";
 import { packageOf } from "@/place";
+import { codeIn, once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { isFunction, isHostFile } from "./change";
@@ -21,12 +25,15 @@ import { isFunction, isHostFile } from "./change";
 /** The maker of a database value: Bun's SQLite, Bun's SQL client, or drizzle. */
 type Maker = "sqlite" | "sql" | "drizzle";
 
-/** Whose code declares a file's names, when it makes databases. */
-export function makerAt(path: string): Maker | undefined {
+/**
+ * Whose code declares a file's names, when it makes databases. The reader asks it of each member
+ * in the code, and those come from few files.
+ */
+export const makerAt = once((path: string): Maker | undefined => {
   if (/[/\\]bun-types[/\\]sqlite\.d\.ts$/.test(path)) return "sqlite";
   if (/[/\\]bun-types[/\\]sql\.d\.ts$/.test(path)) return "sql";
   return packageOf(path) === "drizzle-orm" ? "drizzle" : undefined;
-}
+});
 
 /** The types that are a database, or a transaction of one. */
 const databases: Record<Maker, RegExp> = {
@@ -55,12 +62,12 @@ function makerOfType(type: Type, names: Record<Maker, RegExp>): Maker | undefine
   return makers.find((maker) => maker && names[maker].test(symbol?.name ?? ""));
 }
 
+/** An expression, or the wait for the promise that it gives. */
+const waited = (node: Node) => (isAwaitExpression(node.parent) ? node.parent : node);
+
 /** The maker of the database an expression gives, at once or by a promise the code waits for. */
 export const databaseAt = (checker: Typed.Checker, node: Node) =>
-  makerOfType(
-    checker.getTypeAtLocation(isAwaitExpression(node.parent) ? node.parent : node),
-    databases,
-  );
+  makerOfType(checker.getTypeAtLocation(waited(node)), databases);
 
 /** Whether an expression gives a database. */
 export const isDatabase = (checker: Typed.Checker, node: Node) =>
@@ -109,14 +116,15 @@ const isMakers = (checker: Typed.Checker, name: Node) =>
  * What a call of a database's method does; `unknown` for one the reader has no rule for, and none
  * for a call that is not on a database.
  */
-export function doesAt(checker: Typed.Checker, { expression }: CallExpression) {
-  if (!isPropertyAccessExpression(expression) || !isMakers(checker, expression.name)) {
-    return undefined;
-  }
-
-  const maker = databaseAt(checker, expression.expression);
-  return maker && (known[maker].get(expression.name.text) ?? "unknown");
+export function doesAt(checker: Typed.Checker, call: CallExpression) {
+  const method = methodOf(checker, call);
+  const maker = method && databaseAt(checker, method.expression);
+  return maker && (known[maker].get(method.name.text) ?? "unknown");
 }
+
+/** The member a call is of, when a maker of databases declares it. */
+const methodOf = (checker: Typed.Checker, { expression: callee }: CallExpression) =>
+  isPropertyAccessExpression(callee) && isMakers(checker, callee.name) ? callee : undefined;
 
 const isCallee = (node: Expression) =>
   isCallExpression(node.parent) && node.parent.expression === node;
@@ -124,7 +132,7 @@ const isCallee = (node: Expression) =>
 /** The declaration of a name or a member, in the app. */
 function declaredAt(checker: Typed.Checker, name: Node) {
   const handle = ownSymbol(checker, name)?.valueDeclaration;
-  return handle && !packageOf(handle.path) ? handle.resolve() : undefined;
+  return handle && !packageOf(handle.path) ? checker.nodeOf(handle) : undefined;
 }
 
 /** A method the code takes off its database: `db.query.bind(db)`, `const { query } = db`. */
@@ -135,10 +143,31 @@ const isTakenMethod = (type: Type) =>
       makerAt(path) !== undefined,
   );
 
-/** A name a binding makes, where the code uses it. */
+/** The names that a file takes out of an object, and those that it imports. */
+const takenIn = once(
+  (file: SourceFile) => new Set(codeIn(file).flatMap(namesTaken)),
+  new WeakMap<SourceFile, { answer: ReadonlySet<string> }>(),
+);
+
+function namesTaken(node: Node) {
+  const isTaking = isBindingElement(node) || isImportSpecifier(node) || isImportClause(node);
+  const name = isTaking || isNamespaceImport(node) ? node.name : undefined;
+  return name && isIdentifier(name) ? [name.text] : [];
+}
+
+/** Whether a name can be one that a binding makes, by its text: here, or in a file it is from. */
+function mayBeBound(name: Identifier) {
+  const { parent } = name;
+  const isMember = isPropertyAccessExpression(parent) && parent.name === name;
+  const first = isMember ? parent.expression : name;
+  return isIdentifier(first) && takenIn(name.getSourceFile()).has(first.text);
+}
+
+/** A name a binding of the app makes, where the code uses it. */
 function isBound(checker: Typed.Checker, name: Identifier) {
-  const declared = declaredAt(checker, name);
-  return declared !== undefined && isBindingElement(declared);
+  if (!mayBeBound(name)) return false;
+  const handle = ownSymbol(checker, name)?.valueDeclaration;
+  return handle?.kind === SyntaxKind.BindingElement && !packageOf(handle.path);
 }
 
 /**
@@ -147,9 +176,24 @@ function isBound(checker: Typed.Checker, name: Identifier) {
  */
 export function hidesStatement(checker: Typed.Checker, node: Node) {
   if (isElementAccessExpression(node)) return isDatabase(checker, node.expression);
-  if (isIdentifier(node)) return isBound(checker, node) && isTaken(checker, node);
-  if (!isPropertyAccessExpression(node) || isCallee(node)) return false;
-  return mayHold(checker, node.name) && isTaken(checker, node);
+  return mayHide(checker, node) && isTaken(checker, node);
+}
+
+/** A name or a member whose type says whether it hides one: most names need no type. */
+function mayHide(checker: Typed.Checker, node: Node): node is Expression {
+  if (isIdentifier(node)) return isBound(checker, node);
+  return isPropertyAccessExpression(node) && !isCallee(node) && mayHold(checker, node.name);
+}
+
+/**
+ * The expressions whose type says what a node does with a database: `hidesStatement` and `doesAt`
+ * read those types. A reader of much code asks them all at once first.
+ */
+export function typesFor(checker: Typed.Checker, node: Node): Node[] {
+  if (isElementAccessExpression(node)) return [waited(node.expression)];
+  if (mayHide(checker, node)) return [node];
+  const method = isCallExpression(node) ? methodOf(checker, node) : undefined;
+  return method ? [waited(method.expression)] : [];
 }
 
 /** The members of the app that name a value and do not say it. */

@@ -29,10 +29,14 @@ import {
 } from "typescript-api/ast/is";
 
 import { packageOf } from "@/place";
+import { once } from "@/typed";
 
 /** Whether a file is of the language or the host: what it gives may be changed in place. */
-export const isHostFile = (path: string) =>
-  /[/\\]lib\.[^/\\]*\.d\.ts$/.test(path) || /^(?:bun-types$|@types\/)/.test(packageOf(path) ?? "");
+export const isHostFile = once(
+  (path: string) =>
+    /[/\\]lib\.[^/\\]*\.d\.ts$/.test(path) ||
+    /^(?:bun-types$|@types\/)/.test(packageOf(path) ?? ""),
+);
 
 /** The methods of the language that change what they are called on. */
 const changers = new Set(

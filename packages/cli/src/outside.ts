@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { SyntaxKind } from "typescript-api/ast";
 import type { Node } from "typescript-api/ast";
 
+import type { Kept } from "./kept";
 import { sourceOf } from "./typed";
 import type { Typed } from "./typed";
 
@@ -107,7 +108,7 @@ function isOutsideCode(root: string, path: string) {
  * Each top-level folder that holds code outside `src/`, `cmds/` and `tinker/`, sorted by name
  * (ADR 0186): its code files and their code lines.
  */
-export function outsideCounts(app: Typed.App) {
+export function outsideCounts(app: Typed.App, kept: Kept) {
   const { root } = app;
   const counts = new Map<string, { files: number; lines: number }>();
   for (const path of filesOf(root)) {
@@ -116,7 +117,8 @@ export function outsideCounts(app: Typed.App) {
     const folder = folderOf(path);
     const count = counts.get(folder) ?? { files: 0, lines: 0 };
     count.files += 1;
-    count.lines += codeLines(app, path, readFileSync(join(root, path), "utf8"));
+    const text = readFileSync(join(root, path), "utf8");
+    count.lines += kept.linesOf(`${path} ${text}`, () => codeLines(app, path, text));
     counts.set(folder, count);
   }
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1));

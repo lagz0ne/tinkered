@@ -10,7 +10,7 @@ import {
 import { SymbolFlags } from "typescript-api/sync";
 
 import { constOf } from "@/core-code";
-import type { Typed } from "@/typed";
+import type { Trace, Typed } from "@/typed";
 
 import { answersOf } from "./functions";
 import { symbolOf } from "./names";
@@ -34,17 +34,19 @@ const keeping = new Set(
 
 /** The schemas of an app, and whether they give a row back as they got it. */
 export class PlainSchemas {
+  /** Whether a schema changes no word: each call in it is one the graph knows. */
+  readonly has: (schema: Expression) => boolean;
   private checker: Typed.Checker;
+  /** The parts of the schema now asked. */
   private known = new Map<Node, boolean>();
 
-  constructor(checker: Typed.Checker) {
+  constructor(checker: Typed.Checker, trace: Trace) {
     this.checker = checker;
-  }
-
-  /** Whether a schema changes no word: each call in it is one the graph knows. */
-  has(schema: Expression): boolean {
-    const isSchema = this.checker.getTypeAtLocation(schema).getProperty("safeParse");
-    return isSchema !== undefined && this.isPlain(schema);
+    this.has = trace.once((schema) => {
+      this.known = new Map();
+      const isSchema = this.checker.getTypeAtLocation(schema).getProperty("safeParse");
+      return isSchema !== undefined && this.isPlain(schema);
+    });
   }
 
   private isPlain(node: Node): boolean {
@@ -96,7 +98,7 @@ export class PlainSchemas {
     const symbol = symbolOf(this.checker, name);
     if (!symbol) return false;
     if (symbol.flags & (SymbolFlags.Module | SymbolFlags.Enum)) return true;
-    const made = constOf(symbol.valueDeclaration)?.initializer;
+    const made = constOf(this.checker, symbol.valueDeclaration)?.initializer;
     return made !== undefined && this.isPlain(made);
   }
 }

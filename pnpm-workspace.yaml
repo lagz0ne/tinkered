@@ -41,6 +41,8 @@ catalog:
   "@stackblitz/sdk": 1.11.1
   tsrs: 7.1.0
   drizzle-orm: 1.0.0-rc.4
+  "@types/react-reconciler": ^0.34.1
+  react-reconciler: ^0.34.0
 overrides:
   rolldown@*: "catalog:"
   rolldown-plugin-dts@*: "catalog:"

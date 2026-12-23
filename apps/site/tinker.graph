@@ -42,6 +42,7 @@ ocean.swell exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables
 ocean.tune exits{value} faults{} reads{} writes{ocean.physics.update} calls{} uses{} needs{} tables{} tree{.update} own{0} depth{1} reach{0} weight{0}
 ocean.turn exits{value} faults{} reads{ocean.heading.get} writes{ocean.heading.set} calls{} uses{} needs{clock} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 ocean.view exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}
+page.draw exits{value} faults{} reads{?} writes{} calls{} uses{} needs{@tanstack/react-router,@tanstack/router-core,await,bun,given,log,node,react,react-dom,tag:?} tables{} tree{?? fn answer(.flatMap(??) .map .replace .replace fn) catch} own{1} depth{2} reach{0} weight{1}
 play.add exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update} calls{play.open} uses{} needs{} tables{} tree{.map while .update play.open} own{1} depth{1} reach{1} weight{2}
 play.back exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{} needs{} tables{} tree{if} own{1} depth{1} reach{0} weight{1}
 play.choose exits{value} faults{} reads{} writes{play.project.set} calls{play.reset} uses{} needs{} tables{} tree{play.reset} own{0} depth{0} reach{1} weight{0}
@@ -53,7 +54,7 @@ play.follow exits{value} faults{} reads{} writes{} calls{play.definition,play.op
 play.forward exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{} needs{} tables{} tree{if} own{1} depth{1} reach{0} weight{1}
 play.open exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.nav.set} calls{} uses{} needs{} tables{} tree{.map if} own{1} depth{1} reach{0} weight{1}
 play.rebuild exits{value} faults{} reads{play.bundle.get,play.files.get} writes{play.bundle.set,play.status.set} calls{play.compile} uses{} needs{await,clock} tables{} tree{play.compile if if else else} own{4} depth{3} reach{2} weight{27}
-play.rename exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update,play.nav.update} calls{} uses{} needs{} tables{} tree{.some if .update(.map(?:)) .update(?: .map(?:) .map(?:))} own{12} depth{3} reach{0} weight{12}
+play.rename exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update,play.nav.update} calls{} uses{} needs{} tables{} tree{.map || if .some if .update(.map(?:)) .update(?: .map(?:) .map(?:))} own{14} depth{3} reach{0} weight{14}
 play.renaming.set exits{value} faults{} reads{} writes{play.renaming.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 play.reset exits{value} faults{} reads{play.project.get} writes{play.dirty.set,play.files.set,play.nav.set} calls{} uses{} needs{state} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 play.tabs exits{value} faults{} reads{} writes{} calls{} uses{} needs{esbuild-wasm} tables{} tree{.map fn(.onResolve(if && if ?: ?: .map .find ?:) .onLoad(?? ?:))} own{19} depth{3} reach{0} weight{19}
@@ -63,7 +64,7 @@ play.view.set exits{value} faults{} reads{} writes{play.view.set} calls{} uses{}
 sea.clock.now.do exits{value} faults{} reads{} writes{} calls{} uses{} needs{clock} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 sea.press.do exits{value} faults{} reads{sea.waves.get,sea.waves.where} writes{sea.waves.delete,sea.waves.set} calls{} uses{} needs{clock} tables{} tree{for(if) && if ??} own{5} depth{2} reach{0} weight{5}
 stackblitz.open exits{value} faults{} reads{} writes{} calls{stackblitz.project} uses{stackblitz.sdk} needs{await,given} tables{} tree{stackblitz.project} own{0} depth{1} reach{1} weight{0}
-stackblitz.project exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{.map ??} own{0} depth{1} reach{0} weight{0}
+stackblitz.project exits{value} faults{} reads{} writes{} calls{} uses{module:./files} needs{await} tables{} tree{.map ??} own{0} depth{1} reach{0} weight{0}
 tide.arrive exits{value} faults{} reads{?,tide.ahead.get,tide.seen.get,tide.sent.get} writes{?,tide.seen.set} calls{ocean.land,tide.sync} uses{} needs{clock,tag:?} tables{} tree{if(tide.sync) .map for(if(ocean.land))} own{4} depth{3} reach{3} weight{13}
 tide.send exits{value} faults{decode,encode,failed,invalid,link,missing,refused} reads{} writes{tide.sent.update} calls{src/sea/contract.ts#seaApi/wave.press} uses{} needs{random} tables{} tree{.update src/sea/contract.ts#seaApi/wave.press} own{0} depth{1} reach{1} weight{0}
 tide.sync exits{value} faults{decode,encode,failed,invalid,link,missing,refused} reads{} writes{tide.ahead.set} calls{src/sea/contract.ts#seaApi/clock.now} uses{} needs{await,clock} tables{} tree{src/sea/contract.ts#seaApi/clock.now if} own{1} depth{1} reach{1} weight{1}
@@ -97,6 +98,6 @@ serve cmds/server.ts#guide.home runs{guide.home.do} onStart{} onSuccess{} onErro
 serve cmds/server.ts#guide.list runs{guide.list.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#guide.page runs{guide.page.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#wave.press runs{sea.press.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
-outside . files{1} lines{130}
-outside scripts files{7} lines{184}
-outside tests files{32} lines{4511}
+outside . files{1} lines{142}
+outside scripts files{9} lines{291}
+outside tests files{40} lines{5096}

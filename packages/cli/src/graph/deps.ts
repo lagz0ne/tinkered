@@ -74,7 +74,9 @@ function hidesOf(type: Type | undefined): Hide[] {
 /** The type a dep has in `run`: a controller, a reader, or a value. */
 function slotOf(checker: Typed.Checker, param: ParameterDeclaration | undefined, key: string) {
   const slot = param && checker.getTypeAtLocation(param).getProperty(key);
-  return slot && checker.getTypeOfSymbolAtLocation(slot, slot.valueDeclaration?.resolve() ?? param);
+  return (
+    slot && checker.getTypeOfSymbolAtLocation(slot, checker.nodeOf(slot.valueDeclaration) ?? param)
+  );
 }
 
 /**
@@ -130,7 +132,7 @@ function tagDep(checker: Typed.Checker, unit: Unit) {
 function unnamedDep(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclaration): Dep {
   const hides = hidesOf(slotOf(checker, param, key.name));
   const shipped = hides.includes("calls")
-    ? shippedAt(checker, key.valueDeclaration?.resolve())
+    ? shippedAt(checker, checker.nodeOf(key.valueDeclaration))
     : undefined;
   if (!shipped) return unnamed(hides);
   return { touches: operationTouches(shipped, [unseen]), hides, named: true };
@@ -143,7 +145,7 @@ function unnamedDep(checker: Typed.Checker, key: TsSymbol, param?: ParameterDecl
  * the graph cannot name may be anything.
  */
 function depOf(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclaration): Dep {
-  const unit = depUnit(checker, key.valueDeclaration?.resolve());
+  const unit = depUnit(checker, checker.nodeOf(key.valueDeclaration));
   switch (unit?.made) {
     case "tag":
       return tagDep(checker, unit);

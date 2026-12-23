@@ -1,7 +1,6 @@
 import { SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
-  Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
 } from "typescript-api/ast";
@@ -17,6 +16,7 @@ import type { Symbol as TsSymbol } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
 import type { Graph } from "@/graph";
+import { callsIn } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { listed, sorted, unseen } from "./file";
@@ -137,9 +137,9 @@ function entryOf(
  * The property an address is written as: through a `const`, an import or a spread. A spread in an
  * `as const` object copies each symbol with its declarations, and no `valueDeclaration`.
  */
-function writtenFor(address: TsSymbol) {
+function writtenFor(checker: Typed.Checker, address: TsSymbol) {
   const [first] = address.declarations;
-  const declaration = (address.valueDeclaration ?? first)?.resolve();
+  const declaration = checker.nodeOf(address.valueDeclaration ?? first);
   const written =
     declaration &&
     (isPropertyAssignment(declaration) || isShorthandPropertyAssignment(declaration));
@@ -167,23 +167,22 @@ function servedBy(checker: Typed.Checker, call: CallExpression) {
  * read is `?`.
  */
 export function serveRowsIn(checker: Typed.Checker, { path, source }: Exits.File): Graph.Row[] {
-  const rows: Graph.Row[] = [];
-  const visit = (node: Node) => {
-    node.forEachChild(visit);
-    const served = isCallExpression(node) ? servedBy(checker, node) : undefined;
-    if (!served) return;
+  return callsIn(source).flatMap((node) => {
+    const served = servedBy(checker, node);
+    if (!served) return [];
 
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const capsule = aroundOf(checker, served.options);
-    for (const address of checker.getTypeAtLocation(served.implement).getProperties()) {
-      const { op, around } = entryOf(checker, writtenFor(address), capsule);
-      const parts = [
-        listed("runs", [op]),
-        ...Object.entries(around).map(([name, items]) => listed(name, items)),
-      ];
-      rows.push({ path, line, label: `serve ${path}#${address.name}`, parts });
-    }
-  };
-  visit(source);
-  return rows;
+    return checker
+      .getTypeAtLocation(served.implement)
+      .getProperties()
+      .map((address) => {
+        const { op, around } = entryOf(checker, writtenFor(checker, address), capsule);
+        const parts = [
+          listed("runs", [op]),
+          ...Object.entries(around).map(([name, items]) => listed(name, items)),
+        ];
+        return { path, line, label: `serve ${path}#${address.name}`, parts };
+      });
+  });
 }

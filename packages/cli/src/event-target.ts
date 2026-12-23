@@ -23,7 +23,7 @@ import type { Type } from "typescript-api/sync";
 
 import type { Codemod } from "./codemods";
 import { isCoreSymbol } from "./core-code";
-import { checkerOf } from "./typed";
+import { checkerOf, Trace } from "./typed";
 import type { Typed } from "./typed";
 
 /** One change to a file's text: the span it replaces, and the new text. */
@@ -71,14 +71,19 @@ function destructured(checker: Typed.Checker, node: Node) {
   return kind !== undefined && isEvent(checker, checker.getTypeAtLocation(node.parent), kind);
 }
 
-/** `x.is(y)` → `isEventFor(x, y)`: the callee becomes the function, `x` the first argument. */
+/** An insert: an edit that replaces nothing. */
+const at = (position: number, text: string): Edit => ({ start: position, end: position, text });
+
+/**
+ * `x.is(y)` → `isEventFor(x, y)`: the function goes before `x`, and a comma takes the place of
+ * `.is(`. `x` and `y` stay where they are, so an edit inside them holds.
+ */
 function callEdits({ call, access }: Asked, name: string): Edit[] {
   const open = call.arguments.pos;
-  const event = access.expression.getText();
-  const text = call.arguments.length ? `${event}, ` : event;
+  const opened = call.getSourceFile().text.slice(access.end, open);
   return [
-    { start: access.getStart(), end: access.end, text: name },
-    { start: open, end: open, text },
+    at(access.getStart(), `${name}${opened}`),
+    { start: access.expression.end, end: open, text: ", " },
   ];
 }
 
@@ -105,9 +110,6 @@ function coreValueImports(source: SourceFile) {
     return last ? [{ elements: names.elements, last }] : [];
   });
 }
-
-/** An insert: an edit that replaces nothing. */
-const at = (position: number, text: string): Edit => ({ start: position, end: position, text });
 
 /** Add `isEventFor` to a list of names, before the first that sorts after it. */
 function namedInsert({ elements, last }: ReturnType<typeof coreValueImports>[number]) {
@@ -147,28 +149,26 @@ type Found = { edits: Edit[]; asked: Asked[]; byHand: Node[] };
  * Note what one property access on an event needs. An event that may be undefined or null
  * (`x?.op`, `x?.is(y)`, or after any `?.`) is left to the writer: `isEventFor(x, y)` would
  * read it where `x?.is(y)` did not. So is an `is` that is not called, or called as
- * `x.is?.(y)`. An `is` that is called is kept as a call to rewrite, and given back, so the
- * walk reads only its arguments.
+ * `x.is?.(y)`.
  */
 function accessed(checker: Typed.Checker, access: PropertyAccessExpression, found: Found) {
   const member = removedMember(checker, access);
-  if (!member) return undefined;
+  if (!member) return;
   if (access.flags & NodeFlags.OptionalChain) {
     found.byHand.push(access);
-    return undefined;
+    return;
   }
   if (member !== "is") {
     found.edits.push({ start: access.name.getStart(), end: access.end, text: "target" });
-    return undefined;
+    return;
   }
 
   const call = access.parent;
   if (isCallExpression(call) && call.expression === access && !call.questionDotToken) {
     found.asked.push({ call, access });
-    return call;
+    return;
   }
   found.byHand.push(access);
-  return undefined;
 }
 
 /** The edits one file needs, and the lines of each place it leaves to the writer. */
@@ -176,8 +176,7 @@ function editsIn(checker: Typed.Checker, source: SourceFile) {
   const found: Found = { edits: [], asked: [], byHand: [] };
   const visit = (node: Node): void => {
     if (destructured(checker, node)) found.byHand.push(node);
-    const call = isPropertyAccessExpression(node) ? accessed(checker, node, found) : undefined;
-    if (call) return call.arguments.forEach(visit);
+    if (isPropertyAccessExpression(node)) accessed(checker, node, found);
     node.forEachChild(visit);
   };
   visit(source);
@@ -194,7 +193,7 @@ function editsIn(checker: Typed.Checker, source: SourceFile) {
 /** The text with each edit made, from the end, so no edit moves the span of another. */
 function applied(text: string, edits: readonly Edit[]) {
   return [...edits]
-    .sort((a, b) => b.start - a.start || b.end - a.end)
+    .sort((a, b) => b.start - a.start)
     .reduce((out, { start, end, text: put }) => out.slice(0, start) + put + out.slice(end), text);
 }
 
@@ -218,6 +217,7 @@ export function eventTarget(app: Typed.App): Codemod.Result {
   const checker = checkerOf(
     app,
     project,
+    new Trace(root),
     files.map(({ source }) => source),
   );
 

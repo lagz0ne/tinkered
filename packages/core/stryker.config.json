@@ -1,10 +1,18 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "testRunner": "bun",
-  "plugins": ["@hughescr/stryker-bun-runner"],
+  "testRunner": "warm",
+  "plugins": ["../../scripts/warm-mutation/runner.mjs"],
+  "warm": {
+    "entry": "src/main.ts",
+    "alias": {
+      "@/": "src/",
+      "@tinkered/core": "src/main.ts",
+      "@tinkered/core/testing": "src/testing.ts"
+    }
+  },
   "coverageAnalysis": "perTest",
   "mutate": ["src/**/*.ts"],
-  "ignorePatterns": ["tsconfig.json", "dist", "build"],
+  "ignorePatterns": ["tsconfig.json", "build"],
   "reporters": ["clear-text", "progress", "json"],
   "thresholds": {
     "high": 90,
@@ -12,6 +20,5 @@
     "break": 85
   },
   "tempDirName": ".stryker-tmp",
-  "inPlace": true,
-  "bun": { "timeout": 120000 }
+  "timeoutMS": 120000
 }

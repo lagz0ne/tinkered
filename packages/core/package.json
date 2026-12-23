@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/core",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "description": "Tinkered core: a small, fast reactive/graph dependency engine.",
   "keywords": [
     "tanstack-intent"
@@ -46,7 +46,6 @@
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
-    "@hughescr/stryker-bun-runner": "catalog:",
     "@stryker-mutator/core": "catalog:",
     "@types/node": "^26.1.1",
     "bumpp": "^11.1.0",

@@ -98,6 +98,8 @@ export function buildOf(
 /**
  * Makes `dist/` (ADR 0220). The graph is read each time, so a shortcut is never stale. The files
  * the build writes stay in `dist/`, to read.
+ * It reads the whole app new, with no fact of an earlier run (ADR 0224): a wrong fact here would
+ * be a wrong answer in production.
  *
  * @throws `BadConfig` when `tinker.json` names no server.
  * @throws `MissingTool` when the app has no `vp`, or the machine no `bun`.

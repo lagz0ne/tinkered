@@ -11,7 +11,6 @@ import type {
   LabeledStatement,
   Node,
   ReturnStatement,
-  SourceFile,
   Statement,
   SwitchStatement,
   TryStatement,
@@ -32,6 +31,7 @@ import {
   isIdentifier,
   isIfStatement,
   isLabeledStatement,
+  isObjectLiteralExpression,
   isPropertyAccessExpression,
   isReturnStatement,
   isSwitchStatement,
@@ -45,20 +45,24 @@ import { TypeFlags } from "typescript-api/sync";
 import type { Type } from "typescript-api/sync";
 
 import { ownSymbol } from "@/core-code";
-import type { Exits } from "@/exits";
-import { memberName } from "@/typed";
+import { member } from "@/exits";
+import { hashOf } from "@/hash";
+import { memberName, once } from "@/typed";
 import type { Typed } from "@/typed";
-import type { Weight } from "@/weight";
 
 import { Altered } from "./altered";
 import { checksOf, eitherFact, eitherWay, kinds, mayBe, passed } from "./checks";
 import type { Checks } from "./checks";
+import { fileOf } from "./code";
+import type { Code } from "./code";
 import { unseen } from "./file";
+import type { Flow } from "./flow";
 import { distinct, eitherAt, nextAt, noLock, nowhere } from "./locks";
 import type { Locks } from "./locks";
 import { Names, asksSame, bare, valueIn } from "./names";
 import { PlainSchemas } from "./plain-schema";
 import { functionOf } from "./reader";
+import type { Reading } from "./reading";
 import { Reads } from "./reads";
 import { Remains } from "./remains";
 import {
@@ -113,7 +117,7 @@ export declare namespace Changes {
   /**
    * One write of a column: the words it writes, and the checks that hold there. A column that is
    * `?` is one the code does not name. A `text` is an update the graph reads no word of. `written`
-   * is true when the words are in the code, not only in a type. `at` is its statement, and
+   * is true when the words are in the code, not only in a type. `at` is its statement's place, and
    * `through` the operations called on the way to it, the first one first. `by` are the words it
    * writes for each word that the code read before, when that one says which.
    */
@@ -125,7 +129,7 @@ export declare namespace Changes {
     written: boolean;
     by?: ByWord;
     checks: Checks.Check[];
-    at: Node;
+    at: Code.Place;
     through: string[];
   };
 
@@ -146,15 +150,25 @@ export declare namespace Changes {
   };
 
   /**
-   * An operation the walk reads: its code, its calls of others, and its statements. `beside` are
-   * the statements of the plain functions it calls: the walk does not follow those.
+   * The code of an operation as the walk reads it (`Reading.Script`): its function, its calls of
+   * others, and the statements in it, each by its node.
    */
   type Script = {
-    operation: Exits.Operation;
-    sites: Weight.Sites;
+    fn?: Syntax.Callback;
+    sites: ReadonlyMap<Node, string>;
     steps: ReadonlyMap<Node, Tables.Step[]>;
-    beside: readonly Tables.Step[];
+    beside: readonly Reading.Step[];
   };
+
+  /** What a call of an operation does when nothing is known of its input. */
+  type Alone = { changes: Change[]; orders: string[][] };
+
+  /**
+   * That answer, and what it hangs on: the `files` it took code from, the file of each operation
+   * on the way, by its label (`ops`), and what the app does to each of the `names` it asked about.
+   * It holds while all of those are in the same `state`.
+   */
+  type Answer = Alone & { files: string[]; ops: string[]; names: Flow.Name[]; state: string };
 
   /** What a caller gives a call: its `input`, and the tables it holds locked. */
   type Given = { input: Words.Value; held: string[] };
@@ -185,13 +199,27 @@ const nothing: Changes.Outcome = {
 /** A call by an address, or by code the graph has not: it says nothing. */
 export const anyCall: Changes.Given = { input: unseenValue, held: [] };
 
-/** The ways to call one operation that are read apart. */
-const mostCalls = 100;
+/** The ways to call operations that are read apart in the walk of one call. */
+const mostWays = 1000;
 
 /** The items of a list in the code that are read one by one. */
 const mostItems = 12;
 
-type Write = Pick<Changes.Change, "table" | "at" | "checks">;
+type Write = Pick<Changes.Change, "table" | "checks"> & { at: Node };
+
+/**
+ * One way to call an operation, and what it does then. `ways` are those that its walk took, and
+ * theirs. It `isCut` when it came back to an operation on the way to it: from some other place, it
+ * would do more. `asked` are the names its own walk asked about, and `files` those it has code of.
+ */
+type Way = {
+  label: string;
+  outcome: Changes.Outcome;
+  ways: Set<Way>;
+  isCut: boolean;
+  asked: ReadonlySet<Flow.Name>;
+  files: ReadonlySet<string>;
+};
 
 /**
  * Reads the calls of an app's operations as one transaction each: which words each write puts in
@@ -200,92 +228,206 @@ type Write = Pick<Changes.Change, "table" | "at" | "checks">;
  * one `Given`.
  */
 export class Changes {
+  private app: Altered.App;
   private names: Names.App;
-  private scripts: ReadonlyMap<string, Changes.Script>;
-  /** What each operation does, by the `Given` of the call. */
-  private outcomes = new Map<string, Map<string, Changes.Outcome>>();
-  private active = new Set<string>();
+  private altered: Altered;
+  private scripts: ReadonlyMap<string, Reading.Script>;
+  /** What each operation does, by its label and the `Given` of the call. */
+  private known = new Map<string, Way>();
+  /** The ways that are walked now, each one called by the one before it. */
+  private open: Way[] = [];
 
-  constructor(
-    checker: Typed.Checker,
-    files: readonly SourceFile[],
-    scripts: ReadonlyMap<string, Changes.Script>,
-  ) {
+  constructor(app: Altered.App, scripts: ReadonlyMap<string, Reading.Script>) {
+    this.app = app;
     this.scripts = scripts;
-    const altered = new Altered(checker, files, this.sentTo());
+    this.altered = new Altered(app, runsOf(scripts));
+    const { checker } = app;
     this.names = {
       checker,
-      altered,
+      altered: this.altered,
       remains: new Remains(checker),
-      schemas: new PlainSchemas(checker),
+      schemas: new PlainSchemas(checker, app.code.trace),
     };
-  }
-
-  /** What each call of an operation sends to its `run`; `undefined` for any other function. */
-  private sentTo() {
-    const all = [...this.scripts];
-    const sent = new Map(all.map(([label]) => [label, new Array<Node>()]));
-    for (const [call, label] of all.flatMap(([, { sites }]) => [...sites])) {
-      if (isCallExpression(call)) sent.get(label)?.push(...call.arguments);
-    }
-
-    const runs = new Map<Node | undefined, Node[] | undefined>(
-      all.map(([label, { operation }]) => [functionOf(operation.run), sent.get(label)]),
-    );
-    return (fn: Node) => runs.get(fn);
   }
 
   /** Whether an operation gets a `rawInput` as a call sends it: its schema changes no word. */
   hasPlainInput(label: string) {
-    const input = this.scripts
-      .get(label)
-      ?.operation.options.properties.find((each) => keyText(memberName(each)) === "input");
+    const input = this.optionsOf(label)?.properties.find(
+      (each) => keyText(memberName(each)) === "input",
+    );
     const schema = input && valueIn(input);
     return schema !== undefined && this.names.schemas.has(schema);
   }
 
+  private optionsOf(label: string) {
+    const place = this.scripts.get(label)?.options;
+    const options = place === undefined ? undefined : this.app.code.nodeAt(place);
+    return options && isObjectLiteralExpression(options) ? options : undefined;
+  }
+
+  /** The code of an operation by its nodes: it is read only when no kept answer has it. */
+  private scriptOf = once((label: string): Changes.Script | undefined => {
+    const script = this.scripts.get(label);
+    if (!script) return undefined;
+
+    const { code } = this.app;
+    const run = this.runOf(label);
+    return {
+      fn: run && functionOf(run),
+      sites: new Map(
+        script.sites.flatMap(({ at, label: to }) => {
+          const node = code.nodeAt(at);
+          return node ? [[node, to] as const] : [];
+        }),
+      ),
+      steps: stepsBy(code, script.steps),
+      beside: script.beside,
+    };
+  });
+
+  private runOf(label: string) {
+    const options = this.optionsOf(label);
+    return options && member(options, "run");
+  }
+
+  /** What an operation does when the graph knows nothing of its input. */
+  readonly aloneOf = once((label: string): Changes.Alone => {
+    const script = this.scripts.get(label);
+    if (!script) return { changes: [], orders: [] };
+    return this.app.kept.check(fileOf(script.options), ({ alone }) => alone, label, {
+      read: () => this.answerOf(label),
+      stateOf: (last) => this.stateOf(last),
+    });
+  });
+
+  private answerOf(label: string): Changes.Answer {
+    const { changes, locks, begun } = this.outcomeOf(label, anyCall);
+    const way = this.knownAs(label, anyCall);
+    const ways = way && this.app.kept.isKept ? [way, ...way.ways] : [];
+
+    const each = (itemsOf: (way: Way) => Iterable<string>) =>
+      [...new Set(ways.flatMap((one) => [...itemsOf(one)]))].sort();
+    const on = {
+      files: each(({ files }) => files),
+      ops: each((one) => [one.label, ...this.callsOf(one.label)]),
+      names: each(({ asked }) => asked),
+    };
+    return { changes, orders: [...locks.orders, ...begun], ...on, state: this.stateOf(on) };
+  }
+
+  private callsOf(label: string) {
+    return this.scripts.get(label)?.sites.map((site) => site.label) ?? [];
+  }
+
+  private stateOf({ files, ops, names }: Pick<Changes.Answer, "files" | "ops" | "names">) {
+    const { kept } = this.app;
+    const owners = ops.map((label) => {
+      const script = this.scripts.get(label);
+      return script ? fileOf(script.options) : "";
+    });
+
+    const lines = [...new Set(owners)].flatMap((path) => [...kept.ownFilesOf(path)]);
+    const said = names.map((name) => this.altered.saidOf(name));
+    return hashOf([kept.stateOf([...files, ...lines]), ...owners, ...said].join("\n"));
+  }
+
   /**
    * What a call does. A call that comes back to an operation on the way to it adds nothing. After
-   * `mostCalls` ways to call one, it is read as a call that says nothing: calls two by two, many
-   * levels deep, would take minutes.
+   * `mostWays` ways below one call, each new one is read as a call that says nothing: calls two by
+   * two, many levels deep, would take minutes. So what a call does hangs on that call alone, and
+   * not on what was read before it.
    */
   outcomeOf(label: string, asked: Changes.Given): Changes.Outcome {
-    const script = this.scripts.get(label);
-    if (!script || this.active.has(label)) return nothing;
-    const known = this.outcomes.get(label) ?? new Map<string, Changes.Outcome>();
-    this.outcomes.set(label, known);
+    const script = this.scriptOf(label);
+    if (!script) return nothing;
+    const back = this.open.findIndex((each) => each.label === label);
+    if (back >= 0) return this.cutAt(back);
 
-    const isFull = known.size >= mostCalls && !known.has(JSON.stringify(asked));
-    const given = isFull ? anyCall : asked;
-    const key = JSON.stringify(given);
-    const outcome = known.get(key) ?? this.walked(label, script, given);
-    known.set(key, outcome);
-    return outcome;
+    const given = this.isTooFar(label, asked) ? anyCall : asked;
+    const way = this.knownAs(label, given) ?? this.walked(label, script, given);
+    const above = this.open.at(-1);
+    if (above) for (const each of [way, ...way.ways]) above.ways.add(each);
+    return way.outcome;
+  }
+
+  /** Whether the call around this one has `mostWays` already, and this way is new to it. */
+  private isTooFar(label: string, asked: Changes.Given) {
+    const ways = this.open.at(-1)?.ways;
+    const known = this.knownAs(label, asked);
+    return ways !== undefined && ways.size >= mostWays && !(known && ways.has(known));
+  }
+
+  /** Each way between an operation and the call that comes back to it is cut. */
+  private cutAt(back: number) {
+    for (const way of this.open.slice(back + 1)) way.isCut = true;
+    return nothing;
+  }
+
+  /** A way that was walked before, when it is the same from here. */
+  private knownAs(label: string, given: Changes.Given) {
+    const known = this.known.get(keyOfWay(label, given));
+    const labels = new Set([...(known?.ways ?? [])].map((each) => each.label));
+    const isSame = !this.open.some((each) => labels.has(each.label));
+    return known && isSame ? known : this.known.get(this.cutKeyOf(label, given));
+  }
+
+  private cutKeyOf(label: string, given: Changes.Given) {
+    const from = this.open.map((each) => each.label).sort();
+    return `${keyOfWay(label, given)} ${from.join()}`;
   }
 
   private walked(label: string, script: Changes.Script, given: Changes.Given) {
-    this.active.add(label);
-    const outcome = new Walk(this.names, this, script).outcome(given);
-    this.active.delete(label);
-    return outcome;
+    const cutKey = this.cutKeyOf(label, given);
+    const asked = new Set<Flow.Name>();
+    const files = new Set<string>();
+    const way: Way = { label, outcome: nothing, ways: new Set(), isCut: false, asked, files };
+    const { asked: outer } = this.altered;
+
+    this.altered.asked = asked;
+    this.open.push(way);
+    const walk = new Walk(this.names, this, this.app.code, script);
+    way.outcome = this.app.code.trace.of(files, () => walk.outcome(given));
+    this.open.pop();
+    this.altered.asked = outer;
+
+    this.known.set(way.isCut ? cutKey : keyOfWay(label, given), way);
+    return way;
   }
 }
 
-/** Each change once: two calls that send the same thing make the same ones. */
-function eachOnce(changes: Changes.Change[]) {
-  const seen = new Map<Node, Set<string>>();
-  return changes.filter(({ at, ...change }) => {
-    const known = seen.get(at) ?? new Set<string>();
-    const [key, before] = [JSON.stringify(change), known.size];
-    seen.set(at, known.add(key));
-    return known.size > before;
-  });
+const keyOfWay = (label: string, given: Changes.Given) => `${label} ${JSON.stringify(given)}`;
+
+/** The function of each `run`, and the places of its calls. */
+function runsOf(scripts: ReadonlyMap<string, Reading.Script>): Altered.Runs {
+  const calls = new Map([...scripts.keys()].map((label) => [label, new Array<Code.Place>()]));
+  for (const { at, label, isCall } of [...scripts.values()].flatMap(({ sites }) => sites)) {
+    if (isCall) calls.get(label)?.push(at);
+  }
+  return new Map(
+    [...scripts].flatMap(([label, { fn }]) => (fn ? [[fn, calls.get(label) ?? []] as const] : [])),
+  );
 }
+
+/** Each statement of a run by its call: a call of SQL text may do more than one thing. */
+function stepsBy(code: Code, steps: readonly Reading.Step[]): Changes.Script["steps"] {
+  const byCall = new Map<Node, Tables.Step[]>();
+  for (const step of steps) {
+    const at = code.nodeAt(step.at);
+    if (at) byCall.set(at, [...(byCall.get(at) ?? []), { ...step, at }]);
+  }
+  return byCall;
+}
+
+/** Each change once: two calls that send the same thing make the same ones. */
+const eachOnce = (changes: readonly Changes.Change[]) => [
+  ...new Map(changes.map((change) => [JSON.stringify(change), change])).values(),
+];
 
 /** One walk of a `run`, in the order of the code, with the facts that hold at each place. */
 class Walk {
   private checker: Typed.Checker;
   private app: Changes;
+  private code: Code;
   private script: Changes.Script;
   private names: Names;
   private reads: Reads;
@@ -304,16 +446,18 @@ class Walk {
   /** Above 0 in a callback: its `return` is no answer of the operation. */
   private inner = 0;
 
-  constructor(names: Names.App, app: Changes, script: Changes.Script) {
+  constructor(names: Names.App, app: Changes, code: Code, script: Changes.Script) {
     this.checker = names.checker;
     this.app = app;
+    this.code = code;
     this.script = script;
+
     this.names = new Names(names);
     this.reads = new Reads(this.checker, this.names);
   }
 
   outcome({ input, held }: Changes.Given): Changes.Outcome {
-    const fn = functionOf(this.script.operation.run);
+    const { fn } = this.script;
     if (!fn?.body) return nothing;
     const [, param] = fn.parameters;
     const given: Words.Value = { kind: "record", fields: { input }, rest: unseenValue };
@@ -807,7 +951,11 @@ class Walk {
     const write = { table, at, checks: checksOf(facts) };
     if (verb === "put") this.puts(step, write, calls);
     if (verb === "set" && calls.has("set")) this.sets(write, calls);
-    else if (verb === "set") this.texts(step);
+    else if (verb === "set") this.texts(this.placed(step));
+  }
+
+  private placed(step: Tables.Step): Reading.Step {
+    return { ...step, at: this.code.placeOf(step.at) };
   }
 
   /**
@@ -845,13 +993,13 @@ class Walk {
   }
 
   /** An update the graph reads no word of: by SQL text, or with a `set` in some other place. */
-  private texts(step: Tables.Step) {
+  private texts(step: Reading.Step) {
     for (const column of step.columns.length ? step.columns : [unseen]) {
       this.unread(step, "text", column);
     }
   }
 
-  private unread({ table, at }: Tables.Step, verb: Changes.Change["verb"], column = unseen) {
+  private unread({ table, at }: Reading.Step, verb: Changes.Change["verb"], column = unseen) {
     const change = { table, column, at, to: [unseen], written: false, checks: [], through: [] };
     this.changes.push({ ...change, verb });
   }
@@ -866,11 +1014,11 @@ class Walk {
 
     const [upsert] = calls.get("onConflictDoUpdate") ?? [];
     if (upsert) this.upserts(step, write, this.names.codeAt(upsert, "set"));
-    else if (isUpsertText(write.at)) this.texts(step);
+    else if (isUpsertText(write.at)) this.texts(this.placed(step));
   }
 
   private upserts(step: Tables.Step, write: Write, set: Expression | undefined) {
-    if (!set) return this.texts(step);
+    if (!set) return this.texts(this.placed(step));
     this.updates(write, set);
   }
 
@@ -921,8 +1069,9 @@ class Walk {
     change: Write & Pick<Changes.Change, "verb">,
     columns: Array<Rows.Column & Pick<Changes.Change, "by">>,
   ) {
+    const at = this.code.placeOf(change.at);
     for (const { column, to, written, by } of columns) {
-      this.changes.push({ ...change, column, to, written, by, through: [] });
+      this.changes.push({ ...change, at, column, to, written, by, through: [] });
     }
   }
 

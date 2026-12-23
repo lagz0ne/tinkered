@@ -1,6 +1,6 @@
 import type { CallExpression, Declaration, ObjectLiteralExpression } from "typescript-api/ast";
 import { isPropertyAssignment, isShorthandPropertyAssignment } from "typescript-api/ast/is";
-import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
+import type { APIRequestGenerator, Checker, Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
 import type { Typed } from "@/typed";
@@ -51,9 +51,16 @@ export function isResource(checker: Typed.Checker, type: Type | undefined) {
 }
 
 /** Each dep an operation's `depends` names, by key: written in place, in a `const`, or spread. */
-export function dependsOf(checker: Typed.Checker, options: ObjectLiteralExpression) {
-  const depends = checker.getTypeAtLocation(options).getProperty("depends");
-  return depends ? checker.getTypeOfSymbolAtLocation(depends, options).getProperties() : [];
+export function* dependsOf(
+  checker: Checker,
+  { options }: Pick<Exits.Operation, "options">,
+): APIRequestGenerator<readonly TsSymbol[]> {
+  const type = yield* checker.getTypeAtLocation.gen(options);
+  const depends = yield* type.getProperty.gen("depends");
+  if (!depends) return [];
+
+  const units = yield* checker.getTypeOfSymbolAtLocation.gen(depends, options);
+  return yield* units.getProperties.gen();
 }
 
 /** The type that says if a dep is a resource: a tag's by what it holds; a cell or an op has none. */
@@ -75,7 +82,7 @@ function valueType(
  * tag holds). A cell, an operation, or any other dep adds nothing.
  */
 function useOf(checker: Typed.Checker, key: TsSymbol, options: ObjectLiteralExpression) {
-  const declaration = key.valueDeclaration?.resolve();
+  const declaration = checker.nodeOf(key.valueDeclaration);
   const label = resourceLabel(checker, declaration);
   if (label) return [label];
 

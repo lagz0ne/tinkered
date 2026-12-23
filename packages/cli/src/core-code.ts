@@ -37,9 +37,9 @@ export function coreName(checker: Typed.Checker, node: Expression) {
 }
 
 /** A handle's declaration when it is a `const`. A handle of any other kind is not resolved. */
-export function constOf(handle: TsSymbol["valueDeclaration"]) {
+export function constOf(checker: Typed.Checker, handle: TsSymbol["valueDeclaration"]) {
   const declaration =
-    handle?.kind === SyntaxKind.VariableDeclaration ? handle.resolve() : undefined;
+    handle?.kind === SyntaxKind.VariableDeclaration ? checker.nodeOf(handle) : undefined;
   const constant =
     declaration && isVariableDeclaration(declaration) && declaration.parent.flags & NodeFlags.Const;
   return constant ? declaration : undefined;
@@ -48,5 +48,5 @@ export function constOf(handle: TsSymbol["valueDeclaration"]) {
 /** The value a name holds, when the name is a `const`: its initializer, through an import. */
 export function valueOf(checker: Typed.Checker, node: Expression) {
   if (!isIdentifier(node)) return node;
-  return constOf(ownSymbol(checker, node)?.valueDeclaration)?.initializer ?? node;
+  return constOf(checker, ownSymbol(checker, node)?.valueDeclaration)?.initializer ?? node;
 }

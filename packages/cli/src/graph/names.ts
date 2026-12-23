@@ -271,7 +271,7 @@ export class Names {
   private madeInModule(name: Identifier) {
     const symbol = symbolOf(this.checker, name);
     if (!symbol || this.held.has(symbol) || this.altered.has(symbol)) return undefined;
-    const code = constOf(symbol.valueDeclaration)?.initializer;
+    const code = constOf(this.checker, symbol.valueDeclaration)?.initializer;
     return code && { code, symbol };
   }
 

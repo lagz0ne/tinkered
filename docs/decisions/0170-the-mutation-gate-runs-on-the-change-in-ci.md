@@ -240,3 +240,234 @@ Not chosen:
   take about half of Core's time on a
   change, but leaving them out changes the
   score.
+
+## Amended 2026-12-23: a push tests its changed lines
+
+Duke, 2026-12-23 10:20 UTC, option A
+(changed lines on a push, the full run at
+night; B: the whole package, as before;
+C: PBT and MBT only, no mutation).
+
+Precedent: Google's diff mutation
+(Petrovic et al., "Practical Mutation
+Testing at Scale", 2021). It mutates only
+the lines a change touches, at most one
+mutant per line. Median mutants per change:
+820 for all of them, 77 for one per line.
+
+Count, 15 Core pushes of December:
+
+- 0 to 287 mutants a push, median 9.
+- The setMany push (`4679708b`): 34.
+  Its incremental run took 1,423.
+
+Proof, cloud container, 4 workers,
+the setMany push: 34 mutants, 1 min 20 s.
+Score 76.47: 5 survived, 3 had no test.
+The whole package passed at 88.
+
+Decisions:
+
+12. A push runs only the mutants on lines
+    it changed, since the lane's last
+    checked commit.
+    `scripts/mutation-lines.mjs` picks,
+    per changed line, the smallest
+    one-line node with a mutant.
+    Stryker runs every mutant inside that
+    node's range: about one per line.
+    The config's `break` applies to them.
+13. A lane that passes saves its commit as
+    the checked one. A failed lane saves
+    none, so its lines stay in the next set.
+14. A push also checks the package floor on
+    the newest base: the last full run.
+15. Only a full run saves a base: the
+    nightly `--force` run, or a lane with
+    no base and no checked commit.
+16. An equivalent mutant on a changed line
+    gets a `// Stryker disable` line, with
+    its reason.
+
+What a push no longer sees, until night:
+
+- a test change alone;
+- a mutant off the changed lines that a
+  change elsewhere made live.
+
+The nightly run sees both, and a red
+nightly base fails every push (d14).
+
+## Amended 2026-12-23: Core mutants run in one warm process
+
+Duke, 2026-12-23 11:14 UTC: "if we read
+more carefully to what tinkered is, we'll be
+able to do mutation much faster rather than
+sticking to the bruteforcing nature without
+loosing the quality bar".
+
+What brute force did: 1,824 of 7,286 mutants
+were static. Each got the whole suite in a
+new process: about 11 s when it survived,
+and most of that was real waiting.
+
+Facts of Tinkered that a runner can use:
+
+- Core's state is in its scopes and its
+  modules. New modules are a new Core.
+- Core reads the clock in one place
+  (ADR 0034). The tests use no mocks.
+- Units are made at module load, so the
+  imports say which tests can see a static
+  mutant.
+
+Precedents: a fork server (AFL), a paused
+clock that moves on when idle (tokio),
+killers first (PIT's history).
+
+Proof, all Core mutants, cloud container,
+4 workers, against the Bun runner on CI:
+
+- 4 min 32 s for 7,295 mutants, with
+  Stryker's start and the dry run.
+- 7,286 mutants in both runs. No real kill
+  lost. 3 more real kills.
+- 47 mutants that CI called a timeout now
+  survive. Plain `bun test` passes with each
+  of them: a slow machine had counted them
+  as killed.
+- Score 87.76, before 88.36. The 47 false
+  timeouts are the difference.
+
+Decisions:
+
+17. Core's lane runs on our own Stryker test
+    runner, `scripts/warm-mutation`. One Bun
+    process per worker gives each mutant a
+    new Core, in virtual time. Stryker keeps
+    the mutants, the report and the floor.
+    This replaces d11.
+18. A failure is a kill only when the mutant
+    causes it: the test alone fails with the
+    mutant and passes without it, or the
+    order of `bun test` shows the same.
+19. A static mutant runs every test, but for
+    a test over 20 ms that neither runs nor
+    imports the mutant's code.
+20. A mutant is a timeout by its hit count,
+    or when one test gives no sign of life
+    for 5 s. The machine's speed no longer
+    decides it.
+
+Trap: `tsconfig.json` stays in Core's
+`ignorePatterns`. Stryker 10 rewrites one in
+its sandbox with an API that TypeScript 7
+does not have, and stops.
+
+## Amended 2026-12-23: React stops at the first kill
+
+React's lane was the longest after the cli:
+63 min for 597 mutants, about 15 s for each
+killed one. Two causes, both measured:
+
+- A browser test waits for its page until the
+  test's limit, 8 s here. A broken mutant
+  fails many tests, one after another.
+- Vitest's `bail` stops the other files on
+  the first run only. Stryker keeps one
+  Vitest for all mutants, so each later
+  mutant ran every file after its first
+  failure. Vitest also runs the longest file
+  first.
+
+Precedent: PIT runs the quickest test first
+and stops at the first kill.
+
+Proof, all 549 mutants, cloud container:
+
+- 5 min 55 s with 3 workers. The night's
+  lane took 63 min on CI with 2.
+- The same 75 mutants survive, compared by
+  text with the night's report.
+
+Decision:
+
+21. React's lane runs on
+    `scripts/first-kill`, a small wrapper
+    around Stryker's Vitest runner. It runs
+    one test file at a time, most kills per
+    ms first, and stops at the first kill. A
+    browser test's limit is 3 s and 3 times
+    its own time in the dry run.
+
+## Amended 2026-12-23: the cli keeps its tools' answers
+
+The cli's lanes were 27 of the 31 job hours
+of a night. Each test runs `tinker` on a
+small app, and `tinker` runs lint, types and
+the app's own tests. Of 233 s for a whole
+pass, about 190 s were in these tools. No
+mutant changes them.
+
+Precedent: Bazel's action cache. An action
+is a command, its env and its input files.
+The same action has the same answer.
+
+Decisions:
+
+22. The cli's lanes set `TOOL_MEMO`, a
+    folder. `packages/cli/tests/tool-memo.ts`
+    keeps the answer of `vp lint`, `tsc`,
+    `tsrs` and an app's test command there.
+    The key is the command, the env, the
+    app's files, and each file of the cli
+    that the app names or that one imports.
+    Such a file counts as it was before
+    Stryker's mutants: none is on in a tool's
+    run. So the lanes share their answers.
+    A run that does not ask for text is not
+    kept.
+    A tool that `tinker check` starts on a
+    thread (ADR 0190) has the memo there too.
+23. CI keeps the folder between runs, by the
+    lockfile, our lint rules and the packages
+    that a test's app links, less their
+    versions. No other key restores it.
+24. A normal test run has no memo.
+25. The cli's and the UI's lanes run on
+    `scripts/first-kill` too (d21). The cli's
+    mutants get 60 s over the tests' own
+    time: a slow machine is no kill.
+26. A test file that a mutant keeps from
+    loading is a kill. `vitest run` fails on
+    it, but Stryker's Vitest runner reads it
+    as a pass. The UI's lane used the command
+    runner for this, one whole run a mutant.
+
+What the timeouts hid. Last night's score of
+the cli was 88.88, and 1,086 of its kills
+were timeouts. With no slow tool, 563 of
+those mutants live, and the score is 82.54,
+under the floor. 12 of the 563, put in the
+source by hand:
+
+- 10 pass the plain tests: false kills.
+- 2 fail them, both in `src/test.ts`. The
+  test that sees them runs in a child
+  process, and Stryker does not turn a mutant
+  on there.
+
+New tests in this change kill those 2, and
+bring the score to 88.76.
+
+Proof on CI, every mutant, with an empty
+memo at the start, before the lanes shared
+their answers:
+
+- The cli: 439 job minutes, before 1,587.
+  Its longest lane took 23.3 min, before 124. The first version lost one kill: a
+  test depended on timing. It is fixed.
+- React: 8.6 min, before 63. The score is
+  the same.
+- The UI: 3.4 min, before 30. The score is
+  the same.

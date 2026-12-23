@@ -30,13 +30,6 @@ import { raise } from "./errors";
 export { isError } from "./errors";
 export type { Errors } from "./errors";
 
-/** No DOM means a server render: one pass, no commit, no effects, no subscription. Like React's
- * `useSyncExternalStore` server snapshot, a hook there reads once and keeps nothing. Hydration
- * does not compare hook lists, so the server may call fewer hooks than the client. Trap: any
- * renderer with no DOM that does commit takes this path too, and its views do not re-render on a
- * change: React Native, a Web Worker renderer, Ink, react-test-renderer. */
-const IS_SERVER = typeof document === "undefined";
-
 /** What a provider gives its subtree: the scope hooks resolve against, and the reset namespace
  * head a React session saved. One context, not two: each provider fiber above a component is one
  * more step in React's walk for every sibling that does not re-render. */
@@ -47,6 +40,10 @@ type Bound = {
    * subtree again and a `useData` call may hold its Bound for the life of its component. */
   readonly key: number;
   probe: Data.Cell<unknown> | undefined;
+  /** The stores a server render read. It never subscribes, so without this a keyed resource could
+   * end while a streamed page still uses it. They go with the Bound.
+   * React asks for the same snapshot when it hydrates a page: those go with the provider. */
+  served: Set<object> | undefined;
 };
 
 let serial = 0;
@@ -59,6 +56,7 @@ const bind = (scope: Scope.Handle, ns?: Namespace): Bound => ({
   ns,
   key: ++serial,
   probe: undefined,
+  served: undefined,
 });
 
 /** Provide a Bound to a subtree. The key makes React mount the subtree again for a new Bound
@@ -333,29 +331,21 @@ export function useData<T, S>(
   a?: ((value: T) => S) | UseData.Options<T>,
   b?: ((a: S, b: S) => boolean) | UseData.Options<S>,
 ): T | S | UseData.Pair<T, T | S> {
-  if (!IS_SERVER) return useStoreData(cell, a, b);
-  const scope = useScope();
-  if (!isGroup(cell)) return readData(scope, cell, a, b);
-  const values = cell.map((source) => readData(scope, source, undefined, undefined)) as T;
-  return typeof a === "function" ? a(values) : values;
-}
-
-function isGroup(cell: unknown): cell is Sources {
-  return Array.isArray(cell);
-}
-
-function useStoreData<T, S>(
-  cell: Source<T> | Sources,
-  a: ((value: T) => S) | UseData.Options<T> | undefined,
-  b: ((a: S, b: S) => boolean) | UseData.Options<S> | undefined,
-): T | S | UseData.Pair<T, T | S> {
   const selector = typeof a === "function" ? a : undefined;
   const options = typeof a === "function" ? (typeof b === "function" ? undefined : b) : a;
   const isEqual = typeof b === "function" ? b : options?.isEqual;
 
-  const store = useSource(cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
-  const value = useSyncExternalStore<T | S>(store.subscribe, store.read, store.read);
+  const bound = useHeld();
+  const store = useSource(bound, cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
+  const value = useSyncExternalStore<T | S>(store.subscribe, store.read, () => {
+    (bound.served ??= new Set()).add(store);
+    return store.read();
+  });
   return !isGroup(cell) && wantsPair(cell, options) ? [value, store.set] : value;
+}
+
+function isGroup(cell: unknown): cell is Sources {
+  return Array.isArray(cell);
 }
 
 /** Only plain cells have a controller for the whole lifetime of this provider. */
@@ -368,11 +358,11 @@ function plain<T>(cell: Source<T> | Sources, selector: unknown, equal: unknown) 
 }
 
 function useSource<T, S>(
+  bound: Bound,
   cell: Source<T> | Sources,
   selector: ((value: T) => S) | undefined,
   equal: ((a: S, b: S) => boolean) | undefined,
 ) {
-  const bound = useHeld();
   const inputs = plain(cell, selector, equal);
   const selected = inputs ? undefined : Group.readerFor(bound.scope, cell);
   let first: Data.Cell<unknown> | undefined;
@@ -516,27 +506,6 @@ class Group {
     }
     return stop;
   }
-}
-
-/** A server read: no controller and no store. `set` is built here and finds its controller only
- * when called. */
-function readData<T, S>(
-  scope: Scope.Handle,
-  cell: Source<T>,
-  a: ((value: T) => S) | UseData.Options<T> | undefined,
-  b: ((a: S, b: S) => boolean) | UseData.Options<S> | undefined,
-): T | S | UseData.Pair<T, T | S> {
-  if (isView(cell)) {
-    const value = readableOf(scope, cell).get();
-    return typeof a === "function" ? a(value) : value;
-  }
-
-  const raw = scope.resolve(cell);
-  const value = typeof a === "function" ? a(raw) : raw;
-  const options = typeof a === "function" ? b : a;
-  if (typeof options !== "object" || options.writable !== true) return value;
-
-  return [value, (next: T) => scope.controller(cell).set(next)];
 }
 
 /** A suspended render may try a new selector. Only its reader sees the new slice. */
@@ -868,11 +837,6 @@ export function useResource<T>(
   const bound = useBound("useScope");
   const ns = options.ns;
   const query = options.suspense === false;
-  if (IS_SERVER) {
-    if (!query) return readSuspended(bound.scope, handle, ns);
-    const owner = new ResourceOwner(bound, handle, ns, noop);
-    return owner.query(owner.read());
-  }
 
   const [, force] = useReducer(bump, 0);
   const owner = useMemo(
@@ -1111,7 +1075,6 @@ export function useRun<T, I>(
   options?: Run.Options<Awaited<T>, I>,
 ): Run.Handle<Awaited<T>, I> {
   const scope = useScope();
-  if (IS_SERVER) return new RunOwner(scope, op, noop).handle();
 
   const [, force] = useReducer(bump, 0);
   const owner = useMemo(() => new RunOwner(scope, op, force), [scope, op]);

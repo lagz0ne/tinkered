@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
-import { versionMajorMinor } from "typescript-api";
+import { version, versionMajorMinor } from "typescript-api";
 import type {
+  CallExpression,
   Expression,
   Node,
   NoSubstitutionTemplateLiteral,
@@ -15,18 +16,25 @@ import type {
 } from "typescript-api/ast";
 import {
   isCallExpression,
+  isExportSpecifier,
+  isExpressionWithTypeArguments,
   isIdentifier,
+  isImportClause,
+  isImportSpecifier,
+  isJsxClosingElement,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isStringLiteral,
+  isTypeNode,
 } from "typescript-api/ast/is";
 import { API, SymbolFlags } from "typescript-api/sync";
 import type {
   APIRequestGenerator,
   Checker as TsChecker,
+  NodeHandle,
   Project,
   Symbol as TsSymbol,
   Type,
@@ -41,10 +49,11 @@ export declare namespace Typed {
   /**
    * The app as TS 7 reads it, for one run (ADR 0190). `project` is the app's `tsconfig.json`,
    * when it has one; `held` are the files its program holds, by full path. `config` is
-   * `tinker.json`, read once for the run.
+   * `tinker.json`, read once for the run. `engine` names the engine and its version.
    */
   type App = {
     root: string;
+    engine: string;
     config: Check.Config;
     api: API;
     project?: Project;
@@ -71,6 +80,21 @@ export declare namespace Typed {
     root: string;
     /** Asks the type of each value in some code, in one batch: a reader asks most of them. */
     askTypes(code: readonly Node[]): void;
+    /** Asks the types of these expressions in one batch. */
+    askTypesOf(nodes: readonly Node[]): void;
+    /**
+     * Answers one question for each thing, where an answer may lead to a next question: the
+     * first ones of all things go in one round trip, then the next ones.
+     */
+    inRounds<Of, Answer>(
+      all: readonly Of[],
+      ask: (checker: TsChecker, of: Of) => APIRequestGenerator<Answer>,
+    ): Answer[];
+    /**
+     * The code of a declaration. A reader takes code of another file only here, or by its place
+     * (`Code`): so each kept fact knows the files that it hangs on (`Trace`).
+     */
+    nodeOf<Kind extends Node>(handle: NodeHandle<Kind> | undefined): Kind | undefined;
     getSymbolAtLocation(node: Node): TsSymbol | undefined;
     getAliasedSymbol(symbol: TsSymbol): TsSymbol;
     getShorthandAssignmentValueSymbol(node: Node): TsSymbol | undefined;
@@ -127,8 +151,8 @@ function onOurLine(version: string) {
  * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`, or a `tsrs` that
  * is no release of the CLI's TypeScript line.
  */
-function apiOf(root: string, types: Check.Types) {
-  if (types === "tsc") return API;
+function engineOf(root: string, types: Check.Types) {
+  if (types === "tsc") return { name: `tsc ${version}`, API };
   const tsrs = tsrsAt(root);
   if (!tsrs) return raise("MissingTool", { tool: "tsrs", reason: tsrsWhy });
   if (!onOurLine(tsrs.version)) {
@@ -137,7 +161,7 @@ function apiOf(root: string, types: Check.Types) {
   }
 
   const engine: { API: typeof API } = tsrs.require(tsrs.path);
-  return engine.API;
+  return { name: `tsrs ${tsrs.version}`, API: engine.API };
 }
 
 /**
@@ -152,25 +176,25 @@ function apiOf(root: string, types: Check.Types) {
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
   const config = configOf(root);
-  const Engine = apiOf(root, config.types ?? "tsc");
+  const engine = engineOf(root, config.types ?? "tsc");
   const api = withPipes(
-    () => new Engine({ cwd: root, runExternalCode: config.runExternalCode ?? false }),
+    () => new engine.API({ cwd: root, runExternalCode: config.runExternalCode ?? false }),
   );
   try {
-    return read(openApp(root, config, api));
+    return read(openApp({ root, config, api, engine: engine.name }));
   } finally {
     api.close();
   }
 }
 
 /** The app with its `tsconfig.json` open: TS 7 reads the config, as `tsc` does. */
-function openApp(root: string, config: Check.Config, api: API): Typed.App {
-  const tsconfig = join(root, "tsconfig.json");
-  if (!existsSync(tsconfig)) return { root, config, api, held: new Set() };
+function openApp(app: Omit<Typed.App, "project" | "held">): Typed.App {
+  const tsconfig = join(app.root, "tsconfig.json");
+  if (!existsSync(tsconfig)) return { ...app, held: new Set() };
 
-  const [project] = api.createSnapshot({ openProjects: [tsconfig] }).getProjects();
+  const [project] = app.api.createSnapshot({ openProjects: [tsconfig] }).getProjects();
   const held = new Set(project?.program.getSourceFileNames());
-  return { root, config, api, project, held };
+  return { ...app, project, held };
 }
 
 /**
@@ -188,16 +212,40 @@ export function sourceOf(
   return file ?? api.createSourceFile(name, text, { scriptKind }).sourceFile;
 }
 
-/** Every node of some kind in the code, in code order. */
-function nodesIn<Of extends Node>(code: Node, isOne: (node: Node) => node is Of) {
-  const nodes: Of[] = [];
+/** A type, but for what a class extends: that is code, and may be a call. */
+export const isType = (node: Node) => isTypeNode(node) && !isExpressionWithTypeArguments(node);
+
+/**
+ * Each node of a file, in code order, with no types. Most readers of the graph want a few kinds
+ * of node in every file, so each file is walked once for all of them.
+ */
+export const codeIn = once((source: SourceFile) => {
+  const nodes: Node[] = [];
   const visit = (node: Node): void => {
-    if (isOne(node)) nodes.push(node);
+    if (isType(node)) return;
+    nodes.push(node);
     node.forEachChild(visit);
   };
-  visit(code);
+
+  visit(source);
   return nodes;
-}
+}, new WeakMap<SourceFile, { answer: Node[] }>());
+
+/** The calls in a file, in code order. */
+export const callsIn = once(
+  (source: SourceFile) => codeIn(source).filter(isCallExpression),
+  new WeakMap<SourceFile, { answer: CallExpression[] }>(),
+);
+
+/**
+ * The name of an import, of an export list, or at the end of a tag: no line of the graph starts
+ * from it. A reader that does want one asks for it alone.
+ */
+const isSeldomAsked = ({ parent }: Node) =>
+  isImportSpecifier(parent) ||
+  isImportClause(parent) ||
+  isExportSpecifier(parent) ||
+  isJsxClosingElement(parent);
 
 /** A value the code reads: what a call gives, a member that is not called, or a name. */
 function isValue(node: Node): node is Expression {
@@ -210,16 +258,81 @@ function isValue(node: Node): node is Expression {
   return isIdentifier(node) && !(hasName && parent.name === node);
 }
 
+/** Where `once` keeps its answers. */
+type Known<Of, Answer> = {
+  get(of: Of): { answer: Answer } | undefined;
+  set(of: Of, found: { answer: Answer }): unknown;
+};
+
 /** Asks a question once for each thing: `known` are the answers so far. */
-export function once<Of, Answer>(
-  ask: (of: Of) => Answer,
-  known = new Map<Of, { answer: Answer }>(),
-) {
+export function once<Of, Answer>(ask: (of: Of) => Answer, known: Known<Of, Answer> = new Map()) {
   return (of: Of) => {
-    const found = known.get(of) ?? { answer: ask(of) };
-    known.set(of, found);
-    return found.answer;
+    const found = known.get(of);
+    if (found) return found.answer;
+
+    const answer = ask(of);
+    known.set(of, { answer });
+    return answer;
   };
+}
+
+/** Adds an item to the list of a key. */
+export function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
+  const known = all.get(key);
+  if (known) known.push(item);
+  else all.set(key, [item]);
+}
+
+/** The files that a reader takes code from. What it says holds while those stay the same. */
+export class Trace {
+  private open: Set<string>[] = [];
+  private pathOf: (file: string) => string;
+
+  constructor(root: string) {
+    this.pathOf = once((file) => relative(root, file).replaceAll("\\", "/"));
+  }
+
+  /** Notes that the reader that runs now has code of a file, by its path from the root. */
+  add(path: string) {
+    this.open.at(-1)?.add(path);
+  }
+
+  /** The same for a file by its full path. The files of packages are one thing to a fact. */
+  addFile(file: string) {
+    if (this.open.length && !file.includes("/node_modules/")) this.add(this.pathOf(file));
+  }
+
+  /** Runs a reader, and puts each file it takes code from in `files`. */
+  of<Answer>(files: Set<string>, read: () => Answer): Answer {
+    this.open.push(files);
+    const answer = read();
+    this.open.pop();
+    return answer;
+  }
+
+  /** As `once`: a reader that asks again hangs on the same files as the first one. */
+  once<Of, Answer>(ask: (of: Of) => Answer) {
+    const read = once((of: Of) => {
+      const files = new Set<string>();
+      return { files, answer: this.of(files, () => ask(of)) };
+    });
+    return (of: Of) => {
+      const { files, answer } = read(of);
+      for (const path of files) this.add(path);
+      return answer;
+    };
+  }
+}
+
+/** Each value that the code reads. */
+function valuesIn(code: Node) {
+  const values: Expression[] = [];
+  const visit = (node: Node): void => {
+    if (isValue(node)) values.push(node);
+    node.forEachChild(visit);
+  };
+  visit(code);
+  return values;
 }
 
 /** One question of a batch, with its answer beside what it asks about, as `once` keeps it. */
@@ -228,60 +341,107 @@ function* answered<Of, Answer>(of: Of, asked: APIRequestGenerator<Answer>) {
   return [of, { answer }] as const;
 }
 
+/** The names of files, asked in batches: what each stands for, and through an import. */
+class Asked {
+  readonly symbols = new Map<Node, { answer: TsSymbol | undefined }>();
+  readonly targets = new Map<TsSymbol, { answer: TsSymbol }>();
+  readonly values = new Map<Node, { answer: TsSymbol | undefined }>();
+  private api: API;
+  private checker: TsChecker;
+  private files = new Set<SourceFile>();
+
+  constructor(api: API, checker: TsChecker) {
+    this.api = api;
+    this.checker = checker;
+  }
+
+  has(file: SourceFile) {
+    return this.files.has(file);
+  }
+
+  /** One batch per file for its names, then one for what each import and `{ name }` stands for. */
+  ask(files: readonly SourceFile[]) {
+    const names = files.flatMap((file) => this.namesOf(file));
+    const symbols = names.flatMap((name) => this.symbols.get(name)?.answer ?? []);
+    const shorthands = names.map(({ parent }) => parent).filter(isShorthandPropertyAssignment);
+
+    const aliases = new Set(symbols.filter(({ flags }) => flags & SymbolFlags.Alias));
+    this.batch(this.targets, aliases, (alias) => this.checker.getAliasedSymbol.gen(alias));
+    this.batch(this.values, shorthands, (each) =>
+      this.checker.getShorthandAssignmentValueSymbol.gen(each),
+    );
+  }
+
+  private namesOf(file: SourceFile) {
+    this.files.add(file);
+    const names = codeIn(file)
+      .filter(isIdentifier)
+      .filter((name) => !isSeldomAsked(name));
+    const found = names.length ? this.checker.getSymbolAtLocation(names) : [];
+    names.forEach((name, at) => this.symbols.set(name, { answer: found[at] }));
+    return names;
+  }
+
+  private batch<Of, Answer>(
+    known: Map<Of, { answer: Answer }>,
+    all: Iterable<Of>,
+    ask: (of: Of) => APIRequestGenerator<Answer>,
+  ) {
+    const asked = [...all].filter((each) => !known.has(each)).map((of) => answered(of, ask(of)));
+    if (!asked.length) return;
+    for (const [of, answer] of this.api.batch(...asked)) known.set(of, answer);
+  }
+}
+
+/** Whether a file is the app's own code: under its root, and in no package. */
+const isOwn = (root: string, { fileName, isDeclarationFile }: SourceFile) =>
+  !isDeclarationFile && fileName.startsWith(root) && !fileName.includes("/node_modules/");
+
 /**
  * The project's checker, with the symbol of each name in `files` asked first, one batch per
- * file. Then one batch asks what each import and each `{ name }` stands for. What the checker
- * says of a node or a symbol is asked once: it interns symbols, so one symbol is one object. The
- * answers are the checker's own: only the round trips are fewer.
+ * file. Any other file of the app is asked in one batch too, at the first name of it. What the
+ * checker says of a node or a symbol is asked once: it interns symbols, so one symbol is one
+ * object. The answers are the checker's own: only the round trips are fewer.
  */
 export function checkerOf(
   { root, api }: Typed.App,
   { checker }: Project,
+  trace: Trace,
   files: readonly SourceFile[],
 ): Typed.Checker {
-  const symbols = new Map<Node, { answer: TsSymbol | undefined }>();
-  const shorthands = new Set<Node>();
-  const aliases = new Set<TsSymbol>();
-  for (const file of files) {
-    const names = nodesIn(file, isIdentifier);
-    if (!names.length) continue;
-    const found = checker.getSymbolAtLocation(names);
-    names.forEach((name, at) => {
-      const symbol = found[at];
-      symbols.set(name, { answer: symbol });
-      if (symbol && symbol.flags & SymbolFlags.Alias) aliases.add(symbol);
-      if (isShorthandPropertyAssignment(name.parent)) shorthands.add(name.parent);
-    });
-  }
-  const targets = new Map(
-    api.batch(...[...aliases].map((each) => answered(each, checker.getAliasedSymbol.gen(each)))),
-  );
-  const values = new Map(
-    api.batch(
-      ...[...shorthands].map((each) =>
-        answered(each, checker.getShorthandAssignmentValueSymbol.gen(each)),
-      ),
-    ),
-  );
+  const asked = new Asked(api, checker);
+  asked.ask(files);
+  const symbolAt = once((node: Node) => checker.getSymbolAtLocation(node), asked.symbols);
   const types = new Map<Node, { answer: Type }>();
+  const askTypesOf = (all: readonly Node[]) => {
+    const nodes = [...new Set(all)].filter((node) => !types.has(node));
+    const found = nodes.length ? checker.getTypeAtLocation(nodes) : [];
+    nodes.forEach((node, at) => {
+      const answer = found[at];
+      if (answer) types.set(node, { answer });
+    });
+  };
 
   return {
     root,
-    askTypes(code) {
-      const nodes = code.flatMap((each) => nodesIn(each, isValue));
-      const found = checker.getTypeAtLocation(nodes);
-      nodes.forEach((node, at) => {
-        const answer = found[at];
-        if (answer) types.set(node, { answer });
-      });
+    askTypes: (code) => askTypesOf(code.flatMap(valuesIn)),
+    askTypesOf,
+    inRounds: (all, ask) => (all.length ? api.batch(...all.map((of) => ask(checker, of))) : []),
+    nodeOf(handle) {
+      if (handle) trace.addFile(handle.path);
+      return handle?.resolve();
     },
-    getSymbolAtLocation: once((node: Node) => checker.getSymbolAtLocation(node), symbols),
-    getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol), targets),
+    getSymbolAtLocation(node) {
+      const file = node.getSourceFile();
+      if (isIdentifier(node) && !asked.has(file) && isOwn(root, file)) asked.ask([file]);
+      return symbolAt(node);
+    },
+    getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol), asked.targets),
     getAwaitedType: checker.getAwaitedType,
     getNonNullableType: checker.getNonNullableType,
     getShorthandAssignmentValueSymbol: once(
       (node: Node) => checker.getShorthandAssignmentValueSymbol(node),
-      values,
+      asked.values,
     ),
     getSignatureFromDeclaration: checker.getSignatureFromDeclaration,
     getTypeAtLocation: once((node: Node) => checker.getTypeAtLocation(node), types),

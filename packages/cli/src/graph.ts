@@ -1,13 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isCallExpression } from "typescript-api/ast/is";
-
 import { configOf } from "./config";
-import { readOperations } from "./exits";
-import type { Exits } from "./exits";
-import { capsuleRowsIn } from "./graph/capsules";
 import { Changes } from "./graph/changes";
+import { Code } from "./graph/code";
 import {
   apart,
   formatOf,
@@ -19,28 +15,21 @@ import {
   sorted,
   unseen,
 } from "./graph/file";
+import { Flow } from "./graph/flow";
 import { HeldState } from "./graph/held-state";
-import { hookRowsIn } from "./graph/hooks";
-import { needsOf } from "./graph/needs";
-import { factsOf, faultsIn } from "./graph/reader";
+import { state } from "./graph/needs";
+import { readFiles } from "./graph/reading";
+import type { Reading } from "./graph/reading";
 import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
-import { serveRowsIn } from "./graph/serves";
 import { States } from "./graph/states";
-import { straysIn } from "./graph/strays";
-import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./graph/tables";
-import type { Tables } from "./graph/tables";
-import { boundTags, tagNeeds } from "./graph/tag-needs";
+import { boundTags, tagNeed } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
-import { dependsOf, usesOf } from "./graph/uses";
-import { viewsIn } from "./graph/views";
-import { marksIn } from "./marks";
-import { findModuleState } from "./module-state";
+import { Kept } from "./kept";
 import { outsideCounts } from "./outside";
-import { findSpreads } from "./spread";
 import type { Tools } from "./tools";
+import { Trace } from "./typed";
 import type { Typed } from "./typed";
-import { findWatches } from "./watch";
 import { copiesOf, Scales, treeText } from "./weight";
 import type { Weight } from "./weight";
 
@@ -132,12 +121,12 @@ function byLabel(a: Graph.Row, b: Graph.Row) {
 /**
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
  * the same on every machine, then one line per view, per capsule, per hook and per served address,
- * each sorted by name. `exits` are the words of ADR 0159.
+ * each sorted by name. `exits` are the words of ADR 0159. With `isKept`, a file that is as it was
+ * in the last run, with all that it sees, is not read again (ADR 0224).
  */
-export function graphOf(typed: Typed.App): Graph.Of {
-  const { root } = typed;
-  const app = readOperations(typed);
-  if (!app) {
+export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
+  const { root, project } = typed;
+  if (!project) {
     return {
       ops: [],
       views: [],
@@ -157,44 +146,43 @@ export function graphOf(typed: Typed.App): Graph.Of {
     };
   }
 
-  app.checker.askTypes(app.operations.map(({ run }) => run));
-  const bound = boundTags(app.checker, app.files);
-  const sources = app.files.map(({ source }) => source);
-  const held = new HeldState(app.checker, sources);
-  const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
-  const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
-  const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
+  const code = new Code(typed, project, new Trace(root));
+  const kept = new Kept(typed, project, code, isKept);
+  const checker = readFiles(typed, project, code, kept);
+  const files = kept.paths.flatMap((path) => kept.of(path).own?.of ?? []);
+
+  const read = files.flatMap((file) => file.ops);
+  const bound = boundTags(checker, code, kept);
+  const held = new HeldState(checker, code, kept);
+  const lines = read.map((operation) => lineOf(operation, bound, held));
+  const trees: Weight.Trees = new Map(read.map(({ label, tree }) => [label, tree]));
   const scales = new Scales(trees);
-  const ops = read.map(({ line }) => weighed(line, trees, scales));
-  const views = app.files.flatMap((file) => viewsIn(app.checker, file));
-  const capsules = app.files.flatMap((file) => capsuleRowsIn(app.checker, file));
-  const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
-  const serves = app.files.flatMap((file) => serveRowsIn(app.checker, file));
-  const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
-  const entries = entriesOf(scripts, servedBy(serves));
-  const states = new States(new Changes(app.checker, sources, scripts), ops, entries);
-  const found = [
-    ...findWatches(app.checker, app.files),
-    ...findSpreads(app.checker, app.files),
-    ...findModuleState(app.checker, app.files),
-  ];
-  return {
+  const ops = lines.map((line) => weighed(line, trees, scales));
+
+  const serves = files.flatMap((file) => file.serves);
+  const served = servedBy(serves);
+  const scripts = new Map(read.map(({ label, script }) => [label, script]));
+  const app = { checker, code, kept, flow: new Flow(checker, code, kept) };
+  const states = new States(new Changes(app, scripts), ops, entriesOf(scripts, served));
+  const graph = {
     ops: ops.sort(byLabel),
-    views: views.sort(byLabel),
-    capsules: capsules.sort(byLabel),
-    hooks: hooks.sort(byLabel),
+    views: files.flatMap((file) => file.views).sort(byLabel),
+    capsules: files.flatMap((file) => file.capsules).sort(byLabel),
+    hooks: files.flatMap((file) => file.hooks).sort(byLabel),
     serves: serves.sort(byLabel),
-    marks: marks.sort(byLabel),
+    marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), servedBy(serves)).sort(byLabel),
+    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), served).sort(byLabel),
     states: states.states().sort(byLabel),
     locks: states.locks().sort(byLabel),
-    outside: outsideRowsOf(typed),
-    strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
+    outside: outsideRowsOf(typed, kept),
+    strays: files.flatMap((file) => file.strays),
     schema: schemaOf(root),
     pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
-    found,
+    found: files.flatMap((file) => file.found),
   };
+  kept.save();
+  return graph;
 }
 
 /** Each address the serve lines name, and the operation it runs. */
@@ -205,10 +193,10 @@ const servedBy = (serves: readonly Graph.Row[]) =>
   }));
 
 /** The operations whose call may run a statement: their own code has one, or one they call has. */
-function withStatements(scripts: ReadonlyMap<string, Changes.Script>) {
+function withStatements(scripts: ReadonlyMap<string, Reading.Script>) {
   const all = [...scripts];
-  const calls = all.flatMap(([from, { sites }]) => [...sites.values()].map((to) => ({ from, to })));
-  const own = all.filter(([, { steps, beside }]) => steps.size + beside.length > 0);
+  const calls = all.flatMap(([from, { sites }]) => sites.map(({ label: to }) => ({ from, to })));
+  const own = all.filter(([, { steps, beside }]) => steps.length + beside.length > 0);
 
   const found = new Set(own.map(([label]) => label));
   for (const label of found) {
@@ -222,11 +210,11 @@ function withStatements(scripts: ReadonlyMap<string, Changes.Script>) {
  * that runs no statement changes no status and locks no table.
  */
 function entriesOf(
-  scripts: ReadonlyMap<string, Changes.Script>,
+  scripts: ReadonlyMap<string, Reading.Script>,
   served: readonly { op: string }[],
 ) {
   const called = [...scripts].flatMap(([label, { sites }]) =>
-    [...sites].flatMap(([site, op]) => (isCallExpression(site) && op !== label ? [op] : [])),
+    sites.flatMap((site) => (site.isCall && site.label !== label ? [site.label] : [])),
   );
   const inner = new Set(called);
   for (const { op } of served) inner.delete(op);
@@ -234,77 +222,29 @@ function entriesOf(
   return [...scripts.keys()].filter((label) => running.has(label) && !inner.has(label));
 }
 
-/** Whether a statement is in the code of a run itself, not in a plain function that it calls. */
-const isIn = (run: Exits.Operation["run"], { at }: Tables.Step) =>
-  at.getSourceFile() === run.getSourceFile() && at.pos >= run.pos && at.end <= run.end;
-
-/** Each statement of a run by its call: a call of SQL text may do more than one thing. */
-function stepsBy(steps: readonly Tables.Step[]): Changes.Script["steps"] {
-  const byCall = new Map<Tables.Step["at"], Tables.Step[]>();
-  for (const step of steps) byCall.set(step.at, [...(byCall.get(step.at) ?? []), step]);
-  return byCall;
-}
-
-/** One op's line, before its weight, its own tree, and what a walk of its code needs. */
-function opLineOf(
-  checker: Typed.Checker,
-  operation: Exits.Operation,
-  { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
-) {
-  const depends = dependsOf(checker, operation.options);
-  const { facts, tree, sites } = factsOf(checker, operation, depends);
-  const { path, line, end, label, name, isExported, exits } = operation;
-  const faults = faultsIn(facts);
-  const writes = sorted(facts.writes);
-  const calls = sorted(facts.calls);
-  const uses = sorted(usesOf(checker, operation, depends));
-  const own = needsOf(checker, operation, held);
-  const steps = tablesOf(checker, operation, own.helpers);
-  const needs = sorted([
+/** One op's line, before its weight: here the app says which of its needs hold. */
+function lineOf(
+  { holds, tags, tree: _tree, script: _script, ...own }: Reading.Operation,
+  bound: ReadonlySet<string>,
+  held: HeldState,
+): Graph.Line {
+  const needs = [
     ...own.needs,
-    ...sqlNeeds(checker, steps),
-    ...tagNeeds(checker, operation, depends, bound),
-  ]);
-  const tables = sorted(tableFacts(steps));
-
-  const parts = [
-    listed("exits", sorted(exits)),
-    listed("faults", faults),
-    listed("reads", sorted(facts.reads)),
-    listed("writes", writes),
-    listed("calls", calls),
-    listed("uses", uses),
-    listed("needs", needs),
-    listed("tables", tables),
+    ...(holds.some(held.isHeldAt) ? [state] : []),
+    ...tags.filter((label) => bound.has(label)).map(tagNeed),
   ];
-  return {
-    line: {
-      path,
-      line,
-      end,
-      label,
-      name,
-      isExported,
-      exits,
-      faults,
-      parts,
-      reads: sorted(facts.reads),
-      sql: readText(checker, steps),
-      keyed: hasKeys(steps),
-      writes,
-      calls,
-      uses,
-      needs,
-      tables,
-    },
-    tree,
-    script: {
-      operation,
-      sites,
-      steps: stepsBy(steps.filter((step) => isIn(operation.run, step))),
-      beside: steps.filter((step) => !isIn(operation.run, step)),
-    },
-  };
+  const line = { ...own, needs: sorted(new Set(needs)) };
+  const parts = [
+    listed("exits", sorted(line.exits)),
+    listed("faults", line.faults),
+    listed("reads", line.reads),
+    listed("writes", line.writes),
+    listed("calls", line.calls),
+    listed("uses", line.uses),
+    listed("needs", line.needs),
+    listed("tables", line.tables),
+  ];
+  return { ...line, parts };
 }
 
 /** The numbers after an op's tree, in the order the line prints them (ADR 0186). */
@@ -326,8 +266,8 @@ function weighed(line: Graph.Line, trees: Weight.Trees, scales: Scales): Graph.L
  * The lines that end the graph: one per top-level folder with code outside the three the graph
  * reads (ADR 0186). No graph rule reads them: they are facts for the reader of the diff.
  */
-function outsideRowsOf(app: Typed.App): Graph.Row[] {
-  return outsideCounts(app).map(([folder, { files, lines }]) => ({
+function outsideRowsOf(app: Typed.App, kept: Kept): Graph.Row[] {
+  return outsideCounts(app, kept).map(([folder, { files, lines }]) => ({
     path: graphFile,
     line: 1,
     label: `outside ${folder}`,

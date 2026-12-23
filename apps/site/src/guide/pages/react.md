@@ -40,6 +40,12 @@ function Board({ room }: { room: string }) {
 - `useRun(op)` gives `run`, `data` and
   `error`.
 
+## A native window
+
+The hooks need no `document`. A view under another
+React renderer, such as a native window, draws
+again when its cell changes.
+
 ## Banned
 
 - `useState`, `useReducer`: a cell holds state.

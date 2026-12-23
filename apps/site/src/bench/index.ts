@@ -1,10 +1,6 @@
 import { capsule } from "@tinkered/core";
-import { lazy } from "react";
 
 import { run, timer } from "./state";
-
-/** The page loads the measured libraries, so it comes as its own chunk on first visit. */
-export const BenchPage = lazy(() => import("./page").then((m) => ({ default: m.BenchPage })));
 
 /**
  * The benchmark's capsule.

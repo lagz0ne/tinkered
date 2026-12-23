@@ -15,7 +15,7 @@ metadata:
   type: framework
   framework: react
   library: '@tinkered/react'
-  library_version: '0.51.0'
+  library_version: '0.52.0'
 requires:
   - '@tinkered/core#core'
 sources:
@@ -93,6 +93,8 @@ createRoot(document.body).render(
   Query mutation.
 - Pass the scope that `createScope({ capsules })`
   returns. The provider waits for its start.
+- The hooks need no `document`, so a view in a
+  native window draws again on a write.
 - Outside the capsule's file, read through the
   install: `useData(tally.count)`,
   `useRun(tally.add)`.

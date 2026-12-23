@@ -1,14 +1,30 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 import type { Data, Operation, Resource, Scope } from "@tinkered/core";
 import { capsule, createScope, data, operation, resource } from "@tinkered/core";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { prerender } from "react-dom/static";
 import { expect, test } from "vitest";
 
 import { ScopeProvider, useData, useResource, useRun, type UseData } from "@/index";
 
 import { deferred } from "./support/deferred";
+
+/** Bun has no `--expose-gc`; its own `Bun.gc(true)` runs a full collection. */
+const bun = (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun;
+if (!bun) setFlagsFromString("--expose-gc");
+const gc: () => void = bun ? () => bun.gc(true) : runInNewContext("gc");
+
+/** Force collection a few times. Each yield ends the job, so pending finalizers run. */
+async function collect(): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    gc();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
 
 function Raw({ cell }: { cell: Data.Cell<{ s: string }> }): ReactNode {
   return <p>{`raw:${useData(cell).s}`}</p>;
@@ -189,5 +205,40 @@ test("a server render gives a pair for writable options alone", async () => {
 
   expect(html).toContain("pair:init");
   expect(scope.resolve(cell)).toBe("next");
+  await scope.close();
+});
+
+test("a server render keeps a keyed resource until its late parts are done", async () => {
+  let builds = 0;
+  const origin = data({ label: "origin", initial: 0 });
+  const feed = resource({
+    label: "feed",
+    config: {},
+    depends: { origin },
+    factory: () => ++builds,
+  });
+  const gate = deferred<string>();
+  const slow = resource({ label: "slow", factory: () => gate.promise });
+  const scope = createScope();
+  const Feed = (): ReactNode => <p>{`feed:${useData(feed)}`}</p>;
+  const Late = (): ReactNode => {
+    useResource(slow);
+    return <Feed />;
+  };
+
+  const stream = await renderToReadableStream(
+    <ScopeProvider scope={scope}>
+      <Feed />
+      <Suspense fallback={<p>wait</p>}>
+        <Late />
+      </Suspense>
+    </ScopeProvider>,
+  );
+  await expect.poll(() => builds).toBe(1);
+  await collect();
+  gate.resolve("ready");
+  const html = await new Response(stream).text();
+
+  expect(html.match(/feed:\d/g)).toEqual(["feed:1", "feed:1"]);
   await scope.close();
 });

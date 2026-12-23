@@ -323,24 +323,55 @@ Measured on 2026-12-23, on each app's main:
   1.3 s of 4.6 s.
 - **The first form of format 5** made
   `tinker graph` about twice as slow as format 4.
-  Duke, 2026-12-23: "Make it faster first".
-- **The time now**, middle of three rounds, turn
-  by turn, in the cloud container:
-  - acountee: format 4 takes 3.2 s, the first
-    form 5.8 s, now 4.4 s.
-  - omarchy-mail: 3.7 s, 6.5 s, 4.6 s.
-  - Hedl: 6.5 s, 14.3 s, 9.3 s.
+  Duke, 2026-12-23: "Make it faster first". Then:
+  "it can go way faster than this. Use more
+  advanced techniques".
+- **Round one** (acountee, omarchy-mail, Hedl),
+  middle of three, turn by turn, in the cloud
+  container:
+  - format 4: 3.2, 3.7 and 6.5 s;
+  - the first form: 5.8, 6.5 and 14.3 s;
+  - after round one: 4.4, 4.6 and 9.3 s.
+- **Round two**, the same way, on a slower day of
+  the same machine:
+  - format 4: 4.0, 3.9 and 9.1 s;
+  - after round one: 5.9, 6.0 and 14.4 s;
+  - now: 5.0, 5.2 and 13.3 s.
 - **What made it faster**, with the same lines in
   each app:
   - One batch asks the types of all `run`s
-    (ADR 0190 decision 3). Hedl asks 23,000
-    questions, and asked 61,000.
+    (ADR 0190 decision 3).
+  - Questions that lead to a next question go in
+    rounds: the first ones of all operations in
+    one round trip, then the next ones. This is
+    how Haxl batches. Exits, deps and the fits of
+    the state lines go this way.
+  - A test of the text goes before a question. A
+    name can be one that a pattern binds only
+    when its file binds or imports that text.
+  - Hedl asks 11,200 questions. It asked 61,000
+    in the first form and 28,300 after round one.
+  - Each file is walked once, and all readers use
+    that list.
   - The walk starts only at a call that can reach
     a statement: 156 of 317 in Hedl.
   - The imports of a file, the deps of an
     operation and the function of a name are read
     once.
   - Code lines are counted with no token list.
+- **Tried, with no gain, so not built:** two or
+  three engine processes (4.1 to 4.6 s, one takes
+  4.5 s), Node's compile cache, a larger young
+  heap, V8's baseline flags, and one batch of all
+  shapes (1.3 s more).
+- **What is left of a first run** is the engine:
+  60% of the time in acountee. It checks the
+  types of the code, and no batch saves that.
+- **After an edit, only the files that it can
+  change are read again**: ADR 0224.
+- **`tinker check` hides the added time**: it now
+  reads the graph while `tsc` and the lint run
+  (ADR 0190 decision 8).
 - **A lost guard** (`inArray(pr.status,
   input.from)` out of `approvals.transition`):
   four `where` lines become four `any` lines.

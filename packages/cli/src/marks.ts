@@ -2,7 +2,6 @@ import { SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
   Expression,
-  Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
 } from "typescript-api/ast";
@@ -23,7 +22,7 @@ import { labelOf } from "./exits";
 import type { Exits } from "./exits";
 import type { Graph } from "./graph";
 import { placeOf } from "./place";
-import { isStringLiteralLike, memberName } from "./typed";
+import { callsIn, isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls that make a unit with `tags`: its facts (ADR 0129). */
@@ -110,13 +109,12 @@ function factsIn(tags: Expression): CallExpression[] {
 }
 
 /** A call that makes a unit with `tags`: its options, and what `tags` holds. */
-function taggedUnit(checker: Typed.Checker, node: Node) {
-  if (!isCallExpression(node) || !makers.has(coreName(checker, node.expression) ?? "")) return;
-  const [options] = node.arguments;
-  if (!options || !isObjectLiteralExpression(options)) return;
-
+function taggedUnit(checker: Typed.Checker, { expression, arguments: [options] }: CallExpression) {
+  if (!options || !isObjectLiteralExpression(options)) return undefined;
   const tags = options.properties.find((each) => memberName(each)?.getText() === "tags");
-  return tags && isPropertyAssignment(tags) ? { options, tags: tags.initializer } : undefined;
+  if (!tags || !isPropertyAssignment(tags)) return undefined;
+  const isUnit = makers.has(coreName(checker, expression) ?? "");
+  return isUnit ? { options, tags: tags.initializer } : undefined;
 }
 
 /** The mark lines of one unit, at the line of its call. */
@@ -145,13 +143,10 @@ export function marksIn(
   root: string,
   { path, source }: Exits.File,
 ): Graph.Row[] {
-  const rows: Graph.Row[] = [];
-  const visit = (node: Node) => {
-    const unit = taggedUnit(checker, node);
-    const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    if (unit) rows.push(...rowsOf(checker, root, { path, line }, unit));
-    node.forEachChild(visit);
-  };
-  visit(source);
-  return rows;
+  return callsIn(source).flatMap((call) => {
+    const unit = taggedUnit(checker, call);
+    if (!unit) return [];
+    const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+    return rowsOf(checker, root, { path, line }, unit);
+  });
 }

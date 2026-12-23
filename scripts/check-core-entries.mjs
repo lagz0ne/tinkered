@@ -156,10 +156,10 @@ const coreCap = 25274;
 // (Duke 2026-12-22 12:08 UTC card: "Fix all 8, raise both caps", at most 36020).
 // `setMany` moved it by the same Core code and by its keys in a served cell's write (ADR 0211,
 // decision 9): +108 B, so the cap goes 36019 to 36127.
-// The plain runs an rpc tells its server of, for a call in one run (ADR 0218, 0220): +101 B, so the
-// cap goes 36127 to 36228 (Duke 2026-12-23 06:32 UTC card: "The server and the page", at most
+// The plain runs an rpc tells its server of, for a call in one run (ADR 0218, 0220): +101 B. The
+// check of an answer once (0.51.3) took the 26 B that were free. So the cap goes 36127 to 36254 (Duke 2026-12-23 06:32 UTC card: "The server and the page", at most
 // 130 B).
-const runtimeCap = 36228;
+const runtimeCap = 36254;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

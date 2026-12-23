@@ -1,8 +1,10 @@
-import type { Node } from "typescript-api/ast";
+import type { Node, SourceFile } from "typescript-api/ast";
 import {
   isArrowFunction,
   isCallExpression,
   isFunctionExpression,
+  isImportDeclaration,
+  isJsxClosingElement,
   isMethodDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -10,11 +12,12 @@ import {
 
 import type { Exits } from "@/exits";
 import type { Graph } from "@/graph";
-import { memberName } from "@/typed";
+import { isType, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
+import { typesFor } from "./database";
 import { unseen } from "./file";
-import { handedTo, stepsAt } from "./tables";
+import { handedTo, handing, stepsAt } from "./tables";
 import { keyText } from "./units";
 
 /** The calls that run their callback before they answer. */
@@ -47,31 +50,49 @@ function isAtStart(node: Node): boolean {
   return isMember && keyText(memberName(member)) === "start";
 }
 
+/** Code that runs nothing: a type, an import, or the end of a tag. */
+const isIdle = (node: Node) =>
+  isType(node) || isImportDeclaration(node) || isJsxClosingElement(node);
+
+/** The code of a file outside its operations: a node comes after what is in it. */
+function outsideOf(source: SourceFile, operations: ReadonlySet<Node>) {
+  const found: Node[] = [];
+  const visit = (node: Node) => {
+    if (operations.has(node) || isIdle(node)) return;
+    node.forEachChild(visit);
+    found.push(node);
+  };
+  visit(source);
+  return found;
+}
+
 /**
- * The writes to a table outside an operation, but for those of a capsule's start: a row per
+ * The writes to a table outside an operation of a file, but for those of a capsule's start: a row per
  * place, with its tables. A package that is handed the database is one too: it may write any. No rule of the graph sees when such a write runs.
  */
 export function straysIn(
   checker: Typed.Checker,
-  { path, source }: Exits.File,
+  file: Exits.File,
   operations: readonly Exits.Operation[],
 ): Graph.Row[] {
-  const known = new Set<Node>(operations.map(({ options }) => options));
-  const rows: Graph.Row[] = [];
-  const visit = (node: Node) => {
-    if (known.has(node)) return;
-    node.forEachChild(visit);
-    const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    const holder = handedTo(checker, node);
-    if (holder) rows.push({ path, line, label: `${holder} at ${path}:${line}`, parts: ["*"] });
+  const nodes = outsideOf(file.source, new Set(operations.map(({ options }) => options)));
+  checker.askTypesOf(
+    nodes.flatMap((node) => [...typesFor(checker, node), ...handing(checker, node).given]),
+  );
+  return nodes.flatMap((node) => rowsAt(checker, file, node));
+}
 
-    const tables = stepsAt(checker, node)
-      .filter(({ verb }) => verb !== "read")
-      .map(({ table }) => (table.includes(unseen) ? "*" : table));
-    if (!tables.length || isAtStart(node)) return;
+function rowsAt(checker: Typed.Checker, { path, source }: Exits.File, node: Node): Graph.Row[] {
+  const holder = handedTo(checker, node);
+  const tables = stepsAt(checker, node)
+    .filter(({ verb }) => verb !== "read")
+    .map(({ table }) => (table.includes(unseen) ? "*" : table));
+  const isStray = tables.length > 0 && !isAtStart(node);
+  if (!holder && !isStray) return [];
 
-    rows.push({ path, line, label: `${path}:${line}`, parts: [...new Set(tables)].sort() });
-  };
-  visit(source);
-  return rows;
+  const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  const at = { path, line };
+  const handed = holder ? [{ ...at, label: `${holder} at ${path}:${line}`, parts: ["*"] }] : [];
+  const parts = [...new Set(tables)].sort();
+  return isStray ? [...handed, { ...at, label: `${path}:${line}`, parts }] : handed;
 }

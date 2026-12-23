@@ -210,6 +210,8 @@ dev, Vite sends them on to it.
    Each answer the build would keep must be the
    one a new run gives in the tests.
 
+- The types, the lint and the graph run at the
+  same time. The report keeps the order above.
 - Only the first stage that fails prints.
 - At most 5 findings print.
 - One fault prints once.
@@ -234,6 +236,23 @@ Only this says the work is done:
 ran: tsc, lint, rules (66 files)
 tinker check: OK
 ```
+
+To make the check faster:
+
+- Let `tsc` keep what it knows of each file. Its
+  next run checks only what changed. Set this in
+  the app's `tsconfig.json`, as Vite's own
+  template does:
+
+  ```json
+  "incremental": true,
+  "tsBuildInfoFile":
+    "./node_modules/.tmp/app.tsbuildinfo"
+  ```
+
+- Use the Rust engine for the types, the lint and
+  the graph: add `tsrs`, and set
+  `"types": "tsrs"` in `tinker.json`.
 
 `--json` prints the same report as data:
 `kind` is `ok` or `failed`.
@@ -1011,6 +1030,24 @@ outside lib files{43} lines{1834}
   too. An app with all its code in `lib/` and
   no op needs a `tinker.graph`.
 
+### What it keeps for the next run
+
+A run keeps what it read of each file, in
+`node_modules/.cache/tinker/` (ADR 0224). The
+next run reads only the files that an edit can
+change, and prints the same graph.
+
+- A file is read again when its text changes, or
+  the type of something that it uses. A new body
+  of a function does not count for the files that
+  import it.
+- To delete the folder costs time only.
+- A run with `CI` set reads everything and keeps
+  nothing. So the gate never rests on a kept
+  fact.
+- Another CLI, engine, tsconfig or package makes
+  all of it old.
+
 ### The file
 
 `tinker graph --write` writes the graph to
@@ -1129,6 +1166,48 @@ issues.canWrite
 A write or a resource the graph marks `?` is not
 tested: it is not known. No rule, no finding: the
 check finds no copy by itself.
+
+## The limits
+
+The check warns of an operation that grows too
+big, and of a part that many operations repeat
+(ADR 0223). It reads both from the graph.
+
+```text
+warnings: 2 (they do not fail the check)
+src/cart/ops.ts:12 tinker/complexity
+  cart.fill has complexity 21, over 15
+  fix: move a part of the run to an operation
+  of its own
+src/cart/ops.ts:40 tinker/copy
+  3 operations have for(if(stock.save)), over 2:
+  cart.fill, order.place, order.retry
+  fix: move the shared part to one operation
+  that each of them calls
+tinker check: OK
+```
+
+- `tinker/complexity`: the op's `own{n}`. The
+  default limit is 15, SonarQube's bar for one
+  function.
+- `tinker/copy`: a copy line (see above). The
+  default limit is 2 operations. One operation
+  that has the part twice counts once.
+- A warning is no finding: the exit status and
+  `tinker check: OK` stay the same.
+- Each rule shows its 5 biggest. `--json` gives
+  every one, as `warnings`.
+- They print once the graph stage is clean.
+
+Set a number in `tinker.json`. One you do not
+name keeps its default:
+
+```json
+{ "limits": {
+  "complexity": { "max": 20 },
+  "copies": { "max": 3 }
+} }
+```
 
 ## A watch outside a unit
 
@@ -2106,6 +2185,7 @@ Each exception carries its reason as text.
   package only when it is named here.
 - `build`: see Build and dev above.
 - `budgets`: see The start budget above.
+- `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types
   stage, lint (`tsrs-lint`) and the graph

@@ -91,7 +91,7 @@ when a card adds the path tests to the packages.
   A React render inside that window is left out.
 - The selector store, keyed reads, views,
   `useResource`, `useScope`, `useRun`,
-  and the server render path.
+  and a server render.
 - How the child renders again after a close;
   any render is enough.
 

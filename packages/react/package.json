@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/react",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "description": "Tinkered React: a thin React adapter over @tinkered/core.",
   "keywords": [
     "tanstack-intent"
@@ -47,11 +47,13 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/react-reconciler": "catalog:",
     "@vitest/browser": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "playwright": "1.55.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-reconciler": "catalog:",
     "tsdown": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

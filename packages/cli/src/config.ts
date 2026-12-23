@@ -88,6 +88,21 @@ function isBudgets(value: unknown) {
   );
 }
 
+/** A limit is `{ max }`, a whole number; a name the check does not know is a typo, not a limit. */
+function isLimits(value: unknown) {
+  return (
+    isRecord(value) &&
+    Object.entries(value).every(
+      ([name, limit]) =>
+        ["complexity", "copies"].includes(name) &&
+        isRecord(limit) &&
+        Object.keys(limit).join() === "max" &&
+        Number.isInteger(limit.max) &&
+        Number(limit.max) >= 0,
+    )
+  );
+}
+
 /** Each part of the config: where it is, the test it passes, and what to say when it fails. */
 const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean, why: string][] = [
   [[], isRecord, "the file is not an object"],
@@ -124,6 +139,11 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     ["budgets"],
     isBudgets,
     '`budgets` maps a `.html` or `.ts` entry to { limit: "<n> KB", reason }',
+  ],
+  [
+    ["limits"],
+    isLimits,
+    "`limits` holds `complexity` and `copies`, each { max: <a whole number> }",
   ],
 ];
 

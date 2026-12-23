@@ -516,6 +516,7 @@ New sections are lists, one term per item (vertical layout,
 - **lock line** — A line of `tinker.graph` for one order in which a call locks rows of two tables or more: `lock teams>users by{admin.updateTeam}` (ADR 0219, as a lock class order in Linux lockdep).
 - **linked file** — `dist/linked.ts`: the shortcuts the graph can prove, written by each `tinker build`: addresses that need one run, operations whose answer may be kept, and the operations that end those answers (ADR 0220).
 - **kept answer** — The answer of an operation that only reads, given again for the same input until a table it reads is written. `tinker build` puts it in; `tinker check` proves it in the tests (ADR 0220).
+- **kept fact** — What `tinker graph` read of a file in an earlier run, with the files that it hangs on; it holds while those are as they were (ADR 0224, as a verifying trace in Shake).
 - **capsule line** — A line of `tinker.graph` for one capsule: `capsule`, its label, then `exports{key=label}`, `governs{…}`, `config{…}` and `hooks{…}`. A capsule that an exported rpc or remoteData makes is named by the export's path, `sea.api`; a remoteData's rpc is its **wire**, `sea.board.wire` (ADR 0187).
 - **wire** — The rpc capsule a remoteData makes. Its line is `<path>.wire` (ADR 0187).
 - **marker** — A tag made with `on` (ADR 0177). Its fact fits only the unit kinds that `on` names. Nothing binds it, and nothing reads it as a dep.

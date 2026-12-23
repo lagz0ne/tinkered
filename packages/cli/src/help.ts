@@ -36,6 +36,8 @@ each exit an operation declares must be reached by a test, and the cells each ex
 the tests must match tinker.effects. With "build" in tinker.json, each answer the build would
 keep must be the one a new run gives in the tests. Then it starts each command that "stages" in
 tinker.json names, from node_modules/.bin: a stage from outside prints its own findings.
+It warns of an operation with complexity over 15, and of the same part in more than 2
+operations: "limits" in tinker.json sets both numbers. A warning never fails the check.
 Only the first stage that fails prints. Each finding prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of

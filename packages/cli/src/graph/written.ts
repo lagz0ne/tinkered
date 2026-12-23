@@ -200,7 +200,7 @@ export function defaultsOf(checker: Typed.Checker, names: Names, table: Expressi
   const columns = checker.getTypeAtLocation(table).getProperties();
   return columns.flatMap(({ name, declarations: [declared] }) => {
     const isMade = declared?.kind === SyntaxKind.PropertyAssignment;
-    const made = isMade ? declared.resolve() : undefined;
+    const made = isMade ? checker.nodeOf(declared) : undefined;
     const given = made && isPropertyAssignment(made) ? defaultOf(made.initializer) : undefined;
     return given ? columnOf(name, names.value(given)) : [];
   });

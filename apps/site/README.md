@@ -12,7 +12,7 @@ The build is one binary.
 
 ```bash
 bun run dev    # Vite + bun --hot
-bun run check  # tsc, tests, build, checks
+bun run check  # tsc, tests, orders, build, checks
 bun run build  # page bundle, then one binary
 bun run start  # the built server
 ```
@@ -32,6 +32,48 @@ bun run start  # the built server
   server; every tab in the room lands it.
 - `/bench`: @tinkered/react against other
   stores, in the visitor's browser.
+
+## Routes and the server draw
+
+Each file in `src/routes` is a route. TanStack's
+router plugin writes `src/routeTree.gen.ts` and
+gives each page a code file of its own.
+`check:routes` fails the build when a page is in
+the start code (ADR 0222).
+
+```text
+GET /guide/rpc
+   |
+page.draw    the tab's capsules and routes
+   |  its loaders call this server over rpc
+HTML + each loader's answer
+   |
+the tab takes the page over, and asks for
+nothing again
+```
+
+- `ssr: false` in a route: only a browser can run
+  the page (`/play`, `/bench`, `/open/welcome`).
+  The server sends the shell.
+- `<route>.lazy.tsx`: the page's code, when it
+  imports what the dev server cannot load, such
+  as `?raw` texts.
+- In dev, Vite serves the page and the tab draws.
+- `tests/built.test.ts` opens `dist/server` in
+  Chromium. Run `bun run build` first.
+
+## Models
+
+`tests/models` holds plain-data models of the
+shared sea and of Play's tabs and history.
+
+- `tests/*-model.test.ts`: fast-check makes
+  random runs on the real code. Each answer and
+  cell must equal the model's.
+- `tests/models/*.tla.ts`: tla-ts checks each
+  model's rules in every order of a few steps
+  (`bun run check:orders`). In the sea it tries
+  each way that a message can be late.
 
 ## Play's vendor files
 
