@@ -52,6 +52,7 @@ export declare namespace Typed {
     | "getSignatureFromDeclaration"
     | "getTypeOfSymbolAtLocation"
     | "getTypePredicateOfSignature"
+    | "isTypeAssignableTo"
     | "typeToString"
   > & {
     /** The app's folder: a unit with no label is named by its file's path from here. */
@@ -185,7 +186,10 @@ function namesIn(file: SourceFile) {
 }
 
 /** Asks a question once for each thing: `known` are the answers so far. */
-function once<Of, Answer>(ask: (of: Of) => Answer, known = new Map<Of, { answer: Answer }>()) {
+export function once<Of, Answer>(
+  ask: (of: Of) => Answer,
+  known = new Map<Of, { answer: Answer }>(),
+) {
   return (of: Of) => {
     const found = known.get(of) ?? { answer: ask(of) };
     known.set(of, found);
@@ -225,6 +229,7 @@ export function checkerOf(
     getTypeOfSymbol: once((symbol: TsSymbol) => checker.getTypeOfSymbol(symbol)),
     getTypeOfSymbolAtLocation: checker.getTypeOfSymbolAtLocation,
     getTypePredicateOfSignature: checker.getTypePredicateOfSignature,
+    isTypeAssignableTo: checker.isTypeAssignableTo,
     typeToString: checker.typeToString,
   };
 }

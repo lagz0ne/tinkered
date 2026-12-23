@@ -12,6 +12,7 @@ import type {
   Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
+  ParameterDeclaration,
   PropertyAccessExpression,
   VariableDeclaration,
 } from "typescript-api/ast";
@@ -49,16 +50,24 @@ import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import type { Altered } from "./altered";
+import type { PlainSchemas } from "./plain-schema";
+import type { Remains } from "./remains";
+import { isOptional } from "./syntax";
 import { keyText } from "./units";
 import {
+  anyField,
   eachOf,
   fieldOf,
   filledIn,
+  hasParts,
+  isRow,
   listOf,
   listedIn,
   oneOf,
   parsedFrom,
   pickedBy,
+  restOf,
+  solid,
   spreadOn,
   undefinedValue,
   unseenValue,
@@ -94,11 +103,20 @@ export function symbolOf(checker: Typed.Checker, name: Identifier) {
 }
 
 export declare namespace Names {
+  /** What the names of each run need to know of the whole app. */
+  type App = {
+    checker: Typed.Checker;
+    altered: Pick<Altered, "has" | "laterOf" | "lossesOf">;
+    remains: Pick<Remains, "of" | "isLost" | "isTouched">;
+    schemas: Pick<PlainSchemas, "has">;
+  };
   /**
    * What a name of a run holds: its value, and `from`, the code it was made with. With a `key`,
    * it holds what that code has under it.
    */
   type Held = { value: Words.Value; from?: Expression; key?: string };
+  /** Code that gives a name to a value: a parameter may have a value of its own for no value. */
+  type Named = Pick<VariableDeclaration | ParameterDeclaration, "name" | "initializer">;
 }
 
 /** The calls that give what they are given, or a copy of it. */
@@ -112,14 +130,16 @@ const parsing = new Set(["parse", "parseAsync"]);
 
 /** The names of one run, and the values the graph can read for them, words above all. */
 export class Names {
+  private app: Names.App;
   private checker: Typed.Checker;
-  private altered: Pick<Altered, "has" | "laterOf">;
+  private altered: Names.App["altered"];
   private held = new Map<TsSymbol, Names.Held>();
   private results = new Map<Node, Words.Value>();
 
-  constructor(checker: Typed.Checker, altered: Pick<Altered, "has" | "laterOf">) {
-    this.checker = checker;
-    this.altered = altered;
+  constructor(app: Names.App) {
+    this.app = app;
+    this.checker = app.checker;
+    this.altered = app.altered;
   }
 
   /** What a statement or a call of an operation gave, by its last call. */
@@ -135,9 +155,22 @@ export class Names {
       return;
     }
     const isList = isArrayBindingPattern(name);
+    const keys = name.elements.map((each, index) => (isList ? String(index) : keyOf(each)));
     name.elements.forEach((element, index) => {
-      this.bindElement(element, isList ? String(index) : keyOf(element), held);
+      if (element.dotDotDotToken) this.bindRest(element, keys.slice(0, index), held.value);
+      else this.bindElement(element, keys[index], held);
     });
+  }
+
+  /** Gives a value to a parameter, or to the name of a loop. */
+  give({ name, initializer }: Names.Named, value: Words.Value) {
+    this.bind(name, { value: initializer ? oneOf([value, this.value(initializer)]) : value });
+  }
+
+  private bindRest({ name }: BindingElement, taken: (string | undefined)[], value: Words.Value) {
+    const keys = taken.flatMap((key) => key ?? []);
+    const isKnown = keys.length === taken.length;
+    if (name) this.bind(name, { value: isKnown ? restOf(solid(value), keys) : unseenValue });
   }
 
   /**
@@ -147,16 +180,40 @@ export class Names {
   private everHeld(symbol: TsSymbol, held: Names.Held): Names.Held {
     const later = this.altered.laterOf(symbol);
     if (!later) return { value: unseenValue };
-    if (!later.length) return held;
-    const apart = new Names(this.checker, this.altered);
-    return { value: oneOf([held.value, ...later.map((code) => apart.value(code))]) };
+    if (!later.length) return { ...held, value: this.leftOf(symbol, held.value) };
+
+    const apart = new Names(this.app);
+    const all = oneOf([held.value, ...later.map((code) => apart.value(code))]);
+    return { value: this.leftOf(symbol, all) };
+  }
+
+  /** What is left of the value of a name when the code changes a part of it. */
+  private leftOf(symbol: TsSymbol, value: Words.Value) {
+    const losses = hasParts(value) ? this.altered.lossesOf(symbol) : [];
+    if (!losses.length) return value;
+    return this.app.remains.of(value, this.checker.getTypeOfSymbol(symbol), losses);
+  }
+
+  /**
+   * The code a name was made with, when that still says what the name holds: nothing in it changes
+   * later. The answer of a call is still that call's, when its `kind` stays.
+   */
+  private stillMade(symbol: TsSymbol, code: Expression) {
+    const losses = this.altered.lossesOf(symbol);
+    if (!losses.length) return code;
+
+    const { remains } = this.app;
+    const type = this.checker.getTypeOfSymbol(symbol);
+    const isLost = isCallExpression(bare(code))
+      ? remains.isLost("kind", type, losses)
+      : remains.isTouched(type, losses);
+    return isLost ? undefined : code;
   }
 
   private bindElement(element: BindingElement, key: string | undefined, held: Names.Held) {
-    const { name, initializer, dotDotDotToken } = element;
+    const { name, initializer } = element;
     if (!name) return;
-    if (dotDotDotToken) return this.bind(name, { value: restOf(held.value) });
-    const taken = key === undefined ? unseenValue : fieldOf(held.value, key);
+    const taken = key === undefined ? unseenValue : fieldOf(solid(held.value), key);
     if (initializer) return this.bind(name, { value: oneOf([taken, this.value(initializer)]) });
 
     const from = held.key === undefined ? held.from : undefined;
@@ -177,8 +234,9 @@ export class Names {
 
   /** The code a local name was made with. */
   madeBy(name: Identifier) {
-    const held = this.heldBy(name);
-    return held?.key === undefined ? held?.from : undefined;
+    const symbol = symbolOf(this.checker, name);
+    const { from, key } = (symbol && this.held.get(symbol)) ?? {};
+    return symbol && from && key === undefined ? this.stillMade(symbol, from) : undefined;
   }
 
   /** The code that `kind` was taken from, in `const { kind } = await op.run()`. */
@@ -191,14 +249,22 @@ export class Names {
   private madeInModule(name: Identifier) {
     const symbol = symbolOf(this.checker, name);
     if (!symbol || this.held.has(symbol) || this.altered.has(symbol)) return undefined;
-    return constOf(symbol.valueDeclaration)?.initializer;
+    const code = constOf(symbol.valueDeclaration)?.initializer;
+    return code && { code, symbol };
+  }
+
+  /** The value of a `const` of a module. */
+  private shownInModule(name: Identifier) {
+    const made = this.madeInModule(name);
+    return made && this.leftOf(made.symbol, this.value(made.code));
   }
 
   /** An expression with each name in place of it followed to the code it was made with. */
   codeOf(expression: Expression): Expression {
     const node = bare(expression);
     if (!isIdentifier(node)) return node;
-    const made = this.madeBy(node) ?? this.madeInModule(node);
+    const shared = this.madeInModule(node);
+    const made = this.madeBy(node) ?? (shared && this.stillMade(shared.symbol, shared.code));
     return made ? this.codeOf(made) : node;
   }
 
@@ -208,6 +274,13 @@ export class Names {
     if (!isObjectLiteralExpression(node)) return undefined;
     const property = node.properties.find((each) => keyText(memberName(each)) === name);
     return property && valueIn(property);
+  }
+
+  /** Whether the code spells out each name of an object: none is spread in, or computed. */
+  isShown(options: Expression) {
+    const node = this.codeOf(options);
+    if (!isObjectLiteralExpression(node)) return false;
+    return node.properties.every((each) => keyText(memberName(each)) !== undefined);
   }
 
   value(expression: Expression): Words.Value {
@@ -224,8 +297,45 @@ export class Names {
   /** The one word a name or a member has by its type: `Status.Open`, or `next` in a `case "b"`. */
   private typed(node: Expression): Words.Value {
     if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return unseenValue;
-    const type = this.checker.getTypeAtLocation(node);
-    return type.isStringLiteralType() ? { kind: "word", word: type.value } : unseenValue;
+    const type = this.typeOf(node);
+    return type?.isStringLiteralType() ? { kind: "word", word: type.value } : unseenValue;
+  }
+
+  /**
+   * The type of an expression. TypeScript narrows it by the code just before, and does not see
+   * what a callback puts in a name. So a name that gets a later value has the type it was
+   * declared with, and an expression with such a name in it has none.
+   */
+  typeOf(expression: Expression): Type | undefined {
+    const node = bare(expression);
+    if (!this.isMoved(node)) return this.checker.getTypeAtLocation(node);
+    const name = isPropertyAccessExpression(node) ? node.name : node;
+    const symbol = this.checker.getSymbolAtLocation(name);
+    return symbol && this.checker.getTypeOfSymbol(symbol);
+  }
+
+  /** Whether a name in an expression gets a later value, or one of the `fields` read from it. */
+  private isMoved(node: Node, fields: PropertyAccessExpression[] = []): boolean {
+    if (node.kind === SyntaxKind.ThisKeyword) return true;
+    if (isIdentifier(node)) return this.isMovedIn(symbolOf(this.checker, node), fields);
+    if (isPropertyAccessExpression(node)) return this.isMoved(node.expression, [...fields, node]);
+
+    let isMoved = false;
+    node.forEachChild((child) => {
+      isMoved ||= this.isMoved(child);
+    });
+    return isMoved;
+  }
+
+  private isMovedIn(symbol: TsSymbol | undefined, fields: PropertyAccessExpression[]) {
+    if (!symbol) return false;
+    if (this.altered.has(symbol)) return true;
+    const losses = this.altered.lossesOf(symbol);
+    return fields.some(({ expression, name: { text } }) => {
+      const own = losses.filter(({ field }) => field === text || field === anyField);
+      const type = own.length ? this.checker.getTypeAtLocation(expression) : undefined;
+      return type !== undefined && this.app.remains.isLost(text, type, own);
+    });
   }
 
   private shown(node: Expression): Words.Value {
@@ -240,20 +350,30 @@ export class Names {
   }
 
   /** `row.status`, or `words.open` of a module that is imported whole. */
-  private member({ expression, name }: PropertyAccessExpression): Words.Value {
-    const made = isIdentifier(name) ? this.madeInModule(name) : undefined;
-    return made ? this.value(made) : fieldOf(this.whole(expression), name.text);
+  private member(node: PropertyAccessExpression): Words.Value {
+    const { name } = node;
+    const made = isIdentifier(name) ? this.shownInModule(name) : undefined;
+    return made ?? fieldOf(this.on(node), name.text);
   }
 
-  /** `left ?? right` and `left || right`, or `left && right`, that may be `false`. */
-  private joined({ left, operatorToken, right }: BinaryExpression): Words.Value {
-    if (operatorToken.kind === SyntaxKind.AmpersandAmpersandToken) {
-      return oneOf([{ kind: "flag", flag: false }, this.value(right)]);
+  /** What a member is read from. A read of `null` fails, but for one after a `?.`. */
+  private on(node: PropertyAccessExpression | ElementAccessExpression) {
+    const value = this.whole(node.expression);
+    return isOptional(node) ? value : solid(value);
+  }
+
+  /**
+   * `left ?? right` and `left || right`, or `left && right`, that may be `false`. In `row ?? null`
+   * the right side says that there is no row, as `row` does.
+   */
+  private joined({ left, operatorToken: { kind }, right }: BinaryExpression): Words.Value {
+    const [one, other] = [this.value(left), this.value(right)];
+    if (kind === SyntaxKind.AmpersandAmpersandToken) {
+      return oneOf([{ kind: "flag", flag: false }, other]);
     }
-    const isFallback = [SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken].includes(
-      operatorToken.kind,
-    );
-    return isFallback ? oneOf([...filledIn(this.value(left)), this.value(right)]) : unseenValue;
+    const isFallback = kind === SyntaxKind.QuestionQuestionToken || kind === SyntaxKind.BarBarToken;
+    if (!isFallback) return unseenValue;
+    return isRow(one) && other.kind === "nothing" ? one : oneOf([...filledIn(one), other]);
   }
 
   private written(node: Expression): Words.Value {
@@ -270,12 +390,13 @@ export class Names {
     return oneOf([this.value(whenTrue), this.value(whenFalse)]);
   }
 
-  /** `next[status]`: what is under a key the code spells out, or under any one. */
-  private atKey({ expression, argumentExpression }: ElementAccessExpression): Words.Value {
-    const on = this.whole(expression);
+  /** `next[status]`: what is under a key the code spells out, or under any one, or nothing. */
+  private atKey(node: ElementAccessExpression): Words.Value {
+    const { argumentExpression } = node;
+    const on = this.on(node);
     if (isNumericLiteral(argumentExpression)) return fieldOf(on, argumentExpression.text);
     const key = this.value(argumentExpression);
-    return key.kind === "word" ? fieldOf(on, key.word) : eachOf(on);
+    return key.kind === "word" ? fieldOf(on, key.word) : oneOf([eachOf(on), undefinedValue]);
   }
 
   /** `new Set(["a"])`: a test asks it as it asks the list. */
@@ -285,17 +406,20 @@ export class Names {
   }
 
   /** A call that gives what it is given, or a part of it. The graph reads no other one. */
-  private called({ expression, arguments: [first] }: CallExpression): Words.Value {
+  private called({ expression, arguments: [first, second] }: CallExpression): Words.Value {
     const callee = expression.getText();
     const copy = first && this.copied(callee, first);
     if (copy) return copy;
     if (!isPropertyAccessExpression(expression)) return unseenValue;
 
     const { name, expression: on } = expression;
-    if (name.text === "then") return this.thenOf(first);
-    const isParsed = parsing.has(name.text) && callee !== "JSON.parse";
-    if (!isParsed) return pickedBy(name.text, this.whole(on));
-    return first ? parsedFrom(this.value(first)) : unseenValue;
+    if (name.text === "then") return second ? unseenValue : this.thenOf(first);
+    return parsing.has(name.text) ? this.parsed(on, first) : pickedBy(name.text, this.whole(on));
+  }
+
+  /** `schema.parse(row)`: the row, when the schema changes no word. */
+  private parsed(schema: Expression, given: Expression | undefined) {
+    return given && this.app.schemas.has(schema) ? parsedFrom(this.value(given)) : unseenValue;
   }
 
   /** What a function of the language gives: a value, a copy of it, or a list of its fields. */
@@ -315,8 +439,7 @@ export class Names {
     if (name.text === "undefined") return undefinedValue;
     const held = this.heldBy(name);
     if (held) return held.value;
-    const made = this.madeInModule(name);
-    return made ? this.value(made) : unseenValue;
+    return this.shownInModule(name) ?? unseenValue;
   }
 
   /** What an element of a list adds to it: an item, or the items of a list. */
@@ -343,13 +466,13 @@ export class Names {
     return record;
   }
 
-  /** The words an expression may be: from its value, or else from its type. */
+  /** The words an expression may be, but for `null`: from its value, or else from its type. */
   words(expression: Expression): string[] | undefined {
-    return wordsIn(this.value(expression)) ?? this.wordsByType(expression);
+    return wordsIn(solid(this.value(expression))) ?? this.wordsByType(expression);
   }
 
   wordsByType(expression: Expression) {
-    return wordsOfType(this.checker.getTypeAtLocation(bare(expression)));
+    return wordsOfType(this.typeOf(expression));
   }
 
   /** Whether a test is known to pass, from what the caller gave: `input.paid`. */
@@ -378,10 +501,6 @@ export function valueIn(property: ObjectLiteralElementLike): Expression | undefi
   if (!isShorthandPropertyAssignment(property)) return undefined;
   return isIdentifier(property.name) ? property.name : undefined;
 }
-
-/** What `...rest` of a pattern holds: the other items of a list, or the other fields. */
-const restOf = (value: Words.Value): Words.Value =>
-  value.kind === "list" ? { kind: "list", items: [], rest: eachOf(value) } : value;
 
 /** The words of a type that holds nothing else, but for `null` and `undefined`. */
 export function wordsOfType(type: Type | undefined): string[] | undefined {

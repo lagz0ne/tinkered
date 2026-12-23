@@ -28,9 +28,11 @@ import {
   isConditionalExpression,
   isContinueStatement,
   isDoStatement,
+  isElementAccessExpression,
   isForInStatement,
   isForOfStatement,
   isForStatement,
+  isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
@@ -44,6 +46,7 @@ import {
   isReturnStatement,
   isSatisfiesExpression,
   isSetAccessorDeclaration,
+  isSpreadElement,
   isSwitchStatement,
   isTaggedTemplateExpression,
   isThrowStatement,
@@ -101,7 +104,7 @@ const running = new Set(
   "map forEach filter some every flatMap find findIndex findLast reduce sort toSorted".split(" "),
 );
 
-/** Whether a callback runs where it is written: for the items of a list, or for a promise. */
+/** Whether a callback is called where it is written: for the items of a list, or for a promise. */
 export function isRunHere({ parent }: Syntax.Callback) {
   if (!isCallExpression(parent) || !isPropertyAccessExpression(parent.expression)) return false;
   const { text } = parent.expression.name;
@@ -145,25 +148,89 @@ const isAround = (node: Node) =>
   isShort(node);
 
 /** The methods of a promise. */
-const settling = ["then", "catch", "finally"];
+export const settling = ["then", "catch", "finally"];
+
+/** The call that a promise goes on to, and its way: a `then` with code for a failure is a `catch`. */
+function goingOn(node: Node): { call: CallExpression; way: string } | undefined {
+  const next = calledAfter(node);
+  if (!next) return gatheringOf(node);
+  const { method, call } = next;
+  return { call, way: method === "then" && call.arguments.length > 1 ? "catch" : method };
+}
+
+/** The call that waits for each promise of a list: `Promise.all([one, ...others])`. */
+function gatheringOf(node: Node): { call: CallExpression; way: string } | undefined {
+  const { parent } = node;
+  if (isArrayLiteralExpression(parent) || isSpreadElement(parent)) return gatheringOf(parent);
+  if (!isCallExpression(parent) || parent.expression === node) return undefined;
+
+  const callee = parent.expression.getText();
+  if (callee === "Promise.all") return { call: parent, way: "then" };
+  return callee === "Promise.allSettled" ? { call: parent, way: "catch" } : undefined;
+}
+
+/** The function whose answer a node is. */
+function answeredOf(node: Node): Node | undefined {
+  const { parent } = node;
+  if (isArrowFunction(parent) && parent.body === node) return parent;
+  if (!isReturnStatement(parent)) return undefined;
+
+  let fn: Node = parent.parent;
+  while (!isCallback(fn) && !isFunctionDeclaration(fn)) fn = fn.parent;
+  return fn;
+}
 
 /**
- * Whether the run waits for a promise where it is made, or hands it on to its caller. With
- * `catch` in `through`, the code after it runs also when the promise fails.
+ * Whether the run waits for a promise in the expression that makes it, or hands it on to its
+ * caller. With `catch` in `through`, the code after it runs also when the promise fails.
  */
 export function isWaitedFor(node: Node, through = ["then", "finally"]): boolean {
   const { parent } = node;
+  if (isAwaitExpression(parent)) return true;
   if (isAround(parent)) return isWaitedFor(parent, through);
 
-  const next = calledAfter(node);
-  if (next && through.includes(next.method)) return isWaitedFor(next.call, through);
-  const isResult = isArrowFunction(parent) && parent.body === node;
-  return isResult || isAwaitExpression(parent) || isReturnStatement(parent);
+  const next = goingOn(node);
+  if (next) return through.includes(next.way) && isWaitedFor(next.call, through);
+  return isAnswer(node, through);
 }
 
-/** Whether a statement goes to the database here: a query that nothing waits for may go later. */
-export const isSentHere = (end: Node) =>
-  isWaitedFor(end, settling) || isArrayLiteralExpression(end.parent);
+/** Whether a node is the answer of a function: of one in a call, when that call is waited for. */
+function isAnswer(node: Node, through: string[]) {
+  const fn = answeredOf(node);
+  if (!fn || !isCallback(fn) || !isRunHere(fn)) return fn !== undefined;
+  return isWaitedFor(fn.parent, through);
+}
+
+/**
+ * Whether a statement goes to the database here. A query goes when something waits for it: one in
+ * a `const`, or in a list, may go later.
+ */
+export const isSentHere = (end: Node) => isWaitedFor(end, settling);
+
+/** `async () => …`. */
+const isAsync = ({ modifiers }: Syntax.Callback) =>
+  modifiers?.some(({ kind }) => kind === SyntaxKind.AsyncKeyword) ?? false;
+
+/** Whether the code after a callback runs only when the callback is done. */
+export const isDoneHere = (fn: Syntax.Callback) => !isAsync(fn) || isWaitedFor(fn.parent, settling);
+
+/** The queries and the calls of `Promise.all([…])`. */
+export function gatheredIn(node: Node): readonly Expression[] | undefined {
+  if (!isCallExpression(node) || !/^Promise\.all(?:Settled)?$/.test(node.expression.getText())) {
+    return undefined;
+  }
+  const [list] = node.arguments;
+  return list && isArrayLiteralExpression(list) ? list.elements : undefined;
+}
+
+/** Whether a chain may stop at a `?.` before it comes to its end. */
+export const isOptional = (node: Node): boolean =>
+  isNonNullExpression(node)
+    ? isOptional(node.expression)
+    : (isPropertyAccessExpression(node) ||
+        isElementAccessExpression(node) ||
+        isCallExpression(node)) &&
+      (node.questionDotToken !== undefined || isOptional(node.expression));
 
 /** Where the statement of an SQL text is given: ``tx.execute(sql`…`)`` for its tag. */
 export const statementOf = (at: Node) => {

@@ -17,13 +17,16 @@ export declare namespace Checks {
 
   /**
    * The answers of an operation by their `kind`, each with the checks of every way to it. An
-   * answer with no `kind` is `value`, or `maybe` when it may be empty, and `null` is `null`.
+   * answer with no `kind` has one of `kinds`.
    */
   type Answers = Map<string, Check[][]>;
 
   /** What holds at some place of a run: a check, or that an operation's answer had some `kind`. */
   type Fact = { check: Check } | { answers: Answers; kind: Words.Pass };
 }
+
+/** The kinds of an answer with no `kind`, as no app writes them: `null`, a value, or either. */
+export const kinds = { empty: " empty", full: " full", maybe: " maybe" };
 
 /** The words that pass, the other way round when `truth` is false. */
 export const passed = (words: string[], truth: boolean): Words.Pass =>
@@ -64,11 +67,11 @@ function kindsLeft(facts: Checks.Fact[]) {
 }
 
 /**
- * An answer the graph cannot read may be of any `kind`. `value` is not empty, so it does not pass
- * a test for `null`; `maybe` passes that one too.
+ * An answer the graph cannot read may be of any `kind`. A `full` one does not pass a test for
+ * `null`; one that is `maybe` empty passes that one too.
  */
 const mayPass = (pass: Words.Pass, kind: string) =>
-  passes(pass, kind) || kind === "maybe" || (kind === "value" && !passes(pass, "null"));
+  passes(pass, kind) || kind === kinds.maybe || (kind === kinds.full && !passes(pass, kinds.empty));
 
 /** Whether an answer may still have this `kind` where the facts hold. */
 export function mayBe(facts: Checks.Fact[], answers: Checks.Answers, kind: string) {

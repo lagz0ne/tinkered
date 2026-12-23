@@ -26,12 +26,28 @@ export declare namespace Words {
    * one. With no `tables`, the code does not say which. `after` are the tables the run had locked
    * by then.
    */
-  type Read = { kind: "read"; tables?: string[]; after: string[]; column?: string };
+  type Read = {
+    kind: "read";
+    tables?: string[];
+    after: string[];
+    column?: string;
+    /** The columns that the code changed in the rows after it read them. */
+    changed?: string[];
+  };
   type Column = Read & { column: string };
 
   /** The words a check lets through: only these, or every word but these. */
   type Pass = { only: string[] } | { but: string[] };
 }
+
+/** A change of a field that the code does not name. */
+export const anyField = "*";
+
+/** A change that puts other items in a list. */
+export const moreItems = "+";
+
+/** A change that takes items out of a list, or moves them. */
+export const fewerItems = "-";
 
 export const unseenValue: Words.Value = { kind: "unseen" };
 
@@ -54,9 +70,12 @@ export const listOf = (one: Words.List, other: Words.List): Words.List => ({
 
 const allOf = ({ items, rest }: Words.List) => (rest ? [...items, rest] : items);
 
-/** One item of a list, or one row of those a statement read: any of its values. */
+/**
+ * One item of a list, or one row of those a statement read: any of its values. The word of a
+ * column is no list.
+ */
 export function eachOf(value: Words.Value): Words.Value {
-  if (value.kind === "read") return value;
+  if (value.kind === "read") return value.column === undefined ? value : unseenValue;
   if (value.kind === "either") return oneOf(value.items.map(eachOf));
   if (value.kind === "record") {
     return oneOf([...Object.values(value.fields), ...(value.rest ? [unseenValue] : [])]);
@@ -70,9 +89,14 @@ const picking = new Set("filter slice sort toSorted reverse toReversed values".s
 /** The methods that give one item, or `undefined`. */
 const taking = new Set(["find", "findLast", "at"]);
 
-/** What a method gives that only picks items: a list with any of them, or one. */
+/**
+ * What a method gives that only picks items: a list with any of them, or one. `rows.at(0)` reads
+ * as `rows[0]`: a statement that gives no row has none to change.
+ */
 export function pickedBy(method: string, value: Words.Value): Words.Value {
   const each = eachOf(value);
+  if (method === "at" && value.kind === "read") return each;
+
   if (taking.has(method)) return oneOf([each, undefinedValue]);
   if (picking.has(method)) return { kind: "list", items: [], rest: each };
   if (method !== "entries") return unseenValue;
@@ -147,14 +171,17 @@ function inList(list: Words.List, key: string): Words.Value {
  * key of a column is a part of its value. With two tables, a key does not say which one has it.
  */
 function inRead(read: Words.Read, key: string): Words.Value {
-  if (isPlace(key) || key === "rows") return read;
   if (read.column !== undefined) return unseenValue;
+  if (isPlace(key) || key === "rows") return read;
 
   const { tables = [] } = read;
   const table = key.toLowerCase();
   if (tables.includes(table)) return { ...read, tables: [table] };
-  return tables.length > 1 ? unseenValue : { ...read, column: key };
+  return tables.length > 1 ? unseenValue : columnIn(read, key);
 }
+
+const columnIn = (read: Words.Read, column: string): Words.Value =>
+  read.changed?.includes(column) ? unseenValue : { ...read, column };
 
 const inFields = ({ fields, rest }: Words.Fields, key: string): Words.Value =>
   fields[key] ?? (rest ? fieldOf(rest, key) : undefinedValue);
@@ -168,11 +195,36 @@ export function fieldOf(value: Words.Value, key: string): Words.Value {
   return value.kind === "nothing" ? undefinedValue : unseenValue;
 }
 
+/** Whether a value has fields or items that the graph knows. */
+export const hasParts = (value: Words.Value): boolean =>
+  value.kind === "either"
+    ? value.items.some(hasParts)
+    : value.kind === "list" || value.kind === "record" || value.kind === "read";
+
 const isFilled = ({ kind }: Words.Value) => kind !== "nothing";
 
 /** The left side of `left ?? right`, where the right one is not used. */
 export const filledIn = (value: Words.Value): Words.Value[] =>
   (value.kind === "either" ? value.items : [value]).filter(isFilled);
+
+/** What a value is where the code has read a part of it: `null` has none, so the run failed. */
+export const solid = (value: Words.Value): Words.Value =>
+  value.kind === "either" ? oneOf(filledIn(value)) : value;
+
+/** What `...rest` of a pattern holds: all of a value but what the pattern took out of it. */
+export function restOf(value: Words.Value, taken: string[]): Words.Value {
+  if (value.kind === "either") return oneOf(value.items.map((item) => restOf(item, taken)));
+  if (value.kind === "list") {
+    return value.rest
+      ? { kind: "list", items: [], rest: eachOf(value) }
+      : { kind: "list", items: value.items.slice(taken.length) };
+  }
+
+  if (value.kind === "read") return { ...value, changed: [...(value.changed ?? []), ...taken] };
+  if (value.kind !== "record") return value;
+  const gone = Object.fromEntries(taken.map((key) => [key, undefinedValue]));
+  return { ...value, fields: { ...value.fields, ...gone } };
+}
 
 /** One record for all that a value may be. */
 function eitherFields(records: Words.Fields[]): Words.Fields {
@@ -219,6 +271,21 @@ const bothRead = (one: Words.Column | undefined, other: Words.Column | undefined
     ? { ...one, after: shared(one.after, other.after) }
     : undefined;
 
+/**
+ * Whether a value is a row or an object the graph knows. A test of it fails only for a statement
+ * that gave no row, and then there is no row to change.
+ */
+export const isRow = (value: Words.Value): boolean =>
+  value.kind === "either"
+    ? value.items.every(isRow)
+    : value.kind === "record" || (value.kind === "read" && value.column === undefined);
+
+/** Whether a value may be `null`, `undefined` or `false`, so that it is no word of a column. */
+export const mayBeNothing = (value: Words.Value): boolean =>
+  value.kind === "either"
+    ? value.items.some(mayBeNothing)
+    : value.kind === "nothing" || value.kind === "flag";
+
 /** The column a value was read from. A side that is `null` or `undefined` is no other column. */
 export function readIn(value: Words.Value): Words.Column | undefined {
   if (value.kind === "read") {
@@ -244,9 +311,9 @@ export function parsedFrom(value: Words.Value): Words.Value {
   return { kind: "record", fields: Object.fromEntries(fields), rest };
 }
 
-const without = (words: string[], gone: string[]) => words.filter((word) => !gone.includes(word));
+const butNot = (words: string[], gone: string[]) => words.filter((word) => !gone.includes(word));
 
-const joined = (one: string[], other: string[]) => [...one, ...without(other, one)];
+const joined = (one: string[], other: string[]) => [...one, ...butNot(other, one)];
 
 /** What passes when the check does not. */
 export const turned = (pass: Words.Pass): Words.Pass =>
@@ -257,7 +324,7 @@ export function eitherPass(one: Words.Pass, other: Words.Pass): Words.Pass {
   if ("only" in one) {
     return "only" in other
       ? { only: joined(one.only, other.only) }
-      : { but: without(other.but, one.only) };
+      : { but: butNot(other.but, one.only) };
   }
   return "only" in other ? eitherPass(other, one) : { but: shared(one.but, other.but) };
 }
@@ -268,4 +335,4 @@ export const bothPass = (one: Words.Pass, other: Words.Pass) =>
 
 /** The words of a column that pass: `all` are the words the app knows for it. */
 export const passing = (pass: Words.Pass, all: string[]) =>
-  "only" in pass ? pass.only : without(all, pass.but);
+  "only" in pass ? pass.only : butNot(all, pass.but);

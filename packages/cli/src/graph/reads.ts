@@ -23,15 +23,20 @@ import type { Words } from "./words";
 /** Whether a step is a call of drizzle, as `from(pr)`, and no part of an SQL text. */
 const isBuilt = ({ at }: Tables.Step) => statementOf(at) === at;
 
+/** The calls that add the rows of another query, which may be of another table. */
+const adding = ["union", "unionAll", "intersect", "intersectAll", "except", "exceptAll"];
+
 /** The fields a query picks: of `select({ … }).from(t)`, or of `returning({ … })`. */
 function pickedIn(at: Node): Expression | undefined {
   const [returned] = chainOf(at).calls.get("returning") ?? [];
   if (returned || !isCallExpression(at) || !isPropertyAccessExpression(at.expression)) {
     return returned;
   }
+
   const on = at.expression.expression;
-  const isSelect = isCallExpression(on) && /\.select\w*$/.test(on.expression.getText());
-  return isSelect ? on.arguments[0] : undefined;
+  if (!isCallExpression(on) || !/\.select\w*$/.test(on.expression.getText())) return undefined;
+  const [fields] = on.arguments;
+  return fields;
 }
 
 /** The tables of the rows a statement gives: of its calls, or else the one table of its text. */
@@ -75,6 +80,8 @@ export class Reads {
   rows(steps: readonly Tables.Step[], after: string[]): Words.Value {
     const built = steps.filter(isBuilt);
     const [first] = built;
+    const calls = first && chainOf(first.at).calls;
+    if (adding.some((method) => calls?.has(method))) return unseenValue;
     const picked = first && pickedIn(first.at);
     if (picked) return this.fields(picked, after);
 

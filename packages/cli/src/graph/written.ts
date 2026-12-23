@@ -20,14 +20,14 @@ import {
 import { SymbolFlags, TypeFlags } from "typescript-api/sync";
 import type { Type } from "typescript-api/sync";
 
-import { isStringLiteralLike, memberName } from "@/typed";
+import { memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
 import { valueIn, wordsOfType } from "./names";
 import type { Names } from "./names";
 import { keyText } from "./units";
-import { mayBeLeftOut, partsIn } from "./words";
+import { eachOf, mayBeLeftOut, partsIn } from "./words";
 import type { Words } from "./words";
 
 export declare namespace Rows {
@@ -107,9 +107,10 @@ export function rowsIn(checker: Typed.Checker, names: Names, value: Expression):
 
   const sides = sidesOf(names, node);
   if (sides) return sides.flatMap((each) => (each ? rows(each) : [[]]));
-  const each = mappedTo(node);
+  const each = mappedTo(names, node);
   if (each) return rows(each);
-  return rowsHeld(names.value(node)) ?? rowsOfType(checker, checker.getTypeAtLocation(node));
+  const type = names.typeOf(node);
+  return rowsHeld(names.value(node)) ?? (type ? rowsOfType(checker, type) : [[anyColumn]]);
 }
 
 /** The rows of a value that the run holds: of a `let`, or of what an operation answers. */
@@ -145,12 +146,17 @@ function sidesOf(names: Names, node: Expression): (Expression | undefined)[] | u
   return [flag ? node.whenTrue : node.whenFalse];
 }
 
-/** What `list.map((each) => ({ … }))` makes of each item. */
-function mappedTo(node: Expression): Expression | undefined {
+/** What `list.map((each) => ({ … }))` makes of each item, where `each` may be any of them. */
+function mappedTo(names: Names, node: Expression): Expression | undefined {
   if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return undefined;
+  const { name, expression: list } = node.expression;
   const [made] = node.arguments;
-  const isMap = node.expression.name.text === "map" && made && isArrowFunction(made);
-  return isMap && !isBlock(made.body) ? made.body : undefined;
+  const isMap = name.text === "map" && made && isArrowFunction(made);
+  if (!isMap || isBlock(made.body)) return undefined;
+
+  const [each] = made.parameters;
+  if (each) names.bind(each.name, { value: eachOf(names.value(list)) });
+  return made.body;
 }
 
 const objectRow = (
@@ -174,25 +180,28 @@ function propertyIn(
   return columnOf(column, names.value(value), () => names.wordsByType(value));
 }
 
-/** The word of `text().default("draft")`, wherever it is in the chain. */
-function defaultOf(node: Expression): string | undefined {
+/** The methods that give a column a value when an insert leaves it out. */
+const filling = ["default", "$default", "$defaultFn"];
+
+/** The value of `text().default("draft")`, or of `$default(() => "draft")`, in any place. */
+function defaultOf(node: Expression): Expression | undefined {
   if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return undefined;
   const { name, expression } = node.expression;
-  const [word] = node.arguments;
-  const isWord = name.text === "default" && word && isStringLiteralLike(word);
-  return isWord ? word.text : defaultOf(expression);
+  const [given] = node.arguments;
+  if (!given || !filling.includes(name.text)) return defaultOf(expression);
+  return isArrowFunction(given) && !isBlock(given.body) ? given.body : given;
 }
 
 /**
  * The words a drizzle table gives its columns by itself, when an insert leaves them out. A
  * table's type keeps the place where the code makes each column.
  */
-export function defaultsOf(checker: Typed.Checker, table: Expression): Rows.Column[] {
+export function defaultsOf(checker: Typed.Checker, names: Names, table: Expression): Rows.Column[] {
   const columns = checker.getTypeAtLocation(table).getProperties();
   return columns.flatMap(({ name, declarations: [declared] }) => {
     const isMade = declared?.kind === SyntaxKind.PropertyAssignment;
     const made = isMade ? declared.resolve() : undefined;
-    const word = made && isPropertyAssignment(made) ? defaultOf(made.initializer) : undefined;
-    return word === undefined ? [] : [{ column: name, to: [word], written: true, sure: true }];
+    const given = made && isPropertyAssignment(made) ? defaultOf(made.initializer) : undefined;
+    return given ? columnOf(name, names.value(given)) : [];
   });
 }
