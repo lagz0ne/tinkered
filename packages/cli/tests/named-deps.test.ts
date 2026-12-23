@@ -121,28 +121,30 @@ function touched(label: string) {
 
 test("a member of a contract built by a spread is named by the contract's place", () => {
   expect(touched("at.spread")).toBe(
-    "reads{} writes{} calls{src/units.ts#api/todo.add} uses{} tree{src/units.ts#api/todo.add}",
+    "reads{} writes{} calls{src/units.ts#api/todo.add} uses{} needs{} tables{} tree{src/units.ts#api/todo.add}",
   );
 });
 
 test("a board's own operation is named by the board: its place, or the capsule that exports it", () => {
   expect(touched("at.board")).toBe(
     "reads{src/units.ts#board/states.get} writes{} " +
-      "calls{src/units.ts#board/invalidate,todo.board/invalidate} uses{} " +
+      "calls{src/units.ts#board/invalidate,todo.board/invalidate} uses{} needs{await} tables{} " +
       "tree{src/units.ts#board/invalidate todo.board/invalidate}",
   );
 });
 
 test("a capsule's start value with get and set is a use of the capsule, not a hidden read or write", () => {
-  expect(touched("at.vault")).toBe("reads{} writes{} calls{} uses{vault} tree{}");
+  expect(touched("at.vault")).toBe("reads{} writes{} calls{} uses{vault} needs{} tables{} tree{}");
 });
 
 test("a run on a choice of two operations may call each; a name in a type calls none", () => {
-  expect(touched("at.choice")).toBe("reads{} writes{} calls{high,low} uses{} tree{?:(high low)}");
+  expect(touched("at.choice")).toBe(
+    "reads{} writes{} calls{high,low} uses{} needs{} tables{} tree{?:(high low)}",
+  );
 });
 
 test("an operation a package ships is named by the package and its path there", () => {
   expect(touched("at.package")).toBe(
-    "reads{} writes{} calls{@door/kit#door.client.reset} uses{} tree{@door/kit#door.client.reset}",
+    "reads{} writes{} calls{@door/kit#door.client.reset} uses{} needs{} tables{} tree{@door/kit#door.client.reset}",
   );
 });

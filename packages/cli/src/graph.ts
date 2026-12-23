@@ -16,8 +16,11 @@ import {
   unseen,
 } from "./graph/file";
 import { hookRowsIn } from "./graph/hooks";
+import { needsOf } from "./graph/needs";
 import { factsOf, faultsIn } from "./graph/reader";
 import { serveRowsIn } from "./graph/serves";
+import { tableFacts, tablesOf } from "./graph/tables";
+import { twiceOf } from "./graph/twice";
 import { usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
 import { marksIn } from "./marks";
@@ -54,6 +57,8 @@ export declare namespace Graph {
     writes: string[];
     calls: string[];
     uses: string[];
+    needs: string[];
+    tables: string[];
   };
   /**
    * The app's graph: a line per operation, then a line per view, then a line per capsule, then a
@@ -82,6 +87,7 @@ export declare namespace Graph {
     serves: Row[];
     marks: Row[];
     copies: Row[];
+    twice: Row[];
     outside: Row[];
     found: Tools.Found[];
   };
@@ -113,6 +119,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
       serves: [],
       marks: [],
       copies: [],
+      twice: [],
       outside: [],
       found: [],
     };
@@ -140,10 +147,18 @@ export function graphOf(typed: Typed.App): Graph.Of {
     serves: serves.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
+    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), servedBy(serves)).sort(byLabel),
     outside: outsideRowsOf(typed),
     found,
   };
 }
+
+/** Each address the serve lines name, and the operation it runs. */
+const servedBy = (serves: readonly Graph.Row[]) =>
+  serves.map(({ label, parts: [runs = ""] }) => ({
+    address: label.slice(label.indexOf("#") + 1),
+    op: runs.slice("runs{".length, -1),
+  }));
 
 /** One op's line, before its weight, and its own tree. */
 function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
@@ -153,6 +168,8 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
   const uses = sorted(usesOf(checker, operation));
+  const needs = sorted(needsOf(checker, operation));
+  const tables = sorted(tableFacts(tablesOf(checker, operation)));
 
   const parts = [
     listed("exits", sorted(exits)),
@@ -161,8 +178,13 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
     listed("writes", writes),
     listed("calls", calls),
     listed("uses", uses),
+    listed("needs", needs),
+    listed("tables", tables),
   ];
-  return { line: { path, line, end, label, exits, faults, parts, writes, calls, uses }, tree };
+  return {
+    line: { path, line, end, label, exits, faults, parts, writes, calls, uses, needs, tables },
+    tree,
+  };
 }
 
 /** The numbers after an op's tree, in the order the line prints them (ADR 0186). */

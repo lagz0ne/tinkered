@@ -183,6 +183,10 @@ Capsule lines). It ends with the outside lines
 - `writes`: each cell write, and how;
 - `calls`: each operation it runs;
 - `uses`: each resource its `depends` names;
+- `needs`: what its `run` takes from outside its
+  deps and its input (see Needs and tables);
+- `tables`: the tables its `run` reads and
+  writes;
 - `tree`: its branches, callbacks and op calls
   (see Tree, depth and weight);
 - `own`: Sonar's Cognitive Complexity of its
@@ -196,12 +200,13 @@ Capsule lines). It ends with the outside lines
 ```text
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
-  calls{issues.inTeam} uses{}
-  tree{issues.inTeam ?: if if} own{3}
-  depth{1} reach{1} weight{3}
+  calls{issues.inTeam} uses{} needs{}
+  tables{} tree{issues.inTeam ?: if if}
+  own{3} depth{1} reach{1} weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
-  tree{} own{0} depth{0} reach{0} weight{0}
+  needs{await,drizzle-orm}
+  tables{put:invite,read:member} tree{} own{0} depth{0} reach{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -518,6 +523,54 @@ The file holds each part, empty too:
   does a `hooks` object written elsewhere.
 - No graph rule reads a hook line.
 
+### Needs and tables
+
+`needs` answers one question: can this `run` give
+another answer for the same input? With empty
+`reads`, `writes`, `uses` and `needs`, and calls
+that are the same, it cannot (ADR 0218). The
+words:
+
+- `await`: it waits.
+- A tool from the second parameter: `clock`,
+  `raise`, `log`, `signal`, `random`.
+- `Date.now`, `Math.random`: the language's own.
+- `page`, `bun`, `node`: something of the host,
+  such as `fetch` or a file.
+- A package's name: `postal-mime`.
+- `given`: a function handed in, by the input or
+  a tag.
+- `state`: a `let` at the top of a module.
+- `?`: a `run` the graph cannot read.
+
+The app's own plain functions are read in place:
+a guard that calls `Date.now()` gives its caller
+`needs{Date.now}`. What only makes a value is no
+need: zod, `URL`, `Headers`, `Response`,
+`Bun.escapeHTML`.
+
+`tables` is a verb and a table for each
+statement: `read`, `put` (an insert), `set` (an
+update, one per column) and `drop` (a delete).
+
+```text
+store.message.flag needs{bun}
+  tables{read:messages,set:folders.unread,
+  set:messages.unread}
+```
+
+- The SQL text is read where it goes to
+  `bun:sqlite`: a string, or a template whose
+  holes are `const` strings. A choice of two
+  texts gives both.
+- Text the code does not have gives `read:?`:
+  read it as "any table, any write".
+- A drizzle call names the table its `const` is
+  made with: `sqliteTable("task", …)`.
+- Another database gives its package in `needs`,
+  and no tables.
+- No graph rule reads the two parts yet.
+
 ### Serve lines
 
 After the hook lines comes one line per address
@@ -584,6 +637,25 @@ mark queue.requests src/marks.ts#state
 - A plain tag's fact gives no line. So does a
   fact made outside the unit's `tags`.
 - An app with no marker has no such line.
+
+### Twice lines
+
+One per operation that a served call may run
+twice (ADR 0218): two or more operations below
+the address call it.
+
+```text
+twice mail.open render.readMime
+  by{invite.of,render.brief,render.message}
+```
+
+It shows only work worth doing once: the
+operation, or one it calls, reads a table or runs
+a package. And only work that gives the same
+answer for the same input until a table is
+written: it writes nothing and needs no clock, no
+host and no state. The line does not say that the
+inputs are the same. Look at the callers.
 
 ### Tree, depth and weight
 

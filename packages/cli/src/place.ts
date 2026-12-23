@@ -3,7 +3,7 @@ import { relative } from "node:path";
 import type { Symbol as TsSymbol } from "typescript-api/sync";
 
 /** The package of a file under `node_modules`: `@easel/world`, or `zod`. */
-const packageOf = (file: string) =>
+export const packageOf = (file: string) =>
   /[/\\]node_modules[/\\]((?:@[^/\\]+[/\\])?[^/\\]+)[/\\](?!.*[/\\]node_modules[/\\])/.exec(
     file,
   )?.[1];

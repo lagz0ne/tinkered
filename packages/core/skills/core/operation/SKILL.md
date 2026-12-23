@@ -272,11 +272,11 @@ promise and await it later.
 exits, the faults its calls of a contract member
 can end with (`faults{}`), the cells and
 operations its `run` reads, writes and calls,
-and the resources its `depends` names
-(`uses{}`), then its tree of branches and calls,
-its own weight, its depth, how many ops its
-calls reach, and its weight. The lines are
-facts.
+the resources its `depends` names
+(`uses{}`), what `run` takes from outside
+(`needs{}`) and the tables it touches
+(`tables{}`), then its tree of branches and calls,
+its weight, depth and reach. The lines are facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format

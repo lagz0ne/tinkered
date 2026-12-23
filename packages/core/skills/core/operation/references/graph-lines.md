@@ -55,6 +55,17 @@ The graph reads each op's own body. A resource's
 own code is not read: a write inside a
 resource's value does not show.
 
+`needs{}` holds what `run` takes from outside its
+deps and its input: `await`, a tool such as
+`clock`, a package's name, the host (`page`,
+`bun`, `node`), `given` for a function handed in,
+`state` for a module's `let`. The app's plain
+functions are read in place. `tables{}` holds
+each table its SQL or drizzle calls touch:
+`read:messages`, `set:messages.unread`,
+`put:sends`, `drop:hits`. SQL the code does not
+have gives `read:?`.
+
 A view line follows the op lines: one per
 top-level declaration that calls `useData` or
 `useRun` from `@tinkered/react`.
@@ -95,3 +106,11 @@ of a marker in a unit's `tags`.
 `mark queue.extend @easel/world#move to{kept}`
 names the unit, where the marker is declared, and
 the value. A marker is a tag made with `on`.
+
+A twice line names work one served call may do
+twice: `twice mail.open render.readMime
+by{invite.of,render.brief}`. The set is who calls
+it. The operation reads a table or runs a
+package, and gives the same answer for the same
+input until a table is written. The line does not
+say that the inputs are the same.

@@ -148,6 +148,36 @@ is open again: Duke picks.
   Hedl 34, omarchy-mail 27, the template 9.
 - A remoteData board gives no serve line.
 
+## As built, the work facts
+
+Duke's goal on 2026-12-23: "generate shortcut
+path for the work based off the graph" and "spot
+peformance, duplication better with tinker
+check", with no blind spot.
+
+- `needs{}`: what a `run` takes from outside its
+  deps and its input. Empty, with empty `reads`,
+  `writes` and `uses`, says the operation is
+  pure. In omarchy-mail 71 of 418 are, in Hedl
+  86 of 683.
+- `tables{}`: what its SQL or drizzle calls
+  touch. A kept answer is right until one of its
+  tables is written.
+- `twice` lines: work that two operations below
+  one address both call.
+
+In omarchy-mail, with the pure operations taken
+from these facts alone and called with no run of
+their own, opening a newsletter takes 23% less
+CPU. Every answer was the same.
+
+## Found: a file cannot import every operation
+
+41 of the 71 pure operations in omarchy-mail are
+not exported. So the file names an operation by
+its label, which is unique in both apps, and not
+by an import.
+
 ## Rejected
 
 - **Link at start.** The same speed, and never

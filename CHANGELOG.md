@@ -33,7 +33,15 @@ They move to one version together.
   each operation of `(a ? x : y).run()`, and a
   whole capsule as a dep in `uses{}`. In our two
   largest apps 41 operations each had a `?`; now
-  none has.
+  they have none and two.
+- Each operation's line in `tinker.graph` has two
+  new parts. `needs{await,clock,postal-mime}` is
+  what its `run` takes from outside.
+  `tables{read:messages,set:messages.unread}` is
+  what its SQL or drizzle calls touch. A new line
+  names work one served call may do twice:
+  `twice mail.open render.readMime
+  by{invite.of,render.brief}` (ADR 0218).
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,
