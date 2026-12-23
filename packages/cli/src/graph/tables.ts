@@ -166,7 +166,7 @@ const drizzleWrites = new Map<string, Sql.Verb>([
 /** The value a name's own `const` is made with, across files. */
 function madeWith(checker: Typed.Checker, node: Node) {
   if (!isIdentifier(node)) return undefined;
-  const made = ownSymbol(checker, node)?.valueDeclaration?.resolve();
+  const made = checker.nodeOf(ownSymbol(checker, node)?.valueDeclaration);
   return made && isVariableDeclaration(made) ? made.initializer : undefined;
 }
 

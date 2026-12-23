@@ -41,7 +41,6 @@ import type { Typed } from "@/typed";
 import { isFunction } from "./change";
 import { isDatabase } from "./database";
 import { unseen } from "./file";
-import type { HeldState } from "./held-state";
 import { functionOf } from "./reader";
 import { keyText } from "./units";
 
@@ -167,7 +166,7 @@ const valueIn = (node: Node | undefined) =>
   node && (isPropertyAssignment(node) || isVariableDeclaration(node)) ? node.initializer : node;
 
 /** State of a module, or of a function that made the value. */
-const state = "state";
+export const state = "state";
 
 /** A callee the reader can follow: a member, or a function written in place. */
 function isFollowed(callee: Expression): boolean {
@@ -196,12 +195,12 @@ class Needs {
   /** The code read so far: the `run`, then each helper it reaches. */
   readonly read = new Set<Node>();
   private checker: Typed.Checker;
-  private held: HeldState;
+  /** The declarations that a run takes a value from, and that may keep what a call left in them. */
+  readonly holds = new Set<Node>();
   private tools = new Set<string>();
 
-  constructor(checker: Typed.Checker, held: HeldState) {
+  constructor(checker: Typed.Checker) {
     this.checker = checker;
-    this.held = held;
   }
 
   /** The tools a `run` takes from its second parameter, past its input. */
@@ -276,7 +275,7 @@ class Needs {
   private handed(name: Identifier) {
     const from = this.origin(name);
     if (!from || from.source || this.tools.has(name.text)) return;
-    if (!helperOf(valueIn(from.declared.resolve()))) this.found.add(handedIn);
+    if (!helperOf(valueIn(this.checker.nodeOf(from.declared)))) this.found.add(handedIn);
   }
 
   private imported(from: Expression | undefined) {
@@ -295,7 +294,7 @@ class Needs {
     const { declared, source } = from;
     if (source) return this.outside(source, declared, access.name.text);
 
-    const made = declared.resolve();
+    const made = this.checker.nodeOf(declared);
     const node = valueIn(made);
     if (made) this.kept(made);
     if (node && isGetAccessorDeclaration(node)) this.code(node);
@@ -306,13 +305,13 @@ class Needs {
 
   /** A `const` of a module, by the module's name: `all.hits`. */
   private kept(made: Node) {
-    if (isVariableDeclaration(made) && this.held.isHeld(made)) this.found.add(state);
+    if (isVariableDeclaration(made)) this.holds.add(made);
   }
 
   /** What the host or a package gives, but for a type that only makes and holds a value. */
   private outside(source: string, declared: NodeHandle, name: string) {
     if (free.has(source) || values.has(name)) return;
-    const owner = ownerOf(declared.resolve());
+    const owner = ownerOf(this.checker.nodeOf(declared));
     if (owner && (values.has(owner) || values.has(`${owner}.${name}`))) return;
     this.found.add(source);
   }
@@ -336,10 +335,10 @@ class Needs {
     const { declared, source } = from;
     if (source) return this.outside(source, declared, name.text);
 
-    const node = declared.resolve();
+    const node = this.checker.nodeOf(declared);
     if (!node || this.isOwn(node, body)) return;
     this.body(valueIn(node), undefined);
-    if (this.held.isHeld(node)) this.found.add(state);
+    this.holds.add(node);
   }
 
   /** What the language's own names give that is not the same on each call. */
@@ -356,15 +355,15 @@ class Needs {
  * (`clock`, `raise`), a wait, or something of the host or a package. With no `reads{}`,
  * `writes{}` or `uses{}`, and calls that are the same, an operation that needs nothing gives the
  * same answer for the same input. `helpers` is the code it reads: its own, and each plain function
- * it reaches.
+ * it reaches. It needs `state` too when one of `holds` is: that hangs on the whole app.
  */
-export function needsOf(checker: Typed.Checker, { run }: Exits.Operation, held: HeldState) {
+export function needsOf(checker: Typed.Checker, { run }: Exits.Operation) {
   const fn = functionOf(run);
-  if (!fn?.body) return { needs: [unseen], helpers: [] };
+  if (!fn?.body) return { needs: [unseen], helpers: [], holds: [] };
 
-  const needs = new Needs(checker, held);
+  const needs = new Needs(checker);
   needs.takes(fn.parameters[1]);
   if (fn.modifiers?.some(({ kind }) => kind === SyntaxKind.AsyncKeyword)) needs.found.add("await");
   needs.code(fn);
-  return { needs: [...needs.found], helpers: [...needs.read] };
+  return { needs: [...needs.found], helpers: [...needs.read], holds: [...needs.holds] };
 }

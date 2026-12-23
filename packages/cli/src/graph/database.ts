@@ -132,7 +132,7 @@ const isCallee = (node: Expression) =>
 /** The declaration of a name or a member, in the app. */
 function declaredAt(checker: Typed.Checker, name: Node) {
   const handle = ownSymbol(checker, name)?.valueDeclaration;
-  return handle && !packageOf(handle.path) ? handle.resolve() : undefined;
+  return handle && !packageOf(handle.path) ? checker.nodeOf(handle) : undefined;
 }
 
 /** A method the code takes off its database: `db.query.bind(db)`, `const { query } = db`. */

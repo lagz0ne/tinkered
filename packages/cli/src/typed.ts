@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
-import { versionMajorMinor } from "typescript-api";
+import { version, versionMajorMinor } from "typescript-api";
 import type {
   CallExpression,
   Expression,
@@ -34,6 +34,7 @@ import { API, SymbolFlags } from "typescript-api/sync";
 import type {
   APIRequestGenerator,
   Checker as TsChecker,
+  NodeHandle,
   Project,
   Symbol as TsSymbol,
   Type,
@@ -47,10 +48,11 @@ export declare namespace Typed {
   /**
    * The app as TS 7 reads it, for one run (ADR 0190). `project` is the app's `tsconfig.json`,
    * when it has one; `held` are the files its program holds, by full path. `config` is
-   * `tinker.json`, read once for the run.
+   * `tinker.json`, read once for the run. `engine` names the engine and its version.
    */
   type App = {
     root: string;
+    engine: string;
     config: Check.Config;
     api: API;
     project?: Project;
@@ -87,6 +89,11 @@ export declare namespace Typed {
       all: readonly Of[],
       ask: (checker: TsChecker, of: Of) => APIRequestGenerator<Answer>,
     ): Answer[];
+    /**
+     * The code of a declaration. A reader takes code of another file only here, or by its place
+     * (`Code`): so each kept fact knows the files that it hangs on (`Trace`).
+     */
+    nodeOf<Kind extends Node>(handle: NodeHandle<Kind> | undefined): Kind | undefined;
     getSymbolAtLocation(node: Node): TsSymbol | undefined;
     getAliasedSymbol(symbol: TsSymbol): TsSymbol;
     getShorthandAssignmentValueSymbol(node: Node): TsSymbol | undefined;
@@ -143,8 +150,8 @@ function onOurLine(version: string) {
  * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`, or a `tsrs` that
  * is no release of the CLI's TypeScript line.
  */
-function apiOf(root: string, types: Check.Types) {
-  if (types === "tsc") return API;
+function engineOf(root: string, types: Check.Types) {
+  if (types === "tsc") return { name: `tsc ${version}`, API };
   const tsrs = tsrsAt(root);
   if (!tsrs) return raise("MissingTool", { tool: "tsrs", reason: tsrsWhy });
   if (!onOurLine(tsrs.version)) {
@@ -153,7 +160,7 @@ function apiOf(root: string, types: Check.Types) {
   }
 
   const engine: { API: typeof API } = tsrs.require(tsrs.path);
-  return engine.API;
+  return { name: `tsrs ${tsrs.version}`, API: engine.API };
 }
 
 /**
@@ -170,23 +177,23 @@ function apiOf(root: string, types: Check.Types) {
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
   if (process.versions.bun) raise("NeedsNode", { runtime: "Bun" });
   const config = configOf(root);
-  const Engine = apiOf(root, config.types ?? "tsc");
-  const api = new Engine({ cwd: root, runExternalCode: config.runExternalCode ?? false });
+  const engine = engineOf(root, config.types ?? "tsc");
+  const api = new engine.API({ cwd: root, runExternalCode: config.runExternalCode ?? false });
   try {
-    return read(openApp(root, config, api));
+    return read(openApp({ root, config, api, engine: engine.name }));
   } finally {
     api.close();
   }
 }
 
 /** The app with its `tsconfig.json` open: TS 7 reads the config, as `tsc` does. */
-function openApp(root: string, config: Check.Config, api: API): Typed.App {
-  const tsconfig = join(root, "tsconfig.json");
-  if (!existsSync(tsconfig)) return { root, config, api, held: new Set() };
+function openApp(app: Omit<Typed.App, "project" | "held">): Typed.App {
+  const tsconfig = join(app.root, "tsconfig.json");
+  if (!existsSync(tsconfig)) return { ...app, held: new Set() };
 
-  const [project] = api.createSnapshot({ openProjects: [tsconfig] }).getProjects();
+  const [project] = app.api.createSnapshot({ openProjects: [tsconfig] }).getProjects();
   const held = new Set(project?.program.getSourceFileNames());
-  return { root, config, api, project, held };
+  return { ...app, project, held };
 }
 
 /**
@@ -266,6 +273,54 @@ export function once<Of, Answer>(ask: (of: Of) => Answer, known: Known<Of, Answe
     known.set(of, { answer });
     return answer;
   };
+}
+
+/** Adds an item to the list of a key. */
+export function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
+  const known = all.get(key);
+  if (known) known.push(item);
+  else all.set(key, [item]);
+}
+
+/** The files that a reader takes code from. What it says holds while those stay the same. */
+export class Trace {
+  private open: Set<string>[] = [];
+  private pathOf: (file: string) => string;
+
+  constructor(root: string) {
+    this.pathOf = once((file) => relative(root, file).replaceAll("\\", "/"));
+  }
+
+  /** Notes that the reader that runs now has code of a file, by its path from the root. */
+  add(path: string) {
+    this.open.at(-1)?.add(path);
+  }
+
+  /** The same for a file by its full path. The files of packages are one thing to a fact. */
+  addFile(file: string) {
+    if (this.open.length && !file.includes("/node_modules/")) this.add(this.pathOf(file));
+  }
+
+  /** Runs a reader, and puts each file it takes code from in `files`. */
+  of<Answer>(files: Set<string>, read: () => Answer): Answer {
+    this.open.push(files);
+    const answer = read();
+    this.open.pop();
+    return answer;
+  }
+
+  /** As `once`: a reader that asks again hangs on the same files as the first one. */
+  once<Of, Answer>(ask: (of: Of) => Answer) {
+    const read = once((of: Of) => {
+      const files = new Set<string>();
+      return { files, answer: this.of(files, () => ask(of)) };
+    });
+    return (of: Of) => {
+      const { files, answer } = read(of);
+      for (const path of files) this.add(path);
+      return answer;
+    };
+  }
 }
 
 /** Each value that the code reads. */
@@ -350,6 +405,7 @@ const isOwn = (root: string, { fileName, isDeclarationFile }: SourceFile) =>
 export function checkerOf(
   { root, api }: Typed.App,
   { checker }: Project,
+  trace: Trace,
   files: readonly SourceFile[],
 ): Typed.Checker {
   const asked = new Asked(api, checker);
@@ -370,6 +426,10 @@ export function checkerOf(
     askTypes: (code) => askTypesOf(code.flatMap(valuesIn)),
     askTypesOf,
     inRounds: (all, ask) => (all.length ? api.batch(...all.map((of) => ask(checker, of))) : []),
+    nodeOf(handle) {
+      if (handle) trace.addFile(handle.path);
+      return handle?.resolve();
+    },
     getSymbolAtLocation(node) {
       const file = node.getSourceFile();
       if (isIdentifier(node) && !asked.has(file) && isOwn(root, file)) asked.ask([file]);

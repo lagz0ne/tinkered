@@ -23,7 +23,7 @@ import type { Type } from "typescript-api/sync";
 
 import type { Codemod } from "./codemods";
 import { isCoreSymbol } from "./core-code";
-import { checkerOf } from "./typed";
+import { checkerOf, Trace } from "./typed";
 import type { Typed } from "./typed";
 
 /** One change to a file's text: the span it replaces, and the new text. */
@@ -218,6 +218,7 @@ export function eventTarget(app: Typed.App): Codemod.Result {
   const checker = checkerOf(
     app,
     project,
+    new Trace(root),
     files.map(({ source }) => source),
   );
 

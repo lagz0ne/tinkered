@@ -1,4 +1,4 @@
-import type { Node } from "typescript-api/ast";
+import type { Node, SourceFile } from "typescript-api/ast";
 import {
   isArrowFunction,
   isCallExpression,
@@ -13,9 +13,11 @@ import {
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
+import type { Kept } from "@/kept";
 import { codeIn, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
+import type { Code } from "./code";
 import { unseen } from "./file";
 import { callAt, coreName, keyText, unitAt } from "./units";
 import { depUnit, isResource } from "./uses";
@@ -44,33 +46,42 @@ function isScopeWide(node: Node): boolean {
   return isNamed(node) || isScopePlace(node) || isScopeWide(node.parent);
 }
 
-/**
- * The tags the app may give a value below the scope: to a session, to one run, or in a hook. An
- * operation that depends on one may answer two callers in two ways.
- */
-export function boundTags(checker: Typed.Checker, files: readonly Exits.File[]) {
-  const nodes = files.flatMap(({ source }) => codeIn(source));
-
-  const made = nodes.flatMap((node) => {
+/** The names of the tags that a file makes. */
+export const tagsMadeIn = (source: SourceFile) =>
+  codeIn(source).flatMap((node) => {
     if (!isVariableDeclaration(node) && !isPropertyAssignment(node)) return [];
     if (!isIdentifier(node.name)) return [];
     const call = node.initializer;
     return call && isCallExpression(call) && coreName(call) === "tag" ? [node.name.text] : [];
   });
-  const names = new Set(made);
-  for (const node of nodes) {
-    const isRenamed = isImportSpecifier(node) || isExportSpecifier(node);
-    const first = isRenamed ? node.propertyName : undefined;
-    if (isRenamed && first && names.has(first.text)) names.add(node.name.text);
-  }
-  const uses = nodes.filter((node) => isIdentifier(node) && names.has(node.text));
-  return new Set(
-    uses.flatMap((node) => {
-      if (isScopeWide(node)) return [];
-      const unit = unitAt(checker, checker.getSymbolAtLocation(node));
-      return unit?.made === "tag" ? [unit.label] : [];
-    }),
+
+/**
+ * The tags the app may give a value below the scope: to a session, to one run, or in a hook. An
+ * operation that depends on one may answer two callers in two ways.
+ */
+export function boundTags(checker: Typed.Checker, code: Code, kept: Kept) {
+  const names = new Set(kept.paths.flatMap((path) => kept.of(path).own?.of.tags ?? []));
+  for (const name of names) for (const other of kept.renamesOf(name)) names.add(other);
+
+  const boundIn = (path: string, name: string) =>
+    code
+      .named(path, name)
+      .filter((node) => isIdentifier(node) && !isScopeWide(node))
+      .flatMap((node) => {
+        const unit = unitAt(checker, checker.getSymbolAtLocation(node));
+        return unit?.made === "tag" ? [unit.label] : [];
+      });
+  const labels = [...names].flatMap((name) =>
+    kept.filesWith(name).flatMap((path) =>
+      kept.ask(
+        path,
+        ({ bound }) => bound,
+        name,
+        () => boundIn(path, name),
+      ),
+    ),
   );
+  return new Set(labels);
 }
 
 /** An operation, by its type: a handle has a `run`; a controller's edge has a handle as target. */
@@ -79,22 +90,30 @@ function isOperation(checker: Typed.Checker, type: Type) {
   return [type, target && checker.getTypeOfSymbol(target)].some((each) => each?.getProperty("run"));
 }
 
+/** The need of an operation for a tag. */
+export const tagNeed = (label: string) => `tag:${label}`;
+
 /**
- * The tags of an operation's `depends` whose value may differ between two callers:
- * `tag:viewer`, or `tag:?` for a dep the graph cannot name, such as a package's own tag.
+ * The tags of an operation's `depends` whose value may differ between two callers. `asked` are
+ * those that do when the app binds them below the scope. A dep the graph cannot name, such as a
+ * package's own tag, is `sure`: a `tag:?`.
  */
 export function tagNeeds(
   checker: Typed.Checker,
   { options }: Exits.Operation,
   depends: readonly TsSymbol[],
-  bound: ReadonlySet<string>,
 ) {
-  return depends.flatMap((key) => {
-    const unit = depUnit(checker, key.valueDeclaration?.resolve());
-    if (unit) return unit.made === "tag" && bound.has(unit.label) ? [`tag:${unit.label}`] : [];
-
+  const units = depends.map((key) => ({
+    key,
+    unit: depUnit(checker, checker.nodeOf(key.valueDeclaration)),
+  }));
+  const isUnseen = (key: TsSymbol) => {
     const type = checker.getTypeOfSymbolAtLocation(key, options);
     const isKnown = callAt(checker, key) !== undefined || isResource(checker, type);
-    return isKnown || isOperation(checker, type) ? [] : [`tag:${unseen}`];
-  });
+    return !isKnown && !isOperation(checker, type);
+  };
+  return {
+    asked: units.flatMap(({ unit }) => (unit?.made === "tag" ? [unit.label] : [])),
+    sure: units.flatMap(({ key, unit }) => (!unit && isUnseen(key) ? [tagNeed(unseen)] : [])),
+  };
 }

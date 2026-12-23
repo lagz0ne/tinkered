@@ -18,6 +18,7 @@ import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
 import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
 import type { Help } from "./help";
+import { mayKeep } from "./kept";
 import { linkedFile, linkedFindings, linkedText } from "./linked";
 import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
@@ -142,7 +143,7 @@ function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
     typesTool,
   } = readApp(app);
   const toolsReport = startTools(app, sources, typesTool);
-  const graph = graphOf(app);
+  const graph = graphOf(app, mayKeep(app));
   const tools = toolsReport();
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
@@ -490,7 +491,7 @@ function writeLinked(root: string, graph: Graph.Of) {
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
-  const graph = withTypes(root, graphOf);
+  const graph = withTypes(root, (app) => graphOf(app, mayKeep(app)));
   const rows = [
     ...graph.ops,
     ...graph.views,

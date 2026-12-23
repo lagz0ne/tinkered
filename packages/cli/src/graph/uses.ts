@@ -82,7 +82,7 @@ function valueType(
  * tag holds). A cell, an operation, or any other dep adds nothing.
  */
 function useOf(checker: Typed.Checker, key: TsSymbol, options: ObjectLiteralExpression) {
-  const declaration = key.valueDeclaration?.resolve();
+  const declaration = checker.nodeOf(key.valueDeclaration);
   const label = resourceLabel(checker, declaration);
   if (label) return [label];
 

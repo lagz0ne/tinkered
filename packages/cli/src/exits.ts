@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 import { SyntaxKind } from "typescript-api/ast";
 import type {
@@ -25,7 +25,7 @@ import { TypeFlags, all } from "typescript-api/sync";
 import type { APIRequestGenerator, Checker, Type } from "typescript-api/sync";
 
 import type { Tools } from "./tools";
-import { checkerOf, isStringLiteralLike, memberName } from "./typed";
+import { isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
 export declare namespace Exits {
@@ -51,11 +51,6 @@ export declare namespace Exits {
   };
   /** A file of the app's own code, and its path from the app's root. */
   type File = { path: string; source: SourceFile };
-  /**
-   * The app's own files, its operations, and the checker that read them: it resolves the names
-   * they use.
-   */
-  type App = { checker: Typed.Checker; files: File[]; operations: Operation[] };
 }
 
 /** The exit of a return with no `kind` of its own. */
@@ -72,6 +67,9 @@ export const appCode = /^(?:src|cmds)\//;
 
 /** A test file declares no exit: its operations are fixtures. */
 const testFile = /\.test\.[mc]?tsx?$/;
+
+/** Whether the graph reads a file, by its path from the app's root. */
+export const isAppFile = (path: string) => appCode.test(path) && !testFile.test(path);
 
 /** A union's members, or the type alone. */
 const partsOf = (type: Type) => (type.isUnionType() ? type.getTypes() : undefined) ?? [type];
@@ -129,7 +127,7 @@ function coreOperation(source: SourceFile) {
   )?.name.text;
 }
 
-function member(options: ObjectLiteralExpression, name: string) {
+export function member(options: ObjectLiteralExpression, name: string) {
   return options.properties.find((property) => {
     const key = memberName(property);
     return key && isIdentifier(key) && key.text === name;
@@ -197,29 +195,14 @@ function operationsIn(source: SourceFile, path: string) {
   return found;
 }
 
-/**
- * The app's own files and its operations, read with the types of the app's own `tsconfig.json`.
- * An app with no `tsconfig.json` has none. Only an app file's tree is fetched from TS 7.
- */
-export function readOperations(app: Typed.App): Exits.App | undefined {
-  const { root, project, held } = app;
-  if (!project) return undefined;
-
-  const files = [...held].flatMap((name): Exits.File[] => {
-    const path = relative(root, name).replaceAll("\\", "/");
-    if (!appCode.test(path) || testFile.test(path)) return [];
-    const source = project.program.getSourceFile(name);
-    return source && !source.isDeclarationFile ? [{ path, source }] : [];
-  });
-  const checker = checkerOf(
-    app,
-    project,
-    files.map(({ source }) => source),
-  );
+/** The operations of some files, read with the types of the app's own `tsconfig.json`. */
+export function readOperations(
+  checker: Typed.Checker,
+  files: readonly Exits.File[],
+): Exits.Operation[] {
   const found = files.flatMap(({ path, source }) => operationsIn(source, path));
   const exits = checker.inRounds(found, (each, { run }) => exitsOf(each, run));
-  const operations = found.map((each, at) => ({ ...each, exits: exits[at] ?? [] }));
-  return { checker, files, operations };
+  return found.map((each, at) => ({ ...each, exits: exits[at] ?? [] }));
 }
 
 /** Where a page test leaves its store's text: one `.json` file a test file, under the app. */

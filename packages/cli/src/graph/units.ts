@@ -48,7 +48,7 @@ function declarationOf(checker: Typed.Checker, symbol: TsSymbol | undefined) {
   const own = symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
   const handle = own.valueDeclaration;
   const declaration =
-    handle?.kind === SyntaxKind.VariableDeclaration ? handle.resolve() : undefined;
+    handle?.kind === SyntaxKind.VariableDeclaration ? checker.nodeOf(handle) : undefined;
   return declaration && isVariableDeclaration(declaration) ? declaration : undefined;
 }
 

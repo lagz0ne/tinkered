@@ -67,22 +67,19 @@ function outsideOf(source: SourceFile, operations: ReadonlySet<Node>) {
 }
 
 /**
- * The writes to a table outside an operation, but for those of a capsule's start: a row per
+ * The writes to a table outside an operation of a file, but for those of a capsule's start: a row per
  * place, with its tables. A package that is handed the database is one too: it may write any. No rule of the graph sees when such a write runs.
  */
 export function straysIn(
   checker: Typed.Checker,
-  files: readonly Exits.File[],
+  file: Exits.File,
   operations: readonly Exits.Operation[],
 ): Graph.Row[] {
-  const known = new Set<Node>(operations.map(({ options }) => options));
-  const code = files.map((file) => ({ file, nodes: outsideOf(file.source, known) }));
+  const nodes = outsideOf(file.source, new Set(operations.map(({ options }) => options)));
   checker.askTypesOf(
-    code.flatMap(({ nodes }) =>
-      nodes.flatMap((node) => [...typesFor(checker, node), ...handing(checker, node).given]),
-    ),
+    nodes.flatMap((node) => [...typesFor(checker, node), ...handing(checker, node).given]),
   );
-  return code.flatMap(({ file, nodes }) => nodes.flatMap((node) => rowsAt(checker, file, node)));
+  return nodes.flatMap((node) => rowsAt(checker, file, node));
 }
 
 function rowsAt(checker: Typed.Checker, { path, source }: Exits.File, node: Node): Graph.Row[] {

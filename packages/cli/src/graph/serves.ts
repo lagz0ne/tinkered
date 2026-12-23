@@ -137,9 +137,9 @@ function entryOf(
  * The property an address is written as: through a `const`, an import or a spread. A spread in an
  * `as const` object copies each symbol with its declarations, and no `valueDeclaration`.
  */
-function writtenFor(address: TsSymbol) {
+function writtenFor(checker: Typed.Checker, address: TsSymbol) {
   const [first] = address.declarations;
-  const declaration = (address.valueDeclaration ?? first)?.resolve();
+  const declaration = checker.nodeOf(address.valueDeclaration ?? first);
   const written =
     declaration &&
     (isPropertyAssignment(declaration) || isShorthandPropertyAssignment(declaration));
@@ -177,7 +177,7 @@ export function serveRowsIn(checker: Typed.Checker, { path, source }: Exits.File
       .getTypeAtLocation(served.implement)
       .getProperties()
       .map((address) => {
-        const { op, around } = entryOf(checker, writtenFor(address), capsule);
+        const { op, around } = entryOf(checker, writtenFor(checker, address), capsule);
         const parts = [
           listed("runs", [op]),
           ...Object.entries(around).map(([name, items]) => listed(name, items)),

@@ -34,6 +34,16 @@ They move to one version together.
   the app's tsconfig it takes 7.9 s after an edit
   of one file, and with `"types": "tsrs"` in
   `tinker.json` 5.1 s.
+- `tinker graph` and `tinker check` keep what they
+  read of each file in `node_modules/.cache/tinker/`
+  (ADR 0223). After an edit of one file they read
+  only the files that it can change, and print the
+  same graph. In an app of 383 operations
+  `tinker graph` takes 2.1 s after an edit, and
+  took 4.3 s; with no edit it takes 0.7 s. The
+  first run takes about 1.2 s more, once. With
+  `CI` set a run reads everything and keeps
+  nothing.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place

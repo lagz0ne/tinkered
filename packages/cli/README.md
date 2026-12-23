@@ -917,6 +917,24 @@ outside lib files{43} lines{1834}
   too. An app with all its code in `lib/` and
   no op needs a `tinker.graph`.
 
+### What it keeps for the next run
+
+A run keeps what it read of each file, in
+`node_modules/.cache/tinker/` (ADR 0223). The
+next run reads only the files that an edit can
+change, and prints the same graph.
+
+- A file is read again when its text changes, or
+  the type of something that it uses. A new body
+  of a function does not count for the files that
+  import it.
+- To delete the folder costs time only.
+- A run with `CI` set reads everything and keeps
+  nothing. So the gate never rests on a kept
+  fact.
+- Another CLI, engine, tsconfig or package makes
+  all of it old.
+
 ### The file
 
 `tinker graph --write` writes the graph to

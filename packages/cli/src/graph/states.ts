@@ -1,6 +1,5 @@
 import type { Graph } from "@/graph";
 
-import { anyCall } from "./changes";
 import type { Changes } from "./changes";
 import type { Checks } from "./checks";
 import { listed, sorted, unseen } from "./file";
@@ -149,17 +148,12 @@ function groupBy<Each>(items: Each[], keyOf: (item: Each) => string) {
 export class States {
   private changes: Changes;
   private ops: ReadonlyMap<string, Graph.Line>;
-  private calls: Array<{ entry: string; done: Changes.Outcome }>;
+  private calls: Array<{ entry: string; done: Changes.Alone }>;
 
   constructor(changes: Changes, ops: readonly Graph.Line[], entries: readonly string[]) {
     this.changes = changes;
     this.ops = new Map(ops.map((op) => [op.label, op]));
-    this.calls = entries.map((entry) => ({ entry, done: this.alone(entry) }));
-  }
-
-  /** What an operation does when the graph knows nothing of its input. */
-  private alone(label: string) {
-    return this.changes.outcomeOf(label, anyCall);
+    this.calls = entries.map((entry) => ({ entry, done: changes.aloneOf(entry) }));
   }
 
   /**
@@ -214,7 +208,8 @@ export class States {
   /** The same change as one operation on the way to it makes it, whoever calls that one. */
   private sameIn({ through, at, verb, column }: Changes.Change, index: number) {
     const rest = through.slice(index + 1).join();
-    return this.alone(through[index] ?? "")
+    return this.changes
+      .aloneOf(through[index] ?? "")
       .changes.filter(
         (each) =>
           each.at === at &&
@@ -241,8 +236,8 @@ export class States {
 
   /** The orders in which one call may lock two tables or more: one for each way through it. */
   private ordersOf(label: string) {
-    const { locks, begun } = this.alone(label);
-    return longest([...locks.orders, ...begun]).map((order) => `lock ${order.join(">")}`);
+    const { orders } = this.changes.aloneOf(label);
+    return longest(orders).map((order) => `lock ${order.join(">")}`);
   }
 
   /** One line for each order in which a call locks two tables or more. */

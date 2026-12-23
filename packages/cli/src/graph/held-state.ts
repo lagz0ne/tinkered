@@ -9,7 +9,6 @@ import type {
   NewExpression,
   Node,
   PropertyDeclaration,
-  SourceFile,
 } from "typescript-api/ast";
 import {
   isArrowFunction,
@@ -18,13 +17,11 @@ import {
   isClassDeclaration,
   isClassExpression,
   isConstructorDeclaration,
-  isExportSpecifier,
   isExpressionWithTypeArguments,
   isForOfStatement,
   isFunctionDeclaration,
   isGetAccessorDeclaration,
   isIdentifier,
-  isImportSpecifier,
   isMethodDeclaration,
   isNewExpression,
   isObjectLiteralExpression,
@@ -42,8 +39,10 @@ import { TypeFlags } from "typescript-api/sync";
 import type { Type } from "typescript-api/sync";
 
 import { isCoreFile, ownSymbol } from "@/core-code";
+import { hashOf } from "@/hash";
+import type { Kept } from "@/kept";
 import { packageOf } from "@/place";
-import { codeIn } from "@/typed";
+import { once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import {
@@ -62,6 +61,8 @@ import {
   stepping,
   wholeOf,
 } from "./change";
+import { fileOf } from "./code";
+import type { Code } from "./code";
 
 /** The calls of `Object` and `Reflect` that change their first argument. */
 const patches = new Set(
@@ -136,6 +137,17 @@ function isSetUp(use: Node) {
   return isAssigned(use) && isConstructorDeclaration(functionAround(use));
 }
 
+export declare namespace HeldState {
+  /**
+   * Whether a value is state. The answer hangs on the `files` it took code from, and on where the
+   * app uses each of the `names` it followed: it holds while those are in the same `state`.
+   */
+  type Answer = { isHeld: boolean; names: Name[]; files: string[]; state: string };
+
+  /** A name that a declaration gives a value, by the place of both. */
+  type Name = { text: string; at: Code.Place; of: Code.Place };
+}
+
 /**
  * Whether a value outside a `run` keeps what a call left in it. Every use of its name in the app
  * is followed: into its parts, another name, a function it is given to, a callback. It is state
@@ -144,36 +156,57 @@ function isSetUp(use: Node) {
  */
 export class HeldState {
   private readonly checker: Typed.Checker;
-  private readonly uses = new Map<string, MemberName[]>();
-  /** The other names a name is imported or exported under. */
-  private readonly others = new Map<string, Set<string>>();
-  private readonly held = new Map<Node, boolean>();
-  private readonly changed = new Map<Node, boolean>();
+  private readonly code: Code;
+  private readonly kept: Kept;
+  /** The names whose uses the question now asked was about. */
+  private asked = new Map<Code.Place, HeldState.Name>();
+  private held = new Map<Node, boolean>();
+  private changed = new Map<Node, boolean>();
   /** The classes and object literals with a part that is state. */
-  private readonly parts = new Map<Node, boolean>();
+  private parts = new Map<Node, boolean>();
   /** What the question now asked has found, to forget each "no" of it. */
   private open: (() => void)[] = [];
 
-  constructor(checker: Typed.Checker, files: readonly SourceFile[]) {
+  constructor(checker: Typed.Checker, code: Code, kept: Kept) {
     this.checker = checker;
-    for (const node of files.flatMap(codeIn)) this.index(node);
+    this.code = code;
+    this.kept = kept;
   }
 
   /** Whether what a declaration outside a `run` makes is state. */
-  isHeld(declared: Node): boolean {
-    return this.once(this.held, declared, () => this.holds(declared));
+  readonly isHeldAt = once((place: Code.Place): boolean => {
+    const { isHeld } = this.kept.check(fileOf(place), ({ held }) => held, place, {
+      read: () => this.answerOf(place),
+      stateOf: (last) => this.stateOf(last),
+    });
+    return isHeld;
+  });
+
+  private answerOf(place: Code.Place): HeldState.Answer {
+    const files = new Set<string>();
+    const isHeld = this.code.trace.of(files, () => this.read(place));
+    const on = { names: [...this.asked.values()], files: [...files] };
+    return { isHeld, ...on, state: this.stateOf(on) };
   }
 
-  private index(node: Node) {
-    if (isName(node)) {
-      const uses = this.uses.get(node.text);
-      if (uses) uses.push(node);
-      else this.uses.set(node.text, [node]);
-    }
-    if (isImportSpecifier(node) || isExportSpecifier(node)) {
-      const from = (node.propertyName ?? node.name).text;
-      this.others.set(from, (this.others.get(from) ?? new Set()).add(node.name.text));
-    }
+  private stateOf({ names, files }: Pick<HeldState.Answer, "names" | "files">) {
+    const uses = names.flatMap((name) => this.placesOf(name));
+    return hashOf([this.kept.stateOf(files), ...uses].join("\n"));
+  }
+
+  /** Each question starts with nothing known, so it says each name that its answer hangs on. */
+  private read(place: Code.Place) {
+    this.asked = new Map();
+    this.held = new Map();
+    this.changed = new Map();
+    this.parts = new Map();
+
+    const declared = this.code.nodeAt(place);
+    return declared !== undefined && this.isHeld(declared);
+  }
+
+  private isHeld(declared: Node): boolean {
+    return this.once(this.held, declared, () => this.holds(declared));
   }
 
   /**
@@ -251,7 +284,7 @@ export class HeldState {
   private hasChangedPart(value: Expression) {
     const declarations = this.checker.getTypeAtLocation(value).getSymbol()?.declarations ?? [];
     return declarations.some((handle) => {
-      const made = isApp(handle.path) ? handle.resolve() : undefined;
+      const made = isApp(handle.path) ? this.checker.nodeOf(handle) : undefined;
       return made !== undefined && this.once(this.parts, made, () => this.isPartHeld(made));
     });
   }
@@ -294,11 +327,35 @@ export class HeldState {
   }
 
   private usesOf(name: MemberName) {
-    const texts = [name.text, ...(this.others.get(name.text) ?? [])];
-    return texts
-      .flatMap((text) => this.uses.get(text) ?? [])
-      .filter((use) => use !== name && this.declaredAt(use) === name.parent)
-      .map(usedAs);
+    const { code } = this;
+    const [at, of] = [code.placeOf(name), code.placeOf(name.parent)];
+    const asked = { text: name.text, at, of };
+    this.asked.set(at, asked);
+
+    return this.placesOf(asked).flatMap((place) => {
+      const use = code.nodeAt(place);
+      return use && isName(use) ? [usedAs(use)] : [];
+    });
+  }
+
+  /** The places that use a name, in each file, by this text or by one that an import gives it. */
+  private placesOf({ text, at, of }: HeldState.Name) {
+    const texts = [text, ...this.kept.renamesOf(text)];
+    const all = texts.flatMap((each) =>
+      this.kept.filesWith(each).flatMap((path) => this.refsIn(path, each)),
+    );
+    return all.flatMap((ref) => (ref.of === of && ref.at !== at ? [ref.at] : []));
+  }
+
+  /** What each name with a text stands for in a file: one fact for all questions about it. */
+  private refsIn(path: string, text: string) {
+    const { code, kept } = this;
+    const read = () =>
+      code.named(path, text).flatMap((name) => {
+        const declared = this.declaredAt(name);
+        return declared ? [{ at: code.placeOf(name), of: code.placeOf(declared) }] : [];
+      });
+    return kept.ask(path, ({ refs }) => refs, text, read);
   }
 
   /** The app's declaration of a name. */
@@ -308,7 +365,7 @@ export class HeldState {
       ? this.checker.getShorthandAssignmentValueSymbol(parent)
       : ownSymbol(this.checker, name);
     const handle = symbol?.valueDeclaration;
-    return handle && isApp(handle.path) ? handle.resolve() : undefined;
+    return handle && isApp(handle.path) ? this.checker.nodeOf(handle) : undefined;
   }
 
   /** A value nothing changes in place: a text or a number, a unit, or a package's own value. */

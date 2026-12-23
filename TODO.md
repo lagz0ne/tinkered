@@ -142,11 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first". After round one Duke said "it can go way faster than this. Use more advanced techniques". Round two, in the cloud container, middle of three or four rounds turn by turn (format 4, after round one, now): acountee 4.0, 5.9, 5.0 s; omarchy-mail 3.9, 6.0, 5.2 s; Hedl 9.1, 14.4, 13.3 s.
+- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  `tinker check` now runs the types, the lint and the graph at the same time (ADR 0190 decision 8): before the tests acountee 13.2 to 9.4 s, omarchy-mail 15.0 to 10.5 s, Hedl 22.8 to 18.6 s, format 5 included. With the Rust engine 5.1, 6.2 and 12.9 s.
-  Next: Duke picks. It lands with format 5 as it is, or the facts of each file are kept between runs first. A first run has no large part left: 60% is the engine's type check. After an edit only 8 of 167 files (acountee) or 11 of 355 (Hedl) can change, but the state lines still read the whole app: a trial without the other operations gives 3.3 and 7.6 s.
-  Verify: 0 lines differ in the graphs of the three apps; 598 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
+  Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0223). `tinker graph` after an edit, before and with kept facts: acountee 4.3 to 2.1 s, omarchy-mail 4.5 to 3.1 s, Hedl 8.6 to 5.0 s. The check with the Rust engine: 3.6 to 2.9, 5.2 to 3.8 and 9.5 to 4.4 s.
+  Next: Duke's go for main, with format 5. After that the lint is the longest part.
+  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0223, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 8/8, each of its three bug tests red without its fix; 606 CLI tests.
 
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
