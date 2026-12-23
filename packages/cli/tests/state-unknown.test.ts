@@ -118,6 +118,10 @@ const schemas: Record<string, Form> = {
   refined: parsed("found.extend({ status: z.string().min(1) }).refine((each) => each.id > 0)", [
     "a>b check",
   ]),
+  checkedText: parsed(
+    "found.extend({ mail: z.email().optional(), key: z.uuid().nullish(), day: z.string().datetime().optional() })",
+    ["a>b check"],
+  ),
   either: parsed("z.union([found, z.object({ status: word })])", ["a>b check"]),
   picked: parsed("found.pick({ status: true })", ["a>b check"]),
   caught: parsed(`z.object({ status: z.enum(["a", "b"]).catch("a") })`, ["any>b by"]),

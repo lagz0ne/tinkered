@@ -24,7 +24,7 @@ import type { Words } from "./words";
 const isBuilt = ({ at }: Tables.Step) => statementOf(at) === at;
 
 /** The calls that add the rows of another query, which may be of another table. */
-const adding = ["union", "unionAll", "intersect", "intersectAll", "except", "exceptAll"];
+const adding = ["union", "unionAll"];
 
 /** The fields a query picks: of `select({ … }).from(t)`, or of `returning({ … })`. */
 function pickedIn(at: Node): Expression | undefined {

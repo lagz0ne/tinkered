@@ -11,8 +11,8 @@ import { main } from "@/index";
  * `a`, `b` or `c`. `to("b")` is the update to `b`, `find()` a read of the row, `lockAll()` a lock of
  * the table, and `$T` the table. `part` is the code of a second operation, `<name>.part`, that
  * `go` can call, and `deep` of a third one that `part` can call. `beside` is code next to them,
- * and `other` code of another module, that they have as `other`. A line with no name is for
- * `<name>.go`.
+ * and `other` code of another module, that they have as `other`. `column` is the code of the
+ * status in the schema. A line with no name is for `<name>.go`.
  */
 export type Form = {
   go: string;
@@ -20,6 +20,7 @@ export type Form = {
   deep?: string;
   beside?: string;
   other?: string;
+  column?: string;
   lines: string[];
 };
 
@@ -47,8 +48,10 @@ const own = {
   "src/store.ts": textOf("store"),
 };
 
-const tableOf = (name: string) =>
-  `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").default("d").notNull() });`;
+const byDefault = `text("status").default("d").notNull()`;
+
+const tableOf = ([name, { column = byDefault }]: [string, Partial<Form>]) =>
+  `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: ${column} });`;
 
 /** The operations of a form. */
 function codeOf([name, { beside = "", deep = "", part = "", go }]: [string, Form]) {
@@ -74,7 +77,7 @@ function graphOf(forms: Record<string, Form>) {
     ...own,
     "src/schema.ts": [
       `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
-      ...["users", "teams", "seats", ...Object.keys(forms)].map(tableOf),
+      ...Object.entries({ users: {}, teams: {}, seats: {}, ...forms }).map(tableOf),
     ].join("\n"),
     "src/other.ts": Object.values(forms)
       .map(({ other = "" }) => other)

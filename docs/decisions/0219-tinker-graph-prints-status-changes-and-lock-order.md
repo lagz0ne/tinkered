@@ -357,10 +357,13 @@ Measured on 2026-12-23, on each app's main:
     with each word after. It found no false lock
     line. The rules for `rules[0](row)` and for
     two words before and after came from that.
-- **Code forms**: 469 small operations, one per
+- **Code forms**: 510 small operations, one per
   way to write a check, a change, a write or a
   lock (`packages/cli/tests/state-*.test.ts`),
   and one with 262,144 ways through it.
+- **Planted bugs**: a sample of 442 in the state
+  files. The first run caught 354. The forms of
+  `state-items.test.ts` came from what it missed.
 - **The apps**: the lines of the four apps stayed
   the same through all five readers, but for one
   lock line of acountee `476fb18` that was false.
