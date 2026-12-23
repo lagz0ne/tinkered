@@ -1,21 +1,20 @@
 import type {
   ArrowFunction,
   BinaryExpression,
+  BindingName,
   CallExpression,
   ConciseBody,
   ConditionalExpression,
   Expression,
   ForOfStatement,
-  FunctionDeclaration,
-  Identifier,
   IfStatement,
+  LabeledStatement,
   Node,
   ReturnStatement,
   SourceFile,
   Statement,
   SwitchStatement,
   TryStatement,
-  VariableDeclaration,
 } from "typescript-api/ast";
 import {
   isArrayLiteralExpression,
@@ -26,12 +25,12 @@ import {
   isCallExpression,
   isCaseClause,
   isConditionalExpression,
-  isContinueStatement,
   isExpressionStatement,
   isForOfStatement,
   isFunctionDeclaration,
   isIdentifier,
   isIfStatement,
+  isLabeledStatement,
   isPropertyAccessExpression,
   isReturnStatement,
   isSwitchStatement,
@@ -42,14 +41,14 @@ import {
   isVariableStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
-import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
+import type { Type } from "typescript-api/sync";
 
 import { ownSymbol } from "@/core-code";
 import type { Exits } from "@/exits";
 import type { Typed } from "@/typed";
 import type { Weight } from "@/weight";
 
-import { alteredIn } from "./altered";
+import { Altered } from "./altered";
 import { checksOf, eitherFact, eitherWay, mayBe, passed } from "./checks";
 import type { Checks } from "./checks";
 import { unseen } from "./file";
@@ -57,30 +56,46 @@ import { eitherAt, nextAt, noLock, nowhere } from "./locks";
 import type { Locks } from "./locks";
 import { Names, asksSame, bare } from "./names";
 import { functionOf } from "./reader";
+import { Reads } from "./reads";
 import {
-  isNothing,
-  isBranching,
-  isRepeating,
-  isCallback,
-  isNot,
   ands,
-  ors,
-  fallbacks,
-  isOneOf,
-  isShort,
-  isSettled,
-  isWaitedFor,
   chainOf,
+  fallbacks,
+  isBranching,
+  isCallback,
+  isLeaving,
+  isNot,
+  isNothing,
+  isOneOf,
+  isRepeating,
+  isRunHere,
+  isSentHere,
+  isSettled,
+  isShort,
+  isUpsertText,
+  isWaitedFor,
+  labelOf,
+  ors,
   startOf,
   statementOf,
-  isUpsertText,
 } from "./syntax";
 import type { Syntax } from "./syntax";
 import { tableAt } from "./tables";
 import type { Tables } from "./tables";
-import { eachOf, fieldOf, givenValue, shared, sureWords, unseenValue, wordsIn } from "./words";
+import {
+  eachOf,
+  fieldOf,
+  isList,
+  oneOf,
+  readIn,
+  sentAs,
+  sureWords,
+  undefinedValue,
+  unseenValue,
+  wordsIn,
+} from "./words";
 import type { Words } from "./words";
-import { anyColumn, defaultsOf, rowsIn, valueAt } from "./written";
+import { anyColumn, defaultsOf, rowsIn } from "./written";
 import type { Rows } from "./written";
 
 export declare namespace Changes {
@@ -103,13 +118,15 @@ export declare namespace Changes {
 
   /**
    * What one call of an operation does, its own calls included. `locks` are the row locks where
-   * it ends, and `begun` the orders of the transactions that begin and end in it.
+   * it ends, and `begun` the orders of code that locks apart from it: a transaction that begins
+   * and ends in it, or a function that runs later. `gives` is the value it answers.
    */
   type Outcome = {
     changes: Change[];
     locks: Locks.At;
     begun: string[][];
     answers: Checks.Answers;
+    gives: Words.Value;
   };
 
   /**
@@ -123,11 +140,8 @@ export declare namespace Changes {
     beside: readonly Tables.Step[];
   };
 
-  /**
-   * What a caller gives a call: its `input`, the tables it holds locked, and `seen`, those it had
-   * locked when it read that input.
-   */
-  type Given = { input: Words.Value; held: string[]; seen: string[] };
+  /** What a caller gives a call: its `input`, and the tables it holds locked. */
+  type Given = { input: Words.Value; held: string[] };
 }
 
 /** Drizzle's comparisons of a column with words: `true` for the ones that let the words pass. */
@@ -138,7 +152,19 @@ const comparisons = new Map([
   ["notInArray", false],
 ]);
 
-const nothing: Changes.Outcome = { changes: [], locks: noLock, begun: [], answers: new Map() };
+/** Drizzle's words that join tests, or turn one round. */
+const joining = new Set(["and", "or", "not"]);
+
+/** The methods that ask a list or a set whether it holds a word. */
+const asking = new Set(["includes", "has"]);
+
+const nothing: Changes.Outcome = {
+  changes: [],
+  locks: noLock,
+  begun: [],
+  answers: new Map(),
+  gives: unseenValue,
+};
 
 type Write = Pick<Changes.Change, "table" | "at" | "checks">;
 
@@ -151,32 +177,34 @@ type Write = Pick<Changes.Change, "table" | "at" | "checks">;
 export class Changes {
   private checker: Typed.Checker;
   private scripts: ReadonlyMap<string, Changes.Script>;
+  private altered: Altered;
   private outcomes = new Map<string, Changes.Outcome>();
-  private altered = new Map<SourceFile, ReadonlySet<TsSymbol>>();
+  private active = new Set<string>();
 
-  constructor(checker: Typed.Checker, scripts: ReadonlyMap<string, Changes.Script>) {
+  constructor(
+    checker: Typed.Checker,
+    files: readonly SourceFile[],
+    scripts: ReadonlyMap<string, Changes.Script>,
+  ) {
     this.checker = checker;
     this.scripts = scripts;
+    this.altered = new Altered(checker, files);
   }
 
-  /** What a call does. A call that comes back to itself adds nothing. */
+  /** What a call does. A call that comes back to an operation on the way to it adds nothing. */
   outcomeOf(label: string, given: Changes.Given): Changes.Outcome {
+    const script = this.scripts.get(label);
+    if (!script || this.active.has(label)) return nothing;
     const key = `${label} ${JSON.stringify(given)}`;
     const known = this.outcomes.get(key);
     if (known) return known;
 
-    this.outcomes.set(key, nothing);
-    const script = this.scripts.get(label);
-    const outcome = script ? new Walk(this.checker, this, script, given).outcome() : nothing;
+    this.active.add(label);
+    const names = new Names(this.checker, this.altered);
+    const outcome = new Walk(this.checker, this, script, names).outcome(given);
+    this.active.delete(label);
     this.outcomes.set(key, outcome);
     return outcome;
-  }
-
-  /** The names of a file whose value its code alters. */
-  alteredIn(file: SourceFile) {
-    const known = this.altered.get(file) ?? alteredIn(this.checker, file);
-    this.altered.set(file, known);
-    return known;
   }
 }
 
@@ -186,45 +214,45 @@ class Walk {
   private app: Changes;
   private script: Changes.Script;
   private names: Names;
+  private reads: Reads;
   private changes: Changes.Change[] = [];
   private begun: string[][] = [];
   private answers: Checks.Answers = new Map();
+  private gives: Words.Value[] = [];
   private called = new Map<Node, Checks.Answers>();
-  /** The locks at this place, at each `return`, and at each `break` or `continue`. */
-  private locks: Locks.At;
-  private returns = nowhere;
-  private jumps = nowhere;
+  /** The steps of a statement that acts when its last call does. */
+  private waiting = new Map<Node, Tables.Step[]>();
+  private locks = noLock;
+  /** The locks where the code leaves a block: at a `return`, or at a `break` by its label. */
+  private left = new Map<string, Locks.At>();
   /** Above 0 in a callback: its `return` is no answer of the operation. */
   private inner = 0;
 
-  constructor(
-    checker: Typed.Checker,
-    app: Changes,
-    script: Changes.Script,
-    { input, held, seen }: Changes.Given,
-  ) {
+  constructor(checker: Typed.Checker, app: Changes, script: Changes.Script, names: Names) {
     this.checker = checker;
     this.app = app;
     this.script = script;
-    this.locks = { ...noLock, held };
-
-    const { run } = script.operation;
-    this.names = new Names(checker, (name, made) => app.alteredIn(made.getSourceFile()).has(name));
-    const [, param] = functionOf(run)?.parameters ?? [];
-    if (param) this.names.bindInput(param.name, { value: input, after: seen });
+    this.names = names;
+    this.reads = new Reads(checker, names);
   }
 
-  outcome(): Changes.Outcome {
-    const body = functionOf(this.script.operation.run)?.body;
-    if (!body) return nothing;
-    this.body(body, []);
+  outcome({ input, held }: Changes.Given): Changes.Outcome {
+    const fn = functionOf(this.script.operation.run);
+    if (!fn?.body) return nothing;
+    const [, param] = fn.parameters;
+    const given: Words.Value = { kind: "record", fields: { input }, rest: unseenValue };
+    if (param) this.names.bind(param.name, { value: given });
+
+    this.locks = { ...noLock, held };
+    this.body(fn.body, []);
     for (const step of this.script.beside) {
       if (step.verb === "set") this.texts(step);
       if (step.verb === "put") this.unread(step, "put");
     }
 
-    const { changes, begun, answers } = this;
-    return { changes, locks: eitherAt(this.locks, this.returns), begun, answers };
+    const { changes, begun, answers, gives } = this;
+    const locks = eitherAt(this.locks, this.taken("return"));
+    return { changes, locks, begun, answers, gives: oneOf(gives) };
   }
 
   private body(body: ConciseBody, facts: Checks.Fact[]): void {
@@ -234,12 +262,23 @@ class Walk {
     }
 
     const last = this.block(body.statements, facts);
-    if (last) this.answered("null", last);
+    if (last) this.answer(undefined, last);
+  }
+
+  /** The locks at each place that leaves by a key, once. */
+  private taken(key: string) {
+    const at = this.left.get(key) ?? nowhere;
+    this.left.delete(key);
+    return at;
+  }
+
+  private leave(key: string, at = this.locks) {
+    this.left.set(key, eitherAt(this.left.get(key) ?? nowhere, at));
   }
 
   /** Walks statements in order: what holds after the last one, or none when one leaves. */
   private block(statements: readonly Statement[], facts: Checks.Fact[]) {
-    for (const each of statements) if (isFunctionDeclaration(each)) this.hoisted(each);
+    for (const each of statements) if (isFunctionDeclaration(each)) this.apart(each, []);
 
     const held = [...facts];
     for (const statement of statements) {
@@ -250,19 +289,11 @@ class Walk {
     return held;
   }
 
-  /** The code before a function declaration can call it: no fact and no lock is sure in it. */
-  private hoisted(node: FunctionDeclaration) {
-    const { held } = this.locks;
-    this.locks = { ...this.locks, held: [] };
-    this.callback(node, []);
-    this.locks = { ...this.locks, held };
-  }
-
   /** Walks one statement: the facts it adds for the next one, or none when it leaves. */
   private statement(node: Statement, facts: Checks.Fact[]): Checks.Fact[] | undefined {
     if (isIfStatement(node)) return this.branch(node, facts);
     if (isBlock(node)) return this.block(node.statements, facts) && [];
-    if (isReturnStatement(node)) return this.gives(node, facts);
+    if (isReturnStatement(node)) return this.returns(node, facts);
     if (isSwitchStatement(node)) return this.cases(node, facts);
 
     if (isTryStatement(node)) return this.tries(node, facts);
@@ -272,23 +303,34 @@ class Walk {
 
   private line(node: Statement, facts: Checks.Fact[]) {
     if (isFunctionDeclaration(node)) return [];
-    this.visit(node, facts);
-    const jumps = isBreakStatement(node) || isContinueStatement(node);
-    if (jumps) this.jumps = eitherAt(this.jumps, this.locks);
-    const raised = isExpressionStatement(node) && this.raises(node.expression);
-    if (!jumps && !raised && !isThrowStatement(node)) return this.returned(node);
+    if (isLabeledStatement(node)) return this.labelled(node, facts);
+    if (isLeaving(node)) return this.leaves(node, facts);
 
+    this.visit(node, facts);
+    if (!isExpressionStatement(node) || !this.raises(node.expression)) return this.answered(node);
     this.locks = nowhere;
     return undefined;
   }
 
-  private gives({ expression }: ReturnStatement, facts: Checks.Fact[]): undefined {
+  private returns({ expression }: ReturnStatement, facts: Checks.Fact[]): undefined {
     if (expression) this.visit(expression, facts);
     this.answer(expression, facts);
 
     const raised = expression && this.raises(expression);
-    if (!raised) this.returns = eitherAt(this.returns, this.locks);
+    if (!raised) this.leave("return");
     this.locks = nowhere;
+  }
+
+  private leaves(node: Syntax.Leaving, facts: Checks.Fact[]): undefined {
+    if (isThrowStatement(node)) this.visit(node.expression, facts);
+    else this.leave(keyOf(isBreakStatement(node) ? "break" : "continue", node.label?.text));
+    this.locks = nowhere;
+  }
+
+  private labelled({ label, statement }: LabeledStatement, facts: Checks.Fact[]) {
+    this.statement(statement, facts);
+    this.locks = eitherAt(this.locks, this.taken(keyOf("break", label.text)));
+    return [];
   }
 
   private tries({ tryBlock, catchClause, finallyBlock }: TryStatement, facts: Checks.Fact[]) {
@@ -313,7 +355,7 @@ class Walk {
   }
 
   /** After a call of an operation on its own line, what holds at each of its answers holds. */
-  private returned(node: Statement): Checks.Fact[] {
+  private answered(node: Statement): Checks.Fact[] {
     const ran = isVariableStatement(node)
       ? node.declarationList.declarations.map(({ initializer }) => initializer)
       : [isExpressionStatement(node) ? node.expression : undefined];
@@ -326,8 +368,9 @@ class Walk {
   /** `raise("Name")`: its type is `never`, so it gives no answer and nothing after it runs. */
   private raises(node: Expression) {
     const call = bare(node);
-    if (!isCallExpression(call) || !isIdentifier(call.expression)) return false;
-    return (this.checker.getTypeAtLocation(call).flags & TypeFlags.Never) !== 0;
+    return (
+      isCallExpression(call) && (this.checker.getTypeAtLocation(call).flags & TypeFlags.Never) !== 0
+    );
   }
 
   private branch(node: IfStatement, facts: Checks.Fact[]): Checks.Fact[] | undefined {
@@ -353,8 +396,8 @@ class Walk {
   /** A clause that does not leave runs into the next one: that one holds for either word. */
   private cases({ expression, caseBlock }: SwitchStatement, facts: Checks.Fact[]): Checks.Fact[] {
     this.visit(expression, facts);
-    const { locks: before, jumps } = this;
-    this.jumps = nowhere;
+    const { locks: before } = this;
+    const outer = this.taken(keyOf("break"));
     this.locks = nowhere;
     let fell: Checks.Fact[] | undefined;
     for (const clause of caseBlock.clauses) {
@@ -366,42 +409,45 @@ class Walk {
     }
 
     const isWhole = caseBlock.clauses.some((clause) => !isCaseClause(clause));
-    const after = eitherAt(this.locks, this.jumps);
+    const after = eitherAt(this.locks, this.taken(keyOf("break")));
     this.locks = isWhole ? after : eitherAt(before, after);
-    this.jumps = jumps;
+    this.leave(keyOf("break"), outer);
     return [];
   }
 
   private loop(node: ForOfStatement, facts: Checks.Fact[]): Checks.Fact[] {
     this.visit(node.expression, facts);
-    if (isVariableDeclarationList(node.initializer)) {
-      const [each] = node.initializer.declarations;
-      if (each) this.names.bind(each.name, this.itemOf(node.expression));
-    }
-    this.turns(() => this.statement(node.statement, facts));
+    const list = this.names.value(node.expression);
+    const [each] = isVariableDeclarationList(node.initializer) ? node.initializer.declarations : [];
+    this.turns(() => {
+      this.eachItem(list, each?.name, () => void this.statement(node.statement, facts));
+    }, labelOf(node));
     return [];
   }
 
-  /** What a name for one item of a list holds. */
-  private itemOf(list: Expression): Names.Held {
-    return {
-      value: eachOf(this.names.value(list)),
-      after: this.names.seenAt(list, this.locks.held),
-    };
+  /** Walks code for one item of a list: for each one the code spells out, or else for any. */
+  private eachItem(list: Words.Value, name: BindingName | undefined, walk: () => void) {
+    const isShown = list.kind === "list" && !list.rest;
+    const items = isShown ? list.items : [eachOf(list)];
+    this.ways(
+      ...items.map((value) => () => {
+        if (name) this.names.bind(name, { value });
+        walk();
+      }),
+    );
   }
 
   /** Walks an expression, or any node with no rule of its own, in the order of the code. */
   private visit(node: Node, facts: Checks.Fact[]): void {
-    if (isVariableDeclaration(node)) return this.declares(node, facts);
     if (isCallback(node)) return this.callback(node, facts);
     if (isConditionalExpression(node)) return this.either(node, facts);
     if (isShort(node)) return this.both(node, facts);
-    if (isBranching(node)) {
+    if (isBranching(node) || isLeaving(node)) {
       this.statement(node, facts);
       return;
     }
 
-    if (isRepeating(node)) return this.turns(() => this.parts(node, facts));
+    if (isRepeating(node)) return this.turns(() => this.parts(node, facts), labelOf(node));
     if (this.isBegin(node)) return this.begins(node, facts);
     this.parts(node, facts);
     this.acts(node, facts);
@@ -413,18 +459,29 @@ class Walk {
     });
   }
 
-  /** What a node does once its parts ran: a call of an operation, or a statement on a table. */
+  /** What a node does once its parts ran: a name, a call of an operation, or a statement. */
   private acts(node: Node, facts: Checks.Fact[]) {
+    if (isVariableDeclaration(node)) return this.names.declare(node);
     const label = isCallExpression(node) && this.script.sites.get(node);
     if (label) this.runs(node, label, facts);
-    for (const step of this.script.steps.get(node) ?? []) this.step(step, facts);
+
+    const own = this.script.steps.get(node);
+    if (own) this.waits(chainOf(node).end, own);
+    const steps = this.waiting.get(node);
+    if (steps) return this.sends(node, steps, facts);
+    const rows = this.reads.sent(node, this.locks.held);
+    if (rows) this.names.gave(node, rows);
   }
 
-  private declares(node: VariableDeclaration, facts: Checks.Fact[]) {
-    const { initializer } = node;
-    if (initializer) this.visit(initializer, facts);
-    const after = initializer ? this.names.seenAt(initializer, this.locks.held) : [];
-    this.names.declare(node, after);
+  private waits(end: Node, steps: readonly Tables.Step[]) {
+    this.waiting.set(end, [...(this.waiting.get(end) ?? []), ...steps]);
+  }
+
+  /** A statement goes to the database: its locks, what it reads, and what it writes. */
+  private sends(end: Node, steps: readonly Tables.Step[], facts: Checks.Fact[]) {
+    this.waiting.delete(end);
+    for (const step of steps) this.step(step, facts);
+    this.names.gave(end, this.reads.rows(steps, this.locks.held));
   }
 
   private either({ condition, whenTrue, whenFalse }: ConditionalExpression, facts: Checks.Fact[]) {
@@ -450,26 +507,47 @@ class Walk {
   }
 
   /**
-   * A callback runs with what holds where it is written. Its first parameter is an item of the
-   * list it is given to, as in `rows.map((row) => …)`; the graph follows no other one.
+   * A callback that runs where it is written, for the items of a list or for a promise, runs with
+   * what holds there. Its first parameter is an item, or what the promise gives.
    */
   private callback(fn: Syntax.Callback, facts: Checks.Fact[]) {
-    const { body, parameters, parent } = fn;
-    if (!body) return;
-    const list = isCallExpression(parent) && isPropertyAccessExpression(parent.expression);
-    parameters.forEach(({ name }, index) => {
-      const isItem = list && index === 0;
-      this.names.bind(name, isItem ? this.itemOf(parent.expression.expression) : sentHere);
+    if (!isRunHere(fn)) return this.apart(fn, facts);
+    const [first] = fn.parameters;
+    this.turns(() => {
+      this.eachItem(this.sentTo(fn), first?.name, () => this.inside(fn, facts));
     });
+  }
+
+  /** What a callback runs for: the items of a list, or the one value a promise gives. */
+  private sentTo({ parent }: Syntax.Callback): Words.Value {
+    if (!isCallExpression(parent) || !isPropertyAccessExpression(parent.expression)) {
+      return unseenValue;
+    }
+    const { name, expression } = parent.expression;
+    const value = this.names.value(expression);
+    return name.text === "then" ? { kind: "list", items: [value] } : value;
+  }
+
+  /** A function that runs later, or at each call of its name: no lock is sure in it. */
+  private apart(fn: Syntax.Callback, facts: Checks.Fact[]) {
+    const { locks, left } = this;
+    this.locks = noLock;
+    this.left = new Map();
+
+    this.inside(fn, facts);
+    this.begun.push(...this.locks.orders);
+    this.locks = locks;
+    this.left = left;
+  }
+
+  private inside({ body }: Syntax.Callback, facts: Checks.Fact[]) {
+    if (!body) return;
 
     this.inner += 1;
-    this.turns(() => {
-      if (isBlock(body)) this.block(body.statements, facts);
-      else this.visit(body, facts);
-      this.locks = eitherAt(this.locks, this.returns);
-      this.returns = nowhere;
-    });
+    if (isBlock(body)) this.block(body.statements, facts);
+    else this.visit(body, facts);
     this.inner -= 1;
+    this.locks = eitherAt(this.locks, this.taken("return"));
   }
 
   /** Walks ways of which a run takes one: only what each of them locks is held after them. */
@@ -487,18 +565,25 @@ class Walk {
   }
 
   /** Walks code that runs any number of times: two turns say each order that more turns give. */
-  private turns(walk: () => void) {
-    const { locks: before, jumps, returns } = this;
+  private turns(walk: () => void, label?: string) {
+    const { locks: before, left: outer } = this;
     this.locks = { ...noLock, held: before.held };
-    this.jumps = nowhere;
-    this.returns = nowhere;
+    this.left = new Map();
     walk();
 
-    const turn = eitherAt(this.locks, this.jumps);
+    const goesOn = [
+      this.locks,
+      this.taken(keyOf("continue")),
+      this.taken(keyOf("continue", label)),
+    ];
+    const turn = goesOn.reduce(eitherAt);
     const once = eitherAt(before, nextAt(before, turn));
-    this.locks = eitherAt(once, nextAt(once, turn));
-    this.returns = eitherAt(returns, nextAt(once, this.returns));
-    this.jumps = jumps;
+    const broke = nextAt(once, this.taken(keyOf("break")));
+    this.locks = eitherAt(eitherAt(once, nextAt(once, turn)), broke);
+
+    const { left } = this;
+    this.left = outer;
+    for (const [key, at] of left) this.leave(key, nextAt(once, at));
   }
 
   /** `db.transaction(async (tx) => { … })`: its locks end with it. */
@@ -510,7 +595,7 @@ class Walk {
 
   private begins(node: CallExpression, facts: Checks.Fact[]) {
     const before = this.locks;
-    this.locks = { ...noLock, held: before.held };
+    this.locks = noLock;
     this.parts(node, facts);
     this.begun.push(...this.locks.orders);
     this.locks = before;
@@ -520,26 +605,33 @@ class Walk {
   private runs(node: CallExpression, label: string, facts: Checks.Fact[]) {
     const [options] = node.arguments;
     const { held } = this.locks;
-    const input = options ? fieldOf(this.names.value(options), "input") : unseenValue;
-    const seen = options ? this.names.seenAt(options, held) : held;
-    const done = this.app.outcomeOf(label, { input, held, seen });
+    const input = options ? sentAs(fieldOf(this.names.value(options), "input")) : unseenValue;
+    const done = this.app.outcomeOf(label, { input, held });
 
     const here = checksOf(facts);
     for (const change of done.changes) {
       const checks = [...change.checks, ...here];
       this.changes.push({ ...change, checks, through: [label, ...change.through] });
     }
-
     this.begun.push(...done.begun);
-    const after = nextAt(this.locks, done.locks);
-    const isDone = !isSettled(node) && this.isDone(node);
-    if (isDone) this.called.set(node, done.answers);
-    this.locks = isDone ? after : { orders: eitherAt(this.locks, after).orders, held };
+    if (!isSettled(node)) this.names.gave(node, done.gives);
+    this.locksOf(node, done);
   }
 
-  /** Whether a call of an operation did all it does before the code after it runs. */
-  private isDone(node: CallExpression) {
-    return isWaitedFor(node) || !this.checker.getTypeAtLocation(node).getProperty("then");
+  /**
+   * The locks of a call of an operation. After one that may fail and go on, none of them is sure.
+   * One that nothing waits for runs between the code after it, so its orders stand apart.
+   */
+  private locksOf(node: CallExpression, { locks, answers }: Changes.Outcome) {
+    const after = nextAt(this.locks, locks);
+    const isPromise = this.checker.getTypeAtLocation(node).getProperty("then") !== undefined;
+    if (!isSettled(node) && (!isPromise || isWaitedFor(node))) {
+      this.called.set(node, answers);
+      this.locks = after;
+    } else if (isWaitedFor(node, ["then", "catch", "finally"])) {
+      const { orders } = eitherAt(this.locks, after);
+      this.locks = { orders, held: this.locks.held };
+    } else this.begun.push(...after.orders);
   }
 
   private step(step: Tables.Step, facts: Checks.Fact[]) {
@@ -549,8 +641,7 @@ class Walk {
     this.locksRow(step, chain);
 
     const write = { table, at, checks: checksOf(facts) };
-    if (verb === "put") this.puts(write, calls);
-    if (verb === "put" && isUpsertText(at)) this.texts(step);
+    if (verb === "put") this.puts(step, write, calls);
     if (verb === "set" && calls.has("set")) this.sets(write, calls);
     else if (verb === "set") this.texts(step);
   }
@@ -559,7 +650,7 @@ class Walk {
   private locksRow({ verb, table, at }: Tables.Step, { calls, end }: Syntax.Chain) {
     const clause = calls.get("for");
     const isLock = verb === "read" ? this.isOfTable(clause, table) : verb !== "put";
-    if (!isLock || !this.inTransaction(at)) return;
+    if (!isLock || !isSentHere(end) || !this.inTransaction(at)) return;
 
     const holds = isWaitedFor(end) && (verb !== "read" || this.isHolding(clause));
     this.locks = nextAt(this.locks, { orders: [[table]], held: holds ? [table] : [] });
@@ -575,7 +666,7 @@ class Walk {
   private isOfTable(clause: readonly Expression[] | undefined, table: string) {
     if (!clause) return false;
     const [, options] = clause;
-    const of = options && valueAt(options, "of");
+    const of = options && this.names.codeAt(options, "of");
     if (!of) return true;
 
     const tables = isArrayLiteralExpression(of) ? [...of.elements] : [of];
@@ -594,7 +685,7 @@ class Walk {
     this.changes.push({ ...change, verb });
   }
 
-  private puts(write: Write, calls: Syntax.Chain["calls"]) {
+  private puts(step: Tables.Step, write: Write, calls: Syntax.Chain["calls"]) {
     const [value] = calls.get("values") ?? [];
     const rows = value ? rowsIn(this.checker, this.names, value) : [[anyColumn]];
     for (const row of rows) {
@@ -603,8 +694,13 @@ class Walk {
     }
 
     const [upsert] = calls.get("onConflictDoUpdate") ?? [];
-    const set = upsert && valueAt(upsert, "set");
-    if (set) this.writes({ ...write, verb: "set" }, rowsIn(this.checker, this.names, set).flat());
+    if (upsert) this.upserts(step, write, this.names.codeAt(upsert, "set"));
+    else if (isUpsertText(write.at)) this.texts(step);
+  }
+
+  private upserts(step: Tables.Step, write: Write, set: Expression | undefined) {
+    if (!set) return this.texts(step);
+    this.writes({ ...write, verb: "set" }, rowsIn(this.checker, this.names, set).flat());
   }
 
   /** The columns an insert may leave out, and that its table has a word for. */
@@ -630,41 +726,59 @@ class Walk {
     }
   }
 
-  /** What the `where` of a write asks of the columns of its table. */
-  private guards(where: Expression, table: string): Checks.Check[] {
-    const node = bare(where);
+  /** What the `where` of a write asks of the columns of its table, or of its opposite. */
+  private guards(where: Expression, table: string, truth = true): Checks.Check[] {
+    const node = this.names.codeOf(where);
     if (!isCallExpression(node)) return [];
-    const asks = ownSymbol(this.checker, node.expression)?.name ?? "";
-    const each = () => node.arguments.map((test) => this.guards(test, table));
-    if (asks === "and") return each().flat();
-    if (asks === "or") return each().reduce(eitherWay);
 
-    const truth = comparisons.get(asks);
-    return truth === undefined ? [] : this.guard(node, table, truth);
+    const asks = ownSymbol(this.checker, node.expression)?.name ?? "";
+    const lets = comparisons.get(asks);
+    if (lets !== undefined) return this.guard(node, table, lets === truth);
+    return joining.has(asks) ? this.joined(node, asks, table, truth) : [];
+  }
+
+  /** `and(…)`, `or(…)` and `not(…)`: an `undefined` among the tests says nothing. */
+  private joined(node: CallExpression, asks: string, table: string, truth: boolean) {
+    const [one = [], ...others] = node.arguments
+      .filter((test) => !isNothing(test))
+      .map((test) => this.guards(test, table, (asks !== "not") === truth));
+    const isBoth = (asks === "and") === truth;
+    return isBoth ? [...one, ...others.flat()] : others.reduce(eitherWay, one);
   }
 
   /** `eq(pr.status, "draft")`. A guard with a word the graph cannot read lets `?` through. */
   private guard({ arguments: [read, given] }: CallExpression, table: string, truth: boolean) {
     const column = read && this.columnOf(read, table);
     if (column === undefined || !given) return [];
-    const words = truth ? this.names.words(given) : this.names.sureWords(given);
-    return [{ column, pass: passed(words?.length ? words : [unseen], truth), after: [], table }];
+
+    const words = truth ? this.names.words(given) : sureWords(this.names.value(given));
+    const pass = passed(words?.length ? words : [unseen], truth);
+    return [{ table, column, pass, after: [], isWhere: true }];
   }
 
-  /** `pr.status` in a query: a column of this table. */
+  /** `pr.status` in a query: a column of this table, and not of another row by `alias(pr, …)`. */
   private columnOf(read: Expression, table: string) {
-    if (!isPropertyAccessExpression(read)) return undefined;
-    return tableAt(this.checker, read.expression) === table ? read.name.text : undefined;
+    const node = bare(read);
+    if (!isPropertyAccessExpression(node)) return undefined;
+    const made = this.names.codeOf(node.expression);
+    if (isCallExpression(made) && made.expression.getText() === "alias") return undefined;
+    return tableAt(this.checker, node.expression) === table ? node.name.text : undefined;
   }
 
   /** What holds when a test passes, or when it does not. */
   private assume(test: Expression, truth: boolean): Checks.Fact[] {
     const node = bare(test);
     if (isNot(node)) return this.assume(node.operand, !truth);
-    if (isCallExpression(node)) return this.asksList(node, truth);
-    if (isIdentifier(node)) return this.assumeNamed(node, truth);
-    if (!isBinaryExpression(node)) return [];
+    if (isBinaryExpression(node)) return this.assumeBoth(node, truth);
 
+    const answers = this.answersOf(node);
+    if (answers) return [{ answers, kind: passed(["null"], !truth) }];
+    if (isCallExpression(node)) return this.asksList(node, truth);
+    const made = isIdentifier(node) ? this.names.madeBy(node) : undefined;
+    return made ? this.assume(made, truth) : [];
+  }
+
+  private assumeBoth(node: BinaryExpression, truth: boolean) {
     const asked = asksSame(node);
     if (asked !== undefined) return this.compare(node.left, node.right, asked === truth);
     if (!isOneOf(node, [...ands, ...ors])) return [];
@@ -672,28 +786,14 @@ class Walk {
     return isOneOf(node, ands) === truth ? [...left, ...right] : eitherFact(left, right);
   }
 
-  /**
-   * `if (row)`: the answer is not null. `if (open)`: what `open` was made with, and the row it
-   * asked about was read by then.
-   */
-  private assumeNamed(name: Identifier, truth: boolean): Checks.Fact[] {
-    const answers = this.answersOf(name);
-    if (answers) return [{ answers, kind: passed(["null"], !truth) }];
-    const made = this.names.madeBy(name);
-    if (!made) return [];
-
-    const then = this.names.afterOf(name);
-    return this.assume(made, truth).map((fact) =>
-      "check" in fact ? { check: { ...fact.check, after: shared(fact.check.after, then) } } : fact,
-    );
-  }
-
   /** `words.includes(row.status)`, or `words.some((word) => word === row.status)`. */
   private asksList({ expression, arguments: [asked] }: CallExpression, truth: boolean) {
     if (!isPropertyAccessExpression(expression) || !asked) return [];
     const list = this.names.value(expression.expression);
-    const method = expression.name.text;
-    if (method === "includes") return this.checked(asked, list, truth) ?? [];
+    if (!isList(list)) return [];
+
+    const { text: method } = expression.name;
+    if (asking.has(method)) return this.checked(asked, list, truth) ?? [];
     return method === "some" && isArrowFunction(asked) ? this.asksSome(asked, list, truth) : [];
   }
 
@@ -705,7 +805,7 @@ class Walk {
   ) {
     if (!param || isBlock(body) || list.kind !== "list" || !list.items.length) return [];
     const each = list.items.map((value) => {
-      this.names.bind(param.name, { value, after: [] });
+      this.names.bind(param.name, { value });
       return this.assume(body, truth);
     });
     return truth ? each.reduce(eitherFact) : each.flat();
@@ -720,23 +820,25 @@ class Walk {
     );
   }
 
-  private checked(read: Expression, given: Words.Value, truth: boolean) {
+  private checked(asked: Expression, given: Words.Value, truth: boolean) {
     const words = truth ? wordsIn(given) : sureWords(given);
     if (!words?.length) return undefined;
-    const pass = passed(words, truth);
 
-    const node = bare(read);
-    const answers = this.askedKind(node);
+    const pass = passed(words, truth);
+    const answers = this.askedKind(bare(asked));
     if (answers) return [{ answers, kind: pass }];
-    const column = this.names.column(node);
-    if (column === undefined) return undefined;
-    return [{ check: { column, pass, after: this.names.seenAt(read, this.locks.held) } }];
+
+    const read = readIn(this.names.value(asked));
+    return read && [{ check: checkOf(read, pass) }];
   }
 
-  /** `answer.kind`: the answers it asks about. */
+  /** `answer.kind`, or a `kind` taken out of an answer: the answers it asks about. */
   private askedKind(node: Expression) {
-    const isKind = isPropertyAccessExpression(node) && node.name.text === "kind";
-    return isKind ? this.answersOf(node.expression) : undefined;
+    if (isPropertyAccessExpression(node)) {
+      return node.name.text === "kind" ? this.answersOf(node.expression) : undefined;
+    }
+    const from = isIdentifier(node) ? this.names.kindFrom(node) : undefined;
+    return from && this.answersOf(from);
   }
 
   /** The answers of the operation call an expression holds, through a `const`. */
@@ -751,27 +853,33 @@ class Walk {
   private answer(returned: Expression | undefined, facts: Checks.Fact[]): void {
     if (this.inner > 0) return;
     const node = returned && bare(returned);
-    if (!node || isNothing(node)) return this.answered("null", facts);
+    if (node && this.raises(node)) return;
+    this.gives.push(node ? this.names.value(node) : undefinedValue);
+    this.answersIn(node, facts);
+  }
+
+  private answersIn(node: Expression | undefined, facts: Checks.Fact[]): void {
+    if (!node || isNothing(node)) return this.answersWith("null", facts);
     if (this.raises(node)) return;
     if (isConditionalExpression(node)) {
-      this.answer(node.whenTrue, [...facts, ...this.assume(node.condition, true)]);
-      this.answer(node.whenFalse, [...facts, ...this.assume(node.condition, false)]);
+      this.answersIn(bare(node.whenTrue), [...facts, ...this.assume(node.condition, true)]);
+      this.answersIn(bare(node.whenFalse), [...facts, ...this.assume(node.condition, false)]);
     } else if (isOneOf(node, fallbacks)) {
-      this.answer(node.left, facts);
-      this.answer(node.right, facts);
+      this.answersIn(bare(node.left), facts);
+      this.answersIn(bare(node.right), facts);
     } else this.answeredBy(node, facts);
   }
 
   private answeredBy(node: Expression, facts: Checks.Fact[]) {
     const answers = this.answersOf(node);
     if (!answers) {
-      for (const kind of this.kindsOf(node)) this.answered(kind, facts);
+      for (const kind of this.kindsOf(node)) this.answersWith(kind, facts);
       return;
     }
 
     for (const kind of answers.keys()) {
       if (!mayBe(facts, answers, kind)) continue;
-      this.answered(kind, [...facts, { answers, kind: { only: [kind] } }]);
+      this.answersWith(kind, [...facts, { answers, kind: { only: [kind] } }]);
     }
   }
 
@@ -781,7 +889,7 @@ class Walk {
     return words ?? [isFull(this.checker.getTypeAtLocation(node)) ? "value" : "maybe"];
   }
 
-  private answered(kind: string, facts: Checks.Fact[]) {
+  private answersWith(kind: string, facts: Checks.Fact[]) {
     this.answers.set(kind, [...(this.answers.get(kind) ?? []), checksOf(facts)]);
   }
 
@@ -801,8 +909,17 @@ class Walk {
   }
 }
 
-/** A parameter the graph does not follow: it may be what the caller sent, so it is no row. */
-const sentHere: Names.Held = { value: givenValue, after: [] };
+/** How code leaves a block: by `break held`, or by a plain `break`. */
+const keyOf = (word: "break" | "continue", label = "") => `${word} ${label}`;
+
+/** A check in the code of a value that was read before. */
+const checkOf = ({ tables, column, after }: Words.Column, pass: Words.Pass): Checks.Check => ({
+  table: tables?.[0],
+  column,
+  pass,
+  after,
+  isWhere: false,
+});
 
 /** Whether a value of this type passes `if (value)`: an object does, a text may be empty. */
 const isFull = (type: Type): boolean =>

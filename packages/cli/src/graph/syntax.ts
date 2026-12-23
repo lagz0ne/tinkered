@@ -2,7 +2,9 @@ import { SyntaxKind } from "typescript-api/ast";
 import type {
   ArrowFunction,
   BinaryExpression,
+  BreakStatement,
   CallExpression,
+  ContinueStatement,
   Expression,
   FunctionDeclaration,
   FunctionExpression,
@@ -12,15 +14,19 @@ import type {
   PrefixUnaryExpression,
   SetAccessorDeclaration,
   Statement,
+  ThrowStatement,
 } from "typescript-api/ast";
 import {
+  isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
   isAwaitExpression,
   isBinaryExpression,
   isBlock,
+  isBreakStatement,
   isCallExpression,
   isConditionalExpression,
+  isContinueStatement,
   isDoStatement,
   isForInStatement,
   isForOfStatement,
@@ -40,6 +46,7 @@ import {
   isSetAccessorDeclaration,
   isSwitchStatement,
   isTaggedTemplateExpression,
+  isThrowStatement,
   isTryStatement,
   isWhileStatement,
 } from "typescript-api/ast/is";
@@ -53,6 +60,9 @@ export declare namespace Syntax {
     | MethodDeclaration
     | GetAccessorDeclaration
     | SetAccessorDeclaration;
+
+  /** Code that leaves the block it is in. */
+  type Leaving = BreakStatement | ContinueStatement | ThrowStatement;
 
   /**
    * The calls after a call in its chain, by method: `update(t)` gives `set` and `where`. `end` is
@@ -74,13 +84,29 @@ export const isBranching = (node: Node): node is Statement =>
   isTryStatement(node) ||
   isForOfStatement(node);
 
-/** Code that runs any number of times. A `break` can also leave a block with a label early. */
+/** Code that runs any number of times. */
 export const isRepeating = (node: Node) =>
-  isWhileStatement(node) ||
-  isDoStatement(node) ||
-  isForStatement(node) ||
-  isForInStatement(node) ||
-  isLabeledStatement(node);
+  isWhileStatement(node) || isDoStatement(node) || isForStatement(node) || isForInStatement(node);
+
+/** `break`, `continue` and `throw`. */
+export const isLeaving = (node: Node): node is Syntax.Leaving =>
+  isBreakStatement(node) || isContinueStatement(node) || isThrowStatement(node);
+
+/** The label of a loop: `held` in `held: for (…)`. */
+export const labelOf = ({ parent }: Node) =>
+  isLabeledStatement(parent) ? parent.label.text : undefined;
+
+/** The methods that run a callback where they are called, before the code after them. */
+const running = new Set(
+  "map forEach filter some every flatMap find findIndex findLast reduce sort toSorted".split(" "),
+);
+
+/** Whether a callback runs where it is written: for the items of a list, or for a promise. */
+export function isRunHere({ parent }: Syntax.Callback) {
+  if (!isCallExpression(parent) || !isPropertyAccessExpression(parent.expression)) return false;
+  const { text } = parent.expression.name;
+  return running.has(text) || settling.includes(text) || text === "transaction";
+}
 
 /** A function in the code of a run: nothing says that it runs, or how many times. */
 export const isCallback = (node: Node): node is Syntax.Callback =>
@@ -118,13 +144,26 @@ const isAround = (node: Node) =>
   isConditionalExpression(node) ||
   isShort(node);
 
-/** Whether the run waits for a promise where it is made, or hands it on to its caller. */
-export function isWaitedFor(node: Node): boolean {
+/** The methods of a promise. */
+const settling = ["then", "catch", "finally"];
+
+/**
+ * Whether the run waits for a promise where it is made, or hands it on to its caller. With
+ * `catch` in `through`, the code after it runs also when the promise fails.
+ */
+export function isWaitedFor(node: Node, through = ["then", "finally"]): boolean {
   const { parent } = node;
-  if (isAround(parent)) return isWaitedFor(parent);
+  if (isAround(parent)) return isWaitedFor(parent, through);
+
+  const next = calledAfter(node);
+  if (next && through.includes(next.method)) return isWaitedFor(next.call, through);
   const isResult = isArrowFunction(parent) && parent.body === node;
   return isResult || isAwaitExpression(parent) || isReturnStatement(parent);
 }
+
+/** Whether a statement goes to the database here: a query that nothing waits for may go later. */
+export const isSentHere = (end: Node) =>
+  isWaitedFor(end, settling) || isArrayLiteralExpression(end.parent);
 
 /** Where the statement of an SQL text is given: ``tx.execute(sql`…`)`` for its tag. */
 export const statementOf = (at: Node) => {
@@ -135,12 +174,21 @@ export const statementOf = (at: Node) => {
   return isRaw || isTaggedTemplateExpression(at) ? at.parent : at;
 };
 
+/** `.where(…)` after `update(t).set(…)`: the next call on a value. */
+function calledAfter({ parent }: Node) {
+  if (!isPropertyAccessExpression(parent) || !isCallExpression(parent.parent)) return undefined;
+  return { method: parent.name.text, call: parent.parent };
+}
+
+/** The calls of a statement, from the one that names its table to its last one. */
 export function chainOf(at: Node): Syntax.Chain {
   const calls: Syntax.Chain["calls"] = new Map();
   let end = statementOf(at);
-  while (isPropertyAccessExpression(end.parent) && isCallExpression(end.parent.parent)) {
-    calls.set(end.parent.name.text, end.parent.parent.arguments);
-    end = end.parent.parent;
+  let next = calledAfter(end);
+  while (next && !settling.includes(next.method)) {
+    calls.set(next.method, next.call.arguments);
+    end = next.call;
+    next = calledAfter(end);
   }
   return { calls, end };
 }

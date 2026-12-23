@@ -4,7 +4,7 @@ import type { Changes } from "./changes";
 import type { Checks } from "./checks";
 import { listed, sorted, unseen } from "./file";
 import { longest } from "./locks";
-import { bothPass, givenValue, passing } from "./words";
+import { bothPass, passing, unseenValue } from "./words";
 import type { Words } from "./words";
 
 /** Where the guard of a change is, in the order a line prints them (ADR 0219). */
@@ -23,16 +23,19 @@ const inLine = (word: string) => word.replaceAll(/[\s{},#>]/g, "_");
 
 const wordsOf = (pass: Words.Pass) => ("only" in pass ? pass.only : pass.but);
 
-/** The checks that say something about a column: by the write's table, or by the column's words. */
-function checksOn({ table, column, checks }: Changes.Change, words: ReadonlySet<string>) {
-  return checks.filter((check) => {
-    if (check.column !== column) return false;
-    if (check.table !== undefined) return check.table === table;
-    return wordsOf(check.pass).some((word) => words.has(word));
+/**
+ * The checks of the column a change writes. A row of a table the code does not say counts by the
+ * column's name, when the check has a word of it. "Not this word" says nothing of a word the app
+ * does not know.
+ */
+const checksOn = ({ table, column, checks }: Changes.Change, words: ReadonlySet<string>) =>
+  checks.filter((check) => {
+    if (check.column !== column || (check.table ?? table) !== table) return false;
+    if (check.table !== undefined && "only" in check.pass) return true;
+    return wordsOf(check.pass).some((word) => word === unseen || words.has(word));
   });
-}
 
-const inWhere = ({ table }: Checks.Check) => table !== undefined;
+const isWhere = (check: Checks.Check) => check.isWhere;
 
 /** The words that pass each check the graph can read, of those the app knows. */
 function passingAll(checks: Checks.Check[], words: ReadonlySet<string>) {
@@ -47,7 +50,7 @@ function passingAll(checks: Checks.Check[], words: ReadonlySet<string>) {
  */
 function fromOf(checks: Checks.Check[], words: ReadonlySet<string>) {
   if (!checks.length) return ["any"];
-  const from = [checks, checks.filter(inWhere)].map((each) => passingAll(each, words));
+  const from = [checks, checks.filter(isWhere)].map((each) => passingAll(each, words));
   return from.find(({ length }) => length > 0) ?? [unseen];
 }
 
@@ -62,8 +65,8 @@ function placeOf(change: Changes.Change, checks: Checks.Check[], words: Readonly
 
   const all = movesOf(checks);
   const holds = (some: Checks.Check[]) => some.length > 0 && movesOf(some) === all;
-  if (holds(checks.filter(inWhere))) return "where";
-  const locked = checks.filter((check) => inWhere(check) || check.after.includes(change.table));
+  if (holds(checks.filter(isWhere))) return "where";
+  const locked = checks.filter((check) => check.isWhere || check.after.includes(change.table));
   return holds(locked) ? "locked" : "check";
 }
 
@@ -135,7 +138,7 @@ export class States {
 
   /** What an operation does when the graph knows nothing of its input. */
   private alone(label: string) {
-    return this.changes.outcomeOf(label, { input: givenValue, held: [], seen: [] });
+    return this.changes.outcomeOf(label, { input: unseenValue, held: [] });
   }
 
   /**

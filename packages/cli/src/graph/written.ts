@@ -11,11 +11,9 @@ import {
   isBlock,
   isCallExpression,
   isConditionalExpression,
-  isIdentifier,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
 } from "typescript-api/ast/is";
@@ -26,10 +24,10 @@ import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
-import { bare, wordsOfType } from "./names";
+import { valueIn, wordsOfType } from "./names";
 import type { Names } from "./names";
 import { keyText } from "./units";
-import { wordsIn } from "./words";
+import { mayBeLeftOut, partsIn } from "./words";
 
 export declare namespace Rows {
   /**
@@ -99,10 +97,8 @@ function rowOf(parts: Rows.Column[]): Rows.Column[] {
  * two, and `ids.map((id) => ({ … }))`. A value the code does not write is read from its type.
  */
 export function rowsIn(checker: Typed.Checker, names: Names, value: Expression): Rows.Column[][] {
-  const node = bare(value);
+  const node = names.codeOf(value);
   const rows = (each: Expression) => rowsIn(checker, names, each);
-  const made = isIdentifier(node) ? names.madeBy(node) : undefined;
-  if (made) return rows(made);
   if (isObjectLiteralExpression(node)) return [objectRow(checker, names, node)];
   if (isArrayLiteralExpression(node)) {
     return node.elements.flatMap((each) => rows(isSpreadElement(each) ? each.expression : each));
@@ -153,23 +149,12 @@ function propertyIn(
   const value = valueIn(property);
   if (column === undefined || !value) return [anyColumn];
 
-  const written = wordsIn(names.value(value)) !== undefined;
-  return [{ column, to: names.words(value) ?? [unseen], written, sure: true }];
-}
-
-/** The code of a property's value: a shorthand's is its name. */
-function valueIn(property: ObjectLiteralElementLike): Expression | undefined {
-  if (isPropertyAssignment(property)) return property.initializer;
-  if (!isShorthandPropertyAssignment(property)) return undefined;
-  return isIdentifier(property.name) ? property.name : undefined;
-}
-
-/** What an object in the code holds under a name: the `set` of an upsert. */
-export function valueAt(options: Expression, name: string): Expression | undefined {
-  const node = bare(options);
-  if (!isObjectLiteralExpression(node)) return undefined;
-  const property = node.properties.find((each) => keyText(memberName(each)) === name);
-  return property && valueIn(property);
+  const given = names.value(value);
+  const to = partsIn(given);
+  if (!to.length) return [];
+  const words = to.includes(unseen) ? names.wordsByType(value) : undefined;
+  const written = to.some((word) => word !== unseen);
+  return [{ column, to: words ?? to, written, sure: !mayBeLeftOut(given) }];
 }
 
 /** The word of `text().default("draft")`, wherever it is in the chain. */

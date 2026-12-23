@@ -3,11 +3,17 @@ import type { Words } from "./words";
 
 export declare namespace Checks {
   /**
-   * A check of a column that holds at some place of a run: the column, the words that pass, and
-   * the tables the run had locked when it read the value. `table` is set for a check in the
-   * `where` of a write.
+   * A check of a column that holds at some place of a run: the words that pass, and the tables the
+   * run had locked when it read the value. With no `table`, the code does not say which one the
+   * row is of. `isWhere` is a check in the `where` of a write.
    */
-  type Check = { column: string; pass: Words.Pass; after: string[]; table?: string };
+  type Check = {
+    table?: string;
+    column: string;
+    pass: Words.Pass;
+    after: string[];
+    isWhere: boolean;
+  };
 
   /**
    * The answers of an operation by their `kind`, each with the checks of every way to it. An
@@ -24,7 +30,7 @@ export const passed = (words: string[], truth: boolean): Words.Pass =>
   truth ? { only: words } : { but: words };
 
 const twin = (one: Checks.Check, other: Checks.Check) =>
-  one.column === other.column && one.table === other.table;
+  one.table === other.table && one.column === other.column && one.isWhere === other.isWhere;
 
 /** The checks that hold on one way or on the other: a column both ways check. */
 export function eitherWay(one: Checks.Check[], other: Checks.Check[]): Checks.Check[] {

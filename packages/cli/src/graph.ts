@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isCallExpression } from "typescript-api/ast/is";
+
 import { configOf } from "./config";
 import { readOperations } from "./exits";
 import type { Exits } from "./exits";
@@ -155,7 +157,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
   }
 
   const bound = boundTags(app.checker, app.files);
-  const held = new HeldState(app.files.map(({ source }) => source));
+  const sources = app.files.map(({ source }) => source);
+  const held = new HeldState(sources);
   const read = app.operations.map((operation) => opLineOf(app.checker, operation, { bound, held }));
   const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
@@ -166,8 +169,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
   const serves = app.files.flatMap((file) => serveRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
-  const entries = entriesOf(ops, servedBy(serves));
-  const states = new States(new Changes(app.checker, scripts), ops, entries);
+  const entries = entriesOf(scripts, servedBy(serves));
+  const states = new States(new Changes(app.checker, sources, scripts), ops, entries);
   const found = [
     ...findWatches(app.checker, app.files),
     ...findSpreads(app.checker, app.files),
@@ -199,11 +202,17 @@ const servedBy = (serves: readonly Graph.Row[]) =>
     op: runs.slice("runs{".length, -1),
   }));
 
-/** The operations a call starts at: an address runs it, or no other operation calls it. */
-function entriesOf(ops: readonly Graph.Line[], served: readonly { op: string }[]) {
-  const called = new Set(ops.flatMap(({ label, calls }) => calls.filter((call) => call !== label)));
-  const starts = new Set(served.map(({ op }) => op));
-  return ops.map(({ label }) => label).filter((label) => starts.has(label) || !called.has(label));
+/** The operations a call starts at: an address runs it, or no code of another one calls it. */
+function entriesOf(
+  scripts: ReadonlyMap<string, Changes.Script>,
+  served: readonly { op: string }[],
+) {
+  const called = [...scripts].flatMap(([label, { sites }]) =>
+    [...sites].flatMap(([site, op]) => (isCallExpression(site) && op !== label ? [op] : [])),
+  );
+  const inner = new Set(called);
+  for (const { op } of served) inner.delete(op);
+  return [...scripts.keys()].filter((label) => !inner.has(label));
 }
 
 /** Whether a statement is in the code of a run itself, not in a plain function that it calls. */

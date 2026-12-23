@@ -1,20 +1,33 @@
+import { unseen } from "./file";
+
 export declare namespace Words {
   /**
    * A value as the graph reads it from the code, as far as it holds words: a word, a flag, a list,
-   * a record, or one of two. The `rest` of a list or a record is what the code spreads in it and
-   * the graph cannot read. `given` is no row: it came in with the input of the call the graph
-   * starts at, or the code alters it. `unseen` is any other value the graph cannot read.
+   * a record, or one of some. The `rest` of a list or a record is what the code spreads in it.
+   * `nothing` is `null` or `undefined`, by its `word`. `unseen` is any value the code does not
+   * show, so the graph says nothing about it.
    */
   type Value =
     | { kind: "word"; word: string }
     | { kind: "flag"; flag: boolean }
     | List
-    | { kind: "record"; fields: Record<string, Value>; rest?: Value }
+    | Fields
     | { kind: "either"; items: Value[] }
-    | { kind: "given" }
+    | { kind: "nothing"; word: "null" | "undefined" }
+    | Read
     | { kind: "unseen" };
 
   type List = { kind: "list"; items: Value[]; rest?: Value };
+
+  type Fields = { kind: "record"; fields: Record<string, Value>; rest?: Value };
+
+  /**
+   * What a statement of the run read: rows of its `tables`, or one of them, or the `column` of
+   * one. With no `tables`, the code does not say which. `after` are the tables the run had locked
+   * by then.
+   */
+  type Read = { kind: "read"; tables?: string[]; after: string[]; column?: string };
+  type Column = Read & { column: string };
 
   /** The words a check lets through: only these, or every word but these. */
   type Pass = { only: string[] } | { but: string[] };
@@ -22,11 +35,15 @@ export declare namespace Words {
 
 export const unseenValue: Words.Value = { kind: "unseen" };
 
-export const givenValue: Words.Value = { kind: "given" };
+export const undefinedValue: Words.Value = { kind: "nothing", word: "undefined" };
 
-/** One of some values. With nothing to read in any of them it is unseen, as a row is. */
-export const oneOf = (items: Words.Value[]): Words.Value =>
-  items.every(({ kind }) => kind === "unseen") ? unseenValue : { kind: "either", items };
+/** One of some values, each of them once. With nothing to read in any of them it is unseen. */
+export function oneOf(values: Words.Value[]): Words.Value {
+  const all = values.flatMap((value) => (value.kind === "either" ? value.items : [value]));
+  const items = [...new Map(all.map((value) => [JSON.stringify(value), value])).values()];
+  const [first = unseenValue] = items;
+  return items.length > 1 ? { kind: "either", items } : first;
+}
 
 /** Two lists as one. */
 export const listOf = (one: Words.List, other: Words.List): Words.List => ({
@@ -37,20 +54,52 @@ export const listOf = (one: Words.List, other: Words.List): Words.List => ({
 
 const allOf = ({ items, rest }: Words.List) => (rest ? [...items, rest] : items);
 
-/** One item of a list: any of its values. An item of what the caller sent is sent too. */
+/** One item of a list, or one row of those a statement read: any of its values. */
 export function eachOf(value: Words.Value): Words.Value {
-  if (value.kind === "given") return value;
+  if (value.kind === "read") return value;
   if (value.kind === "either") return oneOf(value.items.map(eachOf));
+  if (value.kind === "record") {
+    return oneOf([...Object.values(value.fields), ...(value.rest ? [unseenValue] : [])]);
+  }
   return value.kind === "list" ? oneOf(allOf(value)) : unseenValue;
 }
 
-/** The words a value may be, or a list may hold: `undefined` when one of them is unseen. */
+/** The methods that give some or all items of what they are called on, in some order. */
+const picking = new Set(
+  "filter slice sort toSorted reverse toReversed values find findLast at".split(" "),
+);
+
+/** What a method gives that only picks items: a list with any of them. */
+export function pickedBy(method: string, value: Words.Value): Words.Value {
+  const each = eachOf(value);
+  if (picking.has(method)) return { kind: "list", items: [], rest: each };
+  if (method !== "entries") return unseenValue;
+  return { kind: "list", items: [], rest: { kind: "list", items: [unseenValue, each] } };
+}
+
+/** The words a value is one of, or a list may hold: `undefined` when it may be another thing. */
 export function wordsIn(value: Words.Value): string[] | undefined {
   if (value.kind === "word") return [value.word];
   if (value.kind !== "list" && value.kind !== "either") return undefined;
   const items = (value.kind === "list" ? allOf(value) : value.items).map(wordsIn);
   return items.every((item) => item !== undefined) ? items.flat() : undefined;
 }
+
+/**
+ * The words a write of a value may put in a column, with `?` for a part the graph cannot read. An
+ * `undefined` writes nothing.
+ */
+export function partsIn(value: Words.Value): string[] {
+  if (value.kind === "word") return [value.word];
+  if (value.kind === "either") return [...new Set(value.items.flatMap(partsIn))];
+  return value.kind === "nothing" && value.word === "undefined" ? [] : [unseen];
+}
+
+/** Whether a value may be `undefined`: a write leaves its column out then. */
+export const mayBeLeftOut = (value: Words.Value): boolean =>
+  value.kind === "either"
+    ? value.items.some(mayBeLeftOut)
+    : value.kind === "nothing" && value.word === "undefined";
 
 export const shared = (one: string[], other: string[]) =>
   one.filter((word) => other.includes(word));
@@ -65,16 +114,121 @@ export function sureWords(value: Words.Value): string[] {
   return value.kind === "either" ? value.items.map(sureWords).reduce(shared) : [];
 }
 
-/** The `length` of a list, as a test reads it: whether it surely has an item, or surely has none. */
-const hasItems = ({ items, rest }: Words.List): Words.Value =>
-  rest && !items.length ? unseenValue : { kind: "flag", flag: items.length > 0 };
+const isPlace = (key: string) => /^\d+$/.test(key);
 
-/** What a record holds under a key, through each side of an `either`. */
+/**
+ * What a list holds under a key. Its `length` is a flag, as a test reads it: it surely has an
+ * item, or surely has none. The graph reads a list of rows as one of them.
+ */
+function inList(list: Words.List, key: string): Words.Value {
+  const { items, rest } = list;
+  if (key === "length") {
+    return rest && !items.length ? unseenValue : { kind: "flag", flag: items.length > 0 };
+  }
+  if (!isPlace(key)) return fieldOf(eachOf(list), key);
+  return rest ? eachOf(list) : (items[Number(key)] ?? undefinedValue);
+}
+
+/**
+ * What the rows of a statement hold under a key: its column, or the row of one of its tables. A
+ * key of a column is a part of its value. With two tables, a key does not say which one has it.
+ */
+function inRead(read: Words.Read, key: string): Words.Value {
+  if (isPlace(key) || key === "rows") return read;
+  if (read.column !== undefined) return unseenValue;
+
+  const { tables = [] } = read;
+  const table = key.toLowerCase();
+  if (tables.includes(table)) return { ...read, tables: [table] };
+  return tables.length > 1 ? unseenValue : { ...read, column: key };
+}
+
+const inFields = ({ fields, rest }: Words.Fields, key: string): Words.Value =>
+  fields[key] ?? (rest ? fieldOf(rest, key) : undefinedValue);
+
+/** What a value holds under a key, through each side of an `either`. */
 export function fieldOf(value: Words.Value, key: string): Words.Value {
-  if (value.kind === "record") return value.fields[key] ?? value.rest ?? unseenValue;
-  if (value.kind === "list" && key === "length") return hasItems(value);
-  if (value.kind !== "either") return value.kind === "given" ? value : unseenValue;
-  return oneOf(value.items.map((item) => fieldOf(item, key)));
+  if (value.kind === "read") return inRead(value, key);
+  if (value.kind === "list") return inList(value, key);
+  if (value.kind === "record") return inFields(value, key);
+  if (value.kind === "either") return oneOf(value.items.map((item) => fieldOf(item, key)));
+  return value.kind === "nothing" ? undefinedValue : unseenValue;
+}
+
+const isFilled = ({ kind }: Words.Value) => kind !== "nothing";
+
+/** The left side of `left ?? right`, where the right one is not used. */
+export const filledIn = (value: Words.Value): Words.Value[] =>
+  (value.kind === "either" ? value.items : [value]).filter(isFilled);
+
+/** One record for all that a value may be. */
+function eitherFields(records: Words.Fields[]): Words.Fields {
+  const keys = new Set(records.flatMap(({ fields }) => Object.keys(fields)));
+  const fields = Object.fromEntries(
+    [...keys].map((key) => [key, oneOf(records.map((each) => fieldOf(each, key)))]),
+  );
+  const isOpen = records.some(({ rest }) => rest);
+  const rest = isOpen ? oneOf(records.map((each) => each.rest ?? undefinedValue)) : undefined;
+  return { kind: "record", fields, rest };
+}
+
+/** `{ ...one, ...other }`: with an `other` the code does not show, no field of `one` is sure. */
+export function spreadOn(one: Words.Fields, other: Words.Value): Words.Fields {
+  if (other.kind === "nothing" || other.kind === "flag") return one;
+  if (other.kind === "either") {
+    return eitherFields(other.items.map((item) => spreadOn(one, item)));
+  }
+  if (other.kind !== "record") return { kind: "record", fields: {}, rest: other };
+  if (other.rest) return other;
+  return { ...one, fields: { ...one.fields, ...other.fields } };
+}
+
+/**
+ * What an operation gets of the input a call gives it: its schema may have a default for a field
+ * that is left out.
+ */
+export function sentAs(input: Words.Value): Words.Value {
+  if (input.kind === "either") return oneOf(input.items.map(sentAs));
+  if (input.kind !== "record") return input;
+  const sent = Object.entries(input.fields).filter(([, value]) => isFilled(value));
+  return { kind: "record", fields: Object.fromEntries(sent), rest: input.rest ?? unseenValue };
+}
+
+/** Whether a value is a list, or one of some lists. */
+export const isList = (value: Words.Value): boolean =>
+  value.kind === "list" || (value.kind === "either" && value.items.every(isList));
+
+const placeOf = ({ tables, column }: Words.Column) => `${tables?.join()}.${column}`;
+
+/** One column that two values were read from. */
+const bothRead = (one: Words.Column | undefined, other: Words.Column | undefined) =>
+  one && other && placeOf(one) === placeOf(other)
+    ? { ...one, after: shared(one.after, other.after) }
+    : undefined;
+
+/** The column a value was read from. A side that is `null` or `undefined` is no other column. */
+export function readIn(value: Words.Value): Words.Column | undefined {
+  if (value.kind === "read") {
+    const { column } = value;
+    return column === undefined ? undefined : { ...value, column };
+  }
+  if (value.kind !== "either") return undefined;
+  const [first, ...others] = value.items.filter(isFilled).map(readIn);
+  return others.reduce(bothRead, first);
+}
+
+/**
+ * What a schema gives back: each part that a statement read is the same, and any other part may
+ * have a default.
+ */
+export function parsedFrom(value: Words.Value): Words.Value {
+  if (value.kind === "read" || value.kind === "nothing") return value;
+  if (value.kind === "either") return oneOf(value.items.map(parsedFrom));
+  if (value.kind !== "record") return unseenValue;
+
+  const fields = Object.entries(value.fields).map(([key, each]) => [key, parsedFrom(each)]);
+  const rest = value.rest ? parsedFrom(value.rest) : unseenValue;
+  return { kind: "record", fields: Object.fromEntries(fields), rest };
 }
 
 const without = (words: string[], gone: string[]) => words.filter((word) => !gone.includes(word));

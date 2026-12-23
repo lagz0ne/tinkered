@@ -1,27 +1,34 @@
-import { NodeFlags, SyntaxKind } from "typescript-api/ast";
+import { SyntaxKind } from "typescript-api/ast";
 import type {
   BinaryExpression,
   BindingElement,
   BindingName,
+  CallExpression,
   ConditionalExpression,
+  ElementAccessExpression,
   Expression,
   Identifier,
+  NewExpression,
   Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
-  PropertyAccessExpression,
   VariableDeclaration,
 } from "typescript-api/ast";
 import {
+  isArrayBindingPattern,
   isArrayLiteralExpression,
+  isArrowFunction,
   isAsExpression,
   isAwaitExpression,
   isBinaryExpression,
+  isBlock,
   isCallExpression,
   isConditionalExpression,
+  isElementAccessExpression,
   isIdentifier,
+  isNewExpression,
   isNonNullExpression,
-  isObjectBindingPattern,
+  isNumericLiteral,
   isObjectLiteralExpression,
   isParenthesizedExpression,
   isPrefixUnaryExpression,
@@ -35,20 +42,22 @@ import {
 import { TypeFlags } from "typescript-api/sync";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
-import { isCoreFile, ownSymbol, valueOf } from "@/core-code";
-import { packageOf } from "@/place";
+import { constOf, ownSymbol } from "@/core-code";
 import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
+import type { Altered } from "./altered";
 import { keyText } from "./units";
 import {
   eachOf,
   fieldOf,
-  givenValue,
+  filledIn,
   listOf,
   oneOf,
-  shared,
-  sureWords,
+  parsedFrom,
+  pickedBy,
+  spreadOn,
+  undefinedValue,
   unseenValue,
   wordsIn,
 } from "./words";
@@ -74,127 +83,158 @@ export function asksSame({ operatorToken }: BinaryExpression) {
   return other.includes(operatorToken.kind) ? false : undefined;
 }
 
-/** `left ?? right`, or `left || right`. */
-const isFallback = (node: Expression): node is BinaryExpression =>
-  isBinaryExpression(node) &&
-  [SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken].includes(node.operatorToken.kind);
+/** The symbol a name stands for, through an import, and also of a shorthand property. */
+export function symbolOf(checker: Typed.Checker, name: Identifier) {
+  return isShorthandPropertyAssignment(name.parent)
+    ? checker.getShorthandAssignmentValueSymbol(name.parent)
+    : ownSymbol(checker, name);
+}
 
 export declare namespace Names {
   /**
-   * What a name of a run holds: its value; `from`, the code that made it; `column`, the property
-   * it was taken from; and `after`, the tables the run had locked when it read the value.
+   * What a name of a run holds: its value, and `from`, the code it was made with. With a `key`,
+   * it holds what that code has under it.
    */
-  type Held = { value: Words.Value; after: string[]; from?: Expression; column?: string };
+  type Held = { value: Words.Value; from?: Expression; key?: string };
 }
+
+/** The calls that give what they are given, or a copy of it. */
+const giving = new Set(["structuredClone", "Object", "Promise.all"]);
+
+/** The methods of a schema that give back what they are given. */
+const parsing = new Set(["parse", "parseAsync"]);
 
 /** The names of one run, and the values the graph can read for them, words above all. */
 export class Names {
   private checker: Typed.Checker;
-  private isAltered: (name: TsSymbol, made: Node) => boolean;
+  private altered: Pick<Altered, "has">;
   private held = new Map<TsSymbol, Names.Held>();
+  private results = new Map<Node, Words.Value>();
 
-  constructor(checker: Typed.Checker, isAltered: (name: TsSymbol, made: Node) => boolean) {
+  constructor(checker: Typed.Checker, altered: Pick<Altered, "has">) {
     this.checker = checker;
-    this.isAltered = isAltered;
+    this.altered = altered;
   }
 
-  /** The second parameter of a `run`: its `input` is what the caller gave. */
-  bindInput(name: BindingName, input: Names.Held) {
-    if (!isObjectBindingPattern(name)) return;
-    const element = name.elements.find((each) => keyOf(each) === "input");
-    if (element?.name) this.bind(element.name, input);
+  /** What a statement or a call of an operation gave, by its last call. */
+  gave(call: Node, value: Words.Value) {
+    this.results.set(call, value);
   }
 
-  /**
-   * A name, or each name of a pattern, with what it holds. The value of a list or an object that
-   * the code alters is lost.
-   */
+  /** A name, or each name of a pattern, with what it holds. The value of an altered one is lost. */
   bind(name: BindingName, held: Names.Held) {
     if (isIdentifier(name)) {
       const symbol = this.checker.getSymbolAtLocation(name);
-      const lost = { value: givenValue, after: held.after };
-      if (symbol) this.held.set(symbol, this.isAltered(symbol, name) ? lost : held);
+      const isLost = symbol && this.altered.has(symbol);
+      if (symbol) this.held.set(symbol, isLost ? { value: unseenValue } : held);
+      return;
     }
-    if (isObjectBindingPattern(name)) {
-      for (const element of name.elements) this.bindElement(element, held);
-    }
+    const isList = isArrayBindingPattern(name);
+    name.elements.forEach((element, index) => {
+      this.bindElement(element, isList ? String(index) : keyOf(element), held);
+    });
   }
 
-  private bindElement(element: BindingElement, { value, after }: Names.Held) {
-    const key = keyOf(element);
-    if (!element.name || key === undefined) return;
-    const taken = element.dotDotDotToken ? value : fieldOf(value, key);
-    this.bind(
-      element.name,
-      taken.kind === "unseen" ? { value: taken, after, column: key } : { value: taken, after },
-    );
+  private bindElement(element: BindingElement, key: string | undefined, held: Names.Held) {
+    const { name, initializer, dotDotDotToken } = element;
+    if (!name) return;
+    if (dotDotDotToken) return this.bind(name, { value: restOf(held.value) });
+    const taken = key === undefined ? unseenValue : fieldOf(held.value, key);
+    if (initializer) return this.bind(name, { value: oneOf([taken, this.value(initializer)]) });
+
+    const from = held.key === undefined ? held.from : undefined;
+    this.bind(name, { value: taken, from, key });
   }
 
-  /** A local variable. A `let` may change, so its value is unseen. */
-  declare({ name, initializer, parent }: VariableDeclaration, after: string[]) {
-    const isFixed = initializer && parent.flags & NodeFlags.Const;
-    this.bind(
-      name,
-      isFixed
-        ? { value: this.value(initializer), after, from: initializer }
-        : { value: unseenValue, after: [] },
-    );
-  }
-
-  /** The symbol of a name, also of a shorthand property. */
-  symbolOf(name: Identifier) {
-    return isShorthandPropertyAssignment(name.parent)
-      ? this.checker.getShorthandAssignmentValueSymbol(name.parent)
-      : this.checker.getSymbolAtLocation(name);
+  /** A local variable. */
+  declare({ name, initializer }: VariableDeclaration) {
+    const value = initializer ? this.value(initializer) : unseenValue;
+    this.bind(name, { value, from: initializer });
   }
 
   private heldBy(name: Identifier) {
-    const symbol = this.symbolOf(name);
+    const symbol = symbolOf(this.checker, name);
     return symbol && this.held.get(symbol);
   }
 
   /** The code a local name was made with. */
   madeBy(name: Identifier) {
-    return this.heldBy(name)?.from;
+    const held = this.heldBy(name);
+    return held?.key === undefined ? held?.from : undefined;
   }
 
-  /** The tables the run had locked when it read what a local name holds. */
-  afterOf(name: Identifier) {
-    return this.heldBy(name)?.after ?? [];
+  /** The code that `kind` was taken from, in `const { kind } = await op.run()`. */
+  kindFrom(name: Identifier) {
+    const held = this.heldBy(name);
+    return held?.key === "kind" ? held.from : undefined;
   }
 
-  /**
-   * The tables the run had locked when it read the value of an expression: the locks of the
-   * oldest name in it, or `now` for one that names nothing the run read. A call the run waits
-   * for gives a value of this moment, whatever it is given.
-   */
-  seenAt(expression: Expression, now: string[]): string[] {
-    const seen: string[][] = [];
-    const visit = (node: Node) => {
-      if (isAwaitExpression(node) && isCallExpression(bare(node))) return;
-      const held = isIdentifier(node) ? this.heldBy(node) : undefined;
-      if (held && held.value.kind !== "given") seen.push(held.after);
-      node.forEachChild(visit);
-    };
-    visit(expression);
-    return seen.length ? seen.reduce(shared) : now;
+  /** The code a `const` of a module was made with, when nothing alters its value. */
+  private madeInModule(name: Identifier) {
+    const symbol = symbolOf(this.checker, name);
+    if (!symbol || this.held.has(symbol) || this.altered.has(symbol)) return undefined;
+    return constOf(symbol.valueDeclaration)?.initializer;
+  }
+
+  /** An expression with each name in place of it followed to the code it was made with. */
+  codeOf(expression: Expression): Expression {
+    const node = bare(expression);
+    if (!isIdentifier(node)) return node;
+    const made = this.madeBy(node) ?? this.madeInModule(node);
+    return made ? this.codeOf(made) : node;
+  }
+
+  /** What an object in the code has under a name: the `set` of an upsert. */
+  codeAt(options: Expression, name: string): Expression | undefined {
+    const node = this.codeOf(options);
+    if (!isObjectLiteralExpression(node)) return undefined;
+    const property = node.properties.find((each) => keyText(memberName(each)) === name);
+    return property && valueIn(property);
   }
 
   value(expression: Expression): Words.Value {
     const node = bare(expression);
+    const value = this.results.get(node) ?? this.shown(node);
+    return value.kind === "unseen" ? this.typed(node) : value;
+  }
+
+  /** The one word a name or a member has by its type: `Status.Open`, or `next` in a `case "b"`. */
+  private typed(node: Expression): Words.Value {
+    if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return unseenValue;
+    const type = this.checker.getTypeAtLocation(node);
+    return type.isStringLiteralType() ? { kind: "word", word: type.value } : unseenValue;
+  }
+
+  private shown(node: Expression): Words.Value {
     if (isIdentifier(node)) return this.named(node);
     if (isPropertyAccessExpression(node)) {
       return fieldOf(this.value(node.expression), node.name.text);
     }
+    if (isElementAccessExpression(node)) return this.atKey(node);
+    if (isCallExpression(node)) return this.called(node);
 
-    if (isObjectLiteralExpression(node)) return this.record(node);
-    if (isArrayLiteralExpression(node)) {
-      return node.elements
-        .map((item) => this.items(item))
-        .reduce(listOf, { kind: "list", items: [] });
+    if (isNewExpression(node)) return this.newSet(node);
+    if (isConditionalExpression(node)) return this.either(node);
+    return isBinaryExpression(node) ? this.joined(node) : this.written(node);
+  }
+
+  /** `left ?? right` and `left || right`, or `left && right`, that may be `false`. */
+  private joined({ left, operatorToken, right }: BinaryExpression): Words.Value {
+    if (operatorToken.kind === SyntaxKind.AmpersandAmpersandToken) {
+      return oneOf([{ kind: "flag", flag: false }, this.value(right)]);
     }
-    if (isFallback(node)) return oneOf([this.value(node.left), this.value(node.right)]);
-    return isConditionalExpression(node) ? this.either(node) : literalOf(node);
+    const isFallback = [SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken].includes(
+      operatorToken.kind,
+    );
+    return isFallback ? oneOf([...filledIn(this.value(left)), this.value(right)]) : unseenValue;
+  }
+
+  private written(node: Expression): Words.Value {
+    if (isObjectLiteralExpression(node)) return this.record(node);
+    if (!isArrayLiteralExpression(node)) return literalOf(node);
+    return node.elements
+      .map((item) => this.items(item))
+      .reduce(listOf, { kind: "list", items: [] });
   }
 
   private either({ condition, whenTrue, whenFalse }: ConditionalExpression): Words.Value {
@@ -203,15 +243,47 @@ export class Names {
     return oneOf([this.value(whenTrue), this.value(whenFalse)]);
   }
 
+  /** `next[status]`: what is under a key the code spells out, or under any one. */
+  private atKey({ expression, argumentExpression }: ElementAccessExpression): Words.Value {
+    const on = this.value(expression);
+    if (isNumericLiteral(argumentExpression)) return fieldOf(on, argumentExpression.text);
+    const key = this.value(argumentExpression);
+    return key.kind === "word" ? fieldOf(on, key.word) : eachOf(on);
+  }
+
+  /** `new Set(["a"])`: a test asks it as it asks the list. */
+  private newSet({ expression, arguments: items }: NewExpression): Words.Value {
+    const [first] = items ?? [];
+    return first && expression.getText() === "Set" ? this.value(first) : unseenValue;
+  }
+
+  /** A call that gives what it is given, or a part of it. The graph reads no other one. */
+  private called({ expression, arguments: [first] }: CallExpression): Words.Value {
+    const callee = expression.getText();
+    if (first && giving.has(callee)) return this.value(first);
+    if (!isPropertyAccessExpression(expression)) return unseenValue;
+
+    const { name, expression: on } = expression;
+    if (parsing.has(name.text) && callee !== "JSON.parse") {
+      return first ? parsedFrom(this.value(first)) : unseenValue;
+    }
+    if (name.text === "then") return this.thenOf(first);
+    return pickedBy(name.text, this.value(on));
+  }
+
+  /** `rows.then((all) => all[0])`: the walk gave `all` what the promise gives. */
+  private thenOf(callback: Expression | undefined) {
+    const isPart = callback && isArrowFunction(callback) && !isBlock(callback.body);
+    return isPart ? this.value(callback.body) : unseenValue;
+  }
+
   /** A name's value: what the run holds in it, or its `const` in a module. */
   private named(name: Identifier): Words.Value {
+    if (name.text === "undefined") return undefinedValue;
     const held = this.heldBy(name);
     if (held) return held.value;
-
-    const made = isShorthandPropertyAssignment(name.parent) ? name : valueOf(this.checker, name);
-    const symbol = ownSymbol(this.checker, name);
-    if (made === name) return unseenValue;
-    return symbol && this.isAltered(symbol, made) ? givenValue : this.value(made);
+    const made = this.madeInModule(name);
+    return made ? this.value(made) : unseenValue;
   }
 
   /** What an element of a list adds to it: an item, or the items of a list. */
@@ -222,42 +294,29 @@ export class Names {
   }
 
   private record({ properties }: ObjectLiteralExpression): Words.Value {
-    let fields: Record<string, Words.Value> = {};
-    let rest: Words.Value | undefined;
+    let record: Words.Fields = { kind: "record", fields: {} };
     for (const property of properties) {
       const key = keyText(memberName(property));
-      if (key !== undefined) fields[key] = this.propertyValue(property);
-      if (!isSpreadAssignment(property)) continue;
-
-      const value = this.value(property.expression);
-      const spread = value.kind === "record" ? value : { fields: {}, rest: value };
-      fields = spread.rest ? spread.fields : { ...fields, ...spread.fields };
-      rest = spread.rest ?? rest;
+      if (isSpreadAssignment(property)) {
+        record = spreadOn(record, this.value(property.expression));
+      } else if (key === undefined) {
+        record = spreadOn(record, unseenValue);
+      } else {
+        const code = valueIn(property);
+        const value = code ? this.value(code) : unseenValue;
+        record = { ...record, fields: { ...record.fields, [key]: value } };
+      }
     }
-    return { kind: "record", fields, rest };
-  }
-
-  private propertyValue(property: ObjectLiteralElementLike): Words.Value {
-    if (isPropertyAssignment(property)) return this.value(property.initializer);
-    const short = isShorthandPropertyAssignment(property) && isIdentifier(property.name);
-    return short ? this.named(property.name) : unseenValue;
+    return record;
   }
 
   /** The words an expression may be: from its value, or else from its type. */
   words(expression: Expression): string[] | undefined {
-    const known = wordsIn(this.value(expression));
-    if (known) return known;
-
-    return wordsOfType(this.checker.getTypeAtLocation(bare(expression)));
+    return wordsIn(this.value(expression)) ?? this.wordsByType(expression);
   }
 
-  /** The words an expression surely is, or a list surely holds. */
-  sureWords(expression: Expression): string[] {
-    const known = sureWords(this.value(expression));
-    if (known.length) return known;
-
-    const typed = wordsOfType(this.checker.getTypeAtLocation(bare(expression))) ?? [];
-    return typed.length === 1 ? typed : [];
+  wordsByType(expression: Expression) {
+    return wordsOfType(this.checker.getTypeAtLocation(bare(expression)));
   }
 
   /** Whether a test is known to pass, from what the caller gave: `input.paid`. */
@@ -278,34 +337,18 @@ export class Names {
     const known = asked !== undefined && left.kind === "word" && right.kind === "word";
     return known ? (left.word === right.word) === asked : undefined;
   }
-
-  /**
-   * The column an expression reads from a row, by the property's name: `row.status`, or `status`
-   * taken out of a row. What the caller sent is no row, and nor is a value whose property a
-   * package declares, such as the `status` of what `settle` gives.
-   */
-  column(expression: Expression): string | undefined {
-    const node = bare(expression);
-    if (isPropertyAccessExpression(node)) {
-      return this.isRow(node) ? node.name.text : undefined;
-    }
-    const held = isIdentifier(node) ? this.heldBy(node) : undefined;
-    return held?.column ?? (held?.from && this.column(held.from));
-  }
-
-  private isRow(read: PropertyAccessExpression) {
-    return this.value(read).kind === "unseen" && !this.isShipped(read.name);
-  }
-
-  /** A property a package declares: a row's columns come from the app's own code. */
-  private isShipped(name: Node) {
-    const [declared] = this.checker.getSymbolAtLocation(name)?.declarations ?? [];
-    return (
-      declared !== undefined &&
-      (isCoreFile(declared.path) || packageOf(declared.path) !== undefined)
-    );
-  }
 }
+
+/** The code of a property's value: a shorthand's is its name. */
+export function valueIn(property: ObjectLiteralElementLike): Expression | undefined {
+  if (isPropertyAssignment(property)) return property.initializer;
+  if (!isShorthandPropertyAssignment(property)) return undefined;
+  return isIdentifier(property.name) ? property.name : undefined;
+}
+
+/** What `...rest` of a pattern holds: the other items of a list, or the other fields. */
+const restOf = (value: Words.Value): Words.Value =>
+  value.kind === "list" ? { kind: "list", items: [], rest: eachOf(value) } : value;
 
 /** The words of a type that holds nothing else, but for `null` and `undefined`. */
 export function wordsOfType(type: Type | undefined): string[] | undefined {
@@ -316,9 +359,10 @@ export function wordsOfType(type: Type | undefined): string[] | undefined {
   return words.length && words.length === parts.length ? words : undefined;
 }
 
-/** A word or a flag the code spells out. */
+/** A word or a flag the code spells out, or `null`. */
 function literalOf(node: Expression): Words.Value {
   if (isStringLiteralLike(node)) return { kind: "word", word: node.text };
+  if (node.kind === SyntaxKind.NullKeyword) return { kind: "nothing", word: "null" };
   const flag = node.kind === SyntaxKind.TrueKeyword;
   return flag || node.kind === SyntaxKind.FalseKeyword ? { kind: "flag", flag } : unseenValue;
 }

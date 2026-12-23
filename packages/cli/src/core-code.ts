@@ -37,7 +37,7 @@ export function coreName(checker: Typed.Checker, node: Expression) {
 }
 
 /** A handle's declaration when it is a `const`. A handle of any other kind is not resolved. */
-function constOf(handle: TsSymbol["valueDeclaration"]) {
+export function constOf(handle: TsSymbol["valueDeclaration"]) {
   const declaration =
     handle?.kind === SyntaxKind.VariableDeclaration ? handle.resolve() : undefined;
   const constant =
