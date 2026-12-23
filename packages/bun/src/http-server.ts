@@ -1,10 +1,11 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
+import { linkedRoutes } from "@tinkered/core/linked";
 
 import { coding, given, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
-import { directsOf, linked } from "./direct";
-import type { Direct, Linked } from "./direct";
+import { directsOf } from "./direct";
+import type { Direct } from "./direct";
 import { isWatch, overHttp } from "./over-http";
 import type { Handler } from "./serve";
 import { Tools } from "./tools";
@@ -30,8 +31,6 @@ type ServerConfig = {
   origin?: string | null;
   maxBody?: number;
   strict?: boolean;
-  /** The app's `tinker.linked.ts`: each address it lists is one run (ADR 0218). */
-  linked?: Linked | null;
 };
 
 /** What the server's start gives: a `serve` handler, and the table a socket attaches to. */
@@ -78,7 +77,7 @@ export function createHttp() {
   const server = capsule({
     label: "http.server",
     govern: { serve, serveStream },
-    config: { path: path.required, origin, codec, services, strict, maxBody, linked },
+    config: { path: path.required, origin, codec, services, strict, maxBody },
     exports: { table },
     hooks: {
       async start({ config, load, next, raise, log }): Promise<HttpDoor> {
@@ -92,7 +91,7 @@ export function createHttp() {
         load(held, kept).set(own);
         await next();
         const directs = directsOf(
-          config.linked,
+          load(linkedRoutes, kept).get(),
           routes,
           coding(config.codec, "server", { log }),
           log,

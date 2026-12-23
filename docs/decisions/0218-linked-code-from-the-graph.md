@@ -4,6 +4,9 @@ Direction accepted by Duke on 2026-12-22
 (14:12 UTC, option "Write a file at build").
 The serve lines, the work facts and the file are
 built: see "As built, the file".
+ADR 0220 changes the file: `tinker build` writes
+it at each build, the app commits none, and the
+`linked` option of the servers is gone.
 Adds to: ADR 0161 (the graph file), ADR 0187
 (the capsule lines).
 

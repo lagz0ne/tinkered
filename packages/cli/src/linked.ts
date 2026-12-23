@@ -1,18 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import type { Named } from "@tinkered/core/linked";
 
-import { graphFile, unseen } from "./graph";
+import { unseen } from "./graph";
 import type { Graph } from "./graph";
 import type { Schema } from "./graph/schema";
 import { isSteady, reachOf } from "./graph/twice";
 import type { Tools } from "./tools";
 
-// `tinker.linked.ts` (ADR 0218): the shortcuts a server takes, written from the graph alone. An
-// app asks for it by making the file; `tinker check --write` then writes it, and `tinker check`
-// compares it, as it does `tinker.graph`. What the graph cannot prove is not in the lists: the
-// file says what, and why.
-
-export const linkedFile = "tinker.linked.ts";
+// The shortcuts a server takes, written from the graph alone (ADR 0218, 0220). `tinker build` puts
+// them in the binary, and in `dist/linked.ts` to read. What the graph cannot prove is not in the
+// lists: the file says what, and why.
 
 /** A table the graph cannot name: a read of it ends with any write, a write to it ends any read. */
 const anyTable = "*";
@@ -86,8 +82,8 @@ const plainRoutes = (serves: readonly Graph.Row[]) =>
 
 /**
  * The lists, from the graph. A read is in when all it reaches is steady, takes its tables from a
- * capsule, and every writer of those tables is in the file: a writer that is not exported, or a
- * write outside an operation, keeps each read of its table out.
+ * capsule, and every writer of those tables is in the file: a writer that no top-level `const`
+ * holds, or a write outside an operation, keeps each read of its table out.
  */
 export function listsOf(graph: Graph.Of): Lists {
   const { ops, capsules, serves, twice, strays, schema, pure } = graph;
@@ -147,9 +143,14 @@ export function listsOf(graph: Graph.Of): Lists {
     reads: kept,
     writes: writers.filter((entry) => entry.line.name && isWatched(entry)),
     left: [
-      ...hidden.map(({ line, tables }) => `${line.label} writes ${tables.join(", ")}: export it`),
+      ...hidden.map(
+        ({ line, tables }) =>
+          `${line.label} writes ${tables.join(", ")}: give it a \`const\` of its own`,
+      ),
       ...strays.map(({ label, parts }) => `${label} writes ${parts.join(", ")}: no operation`),
-      ...reads.filter(({ line }) => !line.name).map(({ line }) => `${line.label}: export it`),
+      ...reads
+        .filter(({ line }) => !line.name)
+        .map(({ line }) => `${line.label}: give it a \`const\` of its own`),
       ...reads
         .filter((entry) => entry.line.name && !isFree(entry))
         .map(({ line, tables }) => `${line.label}: a writer of ${tables.join(", ")} is above`),
@@ -168,10 +169,71 @@ const nameOf = (path: string) =>
     .replace(/\.tsx?$/, "")
     .replaceAll(/[^A-Za-z0-9]+(\w)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? "");
 
-/** `tinker.linked.ts`, as the file holds it. */
-export function linkedText(graph: Graph.Of) {
+export declare namespace Linking {
+  /**
+   * What the bundler does with the graph's word: `text` is the file; `servers` are the files
+   * whose `createScope` it stands in for; `opened` are the names a file keeps to itself, which
+   * the bundle exports for `text` to import.
+   */
+  type Of = {
+    text: string;
+    servers: string[];
+    opened: Record<string, string[]>;
+    routes: number;
+    keeps: number;
+    left: string[];
+  };
+}
+
+/** The names each file keeps to itself among the operations listed. */
+function openedIn(entries: readonly Entry[]) {
+  const opened: Record<string, string[]> = {};
+  for (const { line } of entries) {
+    if (line.isExported || !line.name) continue;
+    opened[line.path] = uniq([...(opened[line.path] ?? []), line.name]);
+  }
+  return opened;
+}
+
+/** What a build keeps, by label, for the tests to prove (ADR 0220). */
+export function namedOf(graph: Graph.Of): Named {
+  const { reads, writes } = listsOf(graph);
+  const byLabel = (entries: readonly Entry[]) =>
+    Object.fromEntries(entries.map(({ line, tables }) => [line.label, tables]));
+  return { keeps: byLabel(reads), writes: byLabel(writes) };
+}
+
+/**
+ * A finding for each kept answer a test saw change with no write the graph knows. `lines` are
+ * `label<tab>test line`, as the `exits` capsule wrote them.
+ */
+export function keptFindings(
+  lines: readonly string[],
+  ops: readonly Graph.Line[],
+  { keeps }: Named,
+): Tools.Found[] {
+  const tests = new Map<string, string[]>();
+  for (const [label = "", at = ""] of lines.map((line) => line.split("\t"))) {
+    if (label) tests.set(label, [...(tests.get(label) ?? []), at]);
+  }
+
+  return ops.flatMap(({ path, line, label }): Tools.Found[] => {
+    const at = tests.get(label);
+    if (!at) return [];
+
+    const tables = keeps[label] ?? [];
+    const until = tables.length ? `until ${tables.join(" or ")} is written` : "for good";
+
+    const seen = `its answer changed, and no operation wrote what it reads`;
+    const what = `${label}: ${seen} (${uniq(at)[0] || "no test's call"}). \`tinker build\` keeps it ${until}`;
+    return [{ path, line, rule: "tinker/kept", what }];
+  });
+}
+
+/** What `tinker build` links, from the graph; the file imports the app from `dist/`. */
+export function linkingOf(graph: Graph.Of): Linking.Of {
   const { routes, reads, writes, left } = listsOf(graph);
-  const paths = uniq([...reads, ...writes].map(({ line }) => line.path));
+  const listed = [...reads, ...writes];
   const entry = ({ line, tables }: Entry) => {
     const words = [
       `${nameOf(line.path)}.${line.name}`,
@@ -179,32 +241,42 @@ export function linkedText(graph: Graph.Of) {
     ];
     return `    [${words.join(", ")}],`;
   };
-  return [
-    `// Written by \`tinker check --write\` from ${graphFile} (ADR 0218). Do not edit.`,
-    `import type { Linked } from "@tinkered/bun";`,
+  const text = [
+    `// Written by \`tinker build\` from the code's graph (ADR 0220). The server has it inside.`,
+    `import { createScope as start } from "@tinkered/core";`,
+    `import { shortcuts } from "@tinkered/core/linked";`,
+    `import type { Linked } from "@tinkered/core/linked";`,
     ``,
-    ...paths.map((path) => `import * as ${nameOf(path)} from "./${path.replace(/\.tsx?$/, "")}";`),
+    ...uniq(listed.map(({ line }) => line.path)).map(
+      (path) => `import * as ${nameOf(path)} from "../${path.replace(/\.tsx?$/, "")}";`,
+    ),
+    `export * from "@tinkered/core";`,
     ``,
-    `export const linked: Linked = {`,
+    `/** Made at the call: by then each file above has run. */`,
+    `const linked = (): Linked => ({`,
     `  routes: [`,
     ...routes.map((address) => `    ${JSON.stringify(address)},`),
     `  ],`,
-    `  reads: [`,
+    `  keeps: [`,
     ...reads.map(entry),
     `  ],`,
     `  writes: [`,
     ...writes.map(entry),
     `  ],`,
-    `};`,
-    ...(left.length ? [``, `// Left out:`, ...left.map((each) => `// - ${each}`)] : []),
+    `});`,
+    ``,
+    `/** Core's own, with the shortcuts first. */`,
+    `export const createScope = ((options) =>`,
+    `  start({ ...options, capsules: [shortcuts(linked()), options.capsules] })) as typeof start;`,
+    ...(left.length ? [``, `// In full on each call:`, ...left.map((each) => `// - ${each}`)] : []),
     ``,
   ].join("\n");
-}
-
-/** The findings of an app that has the file: none when it is what the graph gives now. */
-export function linkedFindings(root: string, graph: Graph.Of): Tools.Found[] {
-  const path = join(root, linkedFile);
-  if (!existsSync(path) || readFileSync(path, "utf8") === linkedText(graph)) return [];
-  const what = `not what ${graphFile} gives: run \`tinker check --write\`, read the diff, and commit it`;
-  return [{ path: linkedFile, line: 1, rule: "tinker/linked", what }];
+  return {
+    text,
+    servers: uniq(graph.serves.map(({ path }) => path)),
+    opened: openedIn(listed),
+    routes: routes.length,
+    keeps: reads.length,
+    left,
+  };
 }

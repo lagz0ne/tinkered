@@ -152,10 +152,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: land.
   Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
 
-- **bun/linked-file** — ADR 0218: `tinker check --write` writes `tinker.linked.ts` from the graph; `ws.server({ linked })`, `http.server({ linked })` and `shortcuts(linked)` take it (Duke, 2026-12-23: "generate shortcut path for the work based off the graph").
+- **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
   Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: Duke picks how much `tinker build` and `tinker dev` own (2026-12-23: "a part of the cli (build and dev)"). The rpc entry is over its size cap: his pick covers the raise.
-  Verify: `packages/bun/tests/linked.test.ts`, `shortcuts.test.ts`, `packages/cli/tests/linked.test.ts`; omarchy-mail's 120 server tests with the file on; wait per call in ADR 0218.
+  Next: format 5 lands first, from the thread "Formally verify Core with tla-ts"; then merge main and land. After the release, move the template and the apps.
+  Verify: `packages/cli/tests/build.test.ts`, `linked.test.ts`, `packages/core/tests/shortcuts.test.ts`, `packages/bun/tests/linked.test.ts`; copies of the template and omarchy-mail build and pass `tinker check`; wait per call in ADR 0220.
 
 - **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").

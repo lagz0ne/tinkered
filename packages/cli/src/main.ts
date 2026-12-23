@@ -4,11 +4,15 @@ import { parseArgs } from "node:util";
 import type { ParseArgsOptionsConfig } from "node:util";
 
 import { IntentCoreError } from "@tanstack/intent/core";
+import type { Named } from "@tinkered/core/linked";
 
 import { budgetStage, factsText } from "./budget";
 import type { Budget } from "./budget";
+import { buildApp } from "./build";
 import { readApp } from "./check";
 import type { Check } from "./check";
+import { configOf } from "./config";
+import { devOf } from "./dev";
 import { effectFindings, effectLines, effectsFile, effectsFileText, testsBySet } from "./effects";
 import { isError } from "./errors";
 import { unread, unreadWhat } from "./exits";
@@ -18,7 +22,7 @@ import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
 import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
 import type { Help } from "./help";
-import { linkedFile, linkedFindings, linkedText } from "./linked";
+import { keptFindings, namedOf } from "./linked";
 import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
 import { readPins } from "./pins";
@@ -38,8 +42,15 @@ export declare namespace Main {
   /**
    * What the command would print and exit with. Nothing is printed here. `fetch` is the
    * notice's fetch of npm's latest version, when one is running: the bin drops it at its end.
+   * `dev` is there for `tinker dev` alone: the bin starts it, and exits with the code it gives.
    */
-  type Result = { code: number; out: string; err: string; fetch?: Notice.Fetch };
+  type Result = {
+    code: number;
+    out: string;
+    err: string;
+    fetch?: Notice.Fetch;
+    dev?: () => Promise<number>;
+  };
   /**
    * What a run knows of its own process. `version` is the CLI's own (its `package.json`).
    * `env` names `CI`, `NO_UPDATE_NOTIFIER` and the cache folder of the notice, and the
@@ -316,14 +327,23 @@ function graphStage(
     ...outside,
   ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
-  if (write) writeLinked(root, graph);
-  const compared = write ? [] : [...graphFindings(root, rows), ...linkedFindings(root, graph)];
+  const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
 }
 
 /**
+ * The stage after the effects, in an app with a `build` (ADR 0220): each answer the build keeps,
+ * against the one a new run gave in the tests. `lines` are the answers that differ.
+ */
+const keptStage = (lines: readonly string[], graph: Graph.Of, named: Named) => ({
+  wrong: keptFindings(lines, graph.ops, named),
+  ran: [`kept (${counted(Object.keys(named.keeps).length, "answer")})`],
+});
+
+/**
  * The tests, their exits and their effects. `write` writes `tinker.effects` once the tests
- * pass, before the exits are read: a check that writes never compares the file.
+ * pass, before the exits are read: a check that writes never compares the file. An app with a
+ * `build` has one more: each answer the build keeps, against a new run (ADR 0220).
  */
 function afterGraph(
   root: string,
@@ -334,16 +354,22 @@ function afterGraph(
   const declared = graph.ops.flatMap(({ path, line, label, exits }) =>
     exits.map((exit) => ({ path, line, label, exit })),
   );
-  const tested = runTests(root, tests, declared);
+  const named = configOf(root).build && namedOf(graph);
+  const tested = runTests(root, tests, declared, named);
   if (tested.status !== 0) return { kind: "red", output: tail(tested.output), gaps };
   const lines = effectLines(tested.effects, graph);
   if (write) writeFileSync(join(root, effectsFile), effectsFileText(lines));
-  const exits = [...tested.unreached, ...unread(tested.reads, declared)];
-  if (exits.length) return failed(root, "exits", exits, gaps);
+  const { drift, named: effects } = afterExits(root, write, lines, { graph, reads: tested.reads });
+  const kept = named ? keptStage(tested.kept, graph, named) : { wrong: [], ran: [] };
 
-  const { drift, named } = afterExits(root, write, lines, { graph, reads: tested.reads });
-  if (drift.length) return failed(root, "effects", drift, gaps);
-  return { kind: "ok", ran: [...ran, "tests", "exits", ...named], gaps };
+  const found: [Tools.Stage, Tools.Found[]][] = [
+    ["exits", [...tested.unreached, ...unread(tested.reads, declared)]],
+    ["effects", drift],
+    ["kept", kept.wrong],
+  ];
+  const first = found.find(([, all]) => all.length);
+  if (first) return failed(root, ...first, gaps);
+  return { kind: "ok", ran: [...ran, "tests", "exits", ...effects, ...kept.ran], gaps };
 }
 
 /** A finding's lines: the finding, then its fix once per rule, then the skill to load. */
@@ -463,12 +489,6 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
   }
 }
 
-/** Writes `tinker.linked.ts` for an app that has one: the app asks for it by making the file. */
-function writeLinked(root: string, graph: Graph.Of) {
-  const path = join(root, linkedFile);
-  if (existsSync(path)) writeFileSync(path, linkedText(graph));
-}
-
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
@@ -487,7 +507,6 @@ function graphCommand(root: string, write: boolean): Main.Result {
   if (!write) return { code: 0, out: graphText(rows), err: "" };
 
   writeFileSync(join(root, graphFile), graphFileText(rows));
-  writeLinked(root, graph);
   return { code: 0, out: `wrote ${graphFile}: ${linesCount(graph)}\n`, err: "" };
 }
 
@@ -538,6 +557,7 @@ const helpFlags = ["--help", "-h"];
  * are answered before a call exists, so neither starts the notice (ADR 0194 decision 7).
  */
 type Call =
+  | { command: "build" | "dev"; root: string }
   | { command: "check"; root: string; json: boolean; write: boolean; quick: boolean }
   | { command: "graph"; root: string; write: boolean }
   | { command: "pins"; root: string; since?: string; json: boolean }
@@ -604,6 +624,15 @@ function checkCall(args: readonly string[]): Call | Main.Result {
   const [root = "."] = positionals;
   const { json = false, write = false, "no-tests": quick = false } = values;
   return { command: "check", root, json, write, quick };
+}
+
+/** The words of `tinker build` and `tinker dev`: a root. */
+function rootCall(command: "build" | "dev", args: readonly string[]): Call | Main.Result {
+  const fault = rootFault(args, {});
+  if (fault) return wrong(wrongCallOf(command, fault));
+
+  const [root = "."] = args;
+  return { command, root };
 }
 
 /** `tinker graph`'s words: a root and `--write`. */
@@ -718,6 +747,9 @@ function callOf(argv: readonly string[]): Call | Main.Result {
 /** The words of one command, read by that command's own rules. */
 function commandCall(command: Help.Command, args: readonly string[]): Call | Main.Result {
   switch (command) {
+    case "build":
+    case "dev":
+      return rootCall(command, args);
     case "check":
       return checkCall(args);
     case "graph":
@@ -748,6 +780,19 @@ function pinsCommand(root: string, since: string | undefined, json: boolean): Ma
     const { tool, output } = error.payload;
     return { code: 2, out: "", err: `tinker pins: ${tool} failed:\n${output}` };
   }
+}
+
+/** Make `dist/`: the page, then the server with its shortcuts (ADR 0220). */
+function buildCommand(root: string): Main.Result {
+  if (!existsSync(root)) return { code: 2, out: "", err: `tinker build: no folder at ${root}\n` };
+  const { ok, out, err } = buildApp(root);
+  return { code: ok ? 0 : 1, out, err };
+}
+
+/** Hand the bin what starts the page and the server (ADR 0220). */
+function devCommand(root: string): Main.Result {
+  if (!existsSync(root)) return { code: 2, out: "", err: `tinker dev: no folder at ${root}\n` };
+  return { code: 0, out: "", err: "", dev: devOf(root) };
 }
 
 /** Move the app to npm's latest Tinker, or run the codemods past `--from` (ADR 0192). */
@@ -844,6 +889,10 @@ function run(call: Call, cwd: string, self: Main.Self): Main.Result {
 
   const root = resolve(cwd, call.root);
   switch (call.command) {
+    case "build":
+      return buildCommand(root);
+    case "dev":
+      return devCommand(root);
     case "check":
       return checkCommand(root, call.json, call.write, call.quick);
     case "graph":

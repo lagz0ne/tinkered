@@ -1,29 +1,13 @@
-import { execution, parse, tag } from "@tinkered/core";
+import { execution, parse } from "@tinkered/core";
 import type { Observe, Operation, Scope, Tag, transport } from "@tinkered/core";
+import { isReadOnly } from "@tinkered/core/linked";
 
 import type { coding } from "./codec";
-import { isReadOnly } from "./shortcuts";
 
 type Service = transport.Service;
 type Reply = transport.Reply;
 type Contract = NonNullable<Service["contracts"]>[string];
 type Code = ReturnType<typeof coding>;
-
-/** An operation, then the tables it reads or writes; `*` is one the graph cannot name. */
-type Touches = readonly [op: Operation.Handle<any, any>, ...tables: string[]];
-
-/** What `tinker check --write` writes to `tinker.linked.ts` from `tinker.graph` (ADR 0218). */
-export type Linked = {
-  /** The addresses a server answers with one run of the app's operation, in place of three. */
-  readonly routes?: readonly string[];
-  /** The operations `shortcuts` keeps the answers of: they write nothing. */
-  readonly reads?: readonly Touches[];
-  /** The operations that write a table: each one ends the answers read from it. */
-  readonly writes?: readonly Touches[];
-};
-
-/** The app's `tinker.linked.ts`: none, and every call takes the full path. */
-export const linked = tag<Linked | null>({ label: "bun.linked", default: null });
 
 /** One address a server answers with one run, and the steps on each side of the run. */
 export type Direct = {
@@ -90,18 +74,18 @@ function stepsOf(
 }
 
 /**
- * The addresses the file lists that are one plain run in this scope: no hook, no retry, no bytes.
- * The file is the graph's word; the services are what this scope installed. Both must agree.
+ * The addresses the graph lists that are one plain run in this scope: no hook, no retry, no bytes.
+ * The list is the graph's word; the services are what this scope installed. Both must agree.
  */
 export function directsOf(
-  file: Linked | null,
+  routes: readonly string[],
   table: ReadonlyMap<string, Service>,
   code: Code,
   log: Observe.Logger,
   plainOf: (service: Service) => transport.Plain | null | undefined,
 ) {
   return new Map(
-    (file?.routes ?? []).flatMap((address): [string, Direct][] => {
+    routes.flatMap((address): [string, Direct][] => {
       const service = table.get(address);
       const op = service && plainOf(service)?.get(address);
       const contract = service?.contracts?.[address];

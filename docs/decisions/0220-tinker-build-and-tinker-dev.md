@@ -81,10 +81,10 @@ app commits, and the servers' `linked` option).
 6. The build stops when a page or a server holds
    test code, or a page holds server code.
 7. `tinker dev` runs Vite and the server with
-   `--hot`. Each operation runs in full. Where
-   production would keep an answer, dev compares
-   it with the new one, and logs an error when
-   they differ.
+   `--hot`. Each operation runs in full: dev has
+   no shortcut. It starts Vite by its own API:
+   `vp dev` starts one more process, and a stop
+   does not reach that one.
 8. The logic is `shortcuts(linked)`, in the entry
    `@tinkered/core/linked`. The main entry does
    not load it, so a page does not carry it. The
@@ -96,9 +96,33 @@ app commits, and the servers' `linked` option).
    which Bun does not give. On POSIX, two named
    pipes give them. So a build machine needs no
    Node.
-10. Steps only one app has, such as migrations
+10. `tinker check` proves the kept answers, in an
+    app with a `build`. In the tests each
+    operation runs in full, and where the build
+    keeps an answer, the two are compared. A
+    difference is a finding, `tinker/kept`. The
+    `exits` capsule each test scope has does it.
+11. Steps only one app has, such as migrations
     made from a folder, stay in the app's own
     script before `tinker build`.
+
+## What it gives
+
+A copy of omarchy-mail with test mail, built two
+times: with the shortcuts and without. Cloud
+container, 3 rounds, the same answers. Wait per
+call in ms:
+
+```text
+             without   with
+mail + file     14.5    5.9
+newsletter       6.6    4.7
+reply            4.2    2.4
+folder           2.8    2.1
+mark             4.3    4.4
+```
+
+`mark` writes, so it gains nothing.
 
 ## What it costs
 
@@ -109,6 +133,13 @@ app commits, and the servers' `linked` option).
 - One process must write the database (ADR 0218).
 
 ## Rejected
+
+- **Compare in `tinker dev`.** It was the first
+  plan. The list comes from the code as it was
+  when the graph was read. After one edit it is
+  old, and a right answer would look wrong. The
+  check has just read the graph, and the tests
+  run the same way each time.
 
 - **A file the app commits.** It was Duke's first
   pick (2026-12-22). A build that reads the graph

@@ -26,6 +26,7 @@
   "types": "./src/main.ts",
   "exports": {
     ".": "./dist/index.mjs",
+    "./linked": "./dist/linked.mjs",
     "./testing": "./dist/testing.mjs",
     "./package.json": "./package.json"
   },

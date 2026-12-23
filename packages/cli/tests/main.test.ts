@@ -414,7 +414,9 @@ const firstPage = [
   "  tinker skill load <skill>",
   "",
   "Commands:",
+  "  tinker build [root]",
   "  tinker check [root] [--json] [--write] [--no-tests]",
+  "  tinker dev [root]",
   "  tinker graph [root] [--write]",
   "  tinker pins [root] [--since <ref>] [--json]",
   "  tinker skill list",
@@ -432,6 +434,8 @@ const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
 /** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
 const wrongCalls: [string[], string][] = [
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
+  [["build", "--json"], "tinker build: no flag --json.\nusage: tinker build [root]"],
+  [["dev", ".", "more"], "tinker dev: spare argument more.\nusage: tinker dev [root]"],
   [["check", ".", "--since"], `tinker check: no flag --since.\n${checkUsage}`],
   [["check", ".", "more"], `tinker check: spare argument more.\n${checkUsage}`],
   [["check", ".", "--json=yes"], `tinker check: --json takes no value.\n${checkUsage}`],
@@ -458,13 +462,12 @@ const wrongCalls: [string[], string][] = [
 
 /** The table's answers (ADR 0194 decision 6), each line under 50 characters. */
 const noServer = [
-  "tinker starts no server. To check a change,",
-  "run `tinker check`: it runs the tests that",
-  "tinker.json names.",
+  "To run the app, use `tinker dev`. To check a",
+  "change, use `tinker check`: it runs the tests",
+  "that tinker.json names, and starts no server.",
 ];
 
 const answers: [string, string[]][] = [
-  ["dev", noServer],
   ["serve", noServer],
   ["start", noServer],
   [
@@ -516,6 +519,8 @@ test("tinker graph --help prints its usage line, then its part of the old text",
 
 test.each([
   ["check", '"tinker check: OK" and exit 0 is the only sign that the work is done.'],
+  ["build", "It stops when the page holds server code"],
+  ["dev", "dev puts in no shortcut."],
   ["graph", "The lines are facts; the reader judges them."],
   ["pins", "A live mutant is a fact, never a failure"],
   ["skill", "A finding's\nmore: line names the skill to load."],
@@ -549,18 +554,17 @@ test.each(wrongCalls)(
   },
 );
 
-test.each([[["dev"]], [["help", "dev"]], [["dev", "--json"]]])(
+test.each([[["serve"]], [["help", "serve"]], [["serve", "--json"]]])(
   "the unknown command %j says what to run in its place, exit 2",
   (argv) => {
     expect(main(argv, "/")).toEqual({
       code: 2,
       out: "",
       err: [
-        "tinker dev: no such command.",
-        "tinker starts no server. To check a change,",
-        "run `tinker check`: it runs the tests that",
-        "tinker.json names.",
-        "Commands: check, graph, pins, skill, upgrade.",
+        "tinker serve: no such command.",
+        ...noServer,
+        "Commands: build, check, dev, graph,",
+        "pins, skill, upgrade.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -576,7 +580,8 @@ test.each([[["deploy"]], [["help", "deploy"]], [["deploy", "--help"]]])(
       out: "",
       err: [
         "tinker deploy: no such command.",
-        "Commands: check, graph, pins, skill, upgrade.",
+        "Commands: build, check, dev, graph,",
+        "pins, skill, upgrade.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -591,7 +596,8 @@ test.each(answers)("tinker %s, a word of the table, prints its answer", (word, a
     [
       `tinker ${word}: no such command.`,
       ...answer,
-      "Commands: check, graph, pins, skill, upgrade.",
+      "Commands: build, check, dev, graph,",
+      "pins, skill, upgrade.",
       "More: tinker --help",
       "",
     ].join("\n"),

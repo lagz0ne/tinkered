@@ -453,7 +453,12 @@ test("the server declares its keys, and exports the table a socket attaches to",
         label: "http.server",
         config: { path: "/rpc", origin: null, strict: true, maxBody: 1_048_576 },
         exports: ["table"],
-        loaded: [{ unit: "protocol" }, { unit: "transport.server" }, { unit: "http.table" }],
+        loaded: [
+          { unit: "protocol" },
+          { unit: "transport.server" },
+          { unit: "shortcuts.routes" },
+          { unit: "http.table" },
+        ],
         governs: ["serve", "serveStream"],
       },
       {

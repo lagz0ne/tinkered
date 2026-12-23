@@ -1,6 +1,8 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 
 import { capsule, tag, transport } from "@tinkered/core";
+import { comparing } from "@tinkered/core/linked";
+import type { Named } from "@tinkered/core/linked";
 
 import { raise } from "./errors";
 import { emptyOf, none } from "./mutant";
@@ -103,6 +105,24 @@ const effects = envOf("TINKER_EFFECTS") || undefined;
  */
 const reads = envOf("TINKER_READS") || undefined;
 
+/** What `tinker check` asks of a run (ADR 0220): the answers a build keeps, and where to say one is wrong. */
+export type Kept = Named & { readonly to: string };
+
+/**
+ * The answers `tinker build` would keep, when `tinker check` asks for their proof. It names the
+ * file in `TINKER_KEPT`; read once at load.
+ */
+function keptOf(): Kept | undefined {
+  const file = envOf("TINKER_KEPT");
+  return file && JSON.parse(process.getBuiltinModule("node:fs").readFileSync(file, "utf8"));
+}
+
+const kept = keptOf();
+
+/** Each run of a test in full, compared with the answer the build would keep. */
+const proof =
+  kept && comparing(kept, (label) => note(kept.to, `${label}\t${atTop(where?.getStore()) ?? ""}`));
+
 /**
  * The way from a run up to the test's call it answers (ADR 0176 point 3): the call's id, or the
  * execution id a run above holds, and the labels of the runs between. The check judges a run
@@ -138,7 +158,7 @@ type Run = {
 const writes = pins !== undefined || effects !== undefined;
 
 /** Whether a run keeps where it is: `tinker pins`, the effects or the reads ask for it. */
-const traced = writes || reads !== undefined;
+const traced = writes || reads !== undefined || kept !== undefined;
 
 /**
  * The innermost run. Made at the first traced run, by name, so a page build and a run with no
@@ -533,8 +553,9 @@ function answer({ trace, fault }: Pins, label: string, exit: string, value: unkn
  * each exit, write and call a run reaches, or puts in the one fault it names. `tinker check`
  * sets `TINKER_EFFECTS` (ADR 0175): the capsule then writes, at each run's exit, the cells
  * written inside that run. A run that throws writes no line; its writes count for the runs it
- * is inside. It reads them once, at load, and only then hooks writes. With none, it does only
- * the above.
+ * is inside. It reads them once, at load, and only then hooks writes. With `TINKER_KEPT`
+ * (ADR 0220), it compares each answer `tinker build` would keep with a new run. With none, it
+ * does only the above.
  */
 export const exits = capsule({
   label: "tinker.exits",
@@ -548,12 +569,19 @@ export const exits = capsule({
 
       const run = runOf(label, event.target, event.call);
       const say = (value: unknown) => reached({ to, page }, label, run, value);
-      const out = run ? within(run, () => event.next()) : event.next();
+      const next = () => (proof ? proof.run(event) : event.next());
+      const out = run ? within(run, next) : next();
       return out instanceof Promise
         ? out.then(say, (error: unknown) => thrown(run, error))
         : say(out);
     },
-    start: reads ? ({ next }) => startOf().run(true, next) : undefined,
+    start:
+      reads || proof
+        ? ({ load, next }) => {
+            proof?.start({ load });
+            return reads ? startOf().run(true, next) : next();
+          }
+        : undefined,
     write: writes
       ? (event) => {
           const run = placeOf().getStore();

@@ -16,6 +16,7 @@ export default defineConfig({
     alias: {
       "@/index": built("index.mjs"),
       "@/main": built("index.mjs"),
+      "@/linked": built("linked.mjs"),
       /** An internal module with no built file of its own: its unit tests read the source. */
       "@/rpc-shape": fileURLToPath(new URL("./src/rpc-shape.ts", import.meta.url)),
       "@tinkered/core/testing": built("testing.mjs"),

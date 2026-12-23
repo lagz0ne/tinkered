@@ -1,12 +1,13 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
 import type { Capsule, Data, Scope, Tag } from "@tinkered/core";
+import { linkedRoutes } from "@tinkered/core/linked";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 
 import { frameMax } from "./client";
 import { coding, given, idOff, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
-import { directsOf, idOf, linked, runDirect } from "./direct";
-import type { Direct, Linked } from "./direct";
+import { directsOf, idOf, runDirect } from "./direct";
+import type { Direct } from "./direct";
 import type { HttpDoor, HttpTable } from "./http-server";
 import { Tools } from "./tools";
 
@@ -91,8 +92,6 @@ type ServerConfig = (
       services: readonly Service[];
       codec?: Codec;
       origin?: string | null;
-      /** The app's `tinker.linked.ts` (ADR 0218). Attached, the HTTP server's own is used. */
-      linked?: Linked | null;
     }
   | { server: Capsule.Binding<HttpDoor> }
 ) & {
@@ -277,7 +276,6 @@ export function createWs() {
       maxWatches,
       maxUploads,
       uploadDeadline,
-      linked,
     },
     hooks: {
       async start({ config, load, next, raise, log }) {
@@ -321,7 +319,10 @@ export function createWs() {
           if (!all) return null;
           const code = coding(config.codec, "server", { log });
           const plainOf = (one: Service) => one.plainRuns && load(one.plainRuns, kept).get();
-          return { ...all, directs: directsOf(config.linked, all.routes, code, log, plainOf) };
+          return {
+            ...all,
+            directs: directsOf(load(linkedRoutes, kept).get(), all.routes, code, log, plainOf),
+          };
         };
 
         const { server: base, path: at, services: list } = config;

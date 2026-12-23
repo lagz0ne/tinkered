@@ -1,11 +1,12 @@
 import { capsule, createScope, execution, operation, rpc, transport } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
+import { shortcuts } from "@tinkered/core/linked";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { http as httpServer, serve, ws as wsServer } from "@/index";
 
-// `linked` (ADR 0218): an address the app's `tinker.linked.ts` lists is one run of the app's
+// `shortcuts({ routes })` (ADR 0218): an address the graph lists is one run of the app's
 // operation. Each test asks the full path and the linked ones the same thing, on both wires: a
 // caller must not be able to tell which one answered.
 
@@ -59,7 +60,7 @@ const { hook } = transport;
 type Way = "full" | "linked";
 const ways: Way[] = ["full", "linked"];
 
-const linkedAs = (way: Way) => (way === "full" ? null : { routes: Object.keys(implement) });
+const linkedAs = (way: Way) => ({ routes: way === "full" ? [] : Object.keys(implement) });
 
 const closers: Array<() => unknown> = [];
 
@@ -78,14 +79,14 @@ async function boot(way: Way, alone = false, maxBody?: number) {
     run: () => void started.push("hooked"),
   });
   const hooked = { run: implement.hooked, onStart: [onStart] };
-  const linked = linkedAs(way);
-  const web = httpServer.server({ path: "/rpc", services: [api as never], linked, maxBody });
+  const web = httpServer.server({ path: "/rpc", services: [api as never], maxBody });
   const socket = alone
-    ? wsServer.server({ path: "/rpc", services: [api as never], linked })
+    ? wsServer.server({ path: "/rpc", services: [api as never] })
     : wsServer.server({ server: web });
   const scope = await createScope({
     observe: { export: (s) => void spans.push(s.name), log: (l) => void logs.push(l) },
     capsules: [
+      shortcuts(linkedAs(way)),
       serve({ port: 0, websocket: socket, handlers: alone ? [] : [web] }),
       api({ implement: { ...implement, hooked } }),
       ...(alone ? [] : [web]),
@@ -257,11 +258,15 @@ test("a traced call keeps its caller's trace on the linked path", async () => {
     const web = httpServer.server({
       path: "/rpc",
       services: [api as never],
-      linked: linkedAs(way),
     });
     const scope = await createScope({
       observe: { export: (s) => void (s.name === "greet.here" && ids.add(s.traceId)) },
-      capsules: [serve({ port: 0, handlers: [web] }), api({ implement }), web],
+      capsules: [
+        shortcuts(linkedAs(way)),
+        serve({ port: 0, handlers: [web] }),
+        api({ implement }),
+        web,
+      ],
     }).ready;
 
     const { host } = scope.resolve(serve.url).get()!;
@@ -291,10 +296,15 @@ test("a linked call opens and closes one session, also with a caller's id", asyn
     const web = httpServer.server({
       path: "/rpc",
       services: [api as never],
-      linked: linkedAs(way),
     });
     const scope = await createScope({
-      capsules: [serve({ port: 0, handlers: [web] }), api({ implement }), web, count],
+      capsules: [
+        shortcuts(linkedAs(way)),
+        serve({ port: 0, handlers: [web] }),
+        api({ implement }),
+        web,
+        count,
+      ],
     }).ready;
     const { host } = scope.resolve(serve.url).get()!;
     const atStart = seen.open;
@@ -339,10 +349,10 @@ test("a close waits for the linked call in flight, which still answers", async (
     },
   });
   const answerOf = async (way: Way) => {
-    const linked = linkedAs(way);
-    const web = httpServer.server({ path: "/rpc", services: [api as never], linked });
+    const web = httpServer.server({ path: "/rpc", services: [api as never] });
     const scope = await createScope({
       capsules: [
+        shortcuts(linkedAs(way)),
         serve({ port: 0, handlers: [web] }),
         api({ implement: { ...implement, greet: slow } }),
         web,

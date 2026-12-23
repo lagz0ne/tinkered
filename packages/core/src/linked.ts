@@ -1,19 +1,38 @@
+// By the package's name, not `./index`: this entry then adds no export to the main one's chunks.
 import { capsule, data, transport } from "@tinkered/core";
-import type { Operation } from "@tinkered/core";
+import type { Capsule, Data, Operation } from "@tinkered/core";
 
-import type { Linked } from "./direct";
-
-const { kept } = transport;
-
-// Shortcuts from tinker.linked.ts (ADR 0218): an operation that only reads keeps its answer for an
-// input until a table it reads is written. The file says who reads and who writes; this capsule
-// holds the answers, as Rails' query cache does: forget on a write.
+// `@tinkered/core/linked` (ADR 0218, 0220): the shortcuts `tinker build` takes from an app's graph.
+// An operation that only reads keeps its answer for an input until a table it reads is written.
+// The list says who reads and who writes; this capsule holds the answers, as Rails' query cache
+// does: forget on a write.
 //
 //   read   same input, no write to its tables since: the kept answer, and the body does not run
 //   write  its tables are busy while it runs, and new when it ends, also when it throws
 //
 // Nothing is kept, and nothing kept is given, while a table is busy: a transaction may still
 // roll back. Answers are kept per scope. The database has one writer: this process.
+
+const { kept } = transport;
+
+/** An operation, then the tables it reads or writes; `*` is one the graph cannot name. */
+type Touches = readonly [op: Operation.Handle<any, any>, ...tables: string[]];
+
+/** What the graph proves of an app. `tinker build` writes it to `dist/linked.ts`, to read. */
+export type Linked = {
+  /** The addresses a server answers with one run of the app's operation, in place of three. */
+  readonly routes?: readonly string[];
+  /** The operations `shortcuts` keeps the answers of: they write nothing. */
+  readonly keeps?: readonly Touches[];
+  /** The operations that write a table: each one ends the answers read from it. */
+  readonly writes?: readonly Touches[];
+};
+
+/** The addresses a server in this scope may answer with one run (ADR 0218). A server reads it. */
+export const linkedRoutes: Data.Cell<readonly string[]> = data<readonly string[]>({
+  label: "shortcuts.routes",
+  initial: [],
+});
 
 /** Answers one operation keeps; the oldest goes first. */
 const most = 32;
@@ -147,14 +166,14 @@ class Tables {
 }
 
 type Run = {
-  readonly target: unknown;
+  readonly target: { readonly label?: string };
   readonly ns: unknown;
   readonly call: { readonly input?: unknown; readonly rawInput?: unknown } | undefined;
   readonly next: () => unknown;
 };
 
 const refuse = () => {
-  throw new TypeError("A kept answer is read-only: copy it first (tinker.linked.ts)");
+  throw new TypeError("A kept answer is read-only: copy it first (ADR 0218)");
 };
 
 /** A set or a map with no way to change it: freezing alone leaves its contents open. */
@@ -203,8 +222,47 @@ const answerOf = ({ kind, value }: Answer, event: Run): unknown => {
   return (value as Promise<Shared>).then((shared) => (shared ? shared.value : event.next()));
 };
 
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+
+/** The parts of two values, side by side; none when they are not of one shape. */
+const pairsOf = (one: object, two: object): (readonly [unknown, unknown])[] | undefined => {
+  if (Object.getPrototypeOf(one) !== Object.getPrototypeOf(two)) return undefined;
+  const [mine, its] = [one, two].map((value) => {
+    if (value instanceof ArrayBuffer) return [...new Uint8Array(value)];
+    return Symbol.iterator in value ? [...(value as Iterable<unknown>)] : Object.entries(value);
+  });
+  return mine!.length === its!.length ? mine!.map((part, at) => [part, its![at]]) : undefined;
+};
+
+/** Whether two answers hold the same, to their leaves; `open` are the pairs asked further up. */
+const isSame = (one: unknown, two: unknown, open: ReadonlySet<unknown> = new Set()): boolean => {
+  if (Object.is(one, two) || open.has(one)) return true;
+  if (!isObject(one) || !isObject(two)) return false;
+  const inside = new Set(open).add(one);
+  return pairsOf(one, two)?.every(([mine, its]) => isSame(mine, its, inside)) === true;
+};
+
+/** What to do where an answer is kept: give it, or run in full and compare the two. */
+type Give = (answer: Answer, event: Run, isStill: () => boolean) => unknown;
+
+/**
+ * Runs in full, and says when the kept answer is not the one it gave (ADR 0220). A write while it
+ * ran makes the two differ for a good reason: then nothing is said.
+ */
+const comparedBy =
+  (wrong: (label: string) => void): Give =>
+  ({ kind, value }, event, isStill) => {
+    if (kind === "running") return event.next();
+    const judge = (now: unknown) => {
+      if (isStill() && !isSame(now, value)) wrong(event.target.label ?? "");
+      return now;
+    };
+    const now = event.next();
+    return now instanceof Promise ? now.then(judge) : judge(now);
+  };
+
 /** A reader's run: its kept answer, or its own, kept when nothing wrote while it ran. */
-const read = (tables: Tables, names: readonly string[], event: Run): unknown => {
+const read = (tables: Tables, names: readonly string[], event: Run, give: Give): unknown => {
   const answers = tables.answersOf(event.target);
   const at = tables.stampOf(names);
   if (at === undefined || answers.isOff) return event.next();
@@ -212,7 +270,7 @@ const read = (tables: Tables, names: readonly string[], event: Run): unknown => 
   const key = tables.keyOf(event);
   if (key === undefined) return event.next();
   const had = answers.by.get(key);
-  if (had?.at === at) return (answers.hit(), answerOf(had, event));
+  if (had?.at === at) return (answers.hit(), give(had, event, () => tables.stampOf(names) === at));
 
   answers.miss();
   const answer = event.next();
@@ -257,37 +315,77 @@ const watched = (names: readonly string[]) => {
   return names.length ? [...names, anyTable] : names;
 };
 
+/** Whose tables a run touches: the tables it reads, those it writes, or none for no hook. */
+type Lists = {
+  readonly readsOf: (target: Run["target"]) => readonly string[] | undefined;
+  readonly writesOf: (target: Run["target"]) => readonly string[] | undefined;
+};
+
+const held = data<Tables | null>({ label: "shortcuts.tables", initial: null });
+
+/** A run of a listed operation; `give` is what it does with a kept answer. */
+const runBy =
+  ({ readsOf, writesOf }: Lists, give: Give) =>
+  (event: Capsule.Events["run"]): unknown => {
+    const tables = event.load(held, kept).get();
+    // A namespace has its own store: its rows are not these.
+    if (!tables || event.ns) return event.next();
+    const names = readsOf(event.target);
+    if (names) return read(tables, names, event, give);
+
+    const touched = writesOf(event.target);
+    return touched ? write(tables, touched, event) : event.next();
+  };
+
 /**
- * The capsule of the app's `tinker.linked.ts`: install it once, in the scope that owns the
- * database. An operation the file does not list runs as before, with no hook.
+ * The capsule of what the graph proves. `tinker build` installs it, first in the scope that
+ * serves the rpc. An operation the list does not name runs as before, with no hook.
  */
-export const shortcuts = ({ reads = [], writes = [] }: Linked) => {
+export const shortcuts = ({ routes = [], keeps = [], writes = [] }: Linked): Capsule.Binding => {
   const readsOf = new Map<unknown, readonly string[]>(
-    reads.map(([op, ...names]) => [op, watched(names)]),
+    keeps.map(([op, ...names]) => [op, watched(names)]),
   );
   const writesOf = new Map<unknown, readonly string[]>(
     writes.map(([op, ...names]) => [op, [...names, every]]),
   );
-  const held = data<Tables | null>({ label: "shortcuts.tables", initial: null });
   const listed = [...readsOf.keys(), ...writesOf.keys()] as Operation.Handle<unknown, unknown>[];
 
+  const start = ({ load, next }: Capsule.Events["start"]) => {
+    load(held, kept).set(new Tables());
+    load(linkedRoutes, kept).set(routes);
+    return next();
+  };
+  const lists: Lists = {
+    readsOf: (target) => readsOf.get(target),
+    writesOf: (target) => writesOf.get(target),
+  };
   return capsule({
     label: "shortcuts",
     govern: Object.fromEntries(listed.map((op) => [op.label, op])),
-    hooks: {
-      start({ load, next }) {
-        load(held, kept).set(new Tables());
-        return next();
-      },
-      run(event): unknown {
-        const tables = event.load(held, kept).get();
-        // A namespace has its own store: its rows are not these.
-        if (!tables || event.ns) return event.next();
-        const names = readsOf.get(event.target);
-        return names
-          ? read(tables, names, event)
-          : write(tables, writesOf.get(event.target)!, event);
-      },
-    },
+    hooks: { start, ...(listed.length ? { run: runBy(lists, answerOf) } : {}) },
   });
+};
+
+/** What the graph proves, by each operation's label: its tables. `tinker check` writes it. */
+export type Named = {
+  readonly keeps: Readonly<Record<string, readonly string[]>>;
+  readonly writes: Readonly<Record<string, readonly string[]>>;
+};
+
+/**
+ * The proof of a list, for the hooks of a test's capsule (ADR 0220): each operation runs in full,
+ * and where the build would keep an answer, the two are compared. `wrong` gets the label of an
+ * operation whose answer changed with no write the graph knows.
+ */
+export const comparing = ({ keeps, writes }: Named, wrong: (label: string) => void) => {
+  const readsOf = new Map(Object.entries(keeps).map(([op, names]) => [op, watched(names)]));
+  const writesOf = new Map(Object.entries(writes).map(([op, names]) => [op, [...names, every]]));
+  const lists: Lists = {
+    readsOf: ({ label = "" }) => readsOf.get(label),
+    writesOf: ({ label = "" }) => writesOf.get(label),
+  };
+  return {
+    start: ({ load }: Pick<Capsule.Events["start"], "load">) => load(held, kept).set(new Tables()),
+    run: runBy(lists, comparedBy(wrong)),
+  };
 };

@@ -59,6 +59,7 @@ export declare namespace Graph {
   type Line = Row & {
     end: number;
     name: string | undefined;
+    isExported: boolean;
     reads: string[];
     sql: string | undefined;
     keyed: boolean;
@@ -194,7 +195,7 @@ function opLineOf(
   { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
 ) {
   const { facts, tree } = factsOf(checker, operation);
-  const { path, line, end, label, name, exits } = operation;
+  const { path, line, end, label, name, isExported, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
@@ -225,6 +226,7 @@ function opLineOf(
       end,
       label,
       name,
+      isExported,
       exits,
       faults,
       parts,

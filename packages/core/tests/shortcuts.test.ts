@@ -1,21 +1,20 @@
-import { Database } from "bun:sqlite";
+import { DatabaseSync } from "node:sqlite";
 
-import { createScope, namespace, operation, tag } from "@tinkered/core";
+import { capsule, createScope, namespace, operation, tag } from "@tinkered/core";
+import type { Capsule } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { shortcuts } from "@/index";
-import type { Linked } from "@/index";
+import { comparing, shortcuts } from "@/linked";
+import type { Linked, Named } from "@/linked";
 
-// `shortcuts` (ADR 0218): the operations a `tinker.linked.ts` lists as reads keep their answers
+// `shortcuts` (ADR 0218): the operations the graph lists as reads keep their answers
 // until a table they read is written. Each test counts the runs of the body.
 
-const db = tag<Database>({ label: "db" });
+const db = tag<DatabaseSync>({ label: "db" });
 const text = z.string();
 
 const ran = { list: 0, parse: 0, fails: 0, page: 0, slow: 0, byName: 0 };
-
-type Row = { id: number; name: string };
 
 const list = operation({
   label: "store.list",
@@ -23,7 +22,7 @@ const list = operation({
   depends: { db: db.required },
   run: ({ db }, { input }) => {
     ran.list++;
-    return db.query<Row, [number]>("select id, name from mails where id < ?").all(input.under);
+    return db.prepare("select id, name from mails where id < ?").all(input.under);
   },
 });
 
@@ -31,14 +30,14 @@ const add = operation({
   label: "store.add",
   input: text,
   depends: { db: db.required },
-  run: ({ db }, { input }) => void db.query("insert into mails (name) values (?)").run(input),
+  run: ({ db }, { input }) => void db.prepare("insert into mails (name) values (?)").run(input),
 });
 
 const note = operation({
   label: "store.note",
   input: text,
   depends: { db: db.required },
-  run: ({ db }, { input }) => void db.query("insert into notes (name) values (?)").run(input),
+  run: ({ db }, { input }) => void db.prepare("insert into notes (name) values (?)").run(input),
 });
 
 /** Writes, reads its own write, then rolls back. */
@@ -47,16 +46,13 @@ const undone = operation({
   depends: { db: db.required, list },
   run: ({ db, list }) => {
     const seen: number[] = [];
-    const all = db.transaction(() => {
-      db.query("insert into mails (name) values ('gone')").run();
-      seen.push(list.run({ input: { under: 99 } }).length);
-      throw new Error("undo");
-    });
-    try {
-      all();
-    } catch {
-      return seen[0];
-    }
+    db.exec("begin");
+
+    db.prepare("insert into mails (name) values ('gone')").run();
+    seen.push(list.run({ input: { under: 99 } }).length);
+    db.exec("rollback");
+
+    return seen[0];
   },
 });
 
@@ -92,7 +88,7 @@ const slow = operation({
   depends: { db: db.required },
   run: async ({ db }) => {
     ran.slow++;
-    const rows = db.query<Row, []>("select id, name from mails").all();
+    const rows = db.prepare("select id, name from mails").all();
     await new Promise((r) => setTimeout(r, 20));
     return rows.length;
   },
@@ -119,7 +115,7 @@ const shallow = operation({
 });
 
 const linked: Linked = {
-  reads: [[list, "mails"], [slow, "mails"], [parse], [fails], [page], [byName], [shallow]],
+  keeps: [[list, "mails"], [slow, "mails"], [parse], [fails], [page], [byName], [shallow]],
   writes: [
     [add, "mails"],
     [note, "notes"],
@@ -133,11 +129,14 @@ afterEach(async () => {
   for (const c of closers.splice(0).reverse()) await c();
 });
 
-async function boot(file: Linked = linked) {
-  const at = new Database(":memory:");
-  at.run("create table mails (id integer primary key, name text)");
-  at.run("create table notes (id integer primary key, name text)");
-  const scope = await createScope({ tags: [db(at)], capsules: [shortcuts(file)] }).ready;
+async function boot(file: Linked = linked, capsules: Capsule.Binding = shortcuts(file)) {
+  const at = new DatabaseSync(":memory:");
+  at.exec("create table mails (id integer primary key, name text)");
+  at.exec("create table notes (id integer primary key, name text)");
+  const scope = await createScope({
+    tags: [db(at)],
+    capsules: [capsules],
+  }).ready;
   closers.push(() => scope.close());
 
   Object.assign(ran, { list: 0, parse: 0, fails: 0, page: 0, slow: 0, byName: 0 });
@@ -327,4 +326,95 @@ test("an operation that never hits stops keeping, and tries again later", async 
   const before = ran.byName;
   await scope.run(byName, { input: "same" });
   expect(ran.byName).toBe(before);
+});
+
+const named: Named = {
+  keeps: { "store.list": ["mails"], "store.slow": ["mails"], "mail.parse": [], "store.byName": [] },
+  writes: { "store.add": ["mails"] },
+};
+
+/** The labels `comparing` said are wrong. */
+const said: string[] = [];
+
+/** A scope with the proof of a list in a capsule, as `exits` of `@tinkered/cli/test` has it. */
+function compared(list: Named = named) {
+  said.length = 0;
+  const { start, run } = comparing(list, (label) => said.push(label));
+  const proof = capsule({
+    label: "proof",
+    governance: true,
+    hooks: {
+      start: (event) => {
+        start(event);
+        return event.next();
+      },
+      run,
+    },
+  });
+  return boot({}, proof);
+}
+
+test("compared: every run is a full run, and an equal answer says nothing", async () => {
+  const scope = await compared();
+  const raw = new Uint8Array([1, 2]);
+  for (let i = 0; i < 3; i++) {
+    expect(await scope.run(list, under(9))).toEqual([]);
+    expect(await scope.run(parse, { input: { raw, as: "x" } })).toEqual({ size: 2, as: "x" });
+    expect(await scope.run(byName, { input: 1 })).toEqual(new Map([["a", [1]]]));
+  }
+
+  expect([ran.list, ran.parse, ran.byName]).toEqual([3, 3, 3]);
+  expect(said).toEqual([]);
+});
+
+test("compared: a write the list does not name is said, and the answer is right", async () => {
+  const scope = await compared({ ...named, writes: {} });
+  await scope.run(list, under(9));
+  await scope.run(add, { input: "a" });
+
+  expect(await scope.run(list, under(9))).toEqual([{ id: 1, name: "a" }]);
+  expect(said).toEqual(["store.list"]);
+});
+
+test("compared: a write while a read runs is no error, and two at once run twice", async () => {
+  const scope = await compared();
+  expect(await scope.run(slow, { input: "" })).toBe(0);
+  const again = [scope.run(slow, { input: "" }), scope.run(slow, { input: "b" })];
+  again.push(scope.run(slow, { input: "b" }));
+  await scope.run(add, { input: "a" });
+
+  await Promise.all(again);
+  expect(ran.slow).toBe(4);
+  expect(said).toEqual([]);
+});
+
+test("compared: answers differ by a part, a kind, a length, or bytes", async () => {
+  const answers: unknown[] = [];
+  const next = operation({ label: "next", run: () => answers.shift() });
+  const ask = async (one: unknown, two: unknown) => {
+    const scope = await compared({ keeps: { next: [] }, writes: {} });
+    answers.push(one, two);
+    await scope.run(next);
+    await scope.run(next);
+    return said.length;
+  };
+  const same = [
+    [{ a: [1, { b: Number.NaN }] }, { a: [1, { b: Number.NaN }] }],
+    [new Set([1]), new Set([1])],
+    [new Uint8Array([1]), new Uint8Array([1])],
+    [new Uint8Array([1]).buffer, new Uint8Array([1]).buffer],
+  ] as const;
+  const other = [
+    [{ a: 1 }, { a: 2 }],
+    [{ a: 1 }, { b: 1 }],
+    [{ a: 1 }, { a: 1, b: 1 }],
+    [[1], { 0: 1 }],
+    [{ a: null }, { a: {} }],
+    [new Map([[1, 1]]), new Map([[1, 2]])],
+    [new Uint8Array([1]).buffer, new Uint8Array([2]).buffer],
+    ["1", 1],
+  ] as const;
+
+  for (const [one, two] of same) expect(await ask(one, two)).toBe(0);
+  for (const [one, two] of other) expect(await ask(one, two)).toBe(1);
 });

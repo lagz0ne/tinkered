@@ -24,9 +24,10 @@ export declare namespace Errors {
   };
 }
 
-/** The only place the command throws a registry error. */
+/** The only place the command throws a registry error. Vite prints the message of one of `tinker()`. */
 export function raise<N extends Errors.Name>(kind: N, payload: Errors.Payload<N>): never {
-  throw Object.assign(new Error(kind), { kind, payload });
+  const why = "reason" in payload ? `${kind}: ${payload.reason}` : kind;
+  throw Object.assign(new Error(why), { kind, payload });
 }
 
 /** Narrow an unknown error to one registry entry; callers rethrow on mismatch. */

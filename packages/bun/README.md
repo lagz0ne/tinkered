@@ -293,35 +293,40 @@ Bytes stay on the socket server's own POST.
 
 ## Shortcuts from the graph
 
-`tinker check --write` writes `tinker.linked.ts`
-for an app that has the file (see
-`@tinkered/cli`). A server takes it in two
-places:
+`tinker build` (see `@tinkered/cli`) reads the
+app's graph, and puts in the shortcuts it can
+prove. Your code does not change.
 
-```ts
-import { linked } from "../tinker.linked";
-
-const socket = ws.server({
-  path: "/rpc",
-  services: [api],
-  linked,
-});
-createScope({
-  capsules: [shortcuts(linked), socket, app],
-});
-```
-
-- `linked` on `ws.server` or `http.server`: an
-  address with no hook around it is one run. Its
-  answers, refusals and logs stay the same. Its
-  trace has no `ws.serve` and no `rpc.answer`.
-- `shortcuts(linked)`: an operation that only
-  reads keeps its answer, for its input, until a
-  table it reads is written. Kept answers are
-  frozen. Its span stays in the trace.
+- An address with no hook around it is one run.
+  Its answers, refusals and logs stay the same.
+  Its trace has no `ws.serve` and no
+  `rpc.answer`.
+- An operation that only reads keeps its answer,
+  for its input, until a table it reads is
+  written. Kept answers are frozen. Its span
+  stays in the trace.
 
 Only one process may write the database: another
 one's write does not end a kept answer.
+
+## The page inside the server
+
+`pages` holds the page's files. `tinker build`
+fills it; in dev and in tests it is empty.
+
+```ts
+import { serve } from "@tinkered/bun";
+import { pages } from "@tinkered/bun/pages";
+
+createScope({
+  capsules: [serve({ port: 3000, pages })],
+});
+```
+
+- Each file has its own path. A file in
+  `/assets/` is kept by the browser for good.
+- Every other path gets `index.html`, so a deep
+  link works.
 
 ## Databases
 

@@ -16,6 +16,7 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./client": "./dist/client.mjs",
+    "./pages": "./dist/pages.mjs",
     "./sql": "./dist/sql.mjs",
     "./sqlite": "./dist/sqlite.mjs",
     "./package.json": "./package.json"

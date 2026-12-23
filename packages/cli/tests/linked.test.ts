@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vitest";
 
-import { main } from "@/index";
+import { graphOf } from "@/graph";
+import { linkingOf } from "@/linked";
+import { withTypes } from "@/typed";
 
 /** This package's folder: an app links its `node_modules`, with Core and zod. */
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -104,13 +106,12 @@ const tsconfig = JSON.stringify({
   include: ["src", "cmds"],
 });
 
-/** An app that asks for the file, with `more` files; the lines `--write` puts in the file. */
+/** An app with `more` files: what `tinker build` links in it. */
 function written(more: Record<string, string> = {}) {
   const app = mkdtempSync(join(tmpdir(), "tinker-linked-"));
   folders.push(app);
   const files = {
     "tsconfig.json": tsconfig,
-    "tinker.linked.ts": "",
     "src/store.ts": store,
     "src/mail.ts": mail,
     "cmds/server.ts": cmd,
@@ -125,15 +126,15 @@ function written(more: Record<string, string> = {}) {
     symlinkSync(at(`node_modules/${name}`), join(app, "node_modules", name));
   }
 
-  main(["graph", app, "--write"], "/");
-  const lines = readFileSync(join(app, "tinker.linked.ts"), "utf8").split("\n");
-  /** The tables an operation is listed with, in `reads` or in `writes`. */
+  const { text, opened } = linkingOf(withTypes(app, graphOf));
+  const lines = text.split("\n");
+  /** The tables an operation is listed with, in `keeps` or in `writes`. */
   const listed = (name: string) =>
     lines
       .find((line) => line.startsWith(`    [mail.${name}`))
       ?.match(/"[^"]+"/g)
       ?.map((word) => word.slice(1, -1));
-  return { lines, listed };
+  return { lines, listed, opened };
 }
 
 test("the file names each read with its tables, and the columns it may see that are set alone", () => {
@@ -156,13 +157,26 @@ test("only an address with no hook around it takes the direct path", () => {
   expect(lines).not.toContain(`    "say.logged",`);
 });
 
-test("a writer the file cannot import keeps the reads of its table out, and says so", () => {
-  const { lines, listed } = written({
+test("a private operation is listed, and the bundle exports it for the file", () => {
+  const { lines, listed, opened } = written({
     "src/mail.ts": `${mail}\n${op("hidden", "insert into mail values (1)", "")}`,
+  });
+  expect(listed("hidden")).toEqual(["mail"]);
+  expect(listed("titles")).toEqual(["mail", "mail.seen"]);
+  expect(opened).toEqual({ "src/mail.ts": ["hidden"] });
+  expect(lines.filter((line) => line.startsWith("// -"))).toEqual([]);
+});
+
+test("a writer no top-level const holds keeps the reads of its table out, and says so", () => {
+  const inside = op("hidden", "insert into mail values (1)", "").replaceAll("\n", "\n  ");
+
+  const { lines, listed, opened } = written({
+    "src/mail.ts": `${mail}\nexport const made = () => {\n  ${inside}\n  return hidden;\n};`,
   });
   expect(listed("titles")).toBeUndefined();
   expect(listed("tags")).toEqual(["tag"]);
-  expect(lines).toContain("// - mail.hidden writes mail: export it");
+  expect(opened).toEqual({});
+  expect(lines).toContain("// - mail.hidden writes mail: give it a `const` of its own");
   expect(lines).toContain("// - mail.titles: a writer of mail, mail.seen is above");
 });
 
@@ -208,45 +222,6 @@ test("a cascade makes a change of the rows others refer to end every read", () =
 test("a view reads tables of its own: a read of it ends with any write", () => {
   const { listed } = written({ "migrations/1.sql": "create view tag as select id from mail;" });
   expect(listed("tags")).toEqual(["*"]);
-});
-
-test("a check finds a file that is not what the graph gives", { timeout: 60_000 }, () => {
-  const app = mkdtempSync(join(tmpdir(), "tinker-linked-"));
-  folders.push(app);
-  symlinkSync(at("node_modules"), join(app, "node_modules"));
-  mkdirSync(join(app, "src"));
-  const files = {
-    "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
-    "tsconfig.json": tsconfig,
-    "vite.config.ts": [
-      `import { defineConfig } from "vite-plus";`,
-      ``,
-      `import { gates } from "${at("src/config.ts")}";`,
-      ``,
-      `export default defineConfig({`,
-      `  lint: {`,
-      `    ignorePatterns: ["node_modules/**"],`,
-      `    options: { typeAware: true },`,
-      `    overrides: [{ files: ["src/**"], rules: gates }],`,
-      `  },`,
-      `});`,
-    ].join("\n"),
-    "src/say.ts": [
-      `import { operation } from "@tinkered/core";`,
-      ``,
-      `export const say = operation({ label: "say", run: () => "a" });`,
-    ].join("\n"),
-    "tinker.linked.ts": "",
-  };
-  for (const [path, text] of Object.entries(files)) writeFileSync(join(app, path), text);
-
-  main(["graph", app, "--write"], "/");
-  const clean = main(["check", app], "/");
-  expect(clean.err).toBe("");
-  expect(clean.out).not.toContain("tinker/linked");
-
-  writeFileSync(join(app, "tinker.linked.ts"), "export const linked = {};\n");
-  expect(main(["check", app], "/").out).toContain("tinker.linked.ts:1 tinker/linked");
 });
 
 test("a drizzle set ends each read of its table: SQL text may spell its column another way", () => {

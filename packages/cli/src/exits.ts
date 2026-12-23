@@ -17,6 +17,7 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isStringLiteral,
+  isSourceFile,
   isVariableDeclaration,
   isVariableStatement,
 } from "typescript-api/ast/is";
@@ -42,8 +43,9 @@ export declare namespace Exits {
     line: number;
     end: number;
     label: string;
-    /** The name another file imports it by; none when its file does not export it. */
+    /** The top-level `const` that holds it, and whether its file exports that name. */
     name: string | undefined;
+    isExported: boolean;
     options: ObjectLiteralExpression;
     run: ObjectLiteralElementLike;
     exits: string[];
@@ -154,14 +156,16 @@ export function labelOf(options: ObjectLiteralExpression) {
   return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
-/** The name of the `export const` a call is the value of. */
-function exportedAs({ parent }: Node) {
-  if (!isVariableDeclaration(parent) || !isIdentifier(parent.name)) return undefined;
+/** The name of the top-level `const` a call is the value of, and whether it is exported. */
+function heldBy({ parent }: Node) {
+  const none = { name: undefined, isExported: false };
+  if (!isVariableDeclaration(parent) || !isIdentifier(parent.name)) return none;
   const statement = parent.parent.parent;
-  const isExport =
-    isVariableStatement(statement) &&
-    statement.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword);
-  return isExport ? parent.name.text : undefined;
+  if (!isVariableStatement(statement) || !isSourceFile(statement.parent)) return none;
+
+  const { modifiers } = statement;
+  const isExported = modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword) === true;
+  return { name: parent.name.text, isExported };
 }
 
 function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) {
@@ -180,7 +184,7 @@ function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) 
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
     const exits = returned ? exitsOf(checker, returned) : [];
-    found.push({ path, line, end, label, name: exportedAs(node), options, run, exits });
+    found.push({ path, line, end, label, ...heldBy(node), options, run, exits });
   };
   visit(source);
   return found;

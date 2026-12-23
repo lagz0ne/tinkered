@@ -42,23 +42,30 @@ They move to one version together.
   names work one served call may do twice:
   `twice mail.open render.readMime
   by{invite.of,render.brief}` (ADR 0218).
-- `tinker.linked.ts`: shortcuts written from
-  `tinker.graph` (ADR 0218). Make the file empty
-  to ask for it; `tinker check --write` writes
-  it, and `tinker check` finds a stale one.
-  - `ws.server({ linked })` and
-    `http.server({ linked })`: an address with no
-    hook around it is one run, not three. Its
-    trace has no `ws.serve` and no `rpc.answer`.
-  - `shortcuts(linked)`, a capsule: an operation
-    that only reads keeps its answer until a
-    table it reads is written. Only for a
-    database that one process writes.
+- `tinker build` and `tinker dev` (ADR 0220).
+  `build` in `tinker.json` names the page and the
+  server; an app with no `build` stays as it is.
+  - `tinker build` makes the page and one server
+    binary with the page inside. It puts in the
+    shortcuts the graph proves: a call in one
+    run, and an answer kept until its tables are
+    written. Only for a database that one
+    process writes.
+  - `tinker dev` runs the page and the server,
+    each operation in full.
+  - `tinker()` of `@tinkered/cli/vite` gives the
+    page's shared Vite settings, with the page
+    guard. `@tinkered/bun/pages` holds the
+    page's files in the binary.
+  - `tinker check` has one more stage in an app
+    with a `build`: `kept`. Each answer the build
+    would keep is compared with a new run in the
+    tests.
   - An answer that ran a package is kept only
     when `graph.pure` in `tinker.json` names the
-    package with a reason: a package may send or
-    write, and the graph does not read it.
-  - An app without the file runs as before.
+    package with a reason.
+- The CLI runs on Bun too, so a build machine
+  needs no Node. On Windows it still needs Node.
 - A server sends a served write before it tells
   its own watchers. Two bugs are gone:
   - a server watcher that threw stopped the

@@ -35,6 +35,7 @@ export const rules = [
     ...Object.values(taught),
     "tinker/exit",
     "tinker/effect",
+    "tinker/kept",
     "tinker/graph",
     "tinker/graph-rule",
     "tinker/loose-watch",
