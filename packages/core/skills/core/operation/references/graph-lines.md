@@ -64,7 +64,9 @@ functions are read in place. `tables{}` holds
 each table its SQL or drizzle calls touch:
 `read:messages`, `set:messages.unread`,
 `put:sends`, `drop:hits`. SQL the code does not
-have gives `read:?`.
+have gives `read:?`, and `put:?` when it may
+write. `needs{tag:viewer}` is a tag that two
+callers may bind to two values.
 
 A view line follows the op lines: one per
 top-level declaration that calls `useData` or

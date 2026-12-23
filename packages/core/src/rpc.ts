@@ -14,7 +14,6 @@ import type {
   OnFinish,
   OnStart,
   OnSuccess,
-  Plain,
   Reply,
   Stream,
   Watch,
@@ -719,7 +718,10 @@ export function rpc<const C extends Contracts>(
   });
   const def: Def = { name, contracts, keys, bytesOf, fault, answer, stream, receive };
   const own = data<Steps | null>({ label: `${name}.steps`, initial: null });
-  const plainRuns = data<Plain | null>({ label: `${name}.plainRuns`, initial: null });
+  const plainRuns = data<ReadonlyMap<string, Operation.Handle<unknown, unknown>> | null>({
+    label: `${name}.plainRuns`,
+    initial: null,
+  });
 
   const configShape = {
     remote: remoteKey.optional,
@@ -777,7 +779,7 @@ export function rpc<const C extends Contracts>(
     Ops<C> & {
       readonly answer: Answer;
       readonly stream: Stream;
-      readonly plainRuns: Data.Cell<Plain | null>;
+      readonly plainRuns: Data.Cell<ReadonlyMap<string, Operation.Handle<unknown, unknown>> | null>;
       /** A stream reader's process span for one push: `run(api.receive, { input: { key, meta } })`. */
       readonly receive: typeof receive;
       readonly fault: typeof fault;

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { SyntaxKind } from "typescript-api/ast";
 import type {
   Node,
   ObjectLiteralElementLike,
@@ -16,6 +17,8 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isStringLiteral,
+  isVariableDeclaration,
+  isVariableStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
 import type { Type } from "typescript-api/sync";
@@ -39,6 +42,8 @@ export declare namespace Exits {
     line: number;
     end: number;
     label: string;
+    /** The name another file imports it by; none when its file does not export it. */
+    name: string | undefined;
     options: ObjectLiteralExpression;
     run: ObjectLiteralElementLike;
     exits: string[];
@@ -149,6 +154,16 @@ export function labelOf(options: ObjectLiteralExpression) {
   return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
+/** The name of the `export const` a call is the value of. */
+function exportedAs({ parent }: Node) {
+  if (!isVariableDeclaration(parent) || !isIdentifier(parent.name)) return undefined;
+  const statement = parent.parent.parent;
+  const isExport =
+    isVariableStatement(statement) &&
+    statement.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword);
+  return isExport ? parent.name.text : undefined;
+}
+
 function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) {
   const operation = coreOperation(source);
   const found: Exits.Operation[] = [];
@@ -165,7 +180,7 @@ function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) 
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
     const exits = returned ? exitsOf(checker, returned) : [];
-    found.push({ path, line, end, label, options, run, exits });
+    found.push({ path, line, end, label, name: exportedAs(node), options, run, exits });
   };
   visit(source);
   return found;

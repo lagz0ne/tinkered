@@ -8,11 +8,18 @@ type Reply = transport.Reply;
 type Contract = NonNullable<Service["contracts"]>[string];
 type Code = ReturnType<typeof coding>;
 
-/**
- * What `tinker check --write` writes to `tinker.linked.ts` from `tinker.graph` (ADR 0218). A
- * server answers each address in `routes` with one run of the app's operation, in place of three.
- */
-export type Linked = { readonly routes: readonly string[] };
+/** An operation, then the tables it reads or writes; `*` is one the graph cannot name. */
+type Touches = readonly [op: Operation.Handle<any, any>, ...tables: string[]];
+
+/** What `tinker check --write` writes to `tinker.linked.ts` from `tinker.graph` (ADR 0218). */
+export type Linked = {
+  /** The addresses a server answers with one run of the app's operation, in place of three. */
+  readonly routes?: readonly string[];
+  /** The operations `shortcuts` keeps the answers of: they write nothing. */
+  readonly reads?: readonly Touches[];
+  /** The operations that write a table: each one ends the answers read from it. */
+  readonly writes?: readonly Touches[];
+};
 
 /** The app's `tinker.linked.ts`: none, and every call takes the full path. */
 export const linked = tag<Linked | null>({ label: "bun.linked", default: null });

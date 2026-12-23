@@ -157,6 +157,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: land.
   Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
 
+- **bun/linked-file** — ADR 0218: `tinker check --write` writes `tinker.linked.ts` from the graph; `ws.server({ linked })`, `http.server({ linked })` and `shortcuts(linked)` take it (Duke, 2026-12-23: "generate shortcut path for the work based off the graph").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: Duke picks: the rpc entry is 130 B over its size cap; then land.
+  Verify: `packages/bun/tests/linked.test.ts`, `shortcuts.test.ts`, `packages/cli/tests/linked.test.ts`; omarchy-mail's 120 server tests with the file on; wait per call in ADR 0218.
+
 - **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.

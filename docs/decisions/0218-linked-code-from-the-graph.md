@@ -2,8 +2,8 @@
 
 Direction accepted by Duke on 2026-12-22
 (14:12 UTC, option "Write a file at build").
-Slice 1 is built. The order of the next slices is
-open: see "Who gains".
+The serve lines, the work facts and the file are
+built: see "As built, the file".
 Adds to: ADR 0161 (the graph file), ADR 0187
 (the capsule lines).
 
@@ -171,12 +171,69 @@ from these facts alone and called with no run of
 their own, opening a newsletter takes 23% less
 CPU. Every answer was the same.
 
-## Found: a file cannot import every operation
+## As built, the file
 
-41 of the 71 pure operations in omarchy-mail are
-not exported. So the file names an operation by
-its label, which is unique in both apps, and not
-by an import.
+An app asks for the file: it makes an empty
+`tinker.linked.ts`. From then on `tinker check
+--write` writes it, and `tinker check` compares
+it (`tinker/linked`). It holds three lists:
+
+- `routes`: addresses with no hook around their
+  run. `http.server` and `ws.server` take them as
+  `linked`. The call is one run, not three. Its
+  trace has no `ws.serve` and no `rpc.answer`.
+- `reads`: operations that only read, with their
+  tables. Their answer is kept for an input until
+  one of those tables is written.
+- `writes`: the operations that write them.
+
+`shortcuts(linked)` from `@tinkered/bun` is the
+capsule that keeps the answers. It uses the `run`
+hook every capsule has. So decision 6 changed:
+the file goes to a capsule and to the server, not
+to `createScope`, and Core needs no new option.
+
+### When a read is not kept
+
+- What it reaches waits on time, randomness, a
+  cell, or a tag that two callers may bind to two
+  values (`needs{tag:viewer}`).
+- A writer of its table is not exported, so the
+  file cannot name it. The file says "export it".
+- Code outside an operation writes its table.
+- A package is handed the database and may write
+  by itself, such as a sign-in package.
+- A trigger or a cascade in the schema counts as
+  a write of any table. So does SQL with a part
+  the code does not have.
+- A view reads any table.
+
+One process must write the database. The graph
+cannot see a second one.
+
+### Not built
+
+Calling a pure operation with no run of its own
+needs a new place in Core. It would save part of
+the CPU of a call with many small operations.
+
+### Measured
+
+omarchy-mail with made-up mail, in the cloud
+container, not `benchd`. Wait per call, middle
+of five rounds, spans on:
+
+- open a mail with a file: 17.7 to 7.1 ms;
+- open a newsletter: 9.6 to 5.9 ms;
+- open a reply: 5.4 to 2.1 ms;
+- open a folder: 4.1 to 3.0 ms;
+- mark as read: 6.8 to 5.8 ms (seven rounds).
+
+All compared answers were the same, and the
+app's 120 server tests pass with the file on.
+Hedl gains nothing yet: each of its 34 addresses
+has an `onError` hook, and its database is a
+resource of the session, not a capsule.
 
 ## Rejected
 

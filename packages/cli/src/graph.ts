@@ -18,8 +18,12 @@ import {
 import { hookRowsIn } from "./graph/hooks";
 import { needsOf } from "./graph/needs";
 import { factsOf, faultsIn } from "./graph/reader";
+import { schemaOf } from "./graph/schema";
+import type { Schema } from "./graph/schema";
 import { serveRowsIn } from "./graph/serves";
-import { tableFacts, tablesOf } from "./graph/tables";
+import { straysIn } from "./graph/strays";
+import { readText, tableFacts, tablesOf } from "./graph/tables";
+import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
 import { usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
@@ -52,6 +56,9 @@ export declare namespace Graph {
    */
   type Line = Row & {
     end: number;
+    name: string | undefined;
+    reads: string[];
+    sql: string | undefined;
     exits: string[];
     faults: string[];
     writes: string[];
@@ -71,6 +78,9 @@ export declare namespace Graph {
    * `retry{…}`. The hook lists keep the order they run.
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
+   * `strays` are the writes to a table outside an operation, by place: they are in no file. Their
+   * `parts` are the tables.
+   * `schema` is what the database does by itself: it is in no file.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
@@ -89,6 +99,8 @@ export declare namespace Graph {
     copies: Row[];
     twice: Row[];
     outside: Row[];
+    strays: Row[];
+    schema: Schema.Own;
     found: Tools.Found[];
   };
 }
@@ -121,11 +133,14 @@ export function graphOf(typed: Typed.App): Graph.Of {
       copies: [],
       twice: [],
       outside: [],
+      strays: [],
+      schema: { triggers: [], parents: new Map(), views: new Map() },
       found: [],
     };
   }
 
-  const read = app.operations.map((operation) => opLineOf(app.checker, operation));
+  const bound = boundTags(app.checker, app.files);
+  const read = app.operations.map((operation) => opLineOf(app.checker, operation, bound));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
   const ops = read.map(({ line }) => weighed(line, trees, scales));
@@ -149,6 +164,8 @@ export function graphOf(typed: Typed.App): Graph.Of {
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
     twice: twiceOf(new Map(ops.map((line) => [line.label, line])), servedBy(serves)).sort(byLabel),
     outside: outsideRowsOf(typed),
+    strays: app.files.flatMap((file) => straysIn(app.checker, file, app.operations)),
+    schema: schemaOf(root),
     found,
   };
 }
@@ -161,15 +178,16 @@ const servedBy = (serves: readonly Graph.Row[]) =>
   }));
 
 /** One op's line, before its weight, and its own tree. */
-function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
+function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: ReadonlySet<string>) {
   const { facts, tree } = factsOf(checker, operation);
-  const { path, line, end, label, exits } = operation;
+  const { path, line, end, label, name, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
   const uses = sorted(usesOf(checker, operation));
-  const needs = sorted(needsOf(checker, operation));
-  const tables = sorted(tableFacts(tablesOf(checker, operation)));
+  const needs = sorted([...needsOf(checker, operation), ...tagNeeds(checker, operation, bound)]);
+  const steps = tablesOf(checker, operation);
+  const tables = sorted(tableFacts(steps));
 
   const parts = [
     listed("exits", sorted(exits)),
@@ -182,7 +200,23 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
     listed("tables", tables),
   ];
   return {
-    line: { path, line, end, label, exits, faults, parts, writes, calls, uses, needs, tables },
+    line: {
+      path,
+      line,
+      end,
+      label,
+      name,
+      exits,
+      faults,
+      parts,
+      reads: sorted(facts.reads),
+      sql: readText(checker, steps),
+      writes,
+      calls,
+      uses,
+      needs,
+      tables,
+    },
     tree,
   };
 }
