@@ -116,6 +116,15 @@ function placed(text: string, { app, output = "" }: Action) {
 }
 
 /**
+ * A file of this package as it was before Stryker put its mutants in the copy. No mutant is on in
+ * a tool's run, so the tool acts on this text, and every lane can use the answer.
+ */
+function sourceOf(file: string) {
+  const source = file.replace(/^(.*)\/\.stryker-tmp\/sandbox-[^/]+/, "$1");
+  return readFileSync(existsSync(source) ? source : file, "utf8");
+}
+
+/**
  * The files of this package that a run names in its command or its app, and what those import:
  * an app's test takes the capsule from `src/test`, its lint config the gates from
  * `src/config.ts`. An installed package has its version in the lockfile.
@@ -128,7 +137,7 @@ function packageFiles(text: string): Files {
     );
     if (file === undefined || found[file] !== undefined) return;
 
-    found[file] = readFileSync(file, "utf8");
+    found[file] = sourceOf(file);
     for (const [, next = ""] of found[file].matchAll(/from "(\.[^"]+)"/g)) {
       visit(join(dirname(file), next));
     }

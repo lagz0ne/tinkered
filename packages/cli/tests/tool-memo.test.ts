@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { afterAll, expect, test } from "vitest";
 
@@ -110,6 +110,28 @@ test("a changed file of this package that an app names, or that one imports, run
   expect(count()).toBe(1);
 
   write("deep.ts", "2");
+  run();
+  expect(count()).toBe(2);
+});
+
+test("Stryker's mutants in the copy of such a file do not run the tool, a change in the file does", () => {
+  const { spawnSync, command, count } = setup();
+  const own = mkdtempSync(join(process.cwd(), "tests", "tool-memo-"));
+  const sandbox = join(process.cwd(), ".stryker-tmp", `sandbox-${basename(own)}`);
+  const copy = join(sandbox, "tests", basename(own));
+  folders.push(own, sandbox);
+  mkdirSync(copy, { recursive: true });
+  const run = () =>
+    spawnSync(command, { cwd: folder({ "a.txt": `import "${join(copy, "door")}";` }), ...asked });
+
+  writeFileSync(join(own, "door.ts"), "1");
+  writeFileSync(join(copy, "door.ts"), "mutants of one lane");
+  run();
+  writeFileSync(join(copy, "door.ts"), "mutants of another lane");
+  run();
+  expect(count()).toBe(1);
+
+  writeFileSync(join(own, "door.ts"), "2");
   run();
   expect(count()).toBe(2);
 });
