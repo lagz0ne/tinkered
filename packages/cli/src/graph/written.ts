@@ -1,15 +1,18 @@
+import { SyntaxKind } from "typescript-api/ast";
 import type { Expression, ObjectLiteralElementLike } from "typescript-api/ast";
 import {
   isArrayLiteralExpression,
+  isCallExpression,
   isIdentifier,
   isObjectLiteralExpression,
+  isPropertyAccessExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
 
-import { memberName } from "@/typed";
+import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
@@ -80,4 +83,27 @@ export function valueAt(options: Expression, name: string): Expression | undefin
   if (!isObjectLiteralExpression(node)) return undefined;
   const property = node.properties.find((each) => keyText(memberName(each)) === name);
   return property && valueIn(property);
+}
+
+/** The word of `text().default("draft")`, wherever it is in the chain. */
+function defaultOf(node: Expression): string | undefined {
+  if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return undefined;
+  const { name, expression } = node.expression;
+  const [word] = node.arguments;
+  const isWord = name.text === "default" && word && isStringLiteralLike(word);
+  return isWord ? word.text : defaultOf(expression);
+}
+
+/**
+ * The words a drizzle table gives its columns by itself, when an insert leaves them out. A
+ * table's type keeps the place where the code makes each column.
+ */
+export function defaultsOf(checker: Typed.Checker, table: Expression): Written[] {
+  const columns = checker.getTypeAtLocation(table).getProperties();
+  return columns.flatMap(({ name, declarations: [declared] }) => {
+    const isMade = declared?.kind === SyntaxKind.PropertyAssignment;
+    const made = isMade ? declared.resolve() : undefined;
+    const word = made && isPropertyAssignment(made) ? defaultOf(made.initializer) : undefined;
+    return word === undefined ? [] : [{ column: name, to: [word], written: true }];
+  });
 }

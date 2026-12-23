@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. On a served keyed cell with no `load`, a watcher on the server that throws makes the write throw before the parts are marked, so no client hears of a member the cell already holds. `set` and `setMany` do it; sets in a `batch` do not.
+  Owner: none yet.
+  Next: a red test: `server.controller(cell).watch(() => { throw … })`, one `set`, and a client's part gets the member. Then in `remote-data.ts`, `root`: mark the parts and fill the copy also when `adopt` throws.
+  Verify: the test, red on main; the served keyed tests green; both caps as they are, or the exact size for Duke.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -130,11 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller gets `setMany(members)`: one write, one copy of the map, one new list. n sets in one `batch` now grow with the square of n: 2,000 rows 317 ms, 4,000 rows 1,029 ms. The lead's spike: 4,000 rows in 15 ms, Core alone 24,754 B (+77 B), 1681 Core tests green.
-  Owner: issues-zero lead; Opus writer 081fd267 in `../tinkered-set-many`.
-  Next: the writer's red tests for each decision of ADR 0211, the served keyed cell, the caps, the words.
-  Verify: a test per decision of ADR 0211, red on main; 4,000 members in one `setMany` well under 100 ms where 4,000 sets in a `batch` take over 500 ms; `pnpm run check` and the Core and React tests green; both caps raised to the measured size.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -142,18 +142,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
-  Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
-  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
-  Landed on main as `eeaa81aa` (2026-12-23).
-  Next: the green `mutation` run on it, then Done.
-  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
-
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
   Next: Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
-  Verify: `tests/state-line.test.ts` 6/6; the cli tests green; in acountee 20 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines.
+  Verify: `tests/state-line.test.ts` 6/6, `tests/state-forms.test.ts` 10/10; the cli tests green; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
@@ -258,6 +254,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Parked
 
+- **core/keyed-look** — one write into a chain of n keyed resources makes n x n looks, because each `get` starts a new pass over all that is above it. A count of changes in place of the pass gives n looks, but the form that was tried gave an old value in three cases: a source dropped by its last watcher, a read while the source builds, and a nearer namespace bucket. The longest chain in our five apps is 3, where it saves about 0.01 ms a write. `resource-keyed-current.test.ts` holds the three cases. Numbers: [the learnings](research/learnings/2026-12-23-keyed-look.md).
+  Restart when: an app has a chain of 10 or more keyed resources, or its profile shows `BuiltEntry.fresh`.
+
 - **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module. The report of ADR 0199 says which units use a package, so this waits.
   Restart when: someone needs those names in the committed graph, for review.
 
@@ -301,6 +300,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
+  Owner: Claude lead (thread "Formally verify Core with tla-ts").
+  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
+  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
+  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
+  Proof: landed on main as `eeaa81aa` (2026-12-23), a test import fixed in `d346661e`. `mutation` run 51241583174 is green on it, and `ci` run 51245708635 is green on 4679708b, which holds both.
 
 - **core/release-before-first-hold**. Bug 20 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved when a dependency released a resource before that resource's first hold (ADR 0027, ADR 0063 d3).
   On `afe8230`, the hold callback of the build unlinks the late instance as `released`.

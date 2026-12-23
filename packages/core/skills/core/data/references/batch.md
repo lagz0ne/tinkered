@@ -1,7 +1,14 @@
 # Batch
 
-Members that arrive together go in one `batch`.
+Members that arrive together go in one
+`setMany`. Writes of more than one kind, or to
+more than one cell, go in one `batch`.
 The data and performance skills link here.
+
+Each `set` copies the cell's list, and `batch`
+holds back only the telling. So 1,000 sets in a
+`batch` make 1,000 copies; `setMany(rows)` makes
+one (ADR 0211).
 
 Each `set` on a keyed cell builds every reader
 of its part again. A socket frame of 10 rows
@@ -40,7 +47,7 @@ const page = operation({
   run: ({ lines }, { input }) => {
     batch(() => {
       for (const key of input.gone) lines.delete(key);
-      for (const row of input.rows) lines.set(row);
+      lines.setMany(input.rows);
     });
   },
 });
@@ -48,8 +55,7 @@ const page = operation({
 
 Use it for members that arrive together:
 
-- a page of rows;
-- a replace: deletes, then sets;
+- a replace: deletes, then a `setMany`;
 - the events of one frame, across cells.
 
 What it promises:
@@ -59,8 +65,6 @@ What it promises:
 - A watcher hears each cell once: the value from
   before the batch, and the last one. A cell
   that ends where it began tells no one.
-- `set` stays the one way to change a member:
-  there is no `setMany`.
 - Only the writes before the work returns wait.
   A write after an `await` in it is told at once.
 - Give it a sync function. The promise of an

@@ -118,7 +118,7 @@ const press = operation({
 - `set(member)` adds or replaces one member. It
   is the one way to change a member: read it,
   then `set({ ...member, hue: 1 })`.
-- Rows that arrive together: [batch](references/batch.md).
+- Many rows: [`setMany`, not a loop](references/batch.md).
 - `of(key)` reads one member.
 - `where(part)` reads the members whose key
   holds those fields.

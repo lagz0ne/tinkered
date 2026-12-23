@@ -939,7 +939,8 @@ op (ADR 0167). Write it in `tinker.json`:
 
 - `writes`: a cell pattern. A pattern names a
   cell, never a method: `issues.list` holds
-  `issues.list.set` and `issues.list.delete`.
+  `issues.list.set`, `issues.list.setMany` and
+  `issues.list.delete`.
 - `uses`: a resource pattern, in place of
   `writes`. It matches the whole label. A server
   op that keeps its rows in a database writes

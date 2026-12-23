@@ -66,7 +66,8 @@ import { tableAt } from "./tables";
 import type { Tables } from "./tables";
 import { fieldOf, oneOf, unseenValue, wordsIn } from "./words";
 import type { Value } from "./words";
-import { valueAt, writtenIn } from "./written";
+import { defaultsOf, valueAt, writtenIn } from "./written";
+import type { Written } from "./written";
 
 /**
  * One write of a column: the words it writes, and the checks that hold there. A `text` is an
@@ -450,24 +451,36 @@ class Walk {
 
   private puts(write: Write, chain: Chain) {
     const [row] = chain.get("values") ?? [];
-    this.writes({ ...write, verb: "put" }, row);
+    const given = this.written(row);
+    const left = row ? this.leftOut(write.at, given) : [];
+    this.writes({ ...write, verb: "put" }, [...given, ...left]);
 
     const [upsert] = chain.get("onConflictDoUpdate") ?? [];
     const set = upsert && valueAt(upsert, "set");
-    this.writes({ ...write, verb: "set" }, set);
+    this.writes({ ...write, verb: "set" }, this.written(set));
+  }
+
+  /** The columns an insert does not give, and that its table has a word for. */
+  private leftOut(insert: Node, given: Written[]) {
+    const [table] = isCallExpression(insert) ? insert.arguments : [];
+    const own = table ? defaultsOf(this.checker, table) : [];
+    return own.filter(({ column }) => !given.some((each) => each.column === column));
+  }
+
+  private written(row: Expression | undefined) {
+    return row ? writtenIn(this.checker, this.names, row) : [];
   }
 
   private sets(write: Write, chain: Chain) {
     const [where] = chain.get("where") ?? [];
     const [row] = chain.get("set") ?? [];
     const guards = where ? this.guards(where, write.table) : [];
-    this.writes({ ...write, verb: "set", checks: [...guards, ...write.checks] }, row);
+    const checks = [...guards, ...write.checks];
+    this.writes({ ...write, verb: "set", checks }, this.written(row));
   }
 
-  private writes(change: Write & Pick<Change, "verb">, row: Expression | undefined) {
-    for (const each of row ? writtenIn(this.checker, this.names, row) : []) {
-      this.changes.push({ ...change, ...each, through: [] });
-    }
+  private writes(change: Write & Pick<Change, "verb">, columns: Written[]) {
+    for (const each of columns) this.changes.push({ ...change, ...each, through: [] });
   }
 
   /** What the `where` of a write asks of the columns of its table. */

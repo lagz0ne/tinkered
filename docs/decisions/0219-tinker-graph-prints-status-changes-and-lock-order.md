@@ -89,7 +89,9 @@ Measured with a scratch reader:
      the graph sees no lock before it.
    - `by{…}`, with `any`: the graph sees no
      check of this column.
-     An insert has `new` as its `from`.
+     An insert has `new` as its `from`. One that
+     leaves the column out writes the word of the
+     table's own `.default("draft")`.
 
    A check is an `if`, a `switch`, a `?:`, or a
    call that raises. It may be in an operation
@@ -164,6 +166,9 @@ Measured with a scratch reader:
 - A property that a package declares is no
   column of a row: the `status` of what `settle`
   gives.
+- A check of a word that the app never writes in
+  the column is not seen, but for one in the
+  `where`.
 - `null` is no word: a row with no status shows
   in no line.
 - `locked` says that the lock comes before the
@@ -180,7 +185,7 @@ Measured with a scratch reader:
 
 Measured on 2026-12-23, on each app's main:
 
-- **acountee**: 20 state lines, 13 lock lines,
+- **acountee**: 21 state lines, 13 lock lines,
   0.15 s of 5.5 s. The two orders of `teams` and
   `users` stand beside each other.
 - **acountee `476fb18`**, before its state
@@ -206,7 +211,7 @@ Measured on 2026-12-23, on each app's main:
   missed guard and 2 changes with no line. All
   are fixed, and the traps are tests now
   (`packages/cli/tests/state-line.test.ts`).
-- **Code forms**: 86 small operations, one per
+- **Code forms**: 110 small operations, one per
   way to write a check, a write or a lock
   (`packages/cli/tests/state-forms.test.ts`).
   They found one more missed guard: a row out of
