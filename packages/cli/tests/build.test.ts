@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -24,6 +25,9 @@ import { main } from "@/index";
 // make. The apps are small: one page, one server, one table.
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+
+/** The packages beside this one: Stryker runs these tests in a copy that has none beside it. */
+const packages = dirname(realpathSync(at("node_modules/@tinkered/core")));
 
 const folders: string[] = [];
 const children: ChildProcess[] = [];
@@ -52,7 +56,7 @@ const files = {
   }),
   "vite.config.ts": [
     `import { defineConfig } from "vite-plus";`,
-    `import { tinker } from ${JSON.stringify(at("dist/vite.mjs"))};`,
+    `import { tinker } from ${JSON.stringify(at("src/vite.ts"))};`,
     `export default defineConfig({ plugins: [tinker()], logLevel: "silent" });`,
   ].join("\n"),
   "cmds/index.html": `<title>Mail</title><script type="module" src="./page.ts"></script>\n`,
@@ -138,18 +142,17 @@ function appOf(more: Record<string, string> = {}) {
   mkdirSync(join(app, "node_modules/@tinkered"), { recursive: true });
   mkdirSync(join(app, "node_modules/@types"), { recursive: true });
   const linked = {
-    "@tinkered/core": "../core",
-    "@tinkered/bun": "../bun",
-    "@types/bun": "node_modules/@types/bun",
-    zod: "node_modules/zod",
-    "vite-plus": "node_modules/vite-plus",
-    typescript: "node_modules/typescript",
-    "typescript-api": "node_modules/typescript-api",
-    "@tinkered/cli": ".",
-    ".bin": "node_modules/.bin",
+    "@tinkered/core": join(packages, "core"),
+    "@tinkered/bun": join(packages, "bun"),
+    "@types/bun": at("node_modules/@types/bun"),
+    zod: at("node_modules/zod"),
+    "vite-plus": at("node_modules/vite-plus"),
+    typescript: at("node_modules/typescript"),
+    "typescript-api": at("node_modules/typescript-api"),
+    ".bin": at("node_modules/.bin"),
   };
   for (const [name, path] of Object.entries(linked)) {
-    symlinkSync(at(path), join(app, "node_modules", name));
+    symlinkSync(path, join(app, "node_modules", name));
   }
   return app;
 }
@@ -262,7 +265,7 @@ const tested = (...body: string[]) => ({
   "vite.config.ts": [
     `import { defineConfig } from "vite-plus";`,
     ``,
-    `import { gates } from ${JSON.stringify(at("dist/config.mjs"))};`,
+    `import { gates } from ${JSON.stringify(at("src/config.ts"))};`,
     ``,
     `export default defineConfig({`,
     `  lint: {`,
@@ -277,6 +280,12 @@ const tested = (...body: string[]) => ({
     build: { server: ["cmds/host.ts"] },
     tests: "bun test ./tests",
   }),
+  "node_modules/@tinkered/cli/package.json": JSON.stringify({
+    name: "@tinkered/cli",
+    type: "module",
+    exports: { "./test": "./test.ts" },
+  }),
+  "node_modules/@tinkered/cli/test.ts": `export * from ${JSON.stringify(at("src/test.ts"))};\n`,
   "tests/mail.test.ts": [
     `import { exits } from "@tinkered/cli/test";`,
     `import { createScope } from "@tinkered/core";`,
@@ -340,7 +349,7 @@ test(
     });
     const [page, server] = [await freePort(), await freePort()];
     const env = { ...process.env, DEV_PORT: String(page), API_PORT: String(server), VITEST: "" };
-    const dev = spawn(process.execPath, [at("dist/cli.mjs"), "dev", app], { env, stdio: "ignore" });
+    const dev = spawn("bun", [at("src/cli.ts"), "dev", app], { env, stdio: "ignore" });
     children.push(dev);
 
     const list = async () => {
