@@ -1,4 +1,12 @@
-import { capsule, createScope, execution, operation, rpc, transport } from "@tinkered/core";
+import {
+  capsule,
+  createScope,
+  execution,
+  operation,
+  resource,
+  rpc,
+  transport,
+} from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { shortcuts } from "@tinkered/core/linked";
 import { afterEach, expect, test } from "vitest";
@@ -369,4 +377,83 @@ test("a close waits for the linked call in flight, which still answers", async (
   const seen = await Promise.all(ways.map(answerOf));
   expect(seen[0]!.reply.text).toBe('{"ok":true,"value":{"text":"Ada"}}');
   expect(seen[1]).toEqual(seen[0]!);
+});
+
+test("a transaction commits before the reply, rolls back after a throw, and a commit may fail", async () => {
+  const ends = async (way: Way) => {
+    const seen: string[] = [];
+    let isFull = false;
+    const work = resource({
+      label: "work",
+      target: "session",
+      factory: (_, { defer }) => {
+        defer((end) => {
+          seen.push(end.status);
+          if (isFull) throw new Error("disk is full");
+        });
+        return { put: () => void seen.push("put") };
+      },
+    });
+    const saves = operation({
+      label: "greet.saves",
+      input: api.greet.input,
+      depends: { work },
+      run: async ({ work }, { input }) => {
+        work.put();
+        if (input.name === "bad") throw new Error("no");
+        return { text: input.name };
+      },
+    });
+    const web = httpServer.server({ path: "/rpc", services: [api as never] });
+    const socket = wsServer.server({ server: web });
+    const scope = await createScope({
+      capsules: [
+        shortcuts(linkedAs(way)),
+        serve({ port: 0, websocket: socket, handlers: [web] }),
+        api({ implement: { ...implement, greet: saves } }),
+        web,
+        socket,
+      ],
+    }).ready;
+    closers.push(() => scope.close());
+
+    const { host } = scope.resolve(serve.url).get()!;
+    for (const name of ["good", "bad", "late"]) {
+      const asked = { a: "greet", t: JSON.stringify({ name }) };
+      isFull = name === "late";
+      seen.push((await post(host, asked)).text);
+      seen.push(String(Object((await sendAll(host, [asked]))[0]).t));
+    }
+    return seen;
+  };
+
+  const full = await ends("full");
+  const twice = (...one: string[]) => [...one, ...one];
+  const failed = '{"ok":false,"kind":"failed","payload":{}}';
+  expect(full).toEqual([
+    ...twice("put", "success", '{"ok":true,"value":{"text":"good"}}'),
+    ...twice("put", "failed", failed),
+    ...twice("put", "success", failed),
+  ]);
+  expect(await ends("linked")).toEqual(full);
+});
+
+test("a linked call after the scope closed answers 503, as the full path does", async () => {
+  const statusOf = async (way: Way) => {
+    const web = httpServer.server({ path: "/rpc", services: [api as never] });
+    const scope = await createScope({
+      capsules: [shortcuts(linkedAs(way)), api({ implement }), web],
+    }).ready;
+    const door = scope.resolve(web);
+    await scope.close();
+
+    const asked = new Request("http://a.example/rpc/greet", {
+      method: "POST",
+      body: ada,
+      headers: { "x-meta": "{}" },
+    });
+    return (await door.fetch(asked, scope, null as never))?.status;
+  };
+
+  expect(await Promise.all(ways.map(statusOf))).toEqual([503, 503]);
 });

@@ -106,6 +106,13 @@ app commits, and the servers' `linked` option).
     made from a folder, stay in the app's own
     script before `tinker build`.
 
+### A joined call ends its session as the full path does
+
+- The run is the body of `scope.session`.
+- A transaction commits before the reply.
+- It rolls back when the run throws.
+- A commit that fails makes the reply `failed`.
+
 ## What it gives
 
 A copy of omarchy-mail with test mail, built two

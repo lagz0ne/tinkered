@@ -1,5 +1,5 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
-import type { Capsule, Data, Scope, Tag } from "@tinkered/core";
+import type { Capsule, Data, Scope } from "@tinkered/core";
 import { linkedRoutes } from "@tinkered/core/linked";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 
@@ -116,11 +116,7 @@ type Socket = {
   one: (ws: ServerWebSocket<Socket>, m: Msg) => Promise<unknown>;
   run: (ws: ServerWebSocket<Socket>, m: Msg) => Promise<unknown>;
   direct: (ws: ServerWebSocket<Socket>, m: Msg, one: Direct) => Promise<unknown>;
-  sessionOf: (
-    meta: TextIn["meta"],
-    stop: AbortSignal,
-    more?: Tag.Binding<unknown>[],
-  ) => Promise<Scope.Handle | null>;
+  sessionOf: (meta: TextIn["meta"], stop: AbortSignal) => Promise<Scope.Handle | null>;
   watch: (
     ws: ServerWebSocket<Socket>,
     m: Msg,
@@ -419,24 +415,21 @@ export function createWs() {
               const asked = one.read(String(m.t), execution);
               if ("reply" in asked) return own.emit(ws, { i: m.i, t: asked.reply });
 
-              const session = await own.sessionOf(meta, own.gone.signal, idOf(execution));
-              if (!session) return own.emit(ws, { i: m.i, e: 503 });
-              return own.emit(ws, {
-                i: m.i,
-                t: await runDirect(one, session, asked.input, execution),
-              });
+              const options = {
+                trace: traceparentOf(meta.traceparent),
+                tags: [request(req), requestStop(own.gone.signal), ...idOf(execution)],
+              };
+              const reply = await runDirect(one, scope, options, asked.input, execution);
+              return own.emit(ws, reply === null ? { i: m.i, e: 503 } : { i: m.i, t: reply });
             },
             /**
              * A session of the socket's request, or none once the scope closes. Its caller goes on
              * a turn later, so a stop in the same frame as its watch is read first.
              */
-            async sessionOf(meta, stop, more = []) {
+            async sessionOf(meta, stop) {
               try {
                 const trace = traceparentOf(meta.traceparent);
-                return scope.createSession({
-                  trace,
-                  tags: [request(req), requestStop(stop), ...more],
-                });
+                return scope.createSession({ trace, tags: [request(req), requestStop(stop)] });
               } catch {
                 return null;
               }

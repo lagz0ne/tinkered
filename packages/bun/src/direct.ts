@@ -1,4 +1,4 @@
-import { execution, parse } from "@tinkered/core";
+import { execution, isError, parse } from "@tinkered/core";
 import type { Observe, Operation, Scope, Tag, transport } from "@tinkered/core";
 import { isReadOnly } from "@tinkered/core/linked";
 
@@ -102,20 +102,26 @@ export const idOf = (id: string | undefined): Tag.Binding<unknown>[] =>
   id && /^[\w-]{1,64}$/.test(id) ? [execution(id)] : [];
 
 /**
- * The run of a direct address in its session, then the session's close: the reply's text, where
- * a throw is a `failed` reply. The session holds the caller's id, so the run needs none of its own.
+ * The run of a direct address, in a session of its own: the reply's text, where a throw is a
+ * `failed` reply, or none when the scope is closed. The session ends as the run ends: a transaction
+ * commits before the reply and rolls back after a throw, as in the full path. It holds the
+ * caller's id, so the run needs none of its own.
  */
 export async function runDirect(
   one: Direct,
-  session: Scope.Handle,
+  scope: Scope.Handle,
+  options: Scope.Options,
   input: unknown,
   id: string | undefined,
 ) {
+  let isOpen = false;
   try {
-    return one.answered(await session.run(one.op, { input }));
+    const out = await scope.session(options, (session) => {
+      isOpen = true;
+      return session.run(one.op, { input });
+    });
+    return one.answered(out);
   } catch (error) {
-    return one.failed(error, id);
-  } finally {
-    await session.close();
+    return !isOpen && isError(error, "Disposed") ? null : one.failed(error, id);
   }
 }

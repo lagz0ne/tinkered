@@ -112,17 +112,26 @@ export const overHttp = (own: Own) => {
     });
   };
 
-  /** The request's session, or none once the scope closes. */
-  const sessionOf = (
-    scope: Scope.Handle,
+  /** What the request's session holds: its trace, the request, and what stops its work. */
+  const optionsOf = (
     req: Request,
     meta: TextIn["meta"],
     stop: AbortSignal,
     more: readonly Tag.Binding<unknown>[] = [],
+  ): Scope.Options => ({
+    trace: traceparentOf(meta.traceparent),
+    tags: [request(req), requestStop(stop), ...more],
+  });
+
+  /** The request's session, or none once the scope closes. */
+  const sessionOf = (
+    scope: Scope.Handle,
+    req: Request,
+    meta: Record<string, string>,
+    stop: AbortSignal,
   ) => {
     try {
-      const trace = traceparentOf(meta.traceparent);
-      return scope.createSession({ trace, tags: [request(req), requestStop(stop), ...more] });
+      return scope.createSession(optionsOf(req, meta, stop));
     } catch {
       return null;
     }
@@ -142,12 +151,11 @@ export const overHttp = (own: Own) => {
 
     const asked = one.read(await req.text(), execution);
     if ("reply" in asked) return new Response(asked.reply, { headers: answered });
-    const session = sessionOf(scope, req, meta, req.signal, idOf(execution));
-    if (!session) return new Response(null, { status: 503 });
-
-    return new Response(await runDirect(one, session, asked.input, execution), {
-      headers: answered,
-    });
+    const options = optionsOf(req, meta, req.signal, idOf(execution));
+    const reply = await runDirect(one, scope, options, asked.input, execution);
+    return reply === null
+      ? new Response(null, { status: 503 })
+      : new Response(reply, { headers: answered });
   };
 
   /** Three runs: the transport's, the service's with its hooks, and the operation's. */
