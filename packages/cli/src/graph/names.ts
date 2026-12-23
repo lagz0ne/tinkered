@@ -319,6 +319,7 @@ export class Names {
   /** The one word a name or a member has by its type: `Status.Open`, or `next` in a `case "b"`. */
   private typed(node: Expression): Words.Value {
     if (!isIdentifier(node) && !isPropertyAccessExpression(node)) return unseenValue;
+    if (!this.checker.getTypeAtLocation(node).isStringLiteralType()) return unseenValue;
     const type = this.typeOf(node);
     return type?.isStringLiteralType() ? { kind: "word", word: type.value } : unseenValue;
   }

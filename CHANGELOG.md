@@ -24,7 +24,9 @@ They move to one version together.
   runs{issue.move.do} onStart{…} onSuccess{…}
   onError{…} onFinish{…} retry{…}`.
   Run `tinker check --write` once, read the
-  diff, and commit it.
+  diff, and commit it. The new lines make the
+  graph about twice as slow to read: 3.9 to
+  7.2 s in an app of 383 operations.
 - `tinker.graph` names five uses that were `?`
   or had no mark: a member of a bare `rpc` const
   and a board's `invalidate` by their place

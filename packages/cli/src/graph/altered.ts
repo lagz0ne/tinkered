@@ -66,6 +66,12 @@ const listing = new Set(
 /** A name that a value may come from. `isDeep`: the value may also be a part of what it holds. */
 type Origin = { name: TsSymbol; isDeep: boolean };
 
+/**
+ * The changes of what a name holds, or of any part of it: one bit for each. `taken` are those that
+ * the names its value comes from have too.
+ */
+type Held = Origin & { lost: bigint; taken: bigint };
+
 type Call = CallExpression | NewExpression;
 
 /** Code that puts a value in a name. `isPart`: the name holds a list or an object that gets it. */
@@ -87,9 +93,8 @@ export class Altered {
   private lost = new Set<TsSymbol>();
   private later = new Map<TsSymbol, Expression[]>();
   private losses: Omit<Remains.Loss, "isDeep">[] = [];
-  /** The losses of what a name holds, and of any part of it: one bit for each. */
-  private lostOwn = new Map<TsSymbol, bigint>();
-  private lostDeep = new Map<TsSymbol, bigint>();
+  private own = once((name: TsSymbol): Held => ({ name, isDeep: false, lost: 0n, taken: 0n }));
+  private deep = once((name: TsSymbol): Held => ({ name, isDeep: true, lost: 0n, taken: 0n }));
   private given = new Map<TsSymbol, Given[]>();
   private fields = new Map<string, TsSymbol>();
   /** Each place of a name in the code, by its text. */
@@ -100,6 +105,8 @@ export class Altered {
   private untold: Call[] = [];
   /** The changes that such a function may make of what it is given. */
   private byUntold = 0n;
+  /** Many changes reach one name, and where its value comes from is the same for each. */
+  private from = once(({ name, isDeep }: Held) => this.originsOf(name, isDeep));
 
   constructor(
     checker: Typed.Checker,
@@ -126,7 +133,7 @@ export class Altered {
 
   /** The changes that may be of what a name holds. */
   lossesOf = once((name: TsSymbol): Remains.Loss[] => {
-    const [own, deep] = [this.lostOwn.get(name) ?? 0n, this.lostDeep.get(name) ?? 0n];
+    const [own, deep] = [this.own(name).lost, this.deep(name).lost];
     if (!own && !deep) return [];
     return this.losses.flatMap((loss, index) => {
       const isDeep = ((deep >> BigInt(index)) & 1n) === 1n;
@@ -200,14 +207,12 @@ export class Altered {
    * what it is given counts for each call of a function the graph cannot tell.
    */
   private follow(changes: readonly Change[]) {
-    this.spread(
-      changes.flatMap(({ target, fields }) => {
-        const type = fields.length ? this.checker.getTypeAtLocation(target) : undefined;
-        const lost = type ? fields.map((field) => this.bitOf(field, type)) : [];
-        const bits = lost.reduce((one, other) => one | other, 0n);
-        return this.originsIn(target, false).map((origin) => ({ ...origin, bits }));
-      }),
-    );
+    const found = changes.flatMap(({ target, fields }) => {
+      const type = fields.length ? this.checker.getTypeAtLocation(target) : undefined;
+      const bits = type ? fields.map((field) => this.bitOf(field, type)) : [];
+      return bits.flatMap((each) => this.reached(this.originsIn(target, false), each));
+    });
+    this.spread(found);
 
     const sent = this.untold.flatMap(({ arguments: args = [] }) =>
       args.flatMap((each) => this.originsIn(each, true)),
@@ -215,20 +220,29 @@ export class Altered {
     for (let done = 0n; this.byUntold & ~done;) {
       const bits = this.byUntold & ~done;
       done |= bits;
-      this.spread(sent.map((origin) => ({ ...origin, bits })));
+      this.spread(this.reached(sent, bits));
     }
   }
 
-  private spread(all: Array<Origin & { bits: bigint }>) {
-    for (const { name, isDeep, bits } of all) {
-      const known = isDeep ? this.lostDeep : this.lostOwn;
-      const before = known.get(name) ?? 0n;
-      const added = bits & ~before;
+  /** Those of the names that these changes are new to. */
+  private reached(origins: readonly Origin[], bits: bigint) {
+    return origins.flatMap(({ name, isDeep }) => {
+      const held = isDeep ? this.deep(name) : this.own(name);
+      if (!(bits & ~held.lost)) return [];
+      held.lost |= bits;
+      return held;
+    });
+  }
+
+  /** Takes the changes of each name to the names its value comes from, until none is new. */
+  private spread(all: Held[]) {
+    for (const held of all) {
+      const added = held.lost & ~held.taken;
       if (!added) continue;
 
-      known.set(name, before | added);
-      if (this.isGivenByUntold(name)) this.byUntold |= added;
-      for (const origin of this.originsOf(name, isDeep)) all.push({ ...origin, bits: added });
+      held.taken = held.lost;
+      if (this.isGivenByUntold(held.name)) this.byUntold |= added;
+      all.push(...this.reached(this.from(held), added));
     }
   }
 

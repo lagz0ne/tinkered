@@ -30,6 +30,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
   Verify: six runs of each file at the same time, two rounds, all green.
 
+- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow: acountee 3.9 to 7.2 s, omarchy-mail 4.2 to 7.9 s, Hedl 8.7 to 17 s (cloud container, middle of three). In Hedl the state and lock lines take 5.5 s, `tables{}` 2.1 s and `needs{}` 0.9 s.
+  Owner: none yet.
+  Next: half of the time is the wait for TypeScript, 39,000 type questions in Hedl, one at a time. Asking the types of a `run` in one batch saved 1 s in a test. Find first which questions a cheap look at the code can answer: `isTaken` and `databaseAt` in `src/graph/` ask 1.8 s of them.
+  Verify: the same `tinker.graph` for the three apps, and the time against format 4, turn by turn.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.

@@ -308,18 +308,25 @@ Past the third a lock order can be missing.
 Measured on 2026-12-23, on each app's main:
 
 - **acountee**: 21 state lines, 13 lock lines,
-  0.5 s of 6.3 s. The two orders of `teams` and
+  1.7 s of 7.2 s. The two orders of `teams` and
   `users` stand beside each other.
 - **acountee `476fb18`**, before its state
   review: 8 of the 9 lines that update
   `pr.status` or `invoices.status` say `any`.
   Today 3 of 15 say it.
 - **Hedl**: 33 state lines, no lock line (one
-  writer), 1.6 s of 13 s. `task.status` prints
+  writer), 5.5 s of 17 s. `task.status` prints
   as a full chart: 11 moves, each with a guard,
   and 6 ways to insert (an import can insert any
   status).
-- **omarchy-mail**: no line of either kind.
+- **omarchy-mail**: no line of either kind, for
+  2.4 s of 7.9 s.
+- **The whole of format 5** makes `tinker graph`
+  about twice as slow as format 4, middle of
+  three rounds, in the cloud container: acountee
+  3.9 to 7.2 s, omarchy-mail 4.2 to 7.9 s, Hedl
+  8.7 to 17 s. Half of it is the wait for answers
+  of TypeScript, one question at a time.
 - **A lost guard** (`inArray(pr.status,
   input.from)` out of `approvals.transition`):
   four `where` lines become four `any` lines.
