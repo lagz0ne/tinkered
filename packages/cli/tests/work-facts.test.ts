@@ -41,6 +41,7 @@ const shipped = {
     `  execute(text: object): Promise<object[]>;`,
     `  query: { task: Query };`,
     `}`,
+    `export declare class OrmDatabase extends Orm {}`,
   ].join("\n"),
   "node_modules/mail-parse/package.json": `{ "name": "mail-parse", "types": "index.d.ts" }`,
   "node_modules/mail-parse/index.d.ts": `export declare function parse(raw: string): string;`,
@@ -49,8 +50,8 @@ const shipped = {
 const units = [
   `/// <reference types="bun-types" />`,
   `import { Database } from "bun:sqlite";`,
-  `import { Orm, sqliteTable } from "drizzle-orm";`,
-  `import { capsule } from "@tinkered/core";`,
+  `import { Orm, OrmDatabase, sqliteTable } from "drizzle-orm";`,
+  `import { capsule, resource } from "@tinkered/core";`,
   ``,
   `export const db = capsule({`,
   `  label: "db",`,
@@ -71,6 +72,9 @@ const units = [
   `  },`,
   `});`,
   `export const task = sqliteTable("task", {});`,
+  `type Turn = { db(): Promise<OrmDatabase>; next(): number };`,
+  `declare const made: Turn;`,
+  `export const turn = resource({ label: "turn", factory: () => made });`,
 ].join("\n");
 
 const needing = [
@@ -109,7 +113,7 @@ const storing = [
   `import { z } from "zod";`,
   ``,
   `import { sql } from "drizzle-orm";`,
-  `import { db, orm, task } from "./units";`,
+  `import { db, orm, task, turn } from "./units";`,
   ``,
   `const unread = "m.unread = 1";`,
   ``,
@@ -155,6 +159,16 @@ const storing = [
   `  input: z.string(),`,
   `  depends: { orm },`,
   `  run: ({ orm }, { input }) => orm.execute(sql\`update \${task} set status = \${input}\`),`,
+  `});`,
+  `export const lent = operation({`,
+  `  label: "orm.lent",`,
+  `  depends: { turn },`,
+  `  run: async ({ turn }) => (await turn.db()).select().from(task),`,
+  `});`,
+  `export const taken = operation({`,
+  `  label: "orm.taken",`,
+  `  depends: { turn },`,
+  `  run: ({ turn }) => turn.next(),`,
   `});`,
   `export const many = operation({`,
   `  label: "orm.many",`,
@@ -324,6 +338,12 @@ test("a select with a part the code does not have may read any table; it writes 
 test("drizzle's sql text names the table its const is made with, and a relational query is ?", () => {
   expect(partOf("orm.raw", "tables")).toBe("tables{set:task.status}");
   expect(partOf("orm.many", "tables")).toBe("tables{read:?}");
+});
+
+test("a method that hands on the database is no need; any other method of a dep is", () => {
+  expect(partOf("orm.lent", "needs")).toBe("needs{await,drizzle-orm}");
+  expect(partOf("orm.lent", "tables")).toBe("tables{read:task}");
+  expect(partOf("orm.taken", "needs")).toBe("needs{given}");
 });
 
 test("a drizzle call names the table its const is made with", () => {

@@ -231,6 +231,15 @@ of five rounds, spans on:
 
 All compared answers were the same, and the
 app's 120 server tests pass with the file on.
+The same small HTTP call, against Hyper on the
+same machine, telemetry off:
+
+- a greeting: 1.1 to 1.2 times Hyper's CPU;
+- 20 rows from SQLite, asked again with the same
+  input: about half of Hyper's CPU, since the
+  answer and its text are kept;
+- the same with a new input each time: 1.2 times.
+
 Hedl gains nothing yet: each of its 34 addresses
 has an `onError` hook, and its database is a
 resource of the session, not a capsule.

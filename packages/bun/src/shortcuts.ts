@@ -161,9 +161,17 @@ const refuse = () => {
 const locked = { value: refuse };
 const locks = { add: locked, set: locked, delete: locked, clear: locked };
 
+/** The answers made read-only here, to their leaves. One an app froze may be open inside. */
+const readOnly = new WeakSet<object>();
+
+/** Whether a value is a kept answer: it stays as it is, so its text may be kept too. */
+export const isReadOnly = (value: unknown): value is object =>
+  typeof value === "object" && value !== null && readOnly.has(value);
+
 /** The parts of a value that can be read-only: of a group, a list, an object; none for others. */
 const partsOf = (value: object): unknown[] | undefined => {
   if (value instanceof Map || value instanceof Set) {
+    if (Object.isFrozen(value)) return undefined;
     Object.defineProperties(value, locks);
     return [...value].flat();
   }
@@ -177,9 +185,14 @@ const partsOf = (value: object): unknown[] | undefined => {
  */
 const isFrozen = (value: unknown): boolean => {
   if (typeof value !== "object" || value === null) return typeof value !== "function";
-  if (isBytes(value) || Object.isFrozen(value)) return true;
+  if (isBytes(value) || readOnly.has(value)) return true;
+
+  // Before its parts: a part may hold the value itself.
+  readOnly.add(value);
   const isDeep = partsOf(value)?.every(isFrozen) === true;
-  return isDeep && Object.isFrozen(Object.freeze(value));
+  if (isDeep) Object.freeze(value);
+  else readOnly.delete(value);
+  return isDeep;
 };
 
 /** A kept answer, as its operation gives it: a value, or a promise. */

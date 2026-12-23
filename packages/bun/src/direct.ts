@@ -2,6 +2,7 @@ import { execution, parse, tag } from "@tinkered/core";
 import type { Observe, Operation, Scope, Tag, transport } from "@tinkered/core";
 
 import type { coding } from "./codec";
+import { isReadOnly } from "./shortcuts";
 
 type Service = transport.Service;
 type Reply = transport.Reply;
@@ -52,6 +53,10 @@ function stepsOf(
   { decode, answerText }: Code,
   log: Observe.Logger,
 ): Pick<Direct, "read" | "answered" | "failed"> {
+  /** The text of a kept answer: the value never changes, so neither does its text. */
+  const texts = new WeakMap<object, string>();
+  const textOf = (out: unknown) =>
+    answerText(address, { ok: true, value: parse(contract.output, out) });
   return {
     read(text, id) {
       const value = decode(address, text);
@@ -63,7 +68,15 @@ function stepsOf(
         return { reply: answerText(address, invalid) };
       }
     },
-    answered: (out) => answerText(address, { ok: true, value: parse(contract.output, out) }),
+    answered(out) {
+      if (!isReadOnly(out)) return textOf(out);
+      const kept = texts.get(out);
+      if (kept !== undefined) return kept;
+
+      const text = textOf(out);
+      texts.set(out, text);
+      return text;
+    },
     failed(error, id) {
       log.error(`${label} call failed`, {
         address,

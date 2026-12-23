@@ -108,8 +108,18 @@ const byName = operation({
   },
 });
 
+/** Answers with an object its own code froze, that holds an open list, and holds itself. */
+const shallow = operation({
+  label: "store.shallow",
+  run: () => {
+    const open: { list: number[]; self?: unknown } = { list: [1] };
+    open.self = open;
+    return Object.freeze(open);
+  },
+});
+
 const linked: Linked = {
-  reads: [[list, "mails"], [slow, "mails"], [parse], [fails], [page], [byName]],
+  reads: [[list, "mails"], [slow, "mails"], [parse], [fails], [page], [byName], [shallow]],
   writes: [
     [add, "mails"],
     [note, "notes"],
@@ -286,6 +296,13 @@ test("a kept map is read-only, with the lists it holds", async () => {
   expect(await scope.run(byName, { input: 1 })).toBe(got);
   expect(() => got.set("b", [2])).toThrow("read-only");
   expect(() => got.get("a")!.push(2)).toThrow(TypeError);
+});
+
+test("an answer its own code froze is read-only to its leaves too, also when it holds itself", async () => {
+  const scope = await boot();
+  const first = scope.run(shallow);
+  expect(scope.run(shallow)).toBe(first);
+  expect(() => first.list.push(2)).toThrow(TypeError);
 });
 
 test("an input that text cannot tell apart is never a key", async () => {

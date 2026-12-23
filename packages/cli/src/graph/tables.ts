@@ -6,6 +6,7 @@ import type {
   TemplateExpression,
 } from "typescript-api/ast";
 import {
+  isAwaitExpression,
   isCallExpression,
   isClassDeclaration,
   isExpressionStatement,
@@ -15,7 +16,7 @@ import {
   isTemplateExpression,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
-import type { NodeHandle } from "typescript-api/sync";
+import type { NodeHandle, Type } from "typescript-api/sync";
 
 import { ownSymbol, valueOf } from "@/core-code";
 import type { Exits } from "@/exits";
@@ -149,14 +150,19 @@ function stepsIn(sql: string, at: Node): Tables.Step[] {
 }
 
 /** The type of a database's own value: Bun's `Database`, or what drizzle makes of one. */
-function isDatabase(checker: Typed.Checker, node: Node) {
-  const symbol = checker.getTypeAtLocation(node).getSymbol();
+function isDatabaseType(type: Type): boolean {
+  if (type.isIntersectionType()) return type.getTypes().some(isDatabaseType);
+  const symbol = type.getSymbol();
   return (symbol?.declarations ?? []).some(({ path }) =>
     /[/\\]bun-types[/\\]sqlite\.d\.ts$/.test(path)
       ? symbol?.name === "Database"
       : packageOf(path) === "drizzle-orm" && /Database$/.test(symbol?.name ?? ""),
   );
 }
+
+/** Whether an expression gives a database, at once or by a promise the code waits for. */
+export const isDatabase = (checker: Typed.Checker, node: Node) =>
+  isDatabaseType(checker.getTypeAtLocation(isAwaitExpression(node.parent) ? node.parent : node));
 
 /** The values a call is given: its arguments, and those in an object it is given. */
 const givenTo = (call: CallExpression) =>

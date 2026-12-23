@@ -33,6 +33,7 @@ import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
 import { functionOf } from "./reader";
+import { isDatabase } from "./tables";
 import { keyText } from "./units";
 
 /** Where code outside the app comes from, by its file: the word a need of it gets. */
@@ -212,7 +213,10 @@ class Needs {
     if (source) return this.outside(source, declared, access.name.text);
 
     const called = isCallExpression(access.parent) && access.parent.expression === access;
-    if (called) this.body(valueIn(declared.resolve()), given);
+    // A method that hands on the database: what is done with it is in `tables{}`.
+    if (called && !isDatabase(this.checker, access.parent)) {
+      this.body(valueIn(declared.resolve()), given);
+    }
   }
 
   /** What the host or a package gives, but for a type that only makes and holds a value. */

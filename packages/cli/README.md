@@ -571,6 +571,10 @@ store.message.flag needs{bun}
   and no tables.
 - No graph rule reads the two parts yet.
 
+A method that hands on the database, such as a
+session's `transaction.db()`, is no need: what is
+done with it is in `tables`.
+
 A tag that a session or one call may bind is a
 need too, `tag:viewer`: two callers may get two
 answers. One that only the scope binds is none.
