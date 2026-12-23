@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router/ssr/server";
 import { serve } from "@tinkered/bun";
 import { createScope, operation, transport } from "@tinkered/core";
+import { ScopeProvider } from "@tinkered/react";
 import { renderToString } from "react-dom/server";
 
 import type { Routes } from "~/components/requests/index.server";
@@ -28,7 +29,7 @@ const drawPage = operation({
       const ready = await scope.ready;
       const answer = createRequestHandler({
         request,
-        createRouter: () => pageRouter(scope, ready),
+        createRouter: () => pageRouter(scope),
       });
       return await answer(({ router, responseHeaders }) => {
         // Each load asks again, so a deploy reaches the next one.
@@ -36,7 +37,12 @@ const drawPage = operation({
         const code = router.state.matches.flatMap((match) => preloads[match.routeId] ?? []);
         const links = code.map((path) => `<link rel="modulepreload" href="${path}">`);
 
-        const html = renderToString(<RouterServer router={router} />);
+        // The started scope: the draw waits for nothing.
+        const html = renderToString(
+          <ScopeProvider scope={ready}>
+            <RouterServer router={router} />
+          </ScopeProvider>,
+        );
         // A function, not a string: a `$&` in the page is text, not a pattern.
         const drawn = shell
           // The router writes the doctype itself.

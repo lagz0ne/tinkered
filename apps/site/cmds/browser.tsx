@@ -1,6 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { RouterClient } from "@tanstack/react-router/ssr/client";
 import { createScope } from "@tinkered/core";
+import { ScopeProvider } from "@tinkered/react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 
 import { abortReasons } from "~/components/errors";
@@ -42,5 +43,16 @@ const box = document.getElementById("app")!;
 if ("$_TSR" in window) {
   // The server's HTML stays on screen; React takes it over once the scope is up.
   const ready = await app.ready;
-  hydrateRoot(box, <RouterClient router={pageRouter(app, ready)} />);
-} else createRoot(box).render(<RouterProvider router={pageRouter(app)} />);
+  hydrateRoot(
+    box,
+    <ScopeProvider scope={ready}>
+      <RouterClient router={pageRouter(app)} />
+    </ScopeProvider>,
+  );
+} else {
+  createRoot(box).render(
+    <ScopeProvider scope={app}>
+      <RouterProvider router={pageRouter(app)} />
+    </ScopeProvider>,
+  );
+}

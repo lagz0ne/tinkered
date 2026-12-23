@@ -1,7 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 import { http } from "@tinkered/bun/client";
 import type { Scope } from "@tinkered/core";
-import { ScopeProvider } from "@tinkered/react";
 
 import { TinkerError, TinkerNotFound } from "~/base/fallbacks";
 
@@ -18,8 +17,8 @@ export const pageCapsules = (rpc: Parameters<typeof http.client>[0]) => [
   guide.api({ remote: http.client }),
 ];
 
-/** `ready` is the started scope: with it, the first draw waits for nothing, as SSR needs. */
-export const pageRouter = (scope: Scope.Starting, ready?: Scope.Handle) =>
+/** Each side puts its own `ScopeProvider` around it: only the root that made a scope hands it on. */
+export const pageRouter = (scope: Scope.Starting) =>
   createRouter({
     routeTree,
     context: { scope },
@@ -33,7 +32,6 @@ export const pageRouter = (scope: Scope.Starting, ready?: Scope.Handle) =>
     // The page shows as soon as it can: the router would keep Pending on screen for 500 ms.
     defaultPendingMinMs: 0,
     defaultNotFoundComponent: TinkerNotFound,
-    Wrap: ({ children }) => <ScopeProvider scope={ready ?? scope}>{children}</ScopeProvider>,
   });
 
 declare module "@tanstack/react-router" {
