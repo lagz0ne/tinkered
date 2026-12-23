@@ -98,48 +98,52 @@ test("under StrictMode, create mode leaks no scope and never exposes a closed on
   await expect.poll(() => creates > 0 && creates === closes).toBe(true);
 });
 
-test("under StrictMode inside Suspense, create mode keeps one root and one session once the data loads", async () => {
-  const made = { roots: 0, sessions: 0 };
-  const closed = { roots: 0, sessions: 0 };
-  const create = () => {
-    const root = createScope();
-    made.roots += 1;
-    root.onClose(() => {
-      closed.roots += 1;
-    });
-    return Object.assign(Object.create(root) as Scope.Handle, {
-      createSession(options?: Scope.Options): Scope.Handle {
-        const session = root.createSession(options);
-        made.sessions += 1;
-        session.onClose(() => {
-          closed.sessions += 1;
-        });
-        return session;
-      },
-    });
-  };
+test(
+  "under StrictMode inside Suspense, create mode keeps one root and one session once the data loads",
+  { tags: "react" },
+  async () => {
+    const made = { roots: 0, sessions: 0 };
+    const closed = { roots: 0, sessions: 0 };
+    const create = () => {
+      const root = createScope();
+      made.roots += 1;
+      root.onClose(() => {
+        closed.roots += 1;
+      });
+      return Object.assign(Object.create(root) as Scope.Handle, {
+        createSession(options?: Scope.Options): Scope.Handle {
+          const session = root.createSession(options);
+          made.sessions += 1;
+          session.onClose(() => {
+            closed.sessions += 1;
+          });
+          return session;
+        },
+      });
+    };
 
-  const screen = await render(
-    <StrictMode>
-      <Suspense fallback={<p>fallback</p>}>
-        <ScopeProvider create={create}>
-          <SessionProvider>
-            <SessionChild />
-          </SessionProvider>
-        </ScopeProvider>
-      </Suspense>
-    </StrictMode>,
-  );
-  await expect.poll(() => loads.length).toBe(1);
-  loads[0]!("ok");
-  await expect.element(screen.getByText("child:ok")).toBeVisible();
-  const shown = { ...made, builds: loads.length };
-  await screen.unmount();
-  for (const load of loads) load("late");
+    const screen = await render(
+      <StrictMode>
+        <Suspense fallback={<p>fallback</p>}>
+          <ScopeProvider create={create}>
+            <SessionProvider>
+              <SessionChild />
+            </SessionProvider>
+          </ScopeProvider>
+        </Suspense>
+      </StrictMode>,
+    );
+    await expect.poll(() => loads.length).toBe(1);
+    loads[0]!("ok");
+    await expect.element(screen.getByText("child:ok")).toBeVisible();
+    const shown = { ...made, builds: loads.length };
+    await screen.unmount();
+    for (const load of loads) load("late");
 
-  expect(shown).toEqual({ roots: 2, sessions: 2, builds: 1 });
-  await expect.poll(() => closed).toEqual(made);
-});
+    expect(shown).toEqual({ roots: 2, sessions: 2, builds: 1 });
+    await expect.poll(() => closed).toEqual(made);
+  },
+);
 
 test("a new scope on the provider mounts its subtree again", async () => {
   const first = createScope();
@@ -198,45 +202,80 @@ test.each([
   await expect.element(screen.getByText(caught)).toBeVisible();
 });
 
-test("an Activity hide closes the created scope, and a show renders only with a fresh one", async () => {
-  const closed = new Set<unknown>();
+test("a created scope stays open while its view waits, and closes when the view goes away", async () => {
+  loads.length = 0;
+  const made: Scope.Handle[] = [];
+  let closes = 0;
   const create = () => {
-    const scope = createScope();
-    scope.onClose(() => {
-      closed.add(scope);
+    const root = createScope();
+    root.onClose(() => {
+      closes += 1;
     });
-    return scope;
+    made.push(root);
+    return root;
   };
-  const stale: unknown[] = [];
 
-  function Probe(): React.ReactElement {
-    const scope = useScope();
-    if (closed.has(scope)) stale.push(scope);
-    return <p>{closed.size === 0 ? "first" : "again"}</p>;
-  }
+  const screen = await render(
+    <Suspense fallback={<p>fallback</p>}>
+      <ScopeProvider create={create}>
+        <SessionProvider>
+          <SessionChild />
+        </SessionProvider>
+      </ScopeProvider>
+    </Suspense>,
+  );
+  await expect.element(screen.getByText("fallback")).toBeVisible();
+  const waiting = { made: made.length, closes, builds: loads.length };
+  await screen.unmount();
+  for (const load of loads) load("late");
 
-  function Toggle(): React.ReactElement {
-    const [shown, setShown] = useState(true);
-    return (
-      <>
-        <button type="button" onClick={() => setShown(!shown)}>
-          toggle
-        </button>
-        <Activity mode={shown ? "visible" : "hidden"}>
-          <ScopeProvider create={create}>
-            <Probe />
-          </ScopeProvider>
-        </Activity>
-      </>
-    );
-  }
-
-  const screen = await render(<Toggle />);
-  await expect.element(screen.getByText("first")).toBeVisible();
-  await screen.getByRole("button", { name: "toggle" }).click();
-  await expect.poll(() => closed.size).toBe(1);
-  await screen.getByRole("button", { name: "toggle" }).click();
-
-  await expect.element(screen.getByText("again")).toBeVisible();
-  expect(stale).toEqual([]);
+  expect(waiting).toEqual({ made: 1, closes: 0, builds: 1 });
+  await expect.poll(() => closes).toBe(1);
 });
+
+test(
+  "an Activity hide closes the created scope, and a show renders only with a fresh one",
+  { tags: "react" },
+  async () => {
+    const closed = new Set<unknown>();
+    const create = () => {
+      const scope = createScope();
+      scope.onClose(() => {
+        closed.add(scope);
+      });
+      return scope;
+    };
+    const stale: unknown[] = [];
+
+    function Probe(): React.ReactElement {
+      const scope = useScope();
+      if (closed.has(scope)) stale.push(scope);
+      return <p>{closed.size === 0 ? "first" : "again"}</p>;
+    }
+
+    function Toggle(): React.ReactElement {
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setShown(!shown)}>
+            toggle
+          </button>
+          <Activity mode={shown ? "visible" : "hidden"}>
+            <ScopeProvider create={create}>
+              <Probe />
+            </ScopeProvider>
+          </Activity>
+        </>
+      );
+    }
+
+    const screen = await render(<Toggle />);
+    await expect.element(screen.getByText("first")).toBeVisible();
+    await screen.getByRole("button", { name: "toggle" }).click();
+    await expect.poll(() => closed.size).toBe(1);
+    await screen.getByRole("button", { name: "toggle" }).click();
+
+    await expect.element(screen.getByText("again")).toBeVisible();
+    expect(stale).toEqual([]);
+  },
+);

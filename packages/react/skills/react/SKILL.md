@@ -95,6 +95,10 @@ createRoot(document.body).render(
   returns. The provider waits for its start.
 - The hooks need no `document`, so a view in a
   native window draws again on a write.
+- The hooks also run on Preact 11 in a page: alias
+  `react` and `react-dom` to `preact/compat`. Then
+  put a `<Suspense>` above each view that waits,
+  and above a provider whose scope still starts.
 - Outside the capsule's file, read through the
   install: `useData(tally.count)`,
   `useRun(tally.add)`.

@@ -18,6 +18,12 @@ function provide(provider: string, view: React.ReactElement): React.ReactElement
   );
 }
 
+/** Returns nothing, so that no caller holds the element: with Preact it holds the mounted tree. */
+async function mountOnce(view: React.ReactElement): Promise<void> {
+  const screen = await render(view);
+  await screen.unmount();
+}
+
 test.each(providers)(
   "%s releases its closed handle after unmount without another render",
   async (provider) => {
@@ -34,7 +40,7 @@ test.each(providers)(
       }, [scope]);
       return null;
     }
-    const screen = await render(
+    await mountOnce(
       <ScopeProvider scope={parent}>
         {provide(
           provider,
@@ -45,8 +51,6 @@ test.each(providers)(
         )}
       </ScopeProvider>,
     );
-
-    await screen.unmount();
     await cdp().send("HeapProfiler.collectGarbage");
 
     try {
@@ -60,6 +64,7 @@ test.each(providers)(
 
 test.each(providers)(
   "%s gives child effects only a fresh handle when Activity shows the same element again",
+  { tags: "react" },
   async (provider) => {
     const parent = createScope();
     const stale: string[] = [];
@@ -102,25 +107,29 @@ test.each(providers)(
   },
 );
 
-test("a live provider releases the first factory and session options after new props", async () => {
-  const inputs: WeakRef<object>[] = [];
-  function tree() {
-    const create = () => createScope();
-    const options = {};
-    inputs.push(new WeakRef(create), new WeakRef(options));
-    return (
-      <ScopeProvider create={create}>
-        <SessionProvider options={options}>{null}</SessionProvider>
-      </ScopeProvider>
-    );
-  }
+test(
+  "a live provider releases the first factory and session options after new props",
+  { tags: "react" },
+  async () => {
+    const inputs: WeakRef<object>[] = [];
+    function tree() {
+      const create = () => createScope();
+      const options = {};
+      inputs.push(new WeakRef(create), new WeakRef(options));
+      return (
+        <ScopeProvider create={create}>
+          <SessionProvider options={options}>{null}</SessionProvider>
+        </ScopeProvider>
+      );
+    }
 
-  const root = createRoot(document.createElement("div"));
-  try {
-    for (let i = 0; i < 4; i++) flushSync(() => root.render(tree()));
-    await cdp().send("HeapProfiler.collectGarbage");
-    expect(inputs.slice(0, 2).map((input) => input.deref())).toEqual([undefined, undefined]);
-  } finally {
-    root.unmount();
-  }
-});
+    const root = createRoot(document.createElement("div"));
+    try {
+      for (let i = 0; i < 4; i++) flushSync(() => root.render(tree()));
+      await cdp().send("HeapProfiler.collectGarbage");
+      expect(inputs.slice(0, 2).map((input) => input.deref())).toEqual([undefined, undefined]);
+    } finally {
+      root.unmount();
+    }
+  },
+);

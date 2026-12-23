@@ -46,6 +46,22 @@ The hooks need no `document`. A view under another
 React renderer, such as a native window, draws
 again when its cell changes.
 
+## Preact
+
+The hooks also run on Preact 11. Set an alias in
+the bundler; the app code does not change:
+
+```ts
+alias: {
+  react: "preact/compat",
+  "react-dom": "preact/compat",
+}
+```
+
+Put a `<Suspense>` above each view that waits.
+Preact shows its fallback during the wait, never
+the old view.
+
 ## Banned
 
 - `useState`, `useReducer`: a cell holds state.

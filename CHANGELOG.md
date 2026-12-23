@@ -86,6 +86,18 @@ Changes:
 - `tables{}` names a table taken out of the
   schema by a pattern (`const { pr } = schema`).
   It was `?`.
+- `@tinkered/react` runs on Preact 11 (ADR 0225).
+  Alias `react` and `react-dom` to
+  `preact/compat` in the bundler; the app code
+  does not change. In our three apps the start
+  code is 56 to 57 KB smaller (gzip). What Preact
+  does in another way is in the
+  [React README](packages/react/README.md#preact).
+- A `SessionProvider`, or a `ScopeProvider` with
+  `create`, keeps its session open on Preact while
+  a view in it waits for data. Before, it closed
+  and opened again without end. With React
+  nothing changes.
 
 ## 0.52.0
 

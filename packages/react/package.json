@@ -51,6 +51,7 @@
     "@vitest/browser": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "playwright": "1.55.0",
+    "preact": "11.3.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-reconciler": "catalog:",

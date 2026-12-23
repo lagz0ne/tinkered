@@ -236,6 +236,26 @@ Set `QueuesHandle` to `TRUE` to see that path.
 The new update carries only a number.
 The browser tests also check nested sessions and Activity.
 
+Preact runs the cleanup also when a `<Suspense>`
+hides a view that waits
+([ADR 0225](../../decisions/0225-tinkered-react-runs-on-preact.md)).
+That view is not gone, so its handle stays open:
+the step `Hide`. Rules:
+
+- **OpenWhileWaiting** — holds.
+  A handle closes only when its view is gone.
+- **ClosesWhenGone** — holds.
+  A view that is gone, and that no replay takes
+  back, closes its handle.
+
+`ClosesHidden = TRUE` is the code before ADR 0225:
+it breaks OpenWhileWaiting in three steps
+(Render, Hide, Flush). On a page that is a loop:
+the handle closes, the view opens a new one, and
+its data loads again.
+The checker saw 5 states, 0 breaks (tla-ts
+0.0.24). The chart is drawn by hand from them.
+
 ```sh
 cd docs/states/session-provider
 statechart ProviderRelease.tla \

@@ -216,36 +216,40 @@ test("a group keeps its last tuple when the scope closes before it subscribes", 
   expect((await closing[0])?.status).toBe("success");
 });
 
-test("a suspended group that never commits releases its keyed parts", async () => {
-  const scope = createScope();
-  const items = scope.controller(tasks);
-  items.set(task("p1", "a"));
-  const gate = deferred<void>();
-  let old!: WeakRef<object>;
-  function Stuck(): null {
-    old = new WeakRef(useData([tasks.where({ project: "p1" }), count]));
-    throw gate.promise;
-  }
-  const screen = await render(
-    <StrictMode>
-      <ScopeProvider scope={scope}>
-        <Suspense fallback="waiting">
-          <Stuck />
-        </Suspense>
-      </ScopeProvider>
-    </StrictMode>,
-  );
+test(
+  "a suspended group that never commits releases its keyed parts",
+  { tags: "react" },
+  async () => {
+    const scope = createScope();
+    const items = scope.controller(tasks);
+    items.set(task("p1", "a"));
+    const gate = deferred<void>();
+    let old!: WeakRef<object>;
+    function Stuck(): null {
+      old = new WeakRef(useData([tasks.where({ project: "p1" }), count]));
+      throw gate.promise;
+    }
+    const screen = await render(
+      <StrictMode>
+        <ScopeProvider scope={scope}>
+          <Suspense fallback="waiting">
+            <Stuck />
+          </Suspense>
+        </ScopeProvider>
+      </StrictMode>,
+    );
 
-  await expect.element(screen.getByText("waiting")).toBeVisible();
-  await screen.unmount();
-  items.set(task("p1", "b"));
-  await cdp().send("HeapProfiler.collectGarbage");
+    await expect.element(screen.getByText("waiting")).toBeVisible();
+    await screen.unmount();
+    items.set(task("p1", "b"));
+    await cdp().send("HeapProfiler.collectGarbage");
 
-  try {
-    expect(old.deref()).toBeUndefined();
-    expect(items.where({ project: "p1" })).not.toBe(items.where({ project: "p1" }));
-  } finally {
-    gate.resolve();
-    await scope.close();
-  }
-});
+    try {
+      expect(old.deref()).toBeUndefined();
+      expect(items.where({ project: "p1" })).not.toBe(items.where({ project: "p1" }));
+    } finally {
+      gate.resolve();
+      await scope.close();
+    }
+  },
+);
