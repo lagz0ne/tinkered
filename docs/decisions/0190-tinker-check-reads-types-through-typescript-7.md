@@ -104,7 +104,10 @@ own code is 0.2 s of the 13.6 s.
    for the symbol of each name in each app
    file, one batch per file. The walk reads
    them from a map. Any other call stays one
-   by one.
+   by one. Since 2026-12-23 three more batches
+   go first: what each import stands for, what
+   each `{ name }` stands for, and the type of
+   each value in the `run` of an operation.
 4. `tinker.graph` stays the same, byte for
    byte, on every app and fixture.
 5. `"types": "tsrs"` names the engine for all

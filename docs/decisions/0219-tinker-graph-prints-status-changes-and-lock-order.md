@@ -308,25 +308,39 @@ Past the third a lock order can be missing.
 Measured on 2026-12-23, on each app's main:
 
 - **acountee**: 21 state lines, 13 lock lines,
-  1.7 s of 7.2 s. The two orders of `teams` and
+  0.8 s of 4.4 s. The two orders of `teams` and
   `users` stand beside each other.
 - **acountee `476fb18`**, before its state
   review: 8 of the 9 lines that update
   `pr.status` or `invoices.status` say `any`.
   Today 3 of 15 say it.
 - **Hedl**: 33 state lines, no lock line (one
-  writer), 5.5 s of 17 s. `task.status` prints
+  writer), 3.3 s of 9.3 s. `task.status` prints
   as a full chart: 11 moves, each with a guard,
   and 6 ways to insert (an import can insert any
   status).
 - **omarchy-mail**: no line of either kind, for
-  2.4 s of 7.9 s.
-- **The whole of format 5** makes `tinker graph`
-  about twice as slow as format 4, middle of
-  three rounds, in the cloud container: acountee
-  3.9 to 7.2 s, omarchy-mail 4.2 to 7.9 s, Hedl
-  8.7 to 17 s. Half of it is the wait for answers
-  of TypeScript, one question at a time.
+  1.3 s of 4.6 s.
+- **The first form of format 5** made
+  `tinker graph` about twice as slow as format 4.
+  Duke, 2026-12-23: "Make it faster first".
+- **The time now**, middle of three rounds, turn
+  by turn, in the cloud container:
+  - acountee: format 4 takes 3.2 s, the first
+    form 5.8 s, now 4.4 s.
+  - omarchy-mail: 3.7 s, 6.5 s, 4.6 s.
+  - Hedl: 6.5 s, 14.3 s, 9.3 s.
+- **What made it faster**, with the same lines in
+  each app:
+  - One batch asks the types of all `run`s
+    (ADR 0190 decision 3). Hedl asks 23,000
+    questions, and asked 61,000.
+  - The walk starts only at a call that can reach
+    a statement: 156 of 317 in Hedl.
+  - The imports of a file, the deps of an
+    operation and the function of a name are read
+    once.
+  - Code lines are counted with no token list.
 - **A lost guard** (`inArray(pr.status,
   input.from)` out of `approvals.transition`):
   four `where` lines become four `any` lines.

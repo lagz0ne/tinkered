@@ -394,15 +394,19 @@ export class Altered {
     return uses;
   }
 
+  /** The code that a name in the code may be of: `false` for a package's, none for any. */
+  private namedBy = once((use: Identifier) => {
+    const [symbol] = this.symbolAt(use);
+    if (!symbol?.valueDeclaration) return undefined;
+    const declared = this.declaredBy(symbol);
+    return declared ? { declared, own: fnOf(declared) } : false;
+  });
+
   /** Whether a name may be of this function: it is not when it is of some other one. */
   private mayBe(use: Identifier, fn: Functions.Fn) {
-    const [symbol] = this.symbolAt(use);
-    if (!symbol?.valueDeclaration) return true;
-
-    const declared = this.declaredBy(symbol);
-    if (!declared) return false;
-    const own = fnOf(declared);
-    return own === undefined || own === fn || isClassOf(declared, fn);
+    const named = this.namedBy(use);
+    if (!named) return named === undefined;
+    return named.own === undefined || named.own === fn || isClassOf(named.declared, fn);
   }
 }
 

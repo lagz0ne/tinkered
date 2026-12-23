@@ -240,10 +240,14 @@ export function functionOf(run: ObjectLiteralElementLike) {
  * What one operation's `run` touches, and its own tree (ADR 0186). A `run` written elsewhere
  * may touch any of its deps, and has no tree the graph can see.
  */
-export function factsOf(checker: Typed.Checker, { options, run }: Exits.Operation) {
+export function factsOf(
+  checker: Typed.Checker,
+  { run }: Exits.Operation,
+  depends: readonly TsSymbol[],
+) {
   const fn = functionOf(run);
   const [param] = fn?.parameters ?? [];
-  const reader = new Reader(checker, depsOf(checker, options, param), param);
+  const reader = new Reader(checker, depsOf(checker, depends, param), param);
   if (!fn?.body) return { facts: reader.hideRun(), tree: undefined, sites: reader.sites };
 
   const facts = reader.read(fn.body);

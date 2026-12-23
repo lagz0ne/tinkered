@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { versionMajorMinor } from "typescript-api";
 import type {
-  Identifier,
+  Expression,
   Node,
   NoSubstitutionTemplateLiteral,
   ObjectLiteralElementLike,
@@ -14,13 +14,23 @@ import type {
   StringLiteral,
 } from "typescript-api/ast";
 import {
+  isCallExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isStringLiteral,
 } from "typescript-api/ast/is";
-import { API } from "typescript-api/sync";
-import type { Checker as TsChecker, Project, Symbol as TsSymbol, Type } from "typescript-api/sync";
+import { API, SymbolFlags } from "typescript-api/sync";
+import type {
+  APIRequestGenerator,
+  Checker as TsChecker,
+  Project,
+  Symbol as TsSymbol,
+  Type,
+} from "typescript-api/sync";
 
 import type { Check } from "./check";
 import { configOf } from "./config";
@@ -42,8 +52,9 @@ export declare namespace Typed {
   /**
    * The checker calls the CLI makes. One call is one round trip to TS 7's process, so
    * `getSymbolAtLocation` reads each name of the app's files from one batch per file, asked
-   * before the walk (ADR 0190 decision 3). Any other node it asks for on its own, and the type
-   * of a node or of a symbol: each once.
+   * before the walk (ADR 0190 decision 3). What an import or a `{ name }` stands for comes from a
+   * batch too, and the types of the code in `askTypes`. Any other node or symbol it asks for on
+   * its own, each once.
    */
   type Checker = Pick<
     TsChecker,
@@ -57,6 +68,8 @@ export declare namespace Typed {
   > & {
     /** The app's folder: a unit with no label is named by its file's path from here. */
     root: string;
+    /** Asks the type of each value in some code, in one batch: a reader asks most of them. */
+    askTypes(code: readonly Node[]): void;
     getSymbolAtLocation(node: Node): TsSymbol | undefined;
     getAliasedSymbol(symbol: TsSymbol): TsSymbol;
     getShorthandAssignmentValueSymbol(node: Node): TsSymbol | undefined;
@@ -174,15 +187,26 @@ export function sourceOf(
   return file ?? api.createSourceFile(name, text, { scriptKind }).sourceFile;
 }
 
-/** Every name in a file, in code order. */
-function namesIn(file: SourceFile) {
-  const names: Identifier[] = [];
+/** Every node of some kind in the code, in code order. */
+function nodesIn<Of extends Node>(code: Node, isOne: (node: Node) => node is Of) {
+  const nodes: Of[] = [];
   const visit = (node: Node): void => {
-    if (isIdentifier(node)) names.push(node);
+    if (isOne(node)) nodes.push(node);
     node.forEachChild(visit);
   };
-  visit(file);
-  return names;
+  visit(code);
+  return nodes;
+}
+
+/** A value the code reads: what a call gives, a member that is not called, or a name. */
+function isValue(node: Node): node is Expression {
+  const { parent } = node;
+  if (isCallExpression(node)) return true;
+  if (isPropertyAccessExpression(node)) {
+    return !isCallExpression(parent) || parent.expression !== node;
+  }
+  const hasName = isPropertyAccessExpression(parent) || isPropertyAssignment(parent);
+  return isIdentifier(node) && !(hasName && parent.name === node);
 }
 
 /** Asks a question once for each thing: `known` are the answers so far. */
@@ -197,35 +221,69 @@ export function once<Of, Answer>(
   };
 }
 
+/** One question of a batch, with its answer beside what it asks about, as `once` keeps it. */
+function* answered<Of, Answer>(of: Of, asked: APIRequestGenerator<Answer>) {
+  const answer = yield* asked;
+  return [of, { answer }] as const;
+}
+
 /**
  * The project's checker, with the symbol of each name in `files` asked first, one batch per
- * file. What it says of a node or a symbol is asked once: it interns symbols, so one symbol is
- * one object. The answers are the checker's own: only the round trips are fewer.
+ * file. Then one batch asks what each import and each `{ name }` stands for. What the checker
+ * says of a node or a symbol is asked once: it interns symbols, so one symbol is one object. The
+ * answers are the checker's own: only the round trips are fewer.
  */
 export function checkerOf(
-  root: string,
+  { root, api }: Typed.App,
   { checker }: Project,
   files: readonly SourceFile[],
 ): Typed.Checker {
   const symbols = new Map<Node, { answer: TsSymbol | undefined }>();
+  const shorthands = new Set<Node>();
+  const aliases = new Set<TsSymbol>();
   for (const file of files) {
-    const names = namesIn(file);
+    const names = nodesIn(file, isIdentifier);
     if (!names.length) continue;
     const found = checker.getSymbolAtLocation(names);
-    names.forEach((name, at) => symbols.set(name, { answer: found[at] }));
+    names.forEach((name, at) => {
+      const symbol = found[at];
+      symbols.set(name, { answer: symbol });
+      if (symbol && symbol.flags & SymbolFlags.Alias) aliases.add(symbol);
+      if (isShorthandPropertyAssignment(name.parent)) shorthands.add(name.parent);
+    });
   }
+  const targets = new Map(
+    api.batch(...[...aliases].map((each) => answered(each, checker.getAliasedSymbol.gen(each)))),
+  );
+  const values = new Map(
+    api.batch(
+      ...[...shorthands].map((each) =>
+        answered(each, checker.getShorthandAssignmentValueSymbol.gen(each)),
+      ),
+    ),
+  );
+  const types = new Map<Node, { answer: Type }>();
 
   return {
     root,
+    askTypes(code) {
+      const nodes = code.flatMap((each) => nodesIn(each, isValue));
+      const found = checker.getTypeAtLocation(nodes);
+      nodes.forEach((node, at) => {
+        const answer = found[at];
+        if (answer) types.set(node, { answer });
+      });
+    },
     getSymbolAtLocation: once((node: Node) => checker.getSymbolAtLocation(node), symbols),
-    getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol)),
+    getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol), targets),
     getAwaitedType: checker.getAwaitedType,
     getNonNullableType: checker.getNonNullableType,
-    getShorthandAssignmentValueSymbol: once((node: Node) =>
-      checker.getShorthandAssignmentValueSymbol(node),
+    getShorthandAssignmentValueSymbol: once(
+      (node: Node) => checker.getShorthandAssignmentValueSymbol(node),
+      values,
     ),
     getSignatureFromDeclaration: checker.getSignatureFromDeclaration,
-    getTypeAtLocation: once((node: Node) => checker.getTypeAtLocation(node)),
+    getTypeAtLocation: once((node: Node) => checker.getTypeAtLocation(node), types),
     getTypeOfSymbol: once((symbol: TsSymbol) => checker.getTypeOfSymbol(symbol)),
     getTypeOfSymbolAtLocation: checker.getTypeOfSymbolAtLocation,
     getTypePredicateOfSignature: checker.getTypePredicateOfSignature,

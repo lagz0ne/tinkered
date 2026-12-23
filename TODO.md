@@ -30,11 +30,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
   Verify: six runs of each file at the same time, two rounds, all green.
 
-- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow: acountee 3.9 to 7.2 s, omarchy-mail 4.2 to 7.9 s, Hedl 8.7 to 17 s (cloud container, middle of three). In Hedl the state and lock lines take 5.5 s, `tables{}` 2.1 s and `needs{}` 0.9 s.
-  Owner: none yet.
-  Next: half of the time is the wait for TypeScript, 39,000 type questions in Hedl, one at a time. Asking the types of a `run` in one batch saved 1 s in a test. Find first which questions a cheap look at the code can answer: `isTaken` and `databaseAt` in `src/graph/` ask 1.8 s of them.
-  Verify: the same `tinker.graph` for the three apps, and the time against format 4, turn by turn.
-
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -147,9 +142,14 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first". Now, in the cloud container, middle of three rounds turn by turn (format 4, first form, now): acountee 3.2, 5.8, 4.4 s; omarchy-mail 3.7, 6.5, 4.6 s; Hedl 6.5, 14.3, 9.3 s.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Next: it lands with format 5. Hedl asks TypeScript 23,000 questions, 61,000 at first and 14,600 in format 4. What is left has no large part: the walk of the changes (1.9 s in Hedl), where a value comes from (1.4 s), and one batch of types (0.4 s).
+  Verify: 0 lines differ in the graphs of the three apps; 597 CLI tests; the new count of code lines equals the old one on 2,323 files of five repositories.
+
 - **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
   Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: the planted-bug run, then Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
+  Next: Duke's go for main, asked again with the new times. It lands with format 5, together with the other graph cards in this lane.
   Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves,items}.test.ts` with 510 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
 
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").

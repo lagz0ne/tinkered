@@ -45,30 +45,47 @@ function walked(root: string, folder: string): string[] {
 /** The app's own files, from its root: those git shows, or all it holds when it is in no repo. */
 export const filesOf = (root: string) => gitFiles(root) ?? walked(root, "");
 
+/** The code whose own text may have a blank line, or a `//` that starts no comment. */
+const texts = new Set([
+  SyntaxKind.StringLiteral,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.TemplateHead,
+  SyntaxKind.TemplateMiddle,
+  SyntaxKind.TemplateTail,
+  SyntaxKind.RegularExpressionLiteral,
+  SyntaxKind.JsxText,
+]);
+
+/** A comment in the code between such texts, or the `#!` line. */
+const comments = /^#!.*|\/\/.*|\/\*[^]*?\*\//g;
+
+/** Code with no comment in it, and each line where it was. */
+const uncommented = (code: string) =>
+  code.replace(comments, (comment) => comment.replace(/[^\n]+/g, " "));
+
 /**
  * The lines of a file that hold code, as cloc counts them: a line that is not blank and not only
- * a comment. It reads the parsed tokens, so a `//` inside a string is code, and a blank line
- * inside a template string is not. TS 7 parses a doc comment into a `JSDoc` node: it is a
- * comment still, so its lines count only where code shares them.
+ * a comment. The parse says what is a text, so a `//` inside a string is code, and a blank line
+ * inside a template string is not.
  */
 function codeLines(app: Typed.App, path: string, text: string) {
   const source = sourceOf(app, path, text);
 
-  const lines = new Set<number>();
-  const visit = (node: Node) => {
-    if (node.kind === SyntaxKind.JSDoc) return;
-    const children = node.getChildren(source);
-    if (children.length) return children.forEach(visit);
-
-    const start = node.getStart(source);
-    const first = source.getLineAndCharacterOfPosition(start).line;
-    const rows = text.slice(start, node.end).split("\n");
-    rows.forEach((row, at) => {
-      if (row.trim()) lines.add(first + at);
-    });
+  let code = "";
+  let end = 0;
+  const visit = (node: Node): void => {
+    if (texts.has(node.kind)) {
+      const start = node.getStart(source);
+      code += uncommented(text.slice(end, start)) + text.slice(start, node.end);
+      end = node.end;
+    } else {
+      node.forEachChild(visit);
+    }
   };
   visit(source);
-  return lines.size;
+  code += uncommented(text.slice(end));
+
+  return code.split("\n").filter((row) => row.trim()).length;
 }
 
 /** The top-level folder a path is in; `.` for a file at the root. */

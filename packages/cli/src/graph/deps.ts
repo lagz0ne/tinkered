@@ -1,4 +1,4 @@
-import type { ObjectLiteralExpression, ParameterDeclaration } from "typescript-api/ast";
+import type { ParameterDeclaration } from "typescript-api/ast";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Typed } from "@/typed";
@@ -7,7 +7,7 @@ import { unseen } from "./file";
 import { shippedAt } from "./unit-of";
 import { heldOf } from "./units";
 import type { Unit } from "./units";
-import { dependsOf, depUnit } from "./uses";
+import { depUnit } from "./uses";
 
 /** A set of facts: where a call adds its fact, or where a use the graph cannot follow hides. */
 export type Hide = "reads" | "writes" | "calls";
@@ -165,10 +165,10 @@ function depOf(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclarati
  */
 export function depsOf(
   checker: Typed.Checker,
-  options: ObjectLiteralExpression,
+  depends: readonly TsSymbol[],
   param: ParameterDeclaration | undefined,
 ) {
   const deps = new Map<string, Dep>();
-  for (const key of dependsOf(checker, options)) deps.set(key.name, depOf(checker, key, param));
+  for (const key of depends) deps.set(key.name, depOf(checker, key, param));
   return deps;
 }

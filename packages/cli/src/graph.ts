@@ -32,7 +32,7 @@ import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./graph/table
 import type { Tables } from "./graph/tables";
 import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
-import { usesOf } from "./graph/uses";
+import { dependsOf, usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
 import { marksIn } from "./marks";
 import { findModuleState } from "./module-state";
@@ -156,6 +156,7 @@ export function graphOf(typed: Typed.App): Graph.Of {
     };
   }
 
+  app.checker.askTypes(app.operations.map(({ run }) => run));
   const bound = boundTags(app.checker, app.files);
   const sources = app.files.map(({ source }) => source);
   const held = new HeldState(app.checker, sources);
@@ -202,7 +203,23 @@ const servedBy = (serves: readonly Graph.Row[]) =>
     op: runs.slice("runs{".length, -1),
   }));
 
-/** The operations a call starts at: an address runs it, or no code of another one calls it. */
+/** The operations whose call may run a statement: their own code has one, or one they call has. */
+function withStatements(scripts: ReadonlyMap<string, Changes.Script>) {
+  const all = [...scripts];
+  const calls = all.flatMap(([from, { sites }]) => [...sites.values()].map((to) => ({ from, to })));
+  const own = all.filter(([, { steps, beside }]) => steps.size + beside.length > 0);
+
+  const found = new Set(own.map(([label]) => label));
+  for (const label of found) {
+    for (const { from, to } of calls) if (to === label) found.add(from);
+  }
+  return found;
+}
+
+/**
+ * The operations a call starts at: an address runs it, or no code of another one calls it. One
+ * that runs no statement changes no status and locks no table.
+ */
 function entriesOf(
   scripts: ReadonlyMap<string, Changes.Script>,
   served: readonly { op: string }[],
@@ -212,7 +229,8 @@ function entriesOf(
   );
   const inner = new Set(called);
   for (const { op } of served) inner.delete(op);
-  return [...scripts.keys()].filter((label) => !inner.has(label));
+  const running = withStatements(scripts);
+  return [...scripts.keys()].filter((label) => running.has(label) && !inner.has(label));
 }
 
 /** Whether a statement is in the code of a run itself, not in a plain function that it calls. */
@@ -232,18 +250,19 @@ function opLineOf(
   operation: Exits.Operation,
   { bound, held }: { bound: ReadonlySet<string>; held: HeldState },
 ) {
-  const { facts, tree, sites } = factsOf(checker, operation);
+  const depends = dependsOf(checker, operation.options);
+  const { facts, tree, sites } = factsOf(checker, operation, depends);
   const { path, line, end, label, name, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
-  const uses = sorted(usesOf(checker, operation));
+  const uses = sorted(usesOf(checker, operation, depends));
   const own = needsOf(checker, operation, held);
   const steps = tablesOf(checker, operation, own.helpers);
   const needs = sorted([
     ...own.needs,
     ...sqlNeeds(checker, steps),
-    ...tagNeeds(checker, operation, bound),
+    ...tagNeeds(checker, operation, depends, bound),
   ]);
   const tables = sorted(tableFacts(steps));
 

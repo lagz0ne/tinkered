@@ -191,6 +191,17 @@ test("a package that keeps the database may write any table: no read is kept", (
   expect(lines).toContain("// - sign-in at src/auth.ts:3 writes *: no operation");
 });
 
+test("a call of the language that is given the database writes nothing", () => {
+  const { lines, listed } = written({
+    "src/seen.ts": [
+      `import type { Database } from "bun:sqlite";`,
+      `export const kept = (db: Database) => Object.freeze({ db }).db;`,
+    ].join("\n"),
+  });
+  expect(listed("titles")).toEqual(["mail", "mail.seen"]);
+  expect(lines.filter((line) => line.includes("writes *"))).toEqual([]);
+});
+
 test("a trigger makes each write end every read", () => {
   const { listed } = written({
     "migrations/1.sql": "create trigger seen after update on mail begin delete from tag; end;",

@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 
 import { SyntaxKind } from "typescript-api/ast";
 import type {
+  ImportSpecifier,
   Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
@@ -113,8 +114,14 @@ export function importsOf(source: SourceFile, from: string) {
   });
 }
 
-/** The names a file imports from Core. */
-export const coreImports = (source: SourceFile) => importsOf(source, "@tinkered/core");
+const fromCore = new WeakMap<SourceFile, readonly ImportSpecifier[]>();
+
+/** The names a file imports from Core. Each call of the file asks for them, so it reads them once. */
+export function coreImports(source: SourceFile) {
+  const known = fromCore.get(source) ?? importsOf(source, "@tinkered/core");
+  fromCore.set(source, known);
+  return known;
+}
 
 /** The name `operation` has in this file, when it comes from Core. */
 function coreOperation(source: SourceFile) {
@@ -190,7 +197,8 @@ function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) 
  * The app's own files and its operations, read with the types of the app's own `tsconfig.json`.
  * An app with no `tsconfig.json` has none. Only an app file's tree is fetched from TS 7.
  */
-export function readOperations({ root, project, held }: Typed.App): Exits.App | undefined {
+export function readOperations(app: Typed.App): Exits.App | undefined {
+  const { root, project, held } = app;
   if (!project) return undefined;
 
   const files = [...held].flatMap((name): Exits.File[] => {
@@ -200,7 +208,7 @@ export function readOperations({ root, project, held }: Typed.App): Exits.App | 
     return source && !source.isDeclarationFile ? [{ path, source }] : [];
   });
   const checker = checkerOf(
-    root,
+    app,
     project,
     files.map(({ source }) => source),
   );
