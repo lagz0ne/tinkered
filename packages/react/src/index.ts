@@ -40,6 +40,10 @@ type Bound = {
    * subtree again and a `useData` call may hold its Bound for the life of its component. */
   readonly key: number;
   probe: Data.Cell<unknown> | undefined;
+  /** The stores a server render read. It never subscribes, so without this a keyed resource could
+   * end while a streamed page still uses it. They go with the Bound.
+   * React asks for the same snapshot when it hydrates a page: those go with the provider. */
+  served: Set<object> | undefined;
 };
 
 let serial = 0;
@@ -52,6 +56,7 @@ const bind = (scope: Scope.Handle, ns?: Namespace): Bound => ({
   ns,
   key: ++serial,
   probe: undefined,
+  served: undefined,
 });
 
 /** Provide a Bound to a subtree. The key makes React mount the subtree again for a new Bound
@@ -330,8 +335,12 @@ export function useData<T, S>(
   const options = typeof a === "function" ? (typeof b === "function" ? undefined : b) : a;
   const isEqual = typeof b === "function" ? b : options?.isEqual;
 
-  const store = useSource(cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
-  const value = useSyncExternalStore<T | S>(store.subscribe, store.read, store.read);
+  const bound = useHeld();
+  const store = useSource(bound, cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
+  const value = useSyncExternalStore<T | S>(store.subscribe, store.read, () => {
+    (bound.served ??= new Set()).add(store);
+    return store.read();
+  });
   return !isGroup(cell) && wantsPair(cell, options) ? [value, store.set] : value;
 }
 
@@ -349,11 +358,11 @@ function plain<T>(cell: Source<T> | Sources, selector: unknown, equal: unknown) 
 }
 
 function useSource<T, S>(
+  bound: Bound,
   cell: Source<T> | Sources,
   selector: ((value: T) => S) | undefined,
   equal: ((a: S, b: S) => boolean) | undefined,
 ) {
-  const bound = useHeld();
   const inputs = plain(cell, selector, equal);
   const selected = inputs ? undefined : Group.readerFor(bound.scope, cell);
   let first: Data.Cell<unknown> | undefined;

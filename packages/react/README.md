@@ -10,7 +10,7 @@ adds no store, no cache, no reducer, no query-key ([ADR 0030](../../docs/decisio
 
 - **Reactive reads** → `useSyncExternalStore` over a cell's `watch`/`get`.
 - **Scope provision** → the core `Handle` rides on React Context; the nearest one wins.
-- **Any renderer** → the hooks do not need a `document`: they work in a native window too
+- **Any renderer** → the hooks do not need a `document`: a view in a native window draws again on a write
   ([ADR 0221](../../docs/decisions/0221-react-hooks-do-not-look-for-a-document.md)).
 - **Async** → a resource suspends while it builds (`use()` + `<Suspense>`); a built one renders at once.
   Operations are imperative (a mutation).
@@ -261,6 +261,7 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - A new config leaves the old entry.
 - A new cell with an inline selector shows and follows that cell.
 - A server render gives a pair for writable options alone.
+- A server render keeps a keyed resource until its late parts are done.
 - A renderer with no document draws again when an operation writes a cell.
 
 ### useResource

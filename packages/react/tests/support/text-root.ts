@@ -9,6 +9,7 @@ let priority = NoEventPriority;
 const noop = (): void => undefined;
 const no = (): boolean => false;
 const nothing = (): null => null;
+const context = {};
 
 /** What Ink and a native window are to React: a renderer that commits, runs effects, and has no
  * `document`. Its views return plain text, so it draws lines and has no elements. */
@@ -23,7 +24,7 @@ const reconciler = createReconciler<
   never,
   never,
   Line,
-  null,
+  object,
   never,
   ReturnType<typeof setTimeout>,
   -1,
@@ -50,8 +51,8 @@ const reconciler = createReconciler<
   appendInitialChild: noop,
   finalizeInitialChildren: no,
   shouldSetTextContent: no,
-  getRootHostContext: nothing,
-  getChildHostContext: nothing,
+  getRootHostContext: () => context,
+  getChildHostContext: () => context,
   getPublicInstance: (line) => line,
   prepareForCommit: nothing,
   resetAfterCommit: noop,
@@ -70,6 +71,12 @@ const reconciler = createReconciler<
   },
   removeChildFromContainer: (screen, line) => {
     screen.lines = screen.lines.filter((l) => l !== line);
+  },
+  hideTextInstance: (line) => {
+    line.text = "";
+  },
+  unhideTextInstance: (line, text) => {
+    line.text = text;
   },
   commitTextUpdate: (line, _before, after) => {
     line.text = after;

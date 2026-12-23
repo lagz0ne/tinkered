@@ -11,16 +11,18 @@ They move to one version together.
 
 ## Unreleased
 
-- `@tinkered/react` works in a renderer with no
-  `document`: a GPUIX or One window, React
-  Native, Ink, a Web Worker. Before, a view
-  there drew once and then kept its first
-  value (ADR 0221).
+- The `@tinkered/react` hooks need no
+  `document`. In a renderer without one, such
+  as a native window, a view drew once and then
+  kept its first value. Now it draws again on a
+  write (ADR 0221).
 
   An app that set a fake `document` for this
   can remove it.
-  A server render gives the same HTML. 200 rows
-  take about 0.1 ms more.
+
+  A server render still reads each value once.
+  A keyed resource that only pages read can end
+  after them, and not with the scope.
 
 ## 0.51.0
 

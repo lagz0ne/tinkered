@@ -40,6 +40,16 @@ So the hooks can run the same code everywhere.
   where they run.
 - Do not bring the check back to save time on
   a server.
+- A server render never subscribes. So the
+  provider holds each store its views read,
+  through the server snapshot. Without it, a
+  garbage collection could end a keyed resource
+  while a streamed page still used it.
+- After `renderToString` the hold ends with the
+  render. After a streamed page it ends with the
+  next one: React keeps the last page's context.
+  Before, an entry stayed until the scope
+  closed.
 
 ## Cost
 
@@ -54,4 +64,8 @@ production.
 `packages/react/tests/no-document.server.test.tsx`
 uses a small renderer with no document. Its
 three tests were red before the change. The
-server render tests did not change.
+older server render tests did not change. A new
+one collects garbage in the middle of a
+streamed page: red without the hold.
+
+Not run: a real GPUIX or React Native window.

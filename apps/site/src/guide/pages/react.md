@@ -42,9 +42,9 @@ function Board({ room }: { room: string }) {
 
 ## A native window
 
-The hooks need no `document`. The same views work
-with another React renderer, such as GPUIX, One,
-React Native or Ink. Only the elements change.
+The hooks need no `document`. A view under another
+React renderer, such as a native window, draws
+again when its cell changes.
 
 ## Banned
 
