@@ -9,6 +9,19 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+- `@tinkered/react` works in a renderer with no
+  `document`: a GPUIX or One window, React
+  Native, Ink, a Web Worker. Before, a view
+  there drew once and then kept its first
+  value (ADR 0221).
+
+  An app that set a fake `document` for this
+  can remove it.
+  A server render gives the same HTML. 200 rows
+  take about 0.1 ms more.
+
 ## 0.51.0
 
 `setMany` writes many members of a keyed cell

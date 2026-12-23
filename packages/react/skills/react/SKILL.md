@@ -93,6 +93,8 @@ createRoot(document.body).render(
   Query mutation.
 - Pass the scope that `createScope({ capsules })`
   returns. The provider waits for its start.
+- The hooks need no `document`. They work in a
+  native window (GPUIX, One, React Native).
 - Outside the capsule's file, read through the
   install: `useData(tally.count)`,
   `useRun(tally.add)`.
