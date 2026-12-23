@@ -104,7 +104,7 @@ function isUse(name: Identifier) {
   return !(isPropertyAssignment(parent) && parent.name === name);
 }
 
-/** `Date.now` for `Date` in `Date.now()`, else the name. */
+/** `Date.now` for `Date` when the code calls its `now`, else the name. */
 function wordOf(name: Identifier) {
   const { parent } = name;
   return isPropertyAccessExpression(parent) && parent.expression === name
@@ -113,7 +113,7 @@ function wordOf(name: Identifier) {
 }
 
 /**
- * `new Date()` and `Date()` read the clock; `new Date(at)`, `Date.parse(text)` and
+ * `new Date` and `Date` with no input read the clock; `new Date(at)`, `Date.parse(text)` and
  * `at instanceof Date` do not. Any other use may: `const { now } = Date`.
  */
 function readsClock(name: Identifier) {
