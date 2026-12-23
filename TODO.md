@@ -172,17 +172,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
 
-- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send: the server's cell had the value and no client heard of it. And when a watcher wrote a plain cell again, as one that trims a title, each client ended on the first value.
-  Owner: the lead of `core/set-many`.
-  Now: the write and its send are one `batch`, so the server's watchers hear it after it is sent. A throw still goes to the writer.
-  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main. The review found that a first form signaled the clients of a refused write; a test pins that it does not. With rpc Core is 29 B under its cap: the send operation no longer checks its own list, so `array` left `rpc-shape.ts`.
-  Next: the green `mutation` run on main, then Done.
-
-- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,758 and React 179 tests green; caps at the measured size, 25,274 and 36,127 B.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -314,6 +303,16 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
   Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
   Proof: landed on main as `eeaa81aa` (2026-12-23), a test import fixed in `d346661e`. `mutation` run 51241583174 is green on it, and `ci` run 51245708635 is green on 4679708b, which holds both.
+
+- **core/served-watcher-throw** — found by the review of `core/set-many`. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send, and one that wrote a plain cell again left each client on the first value.
+  On `dd7ee52f`, the write and its send are one `batch`: the server's watchers hear it after it is sent, and a throw still goes to the writer.
+  Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main before it. The review found that a first form signaled the clients of a refused write; a test pins that it does not.
+  Size: 36,098 B with rpc, 29 B under the cap. The `mutation` run 51251645675 is green.
+
+- **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. On `4679708b`, a keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
+  Proof: `keyed-set-many.test.ts`, the served test and the session test, each red on main before it. 4,000 members take 2.5 ms, where 4,000 sets in a `batch` take 1,298 ms (container, Node, not in the bench queue).
+  An independent review and 6,000 random runs against the same sets in a `batch` found no difference.
+  Size: +106 B and +108 B, caps 25,274 B and 36,127 B (ADR 0211 decision 9). The `mutation` run 51245708569 is green.
 
 - **core/release-before-first-hold**. Bug 20 of [resource-life](docs/states/resource-life/README.md): `close()` never resolved when a dependency released a resource before that resource's first hold (ADR 0027, ADR 0063 d3).
   On `afe8230`, the hold callback of the build unlinks the late instance as `released`.
