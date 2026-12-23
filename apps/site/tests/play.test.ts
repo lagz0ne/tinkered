@@ -5,18 +5,8 @@ import { play } from "@/play";
 import { addFile, choose, closeFile, editFile, renameFile, reset } from "@/play/ops";
 import { setTheme } from "@/play/ops";
 import { bundler, compile, persistence, preview } from "@/play/services";
-import {
-  bundle,
-  dirty,
-  entry,
-  files,
-  nav,
-  project,
-  starter,
-  status,
-  theme,
-  welcomeStarter,
-} from "@/play/state";
+import { starter, welcomeStarter } from "@/play/starters";
+import { bundle, dirty, entry, files, nav, project, status, theme } from "@/play/state";
 
 // The playground at its seam: real esbuild (Bun runs it with no wasm file), a Map as the storage,
 // and the scope's own clock.
@@ -34,7 +24,10 @@ const memory = (seed: Record<string, string> = {}) => {
 const start = async (store = memory(), debounce = 5) => {
   const inbox = new EventTarget();
   const app = createScope({ capsules: [play({ storage: store, debounce, wasm: null, inbox })] });
-  return { scope: await app.ready, store, inbox };
+  const scope = await app.ready;
+  // As the page does first: it brings the kept session, or the starter.
+  scope.resolve(persistence);
+  return { scope, store, inbox };
 };
 
 /** What the preview frame posts to the page. */

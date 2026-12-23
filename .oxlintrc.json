@@ -12,7 +12,8 @@
     "import/default": "off"
   },
   // Lint, format and type check on Bun (ADR 0217): `pnpm run check`.
-  "ignorePatterns": ["**/dist/**", "**/.stryker-tmp/**"],
+  // TanStack's router plugin writes routeTree.gen.ts.
+  "ignorePatterns": ["**/dist/**", "**/.stryker-tmp/**", "**/routeTree.gen.ts"],
   "overrides": [
     // Plain Node scripts have no tsconfig, so `@/` cannot reach them.
     {

@@ -2,9 +2,20 @@ import { createScope } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { play } from "@/play";
-import { addFile, back, closeFile, follow, forward, open, renameFile, track } from "@/play/ops";
+import {
+  addFile,
+  back,
+  closeFile,
+  follow,
+  forward,
+  open,
+  renameFile,
+  reset,
+  track,
+} from "@/play/ops";
 import { library } from "@/play/sources";
-import { files, nav, starter } from "@/play/state";
+import { starter } from "@/play/starters";
+import { files, nav } from "@/play/state";
 
 // Go to definition and history, at the seam: TypeScript's language service over the tabs and
 // Core's and React's real sources. Ported from the playground's navigation tests; where the old
@@ -16,7 +27,9 @@ const start = async () => {
   const app = createScope({
     capsules: [play({ storage: store, debounce: 5, wasm: null, inbox: new EventTarget() })],
   });
-  return app.ready;
+  const scope = await app.ready;
+  scope.run(reset);
+  return scope;
 };
 
 const text = (name: string) => [...starter, ...library].find((s) => s.name === name)?.content ?? "";

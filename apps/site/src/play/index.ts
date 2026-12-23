@@ -1,10 +1,6 @@
 import { capsule } from "@tinkered/core";
-import { lazy } from "react";
 
 import { debounce, files, inbox, status, storage, wasm } from "./state";
-
-/** The page carries the editor and the compiler, so it comes as its own chunk on first visit. */
-export const PlayPage = lazy(() => import("./page").then((m) => ({ default: m.PlayPage })));
 
 /**
  * The playground's capsule.
