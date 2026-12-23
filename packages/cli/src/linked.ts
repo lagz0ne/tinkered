@@ -214,7 +214,7 @@ export function keptFindings(
 ): Tools.Found[] {
   const tests = new Map<string, string[]>();
   for (const [label = "", at = ""] of lines.map((line) => line.split("\t"))) {
-    if (label) tests.set(label, [...(tests.get(label) ?? []), at]);
+    if (label) tests.set(label, [...(tests.get(label) ?? []), ...(at ? [at] : [])]);
   }
 
   return ops.flatMap(({ path, line, label }): Tools.Found[] => {
