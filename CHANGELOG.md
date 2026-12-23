@@ -9,16 +9,24 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.51.1
+
+A view in a renderer with no `document`, such
+as a native window, draws again on a write.
+
+Upgrade:
+
+- No step is needed.
+- An app that set a fake `document` for this
+  can remove it.
+
+Changes:
 
 - The `@tinkered/react` hooks need no
   `document`. In a renderer without one, such
   as a native window, a view drew once and then
   kept its first value. Now it draws again on a
   write (ADR 0221).
-
-  An app that set a fake `document` for this
-  can remove it.
 
   A server render still reads each value once.
   A keyed resource that only pages read can end

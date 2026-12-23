@@ -139,7 +139,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **react/no-document** — ADR 0221 (Duke, 2026-12-23, option 1). A view in a renderer with no `document` drew once and kept its first value. The hooks now have one path.
   Owner: Claude lead (thread "One stack").
-  Next: Duke's yes, then land on main.
+  Next: a green `mutation` run on main, then Done.
   Proof: 3 tests in `no-document.server.test.tsx`, red on main before it. An independent review found that a streamed server page could lose a keyed resource early; one test pins the fix. 183 React tests green, 8,251 B of 10,240.
 
 - **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
