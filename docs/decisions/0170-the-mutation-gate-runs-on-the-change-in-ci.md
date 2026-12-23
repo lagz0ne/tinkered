@@ -358,3 +358,8 @@ Decisions:
     or when one test gives no sign of life
     for 5 s. The machine's speed no longer
     decides it.
+
+Trap: `tsconfig.json` stays in Core's
+`ignorePatterns`. Stryker 10 rewrites one in
+its sandbox with an API that TypeScript 7
+does not have, and stops.

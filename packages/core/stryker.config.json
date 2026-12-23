@@ -12,7 +12,7 @@
   },
   "coverageAnalysis": "perTest",
   "mutate": ["src/**/*.ts"],
-  "ignorePatterns": ["build"],
+  "ignorePatterns": ["tsconfig.json", "build"],
   "reporters": ["clear-text", "progress", "json"],
   "thresholds": {
     "high": 90,
