@@ -75,7 +75,7 @@ The 16 tagged tests are about these points.
   gone. It holds the first `create` function of a
   provider while the provider is mounted.
 
-Three more, with no tagged test:
+Four more, with no tagged test:
 
 - **A wait with no `<Suspense>` above** is an
   error. React waits with an empty page. A
@@ -94,6 +94,11 @@ Three more, with no tagged test:
   click in a Radix popover then closed the drawer
   that holds it. `modal` on the popover fixes it,
   as on Radix's own select.
+- **`autoFocus`.** React focuses the field each
+  time it shows. Preact only sets the attribute,
+  and a browser follows it once in the life of a
+  page. In omarchy-mail, the command list had no
+  focus the second time. Focus from the `ref`.
 
 ## Not in
 

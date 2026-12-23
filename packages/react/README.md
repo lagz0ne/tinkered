@@ -57,6 +57,8 @@ resolve: {
 - A click in a portal does not reach the React
   parent. A popover in a Radix dialog needs
   `modal`, or a click in it closes the dialog.
+- `autoFocus` works once in the life of a page.
+  Focus the field from its `ref`.
 - Keep React for a native window.
 
 ## 60-second example
