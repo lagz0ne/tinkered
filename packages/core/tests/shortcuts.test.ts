@@ -306,8 +306,10 @@ test("an async operation still answers with a promise when its answer is kept", 
   const raw = new Uint8Array(2);
   await scope.run(caller, { input: raw });
   await scope.run(caller, { input: raw });
+  await new Promise((r) => setTimeout(r, 1));
+  expect(await scope.run(caller, { input: raw })).toEqual({ size: 2, as: "x" });
 
-  expect([seen, ran.parse]).toEqual([[true, true], 1]);
+  expect([seen, ran.parse]).toEqual([[true, true, true], 1]);
 });
 
 test("a failure and an answer that is not plain data are never kept", async () => {
@@ -495,6 +497,15 @@ test("compared: a write the list does not name is said, and the answer is right"
 
   expect(await scope.run(list, under(9))).toEqual([{ id: 1, name: "a" }]);
   expect(said).toEqual(["store.list"]);
+});
+
+test("compared: an async answer that changed with no write the list names is said", async () => {
+  const scope = await compared({ ...named, writes: {} });
+  await scope.run(slow, { input: "" });
+  await scope.run(add, { input: "a" });
+
+  expect(await scope.run(slow, { input: "" })).toBe(1);
+  expect(said).toEqual(["store.slow"]);
 });
 
 test("compared: a write while a read runs is no error, and two at once run twice", async () => {
