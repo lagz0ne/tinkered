@@ -148,6 +148,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: Duke's go to bench the keyed case again on this commit, then land when it is not slower.
   Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines. Sizes 25,159 B and 36,010 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
 
+- **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Next: Duke's go for main. It lands with format 5, together with the other graph cards in this lane.
+  Verify: `tests/state-line.test.ts` 6/6; the cli tests green; in acountee 20 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines.
+
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
   Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.

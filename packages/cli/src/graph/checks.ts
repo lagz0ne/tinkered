@@ -58,10 +58,14 @@ export function mayBe(facts: Fact[], answers: Answers, kind: string) {
   return left === undefined || passes(left, kind);
 }
 
+/** `value` is an answer the graph cannot read: it may be of any `kind`, but it is not null. */
+const mayPass = (pass: Pass, kind: string) =>
+  passes(pass, kind) || (kind === "value" && !passes(pass, "null"));
+
 /** The checks that hold where the facts do: an answer's `kind` brings its operation's own. */
 export function checksOf(facts: Fact[]): Check[] {
   const brought = [...kindsLeft(facts)].flatMap(([answers, pass]) => {
-    const ways = [...answers].flatMap(([kind, each]) => (passes(pass, kind) ? each : []));
+    const ways = [...answers].flatMap(([kind, each]) => (mayPass(pass, kind) ? each : []));
     return ways.length ? ways.reduce(eitherWay) : [];
   });
   return [...checksIn(facts), ...brought];

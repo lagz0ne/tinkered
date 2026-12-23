@@ -42,6 +42,21 @@ They move to one version together.
   names work one served call may do twice:
   `twice mail.open render.readMime
   by{invite.of,render.brief}` (ADR 0218).
+- `tinker.graph` prints the state chart of each
+  status column, read from your drizzle calls
+  (ADR 0219). One line per change, with the
+  operation that holds its guard:
+  `state pr.status#draft>requested
+  where{approvals.request}`. `any` in place of
+  the word before means that nothing checks it.
+  A guard you remove by mistake is now a finding.
+- `tinker.graph` prints each order in which a
+  call locks rows of two tables or more:
+  `lock teams>users by{admin.updateTeam}`. Two
+  lines in opposite order can deadlock.
+- `tables{}` names a table taken out of the
+  schema by a pattern (`const { pr } = schema`).
+  It was `?`.
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

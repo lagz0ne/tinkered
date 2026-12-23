@@ -657,6 +657,70 @@ written: it writes nothing and needs no clock, no
 host and no state. The line does not say that the
 inputs are the same. Look at the callers.
 
+### State lines
+
+One per change of a status column (ADR 0219). All
+of them together are the state chart of a table,
+read from the code.
+
+```text
+state pr.status#draft>requested
+  where{approvals.request}
+state pr.status#requested>approved
+  locked{approvals.approve}
+state task.status#started>done
+  check{hedl.task.finish}
+state invoices.status#any>imported
+  by{invoices.reimport}
+state pr.status#new>draft by{approvals.create}
+```
+
+- A status column is a column that the app writes
+  with two or more different words, where the
+  code of an update names one. You mark nothing.
+- After the `#` come the word before and the word
+  after. `new` is an insert. `any` means that the
+  graph sees no check of the word before.
+- The part says where the guard is:
+  - `where`: in the `where` of the write. The
+    database holds it.
+  - `locked`: in the code, after a row lock on
+    that table.
+  - `check`: in the code, with no lock before it.
+    Safe with one writer (SQLite). With Postgres,
+    two calls at once can both pass it.
+  - `by`: no guard.
+- The operation is the lowest one that holds the
+  guard. For a change with no guard it is each
+  operation where a call can start.
+- A check counts only where it must hold: not in
+  a `try`, not in a branch that may not run, and
+  not a word that the caller sent.
+- A guard you remove changes these lines, so
+  `tinker check` fails until you read the diff.
+- `?` is a word the graph cannot read. An update
+  by SQL text gives `#?>?`.
+
+### Lock lines
+
+One per order in which a call locks rows of two
+tables or more (ADR 0219).
+
+```text
+lock teams>users by{admin.updateTeam}
+lock users>teams by{admin.deleteTeam}
+```
+
+- A row lock is a `.for("update")`, an update or
+  a delete on a Postgres transaction. It holds
+  until the transaction ends.
+- Two lines with two tables in opposite order can
+  deadlock when two calls run at once, unless an
+  earlier table of both lines makes one wait.
+- SQLite has one writer, so it has no lock line.
+- No graph rule reads a state line or a lock
+  line.
+
 ### Tree, depth and weight
 
 `tree` holds only these nodes of `run`, in the

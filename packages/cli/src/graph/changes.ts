@@ -18,7 +18,6 @@ import type {
   VariableDeclaration,
 } from "typescript-api/ast";
 import {
-  isArrayLiteralExpression,
   isArrowFunction,
   isBinaryExpression,
   isBlock,
@@ -32,12 +31,9 @@ import {
   isFunctionExpression,
   isIdentifier,
   isIfStatement,
-  isObjectLiteralExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isPropertyAssignment,
   isReturnStatement,
-  isShorthandPropertyAssignment,
   isSwitchStatement,
   isThrowStatement,
   isTryStatement,
@@ -49,7 +45,6 @@ import { TypeFlags } from "typescript-api/sync";
 
 import { ownSymbol } from "@/core-code";
 import type { Exits } from "@/exits";
-import { memberName } from "@/typed";
 import type { Typed } from "@/typed";
 import type { Weight } from "@/weight";
 
@@ -68,19 +63,20 @@ import { Names, asksSame, bare } from "./names";
 import { functionOf } from "./reader";
 import { tableAt } from "./tables";
 import type { Tables } from "./tables";
-import { keyText } from "./units";
 import { fieldOf, unseenValue, wordsIn } from "./words";
 import type { Value } from "./words";
+import { valueAt, writtenIn } from "./written";
 
 /**
- * One write of a column: the words it writes, and the checks that hold there. `written` is true
- * when the words are in the code, not only in a type. `at` is its statement, and `through` the
- * operations called on the way to it, the first one first.
+ * One write of a column: the words it writes, and the checks that hold there. A `text` is an
+ * update by SQL text: the graph reads its columns, not its words. `written` is true when the
+ * words are in the code, not only in a type. `at` is its statement, and `through` the operations
+ * called on the way to it, the first one first.
  */
 export type Change = {
   table: string;
   column: string;
-  verb: "put" | "set";
+  verb: "put" | "set" | "text";
   to: string[];
   written: boolean;
   checks: Check[];
@@ -88,8 +84,11 @@ export type Change = {
   through: string[];
 };
 
-/** What one call of an operation does, its own calls included. `locks` are in the order taken. */
-export type Outcome = { changes: Change[]; locks: string[]; answers: Answers };
+/**
+ * What one call of an operation does, its own calls included. `locks` are the tables it may lock,
+ * in the order taken, and `held` those it always locks when it comes to its last line.
+ */
+export type Outcome = { changes: Change[]; locks: string[]; held: string[]; answers: Answers };
 
 /** An operation the walk reads: its code, its calls of others, and its statements. */
 export type Script = {
@@ -138,7 +137,11 @@ const isLogical = (node: Node): node is BinaryExpression =>
 const isFallback = (node: Expression): node is BinaryExpression =>
   isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.QuestionQuestionToken;
 
-const nothing: Outcome = { changes: [], locks: [], answers: new Map() };
+/** `op.settle(…)`: it answers also when the operation fails, so its checks need not hold. */
+const isSettled = ({ expression }: CallExpression) =>
+  isPropertyAccessExpression(expression) && expression.name.text === "settle";
+
+const nothing: Outcome = { changes: [], locks: [], held: [], answers: new Map() };
 
 /** The words of a value's `kind`, or `value` for an answer with none. */
 const kindsOf = (value: Value) => wordsIn(fieldOf(value, "kind")) ?? ["value"];
@@ -202,6 +205,7 @@ class Walk {
   private names: Names;
   private changes: Change[] = [];
   private locks: string[] = [];
+  private held: string[] = [];
   private answers: Answers = new Map();
   private called = new Map<Node, Outcome>();
   /** Above 0 in a callback: its `return` is no answer of the operation. */
@@ -213,7 +217,7 @@ class Walk {
     this.script = script;
 
     this.names = new Names(checker);
-    const param = functionOf(script.operation.run)?.parameters[1];
+    const [, param] = functionOf(script.operation.run)?.parameters ?? [];
     if (param) this.names.bindInput(param.name, input);
   }
 
@@ -221,7 +225,8 @@ class Walk {
     const body = functionOf(this.script.operation.run)?.body;
     if (!body) return nothing;
     this.body(body, []);
-    return { changes: this.changes, locks: this.locks, answers: this.answers };
+    const { changes, locks, held, answers } = this;
+    return { changes, locks, held, answers };
   }
 
   private body(body: ConciseBody, facts: Fact[]): void {
@@ -270,8 +275,9 @@ class Walk {
   }
 
   private tries({ tryBlock, catchClause, finallyBlock }: TryStatement, facts: Fact[]) {
-    const stays = this.block(tryBlock.statements, facts);
-    if (catchClause) this.block(catchClause.block.statements, facts);
+    const run = () => this.block(tryBlock.statements, facts);
+    const stays = catchClause ? this.maybe(run) : run();
+    if (catchClause) this.maybe(() => this.block(catchClause.block.statements, facts));
     if (finallyBlock) this.block(finallyBlock.statements, facts);
     return stays || catchClause ? [] : undefined;
   }
@@ -302,8 +308,8 @@ class Walk {
     if (flag === false) return this.otherwise(elseStatement, facts);
 
     const [yes, no] = [this.assume(expression, true), this.assume(expression, false)];
-    const stays = this.statement(thenStatement, [...facts, ...yes]);
-    const other = this.otherwise(elseStatement, [...facts, ...no]);
+    const stays = this.maybe(() => this.statement(thenStatement, [...facts, ...yes]));
+    const other = this.maybe(() => this.otherwise(elseStatement, [...facts, ...no]));
     if (stays && other) return [];
     return stays ? yes : other && no;
   }
@@ -312,11 +318,15 @@ class Walk {
     return node ? this.statement(node, facts) : [];
   }
 
+  /** A clause that does not leave runs into the next one: that one holds for either word. */
   private cases({ expression, caseBlock }: SwitchStatement, facts: Fact[]): Fact[] {
     this.visit(expression, facts);
+    let before: Fact[] | undefined;
     for (const clause of caseBlock.clauses) {
-      const held = isCaseClause(clause) ? this.compare(expression, clause.expression, true) : [];
-      this.block(clause.statements, [...facts, ...held]);
+      const own = isCaseClause(clause) ? this.compare(expression, clause.expression, true) : [];
+      const held = before ? eitherFact(before, own) : own;
+      const after = this.maybe(() => this.block(clause.statements, [...facts, ...held]));
+      before = after && held;
     }
     return [];
   }
@@ -327,7 +337,7 @@ class Walk {
       const [each] = node.initializer.declarations;
       if (each) this.names.bind(each.name, { value: eachOf(this.names.value(node.expression)) });
     }
-    this.statement(node.statement, facts);
+    this.maybe(() => this.statement(node.statement, facts));
     return [];
   }
 
@@ -356,22 +366,27 @@ class Walk {
   private either({ condition, whenTrue, whenFalse }: ConditionalExpression, facts: Fact[]) {
     this.visit(condition, facts);
     const flag = this.names.flag(condition);
-    if (flag !== false) this.visit(whenTrue, [...facts, ...this.assume(condition, true)]);
-    if (flag !== true) this.visit(whenFalse, [...facts, ...this.assume(condition, false)]);
+    const side = (node: Expression, truth: boolean) => {
+      this.maybe(() => this.visit(node, [...facts, ...this.assume(condition, truth)]));
+    };
+    if (flag !== false) side(whenTrue, true);
+    if (flag !== true) side(whenFalse, false);
   }
 
   /** The right side of `&&` runs when the left one holds, and of `||` when it does not. */
   private both(node: BinaryExpression, facts: Fact[]) {
     this.visit(node.left, facts);
-    this.visit(node.right, [...facts, ...this.assume(node.left, isAnd(node))]);
+    this.maybe(() => this.visit(node.right, [...facts, ...this.assume(node.left, isAnd(node))]));
   }
 
   /** A callback's code runs with what holds where it is written. */
   private callback(fn: { body?: Node }, facts: Fact[]) {
     if (!fn.body) return;
+    const { body } = fn;
     this.inner += 1;
-    if (isBlock(fn.body)) this.block(fn.body.statements, facts);
-    else this.visit(fn.body, facts);
+    this.maybe(() =>
+      isBlock(body) ? this.block(body.statements, facts) : this.visit(body, facts),
+    );
     this.inner -= 1;
   }
 
@@ -388,26 +403,47 @@ class Walk {
     const done = this.app.outcomeOf(label, input);
     const here = checksOf(facts);
     for (const change of done.changes) {
-      const checks = [...checksAfter(change.checks, this.locks), ...here];
+      const checks = [...checksAfter(change.checks, this.held), ...here];
       this.changes.push({ ...change, checks, through: [label, ...change.through] });
     }
 
-    this.called.set(node, { ...done, answers: answersAfter(done.answers, this.locks) });
-    this.take(done.locks);
+    if (!isSettled(node)) {
+      this.called.set(node, { ...done, answers: answersAfter(done.answers, this.held) });
+    }
+    this.take(done.locks, done.held);
   }
 
-  private take(tables: string[]) {
-    this.locks.push(...tables.filter((table) => !this.locks.includes(table)));
+  private take(locks: string[], held: string[]) {
+    this.locks.push(...locks.filter((table) => !this.locks.includes(table)));
+    this.held = [...new Set([...this.held, ...held])];
+  }
+
+  /** Walks code that may not run, or that ends its transaction: no lock in it holds after it. */
+  private maybe<Result>(walk: () => Result) {
+    const { held } = this;
+    const result = walk();
+    this.held = held;
+    return result;
   }
 
   private step(step: Tables.Step, facts: Fact[]) {
     const { verb, table, at } = step;
     const chain = chainOf(at);
     const locks = verb === "read" ? chain.has("for") : verb !== "put";
-    if (locks && this.inTransaction(at)) this.take([table]);
+    if (locks && this.inTransaction(at)) this.take([table], [table]);
 
     if (verb === "put") this.puts({ table, at, checks: checksOf(facts) }, chain);
-    if (verb === "set") this.sets({ table, at, checks: checksOf(facts) }, chain);
+    if (verb === "set" && chain.has("set")) {
+      this.sets({ table, at, checks: checksOf(facts) }, chain);
+    } else if (verb === "set") this.texts(step);
+  }
+
+  /** An update by SQL text: which columns, but no word. */
+  private texts({ table, columns, at }: Tables.Step) {
+    for (const column of columns) {
+      const change = { table, column, at, to: [unseen], written: false, checks: [], through: [] };
+      this.changes.push({ ...change, verb: "text" });
+    }
   }
 
   private puts(write: Write, chain: Chain) {
@@ -415,8 +451,8 @@ class Walk {
     this.writes({ ...write, verb: "put" }, row);
 
     const [upsert] = chain.get("onConflictDoUpdate") ?? [];
-    const set = upsert && this.written(upsert).find(([key]) => key === "set");
-    this.writes({ ...write, verb: "set" }, set?.[1]);
+    const set = upsert && valueAt(upsert, "set");
+    this.writes({ ...write, verb: "set" }, set);
   }
 
   private sets(write: Write, chain: Chain) {
@@ -427,29 +463,9 @@ class Walk {
   }
 
   private writes(change: Write & Pick<Change, "verb">, row: Expression | undefined) {
-    for (const [column, value] of row ? this.written(row) : []) {
-      const to = this.names.words(value) ?? [unseen];
-      const written = wordsIn(this.names.value(value)) !== undefined;
-      this.changes.push({ ...change, column, to, written, through: [] });
+    for (const each of row ? writtenIn(this.checker, this.names, row) : []) {
+      this.changes.push({ ...change, ...each, through: [] });
     }
-  }
-
-  /** Each key an object, or a list of them, writes in the code, with its value. */
-  private written(row: Expression): Array<[string, Expression]> {
-    const node = bare(row);
-    const made = isIdentifier(node) ? this.names.madeBy(node) : undefined;
-    if (made) return this.written(made);
-    if (isArrayLiteralExpression(node)) return node.elements.flatMap((item) => this.written(item));
-    if (!isObjectLiteralExpression(node)) return [];
-
-    return node.properties.flatMap((property): Array<[string, Expression]> => {
-      const key = keyText(memberName(property));
-      if (key === undefined) return [];
-      if (isShorthandPropertyAssignment(property) && isIdentifier(property.name)) {
-        return [[key, property.name]];
-      }
-      return isPropertyAssignment(property) ? [[key, property.initializer]] : [];
-    });
   }
 
   /** What the `where` of a write asks of the columns of its table. */
@@ -534,7 +550,7 @@ class Walk {
     const answers = this.askedKind(node);
     if (answers) return [{ answers, kind: pass }];
     const column = this.names.column(node);
-    return column === undefined ? undefined : [{ check: { column, pass, after: [...this.locks] } }];
+    return column === undefined ? undefined : [{ check: { column, pass, after: [...this.held] } }];
   }
 
   /** `answer.kind`: the answers it asks about. */

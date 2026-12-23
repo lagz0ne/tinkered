@@ -32,7 +32,7 @@ import {
   isSpreadElement,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
-import type { Symbol as TsSymbol } from "typescript-api/sync";
+import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import { isCoreFile, valueOf } from "@/core-code";
 import { packageOf } from "@/place";
@@ -64,10 +64,10 @@ export function asksSame({ operatorToken }: BinaryExpression) {
 }
 
 /**
- * What a name of a run holds: its value; `from`, the code that made it; `column`, the property it
- * was taken from; and `whole` for the run's own input, which is no row.
+ * What a name of a run holds: its value; `from`, the code that made it; and `column`, the
+ * property it was taken from.
  */
-type Held = { value: Value; from?: Expression; column?: string; whole?: true };
+type Held = { value: Value; from?: Expression; column?: string };
 
 /** The names of one run, and the values the graph can read for them, words above all. */
 export class Names {
@@ -82,7 +82,7 @@ export class Names {
   bindInput(name: BindingName, input: Value) {
     if (!isObjectBindingPattern(name)) return;
     const element = name.elements.find((each) => keyOf(each) === "input");
-    if (element?.name) this.bind(element.name, { value: input, whole: true });
+    if (element?.name) this.bind(element.name, { value: input });
   }
 
   /** A name, or each name of a pattern, with what it holds. */
@@ -96,11 +96,14 @@ export class Names {
     }
   }
 
-  private bindElement(element: BindingElement, { value, whole }: Held) {
+  private bindElement(element: BindingElement, { value }: Held) {
     const key = keyOf(element);
     if (!element.name || key === undefined) return;
     const taken = element.dotDotDotToken ? value : fieldOf(value, key);
-    this.bind(element.name, whole ? { value: taken } : { value: taken, column: key });
+    this.bind(
+      element.name,
+      taken.kind === "unseen" ? { value: taken, column: key } : { value: taken },
+    );
   }
 
   /** A local variable. A `let` may change, so its value is unseen. */
@@ -163,16 +166,18 @@ export class Names {
 
   private record({ properties }: ObjectLiteralExpression): Value {
     let fields: Record<string, Value> = {};
+    let rest: Value | undefined;
     for (const property of properties) {
-      if (isSpreadAssignment(property)) {
-        const spread = this.value(property.expression);
-        fields = spread.kind === "record" ? { ...fields, ...spread.fields } : {};
-        continue;
-      }
       const key = keyText(memberName(property));
       if (key !== undefined) fields[key] = this.propertyValue(property);
+      if (!isSpreadAssignment(property)) continue;
+
+      const value = this.value(property.expression);
+      const spread = value.kind === "record" ? value : { fields: {}, rest: value };
+      fields = spread.rest ? spread.fields : { ...fields, ...spread.fields };
+      rest = spread.rest ?? rest;
     }
-    return { kind: "record", fields };
+    return { kind: "record", fields, rest };
   }
 
   private propertyValue(property: ObjectLiteralElementLike): Value {
@@ -186,11 +191,7 @@ export class Names {
     const known = wordsIn(this.value(expression));
     if (known) return known;
 
-    const type = this.checker.getTypeAtLocation(bare(expression));
-    const all = (type.isUnionType() ? type.getTypes() : undefined) ?? [type];
-    const parts = all.filter(({ flags }) => !(flags & (TypeFlags.Undefined | TypeFlags.Null)));
-    const words = parts.flatMap((part) => (part.isStringLiteralType() ? [part.value] : []));
-    return words.length && words.length === parts.length ? words : undefined;
+    return wordsOfType(this.checker.getTypeAtLocation(bare(expression)));
   }
 
   /** Whether a test is known to pass, from what the caller gave: `input.paid`. */
@@ -214,7 +215,7 @@ export class Names {
 
   /**
    * The column an expression reads from a row, by the property's name: `row.status`, or `status`
-   * taken out of a row. The run's own input is no row, and nor is a value whose property a
+   * taken out of a row. What the caller sent is no row, and nor is a value whose property a
    * package declares, such as the `status` of what `settle` gives.
    */
   column(expression: Expression): string | undefined {
@@ -226,10 +227,8 @@ export class Names {
     return held?.column ?? (held?.from && this.column(held.from));
   }
 
-  private isRow({ expression, name }: PropertyAccessExpression) {
-    const on = bare(expression);
-    const isInput = isIdentifier(on) && this.heldBy(on)?.whole === true;
-    return !isInput && !this.isShipped(name);
+  private isRow(read: PropertyAccessExpression) {
+    return this.value(read).kind === "unseen" && !this.isShipped(read.name);
   }
 
   /** A property a package declares: a row's columns come from the app's own code. */
@@ -243,6 +242,15 @@ export class Names {
 }
 
 const unread: Held = { value: unseenValue };
+
+/** The words of a type that holds nothing else, but for `null` and `undefined`. */
+export function wordsOfType(type: Type | undefined): string[] | undefined {
+  if (!type) return undefined;
+  const all = type.isUnionType() ? type.getTypes() : [type];
+  const parts = all.filter(({ flags }) => !(flags & (TypeFlags.Undefined | TypeFlags.Null)));
+  const words = parts.flatMap((part) => (part.isStringLiteralType() ? [part.value] : []));
+  return words.length && words.length === parts.length ? words : undefined;
+}
 
 /** A word or a flag the code spells out. */
 function literalOf(node: Expression): Value {

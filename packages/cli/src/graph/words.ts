@@ -1,17 +1,21 @@
 /**
  * A value as the graph reads it from the code, as far as it holds words: a word, a flag, a list,
- * a record, or one of two. `unseen` is a value the graph cannot read.
+ * a record, or one of two. The `rest` of a record is what the code spreads in it. `given` came
+ * in with the input of the call the graph starts at, so it is no row. `unseen` is any other
+ * value the graph cannot read.
  */
 export type Value =
   | { kind: "word"; word: string }
   | { kind: "flag"; flag: boolean }
   | { kind: "list"; items: Value[] }
-  | { kind: "record"; fields: Record<string, Value> }
+  | { kind: "record"; fields: Record<string, Value>; rest?: Value }
   | { kind: "either"; items: Value[] }
-  | { kind: "none" }
+  | { kind: "given" }
   | { kind: "unseen" };
 
 export const unseenValue: Value = { kind: "unseen" };
+
+export const givenValue: Value = { kind: "given" };
 
 /** The words a value may be, or a list may hold: `undefined` when one of them is unseen. */
 export function wordsIn(value: Value): string[] | undefined {
@@ -23,8 +27,8 @@ export function wordsIn(value: Value): string[] | undefined {
 
 /** What a record holds under a key, through each side of an `either`. */
 export function fieldOf(value: Value, key: string): Value {
-  if (value.kind === "record") return value.fields[key] ?? unseenValue;
-  if (value.kind !== "either") return unseenValue;
+  if (value.kind === "record") return value.fields[key] ?? value.rest ?? unseenValue;
+  if (value.kind !== "either") return value.kind === "given" ? value : unseenValue;
   return { kind: "either", items: value.items.map((item) => fieldOf(item, key)) };
 }
 

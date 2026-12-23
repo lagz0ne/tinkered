@@ -3,7 +3,7 @@ import type { Graph } from "@/graph";
 import type { Change, Changes, Outcome } from "./changes";
 import type { Check } from "./checks";
 import { listed, sorted, unseen } from "./file";
-import { bothPass, passing, unseenValue } from "./words";
+import { bothPass, givenValue, passing } from "./words";
 import type { Pass } from "./words";
 
 /** Where the guard of a change is, in the order a line prints them (ADR 0219). */
@@ -37,23 +37,29 @@ function placeOf(checks: Check[], table: string): Place {
   return checks.some((check) => check.after.includes(table)) ? "locked" : "check";
 }
 
-/** The words the checks let through, of those the app knows: `any` when nothing checks. */
+/**
+ * The words the checks let through, of those the app knows: `any` when nothing checks. Checks
+ * that let nothing through are of two rows the graph cannot tell apart, so the word is unseen.
+ */
 function fromOf(checks: Check[], words: ReadonlySet<string>) {
   if (!checks.length) return ["any"];
   const known = checks.map(({ pass }) => pass).filter((pass) => !wordsOf(pass).includes(unseen));
-  return known.length ? passing(known.reduce(bothPass), [...words]) : [unseen];
+  const from = known.length ? passing(known.reduce(bothPass), [...words]) : [];
+  return from.length ? from : [unseen];
 }
 
 function moveOf(change: Change, words: ReadonlySet<string>): Move {
   if (change.verb === "put") return { from: ["new"], to: change.to, place: "by" };
+  if (change.verb === "text") return { from: [unseen], to: change.to, place: "by" };
   const checks = checksOn(change, words);
   return { from: fromOf(checks, words), to: change.to, place: placeOf(checks, change.table) };
 }
 
-const isSame = (one: Move, other: Move) =>
+/** Whether a move is one of the moves of another: the same guard, and a word that one writes. */
+const isWithin = (one: Move, other: Move) =>
   one.place === other.place &&
   sorted(one.from).join() === sorted(other.from).join() &&
-  sorted(one.to).join() === sorted(other.to).join();
+  one.to.every((word) => other.to.includes(word));
 
 /** The words the app writes in a column, and those it checks beside them. */
 function wordsIn(written: Change[]) {
@@ -99,7 +105,7 @@ export class States {
 
   /** What an operation does when the graph knows nothing of its input. */
   private alone(label: string) {
-    return this.changes.outcomeOf(label, unseenValue);
+    return this.changes.outcomeOf(label, givenValue);
   }
 
   /** One line for each change of a status column, from one word to one other. */
@@ -120,7 +126,7 @@ export class States {
       const op = this.holderOf(change, move, words);
       return move.from.flatMap((from) =>
         move.to
-          .filter((to) => to !== from)
+          .filter((to) => to !== from || to === unseen)
           .map((to) => ({
             label: `state ${column}#${inLine(from)}>${inLine(to)}`,
             place: move.place,
@@ -131,24 +137,24 @@ export class States {
   }
 
   /**
-   * The operation a line names: the lowest one that makes the same change whoever calls it, so it
-   * holds the words and the guard. With no guard anywhere on the way, it is where the call starts.
+   * The operation a line names: the lowest one that makes the change whoever calls it, so it holds
+   * the guard and its words. With no guard anywhere on the way, it is where the call starts.
    */
   private holderOf(change: Change, move: Move, words: ReadonlySet<string>) {
     const { through, at, verb } = change;
     const [entry = ""] = through;
-    if (move.place === "by" && verb === "set") return entry;
+    if (move.place === "by" && verb !== "put") return entry;
 
     const makes = (label: string, index: number) => {
       const rest = through.slice(index + 1).join();
-      const own = this.alone(label).changes.filter(
+      return this.alone(label).changes.some(
         (each) =>
           each.at === at &&
           each.verb === verb &&
           each.column === change.column &&
-          each.through.join() === rest,
+          each.through.join() === rest &&
+          isWithin(move, moveOf(each, words)),
       );
-      return own.length > 0 && own.every((each) => isSame(moveOf(each, words), move));
     };
     return through.findLast(makes) ?? entry;
   }
