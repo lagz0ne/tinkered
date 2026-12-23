@@ -11,6 +11,37 @@ They move to one version together.
 
 ## Unreleased
 
+- `serve` hands a handler Bun's own request when
+  the body is up to 64 KiB and its
+  `Content-Length` is within each handler's
+  `maxBody`: a small POST costs a third less
+  server CPU. Larger and chunked bodies are
+  counted as before.
+- `tinker.graph` is format 5. It has one new
+  line per address an rpc capsule runs
+  (ADR 0218):
+  `serve cmds/server.ts#issue.move
+  runs{issue.move.do} onStart{…} onSuccess{…}
+  onError{…} onFinish{…} retry{…}`.
+  Run `tinker check --write` once, read the
+  diff, and commit it.
+- `tinker.graph` names five uses that were `?`
+  or had no mark: a member of a bare `rpc` const
+  and a board's `invalidate` by their place
+  (`src/contract.ts#api/todo.add`), an operation
+  a package ships (`@tinkered/bun#ws.client.reset`),
+  each operation of `(a ? x : y).run()`, and a
+  whole capsule as a dep in `uses{}`. In our two
+  largest apps 41 operations each had a `?`; now
+  they have none and two.
+- Each operation's line in `tinker.graph` has two
+  new parts. `needs{await,clock,postal-mime}` is
+  what its `run` takes from outside.
+  `tables{read:messages,set:messages.unread}` is
+  what its SQL or drizzle calls touch. A new line
+  names work one served call may do twice:
+  `twice mail.open render.readMime
+  by{invite.of,render.brief}` (ADR 0218).
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

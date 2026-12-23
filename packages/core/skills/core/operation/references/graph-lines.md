@@ -8,10 +8,15 @@ A member of an rpc contract that a capsule
 exports is named `capsule.export/key`:
 `access.user["users.me"]` gives
 `calls{access.user/users.me}`. The `/` marks a
-contract member: the capsule path, then the
-contract key. A member is named only when the
-capsule's `label` is a string and its `exports`
-object is written in the `capsule` call. An
+contract member: the contract's name, then the
+contract key. A member through a capsule is named
+only when the capsule's `label` is a string and
+its `exports` object is written in the `capsule`
+call. A bare `rpc` or `remoteData` const is named
+by its place: `calls{src/contract.ts#api/todo.add}`,
+`calls{src/contract.ts#todoBoard/invalidate}`. An
+operation a package ships is
+`calls{@tinkered/bun#ws.client.reset}`. An
 operation or a cell that a capsule exports is
 named as its import is: `mail.send` gives
 `calls{mail.send}`. A call of the op a tag holds
@@ -38,7 +43,9 @@ which side runs the member.
 `uses{}` names a resource by its own label when
 the dep is the `const` that holds the
 `resource(…)` call, a keyed read of it, or a
-capsule's export of it. Any other resource dep
+capsule's export of it. A whole capsule as a dep
+is its label: `uses{mail.store}`. Any other
+resource dep
 gives `uses{?}`: a `const` that holds another
 `const`, a member of a namespace import, a label
 not written as a string, a key not written in
@@ -47,6 +54,17 @@ the code, or a tag that holds it.
 The graph reads each op's own body. A resource's
 own code is not read: a write inside a
 resource's value does not show.
+
+`needs{}` holds what `run` takes from outside its
+deps and its input: `await`, a tool such as
+`clock`, a package's name, the host (`page`,
+`bun`, `node`), `given` for a function handed in,
+`state` for a module's `let`. The app's plain
+functions are read in place. `tables{}` holds
+each table its SQL or drizzle calls touch:
+`read:messages`, `set:messages.unread`,
+`put:sends`, `drop:hits`. SQL the code does not
+have gives `read:?`.
 
 A view line follows the op lines: one per
 top-level declaration that calls `useData` or
@@ -73,8 +91,26 @@ its `load` reads or writes, each op it runs, each
 op its `isEventFor(event, op)` wraps, and each
 resource it loads. No graph rule reads it.
 
-A mark line follows the hook lines: one per fact
+A serve line follows the hook lines: one per
+address an rpc capsule runs.
+`serve cmds/server.ts#issue.move
+runs{issue.move.do} onStart{issues.demoSignIn}
+onSuccess{} onError{} onFinish{} retry{}` names
+the file that installs the capsule, the address,
+its operation, and its hooks in the order they
+run: the capsule's, then the entry's. A hook list
+held in a `const` is `?`. No graph rule reads it.
+
+A mark line follows the serve lines: one per fact
 of a marker in a unit's `tags`.
 `mark queue.extend @easel/world#move to{kept}`
 names the unit, where the marker is declared, and
 the value. A marker is a tag made with `on`.
+
+A twice line names work one served call may do
+twice: `twice mail.open render.readMime
+by{invite.of,render.brief}`. The set is who calls
+it. The operation reads a table or runs a
+package, and gives the same answer for the same
+input until a table is written. The line does not
+say that the inputs are the same.

@@ -183,6 +183,10 @@ Capsule lines). It ends with the outside lines
 - `writes`: each cell write, and how;
 - `calls`: each operation it runs;
 - `uses`: each resource its `depends` names;
+- `needs`: what its `run` takes from outside its
+  deps and its input (see Needs and tables);
+- `tables`: the tables its `run` reads and
+  writes;
 - `tree`: its branches, callbacks and op calls
   (see Tree, depth and weight);
 - `own`: Sonar's Cognitive Complexity of its
@@ -196,12 +200,13 @@ Capsule lines). It ends with the outside lines
 ```text
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
-  calls{issues.inTeam} uses{}
-  tree{issues.inTeam ?: if if} own{3}
-  depth{1} reach{1} weight{3}
+  calls{issues.inTeam} uses{} needs{}
+  tables{} tree{issues.inTeam ?: if if}
+  own{3} depth{1} reach{1} weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
-  tree{} own{0} depth{0} reach{0} weight{0}
+  needs{await,drizzle-orm}
+  tables{put:invite,read:member} tree{} own{0} depth{0} reach{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -220,8 +225,21 @@ members.invite exits{already,invited} faults{}
   `access.user["users.me"]` gives
   `calls{access.user/users.me}`. The key may be
   a name too: `access.user.list`.
-- The `/` marks a contract member: the capsule
-  path, then the contract key.
+- The `/` marks a contract member: the
+  contract's name, then the contract key.
+- A bare `rpc` or `remoteData` const has no name
+  of its own, so its place names it, as a mark
+  line does: `api["todo.add"]` gives
+  `calls{src/contract.ts#api/todo.add}`.
+- A board's own operation is a member too:
+  `todo.board.invalidate` gives
+  `calls{todo.board/invalidate}`.
+- An operation a package ships has types only.
+  It is named by the package and its path there:
+  `calls{@tinkered/bun#ws.client.reset}`. It may
+  end with any fault, so `faults` gets `?`.
+- A `run` on a choice, `(a ? x : y).run()`, may
+  call each one, so `calls` has both.
 - An operation or a cell that a capsule exports
   is named as its import is: `mail.send` gives
   `calls{mail.send}` (#69). The capsule's
@@ -264,6 +282,9 @@ members.invite exits{already,invited} faults{}
   `resource(…)` call (`tx`), a keyed read of it
   (`row({ id })`), or a capsule's export of it
   (`db.pool`).
+- A whole capsule as a dep, `{ store }`, gives
+  `run` its start value: `uses{mail.store}` is
+  the capsule's label.
 - The graph reads `src` and `cmds` only.
 
 The graph is facts only. It never judges them.
@@ -283,8 +304,7 @@ way the graph cannot follow:
   the graph cannot read, such as `{ [key]: x }`;
 - a call on a dep the graph does not know, such
   as `list.watch(…)`;
-- a dep the graph cannot name: a member of a
-  bare `rpc` const (`seaApi["clock.now"]`), a
+- a dep the graph cannot name: a
   member through a capsule whose `label` or
   `exports` object is not written in the call,
   a member under a key not written in the code,
@@ -307,9 +327,9 @@ call of its op (#80):
 A remote board's member is named by the cell it
 holds, bare or through a capsule (#101):
 `todoBoard.todos.where({})` reads
-`todo.list.where`. An rpc member is named only
-through a capsule's export:
-`todo.api["todo.add"]` runs `todo.api/todo.add`.
+`todo.list.where`. An rpc member is named both
+ways too: `todo.api["todo.add"]` runs
+`todo.api/todo.add`.
 
 The `?` goes in each set that dep can touch: a
 cell in `reads` and `writes`, a read in `reads`,
@@ -503,9 +523,92 @@ The file holds each part, empty too:
   does a `hooks` object written elsewhere.
 - No graph rule reads a hook line.
 
+### Needs and tables
+
+`needs` answers one question: can this `run` give
+another answer for the same input? With empty
+`reads`, `writes`, `uses` and `needs`, and calls
+that are the same, it cannot (ADR 0218). The
+words:
+
+- `await`: it waits.
+- A tool from the second parameter: `clock`,
+  `raise`, `log`, `signal`, `random`.
+- `Date.now`, `Math.random`: the language's own.
+- `page`, `bun`, `node`: something of the host,
+  such as `fetch` or a file.
+- A package's name: `postal-mime`.
+- `given`: a function handed in, by the input or
+  a tag.
+- `state`: a `let` at the top of a module.
+- `?`: a `run` the graph cannot read.
+
+The app's own plain functions are read in place:
+a guard that calls `Date.now()` gives its caller
+`needs{Date.now}`. What only makes a value is no
+need: zod, `URL`, `Headers`, `Response`,
+`Bun.escapeHTML`.
+
+`tables` is a verb and a table for each
+statement: `read`, `put` (an insert), `set` (an
+update, one per column) and `drop` (a delete).
+
+```text
+store.message.flag needs{bun}
+  tables{read:messages,set:folders.unread,
+  set:messages.unread}
+```
+
+- The SQL text is read where it goes to
+  `bun:sqlite`: a string, or a template whose
+  holes are `const` strings. A choice of two
+  texts gives both.
+- Text the code does not have gives `read:?`:
+  read it as "any table, any write".
+- A drizzle call names the table its `const` is
+  made with: `sqliteTable("task", …)`.
+- Another database gives its package in `needs`,
+  and no tables.
+- No graph rule reads the two parts yet.
+
+### Serve lines
+
+After the hook lines comes one line per address
+an rpc capsule runs (ADR 0218). It says what the
+command connects.
+
+```text
+serve cmds/server.ts#issue.move
+  runs{issue.move.do}
+  onStart{issues.demoSignIn}
+```
+
+The file holds each part, empty too: `runs{}
+onStart{} onSuccess{} onError{} onFinish{}
+retry{}`.
+
+- The name is the file that calls
+  `issues.api({ implement })`, `#`, and the
+  address.
+- `runs`: the app's operation at that address.
+- The hook lists keep the order they run: the
+  capsule's hooks, then the entry's. They are
+  not sorted.
+- `inherit: false` on an entry drops the
+  capsule's hooks.
+- `retry{failed=2}`: at most 2 more runs after
+  a `failed` fault. An entry's `retry` takes
+  the place of the capsule's.
+- A value the graph cannot read is `?`: a hook
+  list in a `const`, or an operation a call
+  returns.
+- A capsule that sends its calls (`remote`)
+  gives no line. Nor does a remoteData board.
+- No graph rule reads a serve line.
+
 ### Mark lines
 
-After the hook lines comes one line per fact of a
+After the serve lines comes one line per fact of a
 marker on a unit (ADR 0178). A marker is a tag
 made with `on`. A tool outside Tinker reads these
 lines.
@@ -534,6 +637,25 @@ mark queue.requests src/marks.ts#state
 - A plain tag's fact gives no line. So does a
   fact made outside the unit's `tags`.
 - An app with no marker has no such line.
+
+### Twice lines
+
+One per operation that a served call may run
+twice (ADR 0218): two or more operations below
+the address call it.
+
+```text
+twice mail.open render.readMime
+  by{invite.of,render.brief,render.message}
+```
+
+It shows only work worth doing once: the
+operation, or one it calls, reads a table or runs
+a package. And only work that gives the same
+answer for the same input until a table is
+written: it writes nothing and needs no clock, no
+host and no state. The line does not say that the
+inputs are the same. Look at the callers.
 
 ### Tree, depth and weight
 
@@ -678,7 +800,7 @@ tinker.graph says writes{}
   `vite.config.ts` gives an `outside .` line, so
   an app with no op needs the file too.
 - The file's first line names its format:
-  `# tinker.graph 4`.
+  `# tinker.graph 5`.
 - A file of an older format, such as 3, is one
   finding: run `--write` once, read the diff,
   and commit it. A file with no format line is

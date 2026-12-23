@@ -4,6 +4,7 @@ import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
+import { shippedAt } from "./unit-of";
 import { heldOf } from "./units";
 import type { Unit } from "./units";
 import { dependsOf, depUnit } from "./uses";
@@ -40,14 +41,19 @@ export type Dep = {
 
 export const allSets: Hide[] = ["reads", "writes", "calls"];
 
+/** What a call of an operation adds: the operation, and the faults it can end with. */
+const operationTouches = (label: string, faults: string[]) =>
+  new Map(runKinds.map((kind): [string, Touch] => [kind, { set: "calls", fact: label, faults }]));
+
 /** What each call the graph knows on an operation or a cell adds. */
 export function touchesOf({ made, label, read, faults = [] }: Unit) {
+  if (made === "operation") return operationTouches(label, faults);
+
   const touches = new Map<string, Touch>();
   const add = (kinds: string[], set: Hide, fact: (kind: string) => string) => {
     for (const kind of kinds) touches.set(kind, { set, fact: fact(kind), faults });
   };
-  if (made === "operation") add(runKinds, "calls", () => label);
-  else if (read) add(["get"], "reads", () => `${label}.${read}`);
+  if (read) add(["get"], "reads", () => `${label}.${read}`);
   else {
     add(readKinds, "reads", (kind) => `${label}.${kind}`);
     add(writeKinds, "writes", (kind) => `${label}.${kind}`);
@@ -118,15 +124,38 @@ function tagDep(checker: Typed.Checker, unit: Unit) {
 }
 
 /**
+ * A dep with no unit in the app's code: what it may hide is read by its type in `run`. An
+ * operation a package ships has types only: it is named by its place, and may end with any fault.
+ */
+function unnamedDep(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclaration): Dep {
+  const hides = hidesOf(slotOf(checker, param, key.name));
+  const shipped = hides.includes("calls")
+    ? shippedAt(checker, key.valueDeclaration?.resolve())
+    : undefined;
+  if (!shipped) return unnamed(hides);
+  return { touches: operationTouches(shipped, [unseen]), hides, named: true };
+}
+
+/**
  * A dep, from the declaration that names its unit. A tag hides by what it holds, through any
- * edge. Any other dep but an operation or a cell is read by its type in `run`: a dep the graph
- * cannot name may be anything.
+ * edge. A resource or a whole capsule hides nothing, whatever keys its value has: `uses{}` names
+ * it, and its own code is not read. Any other dep but an operation or a cell is read by its type in `run`: a dep
+ * the graph cannot name may be anything.
  */
 function depOf(checker: Typed.Checker, key: TsSymbol, param?: ParameterDeclaration): Dep {
   const unit = depUnit(checker, key.valueDeclaration?.resolve());
-  if (unit?.made === "tag") return tagDep(checker, unit);
-  const named = unit?.made === "operation" || unit?.made === "data";
-  return named ? namedDep(unit) : unnamed(hidesOf(slotOf(checker, param, key.name)));
+  switch (unit?.made) {
+    case "tag":
+      return tagDep(checker, unit);
+    case "resource":
+    case "capsule":
+      return { ...unnamed([]), named: true };
+    case "operation":
+    case "data":
+      return namedDep(unit);
+    default:
+      return unnamedDep(checker, key, param);
+  }
 }
 
 /**

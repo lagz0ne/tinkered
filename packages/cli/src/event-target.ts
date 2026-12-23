@@ -215,6 +215,7 @@ export function eventTarget({ root, project, held }: Typed.App): Codemod.Result 
     return source && !source.isDeclarationFile ? [{ path, source }] : [];
   });
   const checker = checkerOf(
+    root,
     project,
     files.map(({ source }) => source),
   );

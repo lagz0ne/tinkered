@@ -148,6 +148,26 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: Duke's go to bench the keyed case again on this commit, then land when it is not slower.
   Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines. Sizes 25,159 B and 36,010 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
 
+- **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.
+  Verify: `tests/work-facts.test.ts` 9/9; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
+
+- **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: lands with format 5, so apps meet one format change.
+  Verify: `tests/named-deps.test.ts` 5/5; cli tests 447/447; operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
+
+- **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: land.
+  Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
+
+- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
+  Owner: Claude (thread "Learn from HyperJS speed for Tinker").
+  Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.
+  Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.

@@ -272,15 +272,15 @@ promise and await it later.
 exits, the faults its calls of a contract member
 can end with (`faults{}`), the cells and
 operations its `run` reads, writes and calls,
-and the resources its `depends` names
-(`uses{}`), then its tree of branches and calls,
-its own weight, its depth, how many ops its
-calls reach, and its weight. The lines are
-facts.
+the resources its `depends` names
+(`uses{}`), what `run` takes from outside
+(`needs{}`) and the tables it touches
+(`tables{}`), then its tree of branches and calls,
+its weight, depth and reach. The lines are facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
-(`# tinker.graph 4`). A file of an older format
+(`# tinker.graph 5`). A file of an older format
 is one finding: run `tinker graph --write` once.
 The graph ends with one `outside` line per
 top-level folder of code outside `src/`, `cmds/`
@@ -304,8 +304,8 @@ by name. A tag
 that holds a union of unit kinds, or a held cell
 that `run` never uses, may show no `?`.
 
-What each part names, and the view, hook and
-mark lines: [graph lines](references/graph-lines.md).
+What each part names, and the view, hook, serve
+and mark lines: [graph lines](references/graph-lines.md).
 
 Wrong: a move now writes a cell it did not, and
 nobody read that.

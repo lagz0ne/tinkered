@@ -510,6 +510,8 @@ New sections are lists, one term per item (vertical layout,
 - **unit tag** — A fixed fact on an `operation`, `resource` or `data` (`tags: [...]`): read by tools and hooks, put on the unit's span, never bound into a run.
 - **stage from outside** — A command of a package that `tinker check` starts after its own stages, because `tinker.json` lists its name in `stages`. It reads `tinker.graph` and prints its findings, one per line (ADR 0179).
 - **mark line** — A line of `tinker.graph` for one fact of a marker on a unit: `mark`, the unit's label, where the marker is declared with its name, then the value as parts (ADR 0178).
+- **serve line** — A line of `tinker.graph` for one address an rpc capsule runs: `serve`, the file that installs the capsule, `#`, the address, then `runs{…}`, the four hook lists in the order they run, and `retry{…}` (ADR 0218).
+- **linked file** — `tinker.linked.ts`: the call path of each address the graph fully knows, written as plain code by `tinker check --write` around the unchanged operation bodies (ADR 0218, not built yet).
 - **capsule line** — A line of `tinker.graph` for one capsule: `capsule`, its label, then `exports{key=label}`, `governs{…}`, `config{…}` and `hooks{…}`. A capsule that an exported rpc or remoteData makes is named by the export's path, `sea.api`; a remoteData's rpc is its **wire**, `sea.board.wire` (ADR 0187).
 - **wire** — The rpc capsule a remoteData makes. Its line is `<path>.wire` (ADR 0187).
 - **marker** — A tag made with `on` (ADR 0177). Its fact fits only the unit kinds that `on` names. Nothing binds it, and nothing reads it as a dep.

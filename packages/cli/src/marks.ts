@@ -1,5 +1,3 @@
-import { relative } from "node:path";
-
 import { SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
@@ -24,6 +22,7 @@ import { coreName, isCoreSymbol, ownSymbol } from "./core-code";
 import { labelOf } from "./exits";
 import type { Exits } from "./exits";
 import type { Graph } from "./graph";
+import { placeOf } from "./place";
 import { isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
@@ -94,16 +93,6 @@ function isMarker(checker: Typed.Checker, made: Expression) {
   return alias?.name === "Marker" && isCoreSymbol(alias);
 }
 
-/** The package of a file under `node_modules`: `@easel/world`, or `zod`. */
-const packageOf = (file: string) =>
-  /[/\\]node_modules[/\\]((?:@[^/\\]+[/\\])?[^/\\]+)[/\\](?!.*[/\\]node_modules[/\\])/.exec(
-    file,
-  )?.[1];
-
-/** A package's name, or a file's path from the app's root. */
-const whereOf = (root: string, file: string) =>
-  (packageOf(file) ?? relative(root, file)).replaceAll("\\", "/");
-
 /**
  * Where a marker is declared, and its name there (ADR 0178): `@easel/world#move` for one of a
  * package, `src/marks.ts#state` for one of the app. A package ships types, so its label is not
@@ -111,9 +100,7 @@ const whereOf = (root: string, file: string) =>
  */
 function nameOf(checker: Typed.Checker, root: string, made: Expression) {
   const symbol = ownSymbol(checker, isPropertyAccessExpression(made) ? made.name : made);
-  const [declared] = symbol?.declarations ?? [];
-  if (!symbol || !declared) return "?";
-  return `${whereOf(root, declared.path)}#${symbol.name}`;
+  return placeOf(root, symbol) ?? "?";
 }
 
 /** Each call in a unit's `tags`, through a list written in place. */

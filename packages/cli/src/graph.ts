@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { readOperations } from "./exits";
 import type { Exits } from "./exits";
 import { capsuleRowsIn } from "./graph/capsules";
+import { Changes } from "./graph/changes";
+import type { Script } from "./graph/changes";
 import {
   apart,
   formatOf,
@@ -16,7 +18,13 @@ import {
   unseen,
 } from "./graph/file";
 import { hookRowsIn } from "./graph/hooks";
+import { needsOf } from "./graph/needs";
 import { factsOf, faultsIn } from "./graph/reader";
+import { serveRowsIn } from "./graph/serves";
+import { States } from "./graph/states";
+import { tableFacts, tablesOf } from "./graph/tables";
+import type { Tables } from "./graph/tables";
+import { twiceOf } from "./graph/twice";
 import { usesOf } from "./graph/uses";
 import { viewsIn } from "./graph/views";
 import { marksIn } from "./marks";
@@ -53,6 +61,8 @@ export declare namespace Graph {
     writes: string[];
     calls: string[];
     uses: string[];
+    needs: string[];
+    tables: string[];
   };
   /**
    * The app's graph: a line per operation, then a line per view, then a line per capsule, then a
@@ -60,12 +70,18 @@ export declare namespace Graph {
    * are `exports{…}`, `governs{…}`, `config{…}` and `hooks{…}` (ADR 0187); a hook line's are
    * `reads{…}`, `writes{…}`, `runs{…}`, `wraps{…}` and `uses{…}` (#72). No graph rule reads a
    * view, a capsule or a hook line.
+   * `serves` are the serve lines (ADR 0218): one per address an rpc capsule runs, in the file
+   * that installs it: `runs{…}`, `onStart{…}`, `onSuccess{…}`, `onError{…}`, `onFinish{…}` and
+   * `retry{…}`. The hook lists keep the order they run.
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
    * whole line is its name.
+   * `states` are the state lines (ADR 0219): one per change of a status column, `where{…}`,
+   * `locked{…}`, `check{…}` and `by{…}` for the operations that make it, by where their guard is.
+   * `locks` are the lock lines: one per order in which a call locks two tables or more.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
    * its code in `lib/` needs a `tinker.graph`. A finding on one points at `tinker.graph`.
@@ -75,8 +91,12 @@ export declare namespace Graph {
     views: Row[];
     capsules: Row[];
     hooks: Row[];
+    serves: Row[];
     marks: Row[];
     copies: Row[];
+    twice: Row[];
+    states: Row[];
+    locks: Row[];
     outside: Row[];
     found: Tools.Found[];
   };
@@ -93,8 +113,8 @@ function byLabel(a: Graph.Row, b: Graph.Row) {
 
 /**
  * The app's graph, from its code: one line per operation, sorted by label in code-unit order,
- * the same on every machine, then one line per view, per capsule and per hook, each sorted by
- * name. `exits` are the words of ADR 0159.
+ * the same on every machine, then one line per view, per capsule, per hook and per served address,
+ * each sorted by name. `exits` are the words of ADR 0159.
  */
 export function graphOf(typed: Typed.App): Graph.Of {
   const { root } = typed;
@@ -105,21 +125,29 @@ export function graphOf(typed: Typed.App): Graph.Of {
       views: [],
       capsules: [],
       hooks: [],
+      serves: [],
       marks: [],
       copies: [],
+      twice: [],
+      states: [],
+      locks: [],
       outside: [],
       found: [],
     };
   }
 
   const read = app.operations.map((operation) => opLineOf(app.checker, operation));
+  const scripts = new Map(read.map(({ line, script }) => [line.label, script]));
   const trees: Weight.Trees = new Map(read.map(({ line, tree }) => [line.label, tree]));
   const scales = new Scales(trees);
   const ops = read.map(({ line }) => weighed(line, trees, scales));
   const views = app.files.flatMap((file) => viewsIn(app.checker, file));
   const capsules = app.files.flatMap((file) => capsuleRowsIn(app.checker, file));
   const hooks = app.files.flatMap((file) => hookRowsIn(app.checker, file));
+  const serves = app.files.flatMap((file) => serveRowsIn(app.checker, file));
   const marks = app.files.flatMap((file) => marksIn(app.checker, root, file));
+  const entries = entriesOf(ops, servedBy(serves));
+  const states = new States(new Changes(app.checker, scripts), ops, entries);
   const found = [
     ...findWatches(app.checker, app.files),
     ...findSpreads(app.checker, app.files),
@@ -130,21 +158,49 @@ export function graphOf(typed: Typed.App): Graph.Of {
     views: views.sort(byLabel),
     capsules: capsules.sort(byLabel),
     hooks: hooks.sort(byLabel),
+    serves: serves.sort(byLabel),
     marks: marks.sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
+    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), servedBy(serves)).sort(byLabel),
+    states: states.states().sort(byLabel),
+    locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed),
     found,
   };
 }
 
-/** One op's line, before its weight, and its own tree. */
+/** Each address the serve lines name, and the operation it runs. */
+const servedBy = (serves: readonly Graph.Row[]) =>
+  serves.map(({ label, parts: [runs = ""] }) => ({
+    address: label.slice(label.indexOf("#") + 1),
+    op: runs.slice("runs{".length, -1),
+  }));
+
+/** The operations a call starts at: an address runs it, or no other operation calls it. */
+function entriesOf(ops: readonly Graph.Line[], served: readonly { op: string }[]) {
+  const called = new Set(ops.flatMap(({ label, calls }) => calls.filter((call) => call !== label)));
+  const starts = new Set(served.map(({ op }) => op));
+  return ops.map(({ label }) => label).filter((label) => starts.has(label) || !called.has(label));
+}
+
+/** Each statement of a run by its call: a call of SQL text may do more than one thing. */
+function stepsBy(steps: readonly Tables.Step[]): Script["steps"] {
+  const byCall = new Map<Tables.Step["at"], Tables.Step[]>();
+  for (const step of steps) byCall.set(step.at, [...(byCall.get(step.at) ?? []), step]);
+  return byCall;
+}
+
+/** One op's line, before its weight, its own tree, and what a walk of its code needs. */
 function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
-  const { facts, tree } = factsOf(checker, operation);
+  const { facts, tree, sites } = factsOf(checker, operation);
   const { path, line, end, label, exits } = operation;
   const faults = faultsIn(facts);
   const writes = sorted(facts.writes);
   const calls = sorted(facts.calls);
   const uses = sorted(usesOf(checker, operation));
+  const needs = sorted(needsOf(checker, operation));
+  const steps = tablesOf(checker, operation);
+  const tables = sorted(tableFacts(steps));
 
   const parts = [
     listed("exits", sorted(exits)),
@@ -153,8 +209,14 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation) {
     listed("writes", writes),
     listed("calls", calls),
     listed("uses", uses),
+    listed("needs", needs),
+    listed("tables", tables),
   ];
-  return { line: { path, line, end, label, exits, faults, parts, writes, calls, uses }, tree };
+  return {
+    line: { path, line, end, label, exits, faults, parts, writes, calls, uses, needs, tables },
+    tree,
+    script: { operation, sites, steps: stepsBy(steps) },
+  };
 }
 
 /** The numbers after an op's tree, in the order the line prints them (ADR 0186). */

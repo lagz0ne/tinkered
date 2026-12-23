@@ -1,0 +1,187 @@
+import type { Graph } from "@/graph";
+
+import type { Change, Changes, Outcome } from "./changes";
+import type { Check } from "./checks";
+import { listed, sorted, unseen } from "./file";
+import { bothPass, passing, unseenValue } from "./words";
+import type { Pass } from "./words";
+
+/** Where the guard of a change is, in the order a line prints them (ADR 0219). */
+const places = ["where", "locked", "check", "by"] as const;
+
+type Place = (typeof places)[number];
+
+/** One write of a status column by a call that starts at `entry`, as a line says it. */
+type Move = { from: string[]; to: string[]; place: Place };
+
+/** A line before the lines of one change join: its label, and one operation in one part. */
+type Item = { label: string; place: Place; op: string };
+
+/** A word as a line holds it: a character the line splits on is `_`. */
+const inLine = (word: string) => word.replaceAll(/[\s{},#>]/g, "_");
+
+const wordsOf = (pass: Pass) => ("only" in pass ? pass.only : pass.but);
+
+/** The checks that say something about a column: by the write's table, or by the column's words. */
+function checksOn({ table, column, checks }: Change, words: ReadonlySet<string>) {
+  return checks.filter((check) => {
+    if (check.column !== column) return false;
+    if (check.table !== undefined) return check.table === table;
+    return wordsOf(check.pass).some((word) => words.has(word));
+  });
+}
+
+function placeOf(checks: Check[], table: string): Place {
+  if (!checks.length) return "by";
+  if (checks.some((check) => check.table !== undefined)) return "where";
+  return checks.some((check) => check.after.includes(table)) ? "locked" : "check";
+}
+
+/** The words the checks let through, of those the app knows: `any` when nothing checks. */
+function fromOf(checks: Check[], words: ReadonlySet<string>) {
+  if (!checks.length) return ["any"];
+  const known = checks.map(({ pass }) => pass).filter((pass) => !wordsOf(pass).includes(unseen));
+  return known.length ? passing(known.reduce(bothPass), [...words]) : [unseen];
+}
+
+function moveOf(change: Change, words: ReadonlySet<string>): Move {
+  if (change.verb === "put") return { from: ["new"], to: change.to, place: "by" };
+  const checks = checksOn(change, words);
+  return { from: fromOf(checks, words), to: change.to, place: placeOf(checks, change.table) };
+}
+
+const isSame = (one: Move, other: Move) =>
+  one.place === other.place &&
+  sorted(one.from).join() === sorted(other.from).join() &&
+  sorted(one.to).join() === sorted(other.to).join();
+
+/** The words the app writes in a column, and those it checks beside them. */
+function wordsIn(written: Change[]) {
+  const wrote = new Set(written.flatMap(({ to }) => to));
+  wrote.delete(unseen);
+  const checked = written.flatMap((change) =>
+    checksOn(change, wrote).flatMap(({ pass }) => ("only" in pass ? pass.only : [])),
+  );
+  return { wrote, words: new Set([...wrote, ...checked.filter((word) => word !== unseen)]) };
+}
+
+/**
+ * A status column: the app writes two words or more in it, and the code of an update names one.
+ * A table the graph cannot name has no column to follow.
+ */
+const isStatus = (writes: Change[], wrote: ReadonlySet<string>) =>
+  wrote.size > 1 &&
+  writes.some(({ verb, written, table }) => verb === "set" && written && table !== unseen);
+
+function groupBy<Each>(items: Each[], keyOf: (item: Each) => string) {
+  const groups = new Map<string, Each[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return groups;
+}
+
+/**
+ * The state lines and the lock lines of an app (ADR 0219). `entries` are the operations a call
+ * starts at; each call is read as one transaction.
+ */
+export class States {
+  private changes: Changes;
+  private ops: ReadonlyMap<string, Graph.Line>;
+  private calls: Array<{ entry: string; done: Outcome }>;
+
+  constructor(changes: Changes, ops: readonly Graph.Line[], entries: readonly string[]) {
+    this.changes = changes;
+    this.ops = new Map(ops.map((op) => [op.label, op]));
+    this.calls = entries.map((entry) => ({ entry, done: this.alone(entry) }));
+  }
+
+  /** What an operation does when the graph knows nothing of its input. */
+  private alone(label: string) {
+    return this.changes.outcomeOf(label, unseenValue);
+  }
+
+  /** One line for each change of a status column, from one word to one other. */
+  states(): Graph.Row[] {
+    const written = this.calls.flatMap(({ entry, done }) =>
+      done.changes.map((change) => ({ ...change, through: [entry, ...change.through] })),
+    );
+    const columns = groupBy(written, ({ table, column }) => `${table}.${column}`);
+    return this.rows([...columns].flatMap(([column, group]) => this.statusItems(column, group)));
+  }
+
+  private statusItems(column: string, written: Change[]): Item[] {
+    const { wrote, words } = wordsIn(written);
+    if (!isStatus(written, wrote)) return [];
+
+    return written.flatMap((change) => {
+      const move = moveOf(change, words);
+      const op = this.holderOf(change, move, words);
+      return move.from.flatMap((from) =>
+        move.to
+          .filter((to) => to !== from)
+          .map((to) => ({
+            label: `state ${column}#${inLine(from)}>${inLine(to)}`,
+            place: move.place,
+            op,
+          })),
+      );
+    });
+  }
+
+  /**
+   * The operation a line names: the lowest one that makes the same change whoever calls it, so it
+   * holds the words and the guard. With no guard anywhere on the way, it is where the call starts.
+   */
+  private holderOf(change: Change, move: Move, words: ReadonlySet<string>) {
+    const { through, at, verb } = change;
+    const [entry = ""] = through;
+    if (move.place === "by" && verb === "set") return entry;
+
+    const makes = (label: string, index: number) => {
+      const rest = through.slice(index + 1).join();
+      const own = this.alone(label).changes.filter(
+        (each) =>
+          each.at === at &&
+          each.verb === verb &&
+          each.column === change.column &&
+          each.through.join() === rest,
+      );
+      return own.length > 0 && own.every((each) => isSame(moveOf(each, words), move));
+    };
+    return through.findLast(makes) ?? entry;
+  }
+
+  /** One line for each order in which a call locks two tables or more. */
+  locks(): Graph.Row[] {
+    const items = this.calls.flatMap(({ entry, done }) => {
+      const label = `lock ${done.locks.join(">")}`;
+      if (done.locks.length < 2) return [];
+      return this.lockers(entry, label).map((op): Item => ({ label, place: "by", op }));
+    });
+    return this.rows(items);
+  }
+
+  /** The lowest operations that give an order: those that call no other one that gives it. */
+  private lockers(label: string, order: string, seen: string[] = []): string[] {
+    const below = (this.ops.get(label)?.calls ?? []).filter(
+      (call) => !seen.includes(call) && `lock ${this.alone(call).locks.join(">")}` === order,
+    );
+    if (!below.length) return [label];
+    return below.flatMap((call) => this.lockers(call, order, [...seen, label]));
+  }
+
+  /** One row for each label, at the first operation it names. */
+  private rows(items: Item[]): Graph.Row[] {
+    return [...groupBy(items, ({ label }) => label)].map(([label, group]) => {
+      const parts = places.flatMap((place) => {
+        const ops = group.filter((item) => item.place === place).map(({ op }) => op);
+        return ops.length ? [listed(place, sorted(new Set(ops)))] : [];
+      });
+      const [first = ""] = sorted(group.map(({ op }) => op));
+      const { path = "", line = 1 } = this.ops.get(first) ?? {};
+      return { path, line, label, parts };
+    });
+  }
+}

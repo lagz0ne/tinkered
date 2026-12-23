@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,18 +34,18 @@ const schema = [
   `});`,
   `export const teams = pgTable("teams", { id: integer("id"), name: text("name") });`,
   `export const users = pgTable("users", { id: integer("id"), team: text("team") });`,
-  `export const job = sqliteTable("job", { id: int("id"), state: word("state") });`,
-  `export const run = sqliteTable("run", { id: int("id"), state: word("state") });`,
+  `export const job = sqliteTable("job", { id: int("id"), status: word("status") });`,
+  `export const run = sqliteTable("run", { id: int("id"), status: word("status") });`,
 ].join("\n");
 
 const store = [
   `import { resource } from "@tinkered/core";`,
   `import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";`,
-  `import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";`,
+  `import type { SQLiteAsyncDatabase } from "drizzle-orm/sqlite-core";`,
   ``,
   `type Db = PgAsyncDatabase<PgQueryResultHKT>;`,
   `type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
-  `declare const opened: { db: Db; tx: Tx; lite: BaseSQLiteDatabase<"sync", unknown> };`,
+  `declare const opened: { db: Db; tx: Tx; lite: SQLiteAsyncDatabase<"sync", unknown> };`,
   `export const db = resource({ label: "db", factory: () => opened.db });`,
   `export const tx = resource({ label: "tx", factory: () => opened.tx });`,
   `export const lite = resource({ label: "lite", factory: () => opened.lite });`,
@@ -187,15 +194,30 @@ const ops = [
   `    await db.delete(teams).where(eq(teams.id, input.id));`,
   `  },`,
   `});`,
-  `export const stop = operation({`,
-  `  label: "job.stop",`,
+  `export const resetAll = operation({`,
+  `  label: "pr.resetAll",`,
+  `  input: z.object({ ids: z.array(z.number()) }),`,
+  `  depends: { reset: reset.controller, pay: pay.controller },`,
+  `  run: async ({ reset, pay }, { input }) => {`,
+  `    for (const id of input.ids) await pay.run({ input: { id } });`,
+  `    for (const id of input.ids) await reset.run({ input: { id } });`,
+  `  },`,
+  `});`,
+  `const jobRow = z.object({ id: z.number(), status: z.string() });`,
+  `const read = operation({`,
+  `  label: "job.read",`,
   `  input: one,`,
   `  depends: { lite },`,
-  `  run: ({ lite }, { input }) => {`,
-  `    const row = lite.select().from(job).where(eq(job.id, input.id)).get();`,
-  `    if (!["asked", "started"].some((open) => open === row?.state)) return;`,
-  `    lite.update(job).set({ state: "stopped" }).where(eq(job.id, input.id)).run();`,
-  `    lite.update(run).set({ state: "stopped" }).where(eq(run.id, input.id)).run();`,
+  `  run: ({ lite }, { input }) =>`,
+  `    jobRow.parse(lite.select().from(job).where(eq(job.id, input.id)).get()),`,
+  `});`,
+  `const held = operation({`,
+  `  label: "job.held",`,
+  `  input: jobRow,`,
+  `  run: (_, { input, raise }) => {`,
+  `    const task = input;`,
+  `    if (task.id === 0) return raise("NotHeld", { id: task.id });`,
+  `    if (!["started"].includes(task.status)) raise("NotHeld", { id: task.id });`,
   `  },`,
   `});`,
   `export const ask = operation({`,
@@ -203,36 +225,93 @@ const ops = [
   `  input: one,`,
   `  depends: { lite },`,
   `  run: ({ lite }, { input }) => {`,
-  `    lite.insert(job).values({ id: input.id, state: "asked" }).run();`,
+  `    lite`,
+  `      .insert(job)`,
+  `      .values({ id: input.id, status: "asked" })`,
+  `      .onConflictDoUpdate({ target: job.id, set: { status: "asked" } })`,
+  `      .run();`,
+  `  },`,
+  `});`,
+  `export const start = operation({`,
+  `  label: "job.start",`,
+  `  input: one,`,
+  `  depends: { lite },`,
+  `  run: ({ lite }, { input }) => {`,
+  `    lite`,
+  `      .update(job)`,
+  `      .set({ status: "started" })`,
+  `      .where(and(eq(job.id, input.id), eq(job.status, "asked")))`,
+  `      .run();`,
+  `  },`,
+  `});`,
+  `export const finish = operation({`,
+  `  label: "job.finish",`,
+  `  input: one,`,
+  `  depends: { lite, read: read.controller, held: held.controller },`,
+  `  run: async ({ lite, read, held }, { input }) => {`,
+  `    const row = await read.run({ input });`,
+  `    await held.run({ input: row });`,
+  `    lite.update(job).set({ status: "done" }).where(eq(job.id, input.id)).run();`,
+  `  },`,
+  `});`,
+  `export const fail = operation({`,
+  `  label: "job.fail",`,
+  `  input: one,`,
+  `  depends: { lite, read: read.controller },`,
+  `  run: async ({ lite, read }, { input }) => {`,
+  `    const went = await read.settle({ input });`,
+  `    if (went.status === "failed") return;`,
+  `    lite.update(job).set({ status: "failed" }).where(eq(job.id, input.id)).run();`,
+  `    lite.update(run).set({ status: "failed" }).where(eq(run.id, input.id)).run();`,
+  `  },`,
+  `});`,
+  `export const stop = operation({`,
+  `  label: "job.stop",`,
+  `  input: one,`,
+  `  depends: { lite, read: read.controller },`,
+  `  run: async ({ lite, read }, { input }) => {`,
+  `    const row = await read.run({ input });`,
+  `    if (!["asked", "started"].some((open) => open === row.status)) return;`,
+  `    lite.update(job).set({ status: "stopped" }).where(eq(job.id, input.id)).run();`,
   `  },`,
   `});`,
 ].join("\n");
 
-const tsconfig = JSON.stringify({
-  extends: at("base/tsconfig.json"),
-  compilerOptions: { target: "esnext", module: "esnext", moduleResolution: "bundler" },
-  include: ["src"],
-});
+const app = {
+  "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
+  "tsconfig.json": JSON.stringify({
+    extends: at("base/tsconfig.json"),
+    compilerOptions: {
+      target: "esnext",
+      module: "esnext",
+      moduleResolution: "bundler",
+      skipLibCheck: true,
+    },
+    include: ["src"],
+  }),
+  "vite.config.ts": `import { defineConfig } from "vite-plus";\n\nexport default defineConfig({});\n`,
+  "src/schema.ts": schema,
+  "src/store.ts": store,
+  "src/ops.ts": ops,
+};
+
+/** A folder with the app in it. */
+function folderOf() {
+  const folder = mkdtempSync(join(tmpdir(), "tinker-state-line-"));
+  folders.push(folder);
+  symlinkSync(at("node_modules"), join(folder, "node_modules"));
+  for (const [path, text] of Object.entries(app)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  return folder;
+}
 
 let printed: string[] | undefined;
 
 /** The lines of the app's graph that start with `word`, from one graph of the app. */
 function linesOf(word: string) {
-  if (printed === undefined) {
-    const folder = mkdtempSync(join(tmpdir(), "tinker-state-line-"));
-    folders.push(folder);
-    symlinkSync(at("node_modules"), join(folder, "node_modules"));
-    for (const [path, text] of Object.entries({
-      "tsconfig.json": tsconfig,
-      "src/schema.ts": schema,
-      "src/store.ts": store,
-      "src/ops.ts": ops,
-    })) {
-      mkdirSync(dirname(join(folder, path)), { recursive: true });
-      writeFileSync(join(folder, path), text);
-    }
-    printed = main(["graph", folder], "/").out.split("\n");
-  }
+  printed ??= main(["graph", folderOf()], "/").out.split("\n");
   return printed.filter((line) => line.startsWith(word));
 }
 
@@ -243,7 +322,7 @@ test(
     const lines = linesOf("state pr.status");
 
     expect(lines).toEqual([
-      "state pr.status#any>requested by{pr.reset}",
+      "state pr.status#any>requested by{pr.resetAll}",
       "state pr.status#approved>draft check{pr.recall}",
       "state pr.status#approved>paid where{pr.pay}",
       "state pr.status#draft>requested where{pr.request}",
@@ -260,15 +339,23 @@ test("a column that only inserts write is no status", { timeout: 60_000 }, () =>
   expect(lines).toEqual([]);
 });
 
-test("a check of a list of words starts the change from each word", { timeout: 60_000 }, () => {
-  const lines = linesOf("state job.state");
+test(
+  "a check that raises is a guard; the status of a settled call is no check of a row",
+  { timeout: 60_000 },
+  () => {
+    const lines = linesOf("state job.status");
 
-  expect(lines).toEqual([
-    "state job.state#asked>stopped check{job.stop}",
-    "state job.state#new>asked by{job.ask}",
-    "state job.state#started>stopped check{job.stop}",
-  ]);
-});
+    expect(lines).toEqual([
+      "state job.status#any>asked by{job.ask}",
+      "state job.status#any>failed by{job.fail}",
+      "state job.status#asked>started where{job.start}",
+      "state job.status#asked>stopped check{job.stop}",
+      "state job.status#new>asked by{job.ask}",
+      "state job.status#started>done check{job.finish}",
+      "state job.status#started>stopped check{job.stop}",
+    ]);
+  },
+);
 
 test(
   "two operations that lock two tables in opposite order have two lock lines",
@@ -279,3 +366,22 @@ test(
     expect(lines).toEqual(["lock teams>users by{team.rename}", "lock users>teams by{team.drop}"]);
   },
 );
+
+test("a guard the code loses is a finding for each change it held", { timeout: 60_000 }, () => {
+  const folder = folderOf();
+  main(["graph", folder, "--write"], "/");
+  appendFileSync(join(folder, "tinker.graph"), "twice pr.visit pr.parse by{pr.a,pr.b}\n");
+  const guard = "and(eq(pr.id, input.id), inArray(pr.status, input.from))";
+  writeFileSync(join(folder, "src/ops.ts"), ops.replace(guard, "eq(pr.id, input.id)"));
+
+  const { out } = main(["check", folder], "/");
+
+  const found = out.split("\n").flatMap((line) => line.split(" tinker/graph ").slice(1));
+  expect(found).toEqual([
+    "state pr.status#any>requested: by{pr.request,pr.resetAll}, tinker.graph says by{pr.resetAll}",
+    "state pr.status#any>paid: not in tinker.graph",
+    "state pr.status#approved>paid: in tinker.graph, not in the code",
+    "state pr.status#draft>requested: in tinker.graph, not in the code",
+    "twice pr.visit pr.parse by{pr.a,pr.b}: in tinker.graph, not in the code",
+  ]);
+});
