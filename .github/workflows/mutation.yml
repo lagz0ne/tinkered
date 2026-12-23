@@ -45,10 +45,10 @@ jobs:
       # its dry run finds no test (vitest related), on main too.
       matrix:
         include:
-          # Core runs on the Bun runner, as its tests do (`bun test`): 2.7x
-          # faster than the Vitest runner on the same mutants. A new lane name
-          # keeps the Vitest runner's results out of its base.
-          - { lane: core-bun, dir: packages/core, config: stryker.config.json }
+          # Core runs on the warm runner (scripts/warm-mutation, ADR 0170 d17):
+          # one Bun process, a new Core per mutant, virtual time. A new lane
+          # name keeps another runner's results out of its base.
+          - { lane: core-warm, dir: packages/core, config: stryker.config.json }
           - { lane: react, dir: packages/react, config: stryker.config.json }
           # A new cache key keeps the Vitest runner results out of the command run.
           - { lane: ui-command, dir: packages/ui, config: stryker.config.json }
@@ -339,6 +339,9 @@ jobs:
       BASE_PREFIX: mutation/${{ matrix.lane }}/
       BASE: reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
+      # The cli's tests keep the answers of lint, tsc and an app's tests by
+      # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d21).
+      TOOL_MEMO: ${{ matrix.dir == 'packages/cli' && format('{0}/.tool-memo', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -473,6 +476,17 @@ jobs:
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         run: pnpm -r run build
 
+      # One store for every cli lane and every run with the same tools: the
+      # lockfile, our lint rules, and the packages an app of the tests links.
+      # An exact key only: an answer of other tools is no answer.
+      - name: Restore the tools' answers
+        id: memo
+        if: env.TOOL_MEMO != '' && (steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true')
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: tool-memo/${{ hashFiles('pnpm-lock.yaml', 'packages/*/package.json', 'packages/*/src/**', '!packages/cli/src/**', 'packages/cli/lint/**', 'packages/cli/budget/**', 'packages/cli/tests/tool-memo.ts') }}
+
       - name: Mutation
         if: steps.scope.outputs.mode == 'all' || steps.pick.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
@@ -500,6 +514,13 @@ jobs:
             if [ -n "$MUTATE" ]; then flags="$flags --mutate $MUTATE"; fi
             npx stryker run "$config" $flags
           fi
+
+      - name: Save the tools' answers
+        if: (success() || failure()) && env.TOOL_MEMO != '' && steps.memo.outcome == 'success' && steps.memo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.memo.outputs.cache-primary-key }}
 
       - name: No mutant to test
         if: steps.scope.outputs.mode == 'none' || (steps.scope.outputs.mode == 'lines' && steps.pick.outputs.run != 'true')

@@ -13,5 +13,7 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/dist/**", "**/.stryker-tmp/**"],
     /** No notice, and no fetch of npm, unless a test passes its own `self` to `main`. */
     env: { NO_UPDATE_NOTIFIER: "1" },
+    /** The mutation lanes set `TOOL_MEMO`: they keep the answers of lint and tsc (ADR 0170 d21). */
+    setupFiles: process.env.TOOL_MEMO ? ["./tests/tool-memo.ts"] : [],
   },
 });

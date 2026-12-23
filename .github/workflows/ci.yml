@@ -76,6 +76,10 @@ jobs:
       - name: Mutation lines
         run: node --test scripts/mutation-lines.test.mjs
 
+      # ADR 0170 d17: the runner that gives each Core mutant its verdict.
+      - name: Warm mutation runner
+        run: node --test scripts/warm-mutation/warm.test.mjs
+
       - name: Lint rules
         run: node --test packages/cli/tests/cell-write.node-test.mjs
 
