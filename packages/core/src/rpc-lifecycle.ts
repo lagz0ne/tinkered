@@ -295,13 +295,17 @@ export const lifecycle = resource({
       }
     };
 
-    /** Check a hook's final output too. `onFinish` sees the outcome even if the check throws. */
+    /**
+     * Check a hook's final output too: one it answered, or one `onSuccess` may have changed in
+     * place. The work's own is checked by then. `onFinish` sees the outcome even if the check throws.
+     */
     const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
       try {
         const settled = await onceOf(frame, hooks, state);
-        return settled.kind === "output"
-          ? { kind: "output", output: checkedOf(frame, settled.output) }
-          : settled;
+        if (settled.kind !== "output") return settled;
+        if (settled.output === state.output && !hooks.onSuccess?.length) return settled;
+
+        return { kind: "output", output: checkedOf(frame, settled.output) };
       } catch (error) {
         return { kind: "error", error };
       }

@@ -9,6 +9,26 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.51.3
+
+An rpc call with a large answer is faster.
+
+Upgrade:
+
+- No step is needed.
+
+Changes:
+
+- Each side checks an answer against its
+  contract once. It checked it twice: after the
+  work, and again at the end, also when no hook
+  could have changed it.
+  - An answer from an `onSuccess` or `onError`
+    hook is still checked after the hook.
+  - A small answer gains nothing you can see. In
+    our largest app, an answer of 113 KB takes
+    12 ms in place of 14.
+
 ## 0.51.2
 
 `tinker upgrade` writes good code for one more

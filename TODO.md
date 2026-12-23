@@ -279,6 +279,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **core/check-an-answer-once** — found while measuring Hedl. `runHooks` checked each output twice: after the work, and at the end in case a hook changed it. The last check runs now only when an `onSuccess` or `onError` hook ran on the way to it.
+  Proof: the test "each side checks an output once" in `rpc-lifecycle.test.ts`, red on main before it (4 checks a call, 2 now).
+  Hedl's `projects.state` (113 KB), its real server binary, turn by turn in the cloud container: 13.2 to 11.5 ms and 14.7 to 12.3 ms. One check of that answer alone takes 2.0 ms. Calls with small answers show no difference.
+  Size: +18 B, 36,116 B with rpc, 11 B under the cap.
+
 - **core/served-watcher-throw** — found by the review of `core/set-many`. A server told its own watchers of a served write before it sent the write. So a watcher that threw stopped the send, and one that wrote a plain cell again left each client on the first value.
   On `dd7ee52f`, the write and its send are one `batch`: the server's watchers hear it after it is sent, and a throw still goes to the writer.
   Proof: 3 tests in `remote-data.test.ts` and `remote-data-keyed-cell.test.ts`, red on main before it. The review found that a first form signaled the clients of a refused write; a test pins that it does not.
