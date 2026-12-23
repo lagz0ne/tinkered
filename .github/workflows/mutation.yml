@@ -404,6 +404,8 @@ jobs:
       # install, build and dry run. So the lane takes the base as it is.
       # Incremental never sees a change outside the package either (deps,
       # lockfile); the nightly --force run is the check for those.
+      # A release bumps every package.json and skill: incremental sees
+      # neither (no mutant, no test), so they do not count as a change.
       - name: Did the package change since the base?
         id: change
         if: env.FORCE != 'true' && steps.base.outputs.cache-matched-key != ''
@@ -413,7 +415,8 @@ jobs:
         run: |
           sha=$(echo "$KEY" | grep -oE '[0-9a-f]{40}-[0-9]+$' | cut -d- -f1)
           if [ -n "$sha" ] && git fetch --quiet --depth=1 origin "$sha" \
-            && git diff --quiet "$sha" HEAD -- "$DIR" .github/workflows/mutation.yml; then
+            && git diff --quiet "$sha" HEAD -- "$DIR" .github/workflows/mutation.yml \
+              ":!$DIR/package.json" ":(glob,exclude)$DIR/**/*.md"; then
             echo "No change in $DIR since $sha: its base is this run's report."
             echo "same=true" >> "$GITHUB_OUTPUT"
           fi
