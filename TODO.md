@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **core/served-watcher-throw** — found by the review of `core/set-many`, and on main before it. On a served keyed cell with no `load`, a watcher on the server that throws makes the write throw before the parts are marked, so no client hears of a member the cell already holds. `set` and `setMany` do it; sets in a `batch` do not.
+  Owner: none yet.
+  Next: a red test: `server.controller(cell).watch(() => { throw … })`, one `set`, and a client's part gets the member. Then in `remote-data.ts`, `root`: mark the parts and fill the copy also when `adopt` throws.
+  Verify: the test, red on main; the served keyed tests green; both caps as they are, or the exact size for Duke.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -140,12 +145,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/set-many** — ADR 0211 (Duke, 2026-12-15, option B), from `mission/bugee`. A keyed controller has `setMany(members)`: one write, one copy of the map, one new list.
   Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
   Next: land.
-  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,730 and React 179 tests green; caps at the measured size, 24,880 and 35,709 B.
-
-- **core/keyed-look** — A keyed resource looks at its sources again only after a cell write or a release (ADR 0157 d4, As built). Before, one write into a chain of n keyed resources made n x n looks.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: land.
-  Verify: `resource-keyed-look.test.ts` green, and red when a `changes++` is taken out; Core 1,720 and React 179 tests green; Core within both caps with no raise; `op`, `create`, `warm` and `session` show no difference on the box queue.
+  Verify: `keyed-set-many.test.ts`, the served test and the session test, each red on main; 4,000 members in 2.5 ms where 4,000 sets in a `batch` take 1,298 ms (container, Node); Core 1,733 and React 179 tests green; caps at the measured size, 24,890 and 35,719 B.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
@@ -230,6 +230,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 ## Parked
+
+- **core/keyed-look** — one write into a chain of n keyed resources makes n x n looks, because each `get` starts a new pass over all that is above it. A count of changes in place of the pass gives n looks, but the form that was tried gave an old value in three cases: a source dropped by its last watcher, a read while the source builds, and a nearer namespace bucket. The longest chain in our five apps is 3, where it saves about 0.01 ms a write. `resource-keyed-current.test.ts` holds the three cases. Numbers: [the learnings](research/learnings/2026-12-23-keyed-look.md).
+  Restart when: an app has a chain of 10 or more keyed resources, or its profile shows `BuiltEntry.fresh`.
 
 - **cli/graph-module-names** — `tinker.graph` names the functions an operation takes from a lazy module. The report of ADR 0199 says which units use a package, so this waits.
   Restart when: someone needs those names in the committed graph, for review.

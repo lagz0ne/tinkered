@@ -1,57 +1,58 @@
-# A keyed resource looked at its whole chain on each read
+# A keyed resource looks at its whole chain on each read
 
-Card `core/keyed-look`. ADR 0157, decision 4.
+Card `core/keyed-look`, Parked. Built, reviewed and
+taken out on the same day. ADR 0157, decision 4.
 
 ## The flaw
 
-- `BuiltEntry.get` started a new pass each time.
-- A pass looks at each source, and each source
-  looks at its own sources.
-- A write wakes each entry of a chain in turn,
-  and each one reads the one above it.
-- So one write into a chain of n makes n x n looks.
+- `BuiltEntry.get` starts a new pass each time.
+- A write wakes each entry of a chain in turn, and
+  each one reads all that is above it.
+- So one write into a chain of n makes n x n looks:
+  2,500 for a chain of 50, where 50 are enough.
 
-Counted on the real code, one write:
+## What was tried
 
-- diamond: 40 looks, now 6;
-- chain of 50: 2,500 looks, now 50;
-- grid of 1,000 x 5: 33,328 looks, now 124.
+One count, raised by a cell write and by a release.
+An entry looked again only when the count moved, as
+Preact Signals does with its `globalVersion`.
 
-## The fix
+One write, Node 24, a shared cloud container:
 
-One count, `changes`. A cell write and a release
-raise it. An entry looks again only when the count
-moved since its last look. Preact Signals does the
-same with its `globalVersion`.
+- chain of 50: about 1.1 ms, then 0.12 ms;
+- chain of 3: about 0.02 ms, then 0.01 ms.
 
-Times for one write, Node 24, a shared cloud
-container, so read only the ratio:
+## Why it is out
 
-- chain of 3: 0.016 to 0.028 ms, now 0.010 ms;
-- chain of 10: 0.10 ms, now 0.06 ms;
-- chain of 50: 1.0 to 1.2 ms, now 0.12 ms.
+It gave an old value in three cases. Main is right in
+each:
 
-`op`, `create`, `warm`, `session` and one cell:
-no difference we can see (5 runs a side).
-The queue on the box did not run this.
+1. A source lost its last watcher and ran its ends.
+   An unwatched reader kept the closed value.
+2. A reader was read while its source built again. It
+   kept the old value, and its watcher heard nothing.
+3. A nearer namespace built its own resource. The
+   reader kept the one of the outer namespace.
 
-## What it does not give
+A signal reads cells only, so one count is enough
+there. A keyed resource also reads resources, ends
+and namespaces. Each of them needs its own raise, and
+a missed one is an old value with no error.
 
-- The longest chain in our five apps is 3.
-- On the mail app's list with 1,000 mails, no gain
-  shows. Most of the time is the app's own work:
-  it groups rows and writes dates as text.
-- So this fixes a cost that grows with the square.
-  It is not a faster app today.
+The gain does not pay for that. The longest chain in
+our five apps is 3. On the mail app's list with 1,000
+mails no gain showed.
 
 ## Rules it gives
 
-1. **Count the work before you time it.**
-   The count said n x n. The time then agreed.
-2. **Read the apps before you claim a ratio.**
-   A big ratio on a shape that no app has is
-   not a gain for a user.
-3. **Compare with a plain model.**
-   A first version passed every Core test and
-   was wrong on 14 of 60 random graphs. The
-   random-graph test is now in the suite.
+1. **All tests green is not proof.** 1,720 Core tests
+   and 6,060 random graphs passed. The random graphs
+   had no ends, no namespaces and no reader that
+   left. A second reader found all three in ten
+   minutes, with an old-against-new run.
+2. **Compare the old and the new build** on random
+   worlds with every kind of source, before a change
+   that skips work.
+3. **Weigh a cache by what it can miss.** Skipped work
+   is a gain only when a miss is impossible or loud.
+4. **Read the apps before you claim a ratio.**

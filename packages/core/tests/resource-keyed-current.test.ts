@@ -2,16 +2,99 @@ import { expect, test } from "vitest";
 
 import { batch, createScope, data, namespace, resource, type Data } from "@/index";
 
-/** A keyed resource looks at its sources again only after a change it can read (ADR 0157). These
- * tests hold the promise behind that: a read is never older than the last change. */
+/** A read of a keyed resource is never older than its sources (ADR 0157 d4). A change that makes
+ * reads do less work must keep these: a count of cell writes and releases broke the first three. */
 
-const stock = data({ label: "look.stock", initial: 1 });
+const stock = data({ label: "current.stock", initial: 1 });
 
 const twice = resource({
-  label: "look.twice",
+  label: "current.twice",
   config: {},
   depends: { stock },
   factory: ({ stock }) => stock * 2,
+});
+
+test("a read gives the new build of a source whose last watcher left", async () => {
+  const link = resource({
+    label: "current.link",
+    config: {},
+    factory: (_, { defer }) => {
+      const state = { open: true };
+      defer(() => (state.open = false));
+      return state;
+    },
+  });
+  const query = resource({
+    label: "current.query",
+    config: {},
+    depends: { link: link({}) },
+    factory: ({ link }) => link.get(),
+  });
+  const scope = createScope();
+  const reader = scope.resolve(query({}));
+  const stop = scope.resolve(link({})).watch(() => undefined);
+  const before = reader.get();
+
+  stop();
+
+  expect(before.open).toBe(false);
+  expect(reader.get().open).toBe(true);
+  await scope.close();
+});
+
+test("a reader that is read while its source builds again still gets the new build", async () => {
+  const inEnd: { read?: () => number } = {};
+  const up = resource({
+    label: "current.up",
+    config: {},
+    depends: { stock },
+    factory: ({ stock }, { defer }) => {
+      defer(() => void inEnd.read?.());
+      return stock * 10;
+    },
+  });
+  const down = resource({
+    label: "current.down",
+    config: {},
+    depends: { up: up({}) },
+    factory: ({ up }) => up.get() + 1,
+  });
+  const scope = createScope();
+  const reader = scope.resolve(down({}));
+  inEnd.read = () => reader.get();
+  const heard: number[] = [];
+  reader.watch((next) => heard.push(next));
+
+  scope.controller(stock).set(2);
+
+  expect(reader.get()).toBe(21);
+  expect(heard).toEqual([21]);
+  await scope.close();
+});
+
+test("a read takes a nearer namespace's resource once it is built", async () => {
+  const [team, org] = [namespace(), namespace()];
+  let builds = 0;
+  const pool = resource({
+    label: "current.pool",
+    target: "namespace",
+    factory: () => ++builds,
+  });
+  const size = resource({
+    label: "current.size",
+    config: {},
+    depends: { pool },
+    factory: ({ pool }) => pool,
+  });
+  const scope = createScope({ ns: [team, org] });
+  await scope.session({ ns: [org] }, (session) => session.resolve(pool));
+  const reader = scope.resolve(size({}));
+  const before = reader.get();
+
+  await scope.session({ ns: [team] }, (session) => session.resolve(pool));
+
+  expect([before, reader.get()]).toEqual([1, 2]);
+  await scope.close();
 });
 
 test("a read after the release of a cell computes from its initial value", async () => {
@@ -52,7 +135,7 @@ const numbers = (seed: number) => {
  * on the way: a sum that did not move wakes no one after it. */
 const node = (sources: Record<string, Data.Cell<number> | Data.Built<number>>) =>
   resource({
-    label: "look.node",
+    label: "current.node",
     config: {},
     depends: sources,
     factory: (values) =>
@@ -66,7 +149,7 @@ test.each(Array.from({ length: 20 }, (_, at) => at + 1))(
   "random graph %i reads and tells as a plain compute of all its nodes",
   async (seed) => {
     const pick = numbers(seed);
-    const cells = Array.from({ length: 6 }, () => data({ label: "look.cell", initial: 0 }));
+    const cells = Array.from({ length: 6 }, () => data({ label: "current.cell", initial: 0 }));
     const nodes = cells.map((cell) => node({ cell }));
     const pairs = Array.from({ length: 30 }, (_, at) => [pick(6 + at), pick(6 + at)] as const);
     for (const [left, right] of pairs) nodes.push(node({ left: nodes[left], right: nodes[right] }));

@@ -1169,8 +1169,6 @@ read.watch((next) => console.log(next));
 - It builds again only when a source changed. A cell, a read and a
   capsule export are watched; a resource value is fixed until it builds
   again.
-- A read with no cell write and no release since the last one looks at
-  no source, so a long chain of keyed resources stays cheap to read.
 - A config value is a string, a finite number, a boolean, `null`, or a
   slot: a cell, a read, a capsule export, a resource, or an operation.
   Any other value raises `InvalidKey`. Only `undefined` is a missing

@@ -133,8 +133,8 @@ Card `core/set-many`, 2026-12-23.
   ends. Two tests pin it.
 - `tinker.graph` prints it as a write:
   `writes{issues.list.setMany}`.
-- Cost: +100 B for Core alone (24,880 B) and
-  +102 B with rpc (35,709 B). The spike's
+- Cost: +106 B for Core alone (24,890 B) and
+  +108 B with rpc (35,719 B). The spike's
   +77 B had no keys in the value.
 - 4,000 rows, one write, a shared cloud
   container: 2.5 ms on Node. The same sets in
