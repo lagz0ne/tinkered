@@ -2,6 +2,7 @@ import { SyntaxKind } from "typescript-api/ast";
 import type {
   BinaryExpression,
   CallExpression,
+  Expression,
   ForInStatement,
   ForOfStatement,
   Node,
@@ -62,9 +63,9 @@ const isCounted = (node: Node): node is PrefixUnaryExpression | PostfixUnaryExpr
 
 /**
  * A place the code changes after it is made, and the values it puts there. `isNew` when it gives
- * the place a new value, and does not change the one it has.
+ * the place a new value, and does not change the one it has: `whole` is all of that value.
  */
-type Change = { target: Node; given: readonly Node[]; isNew: boolean };
+type Change = { target: Node; given: readonly Node[]; isNew: boolean; whole?: Expression };
 
 /** What a call changes: the list of `words.push(…)`, or the target of `Object.assign`. */
 function changedBy({ expression, arguments: args }: CallExpression): Change[] {
@@ -84,6 +85,13 @@ const placedAt = (left: Node, value: Node): Change[] =>
     : [left]
   ).map((target) => ({ target, given: [value], isNew: true }));
 
+/** What `next = "b"`, `next ??= "b"` or `patch.status = "b"` changes. */
+function assignedAt({ left, operatorToken, right }: BinaryExpression): Change[] {
+  const isWhole = isIdentifier(left) && operatorToken.kind === SyntaxKind.EqualsToken;
+  if (!isWhole) return placedAt(left, right);
+  return [{ target: left, given: [right], isNew: true, whole: right }];
+}
+
 /** What `for (word of words)` changes, when `word` is a name from before the loop. */
 const loopedAt = ({ initializer, expression }: ForInStatement | ForOfStatement) =>
   isVariableDeclarationList(initializer) ? [] : placedAt(initializer, expression);
@@ -94,7 +102,7 @@ function changesAt(node: Node): Change[] {
   if (isDeleteExpression(node)) return [{ target: node.expression, given: [], isNew: false }];
   if (isForOfStatement(node) || isForInStatement(node)) return loopedAt(node);
 
-  if (isAssigned(node)) return placedAt(node.left, node.right);
+  if (isAssigned(node)) return assignedAt(node);
   return isCounted(node) ? [{ target: node.operand, given: [], isNew: true }] : [];
 }
 
@@ -141,13 +149,14 @@ const isChangeable = (type: Type): boolean =>
 /**
  * The names of an app whose value the code changes after it made it: `words.push("a")`, or
  * `patch.status = "b"`. A change through another name counts for each name the value came from:
- * `const same = patch`, or a function that is given `patch`. Such a name does not hold what the
- * code first gives it.
+ * `const same = patch`, or a function that is given `patch`. What such a name holds is lost. A
+ * `let` that only gets whole values, as in `next = "b"`, holds one of them.
  */
 export class Altered {
   private checker: Typed.Checker;
-  private names = new Set<TsSymbol>();
+  private lost = new Set<TsSymbol>();
   private changed = new Set<TsSymbol>();
+  private later = new Map<TsSymbol, Expression[]>();
   /** What the code puts in a value later, by the name it is reached from. */
   private given = new Map<TsSymbol, Node[]>();
   private calls = new Map<string, CallExpression[]>();
@@ -159,8 +168,9 @@ export class Altered {
       this.given.set(name, [...(this.given.get(name) ?? []), ...given]);
     }
 
-    for (const { name, target, isNew } of found) {
-      if (isNew && isIdentifier(target)) this.names.add(name);
+    for (const { name, target, isNew, whole } of found) {
+      if (whole) this.later.set(name, [...(this.later.get(name) ?? []), whole]);
+      else if (isNew && isIdentifier(target)) this.lost.add(name);
       else this.change(name);
     }
   }
@@ -179,7 +189,12 @@ export class Altered {
   }
 
   has(name: TsSymbol) {
-    return this.names.has(name);
+    return this.lost.has(name) || this.later.has(name);
+  }
+
+  /** The values a name gets after its first one; `undefined` when what it holds is lost. */
+  laterOf(name: TsSymbol): readonly Expression[] | undefined {
+    return this.lost.has(name) ? undefined : (this.later.get(name) ?? []);
   }
 
   private noteCall(call: CallExpression) {
@@ -200,7 +215,7 @@ export class Altered {
   private change(name: TsSymbol) {
     if (this.changed.has(name)) return;
     if (!isChangeable(this.checker.getTypeOfSymbol(name))) return;
-    this.names.add(name);
+    this.lost.add(name);
     this.changed.add(name);
 
     const { valueDeclaration: handle } = name;

@@ -28,6 +28,7 @@ import { valueIn, wordsOfType } from "./names";
 import type { Names } from "./names";
 import { keyText } from "./units";
 import { mayBeLeftOut, partsIn } from "./words";
+import type { Words } from "./words";
 
 export declare namespace Rows {
   /**
@@ -107,7 +108,28 @@ export function rowsIn(checker: Typed.Checker, names: Names, value: Expression):
   const sides = sidesOf(names, node);
   if (sides) return sides.flatMap((each) => (each ? rows(each) : [[]]));
   const each = mappedTo(node);
-  return each ? rows(each) : rowsOfType(checker, checker.getTypeAtLocation(node));
+  if (each) return rows(each);
+  return rowsHeld(names.value(node)) ?? rowsOfType(checker, checker.getTypeAtLocation(node));
+}
+
+/** The rows of a value that the run holds: of a `let`, or of what an operation answers. */
+function rowsHeld(value: Words.Value): Rows.Column[][] | undefined {
+  if (value.kind === "nothing") return [];
+  if (value.kind === "either") {
+    const rows = value.items.map(rowsHeld);
+    return rows.every((each) => each !== undefined) ? rows.flat() : undefined;
+  }
+  if (value.kind !== "record" || value.rest) return undefined;
+  return [Object.entries(value.fields).flatMap(([column, given]) => columnOf(column, given))];
+}
+
+/** A column with the words of its value, or those of its type when the value is not all known. */
+function columnOf(column: string, given: Words.Value, byType?: () => string[] | undefined) {
+  const to = partsIn(given);
+  if (!to.length) return [];
+  const words = to.includes(unseen) ? byType?.() : undefined;
+  const written = to.some((word) => word !== unseen);
+  return [{ column, to: words ?? to, written, sure: !mayBeLeftOut(given) }];
 }
 
 /** The sides of `a ? b : c`, `a ?? b` and `a && b` that a value may come from; none is no row. */
@@ -149,12 +171,7 @@ function propertyIn(
   const value = valueIn(property);
   if (column === undefined || !value) return [anyColumn];
 
-  const given = names.value(value);
-  const to = partsIn(given);
-  if (!to.length) return [];
-  const words = to.includes(unseen) ? names.wordsByType(value) : undefined;
-  const written = to.some((word) => word !== unseen);
-  return [{ column, to: words ?? to, written, sure: !mayBeLeftOut(given) }];
+  return columnOf(column, names.value(value), () => names.wordsByType(value));
 }
 
 /** The word of `text().default("draft")`, wherever it is in the chain. */

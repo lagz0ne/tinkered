@@ -38,6 +38,7 @@ import {
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
+  isVariableStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
@@ -107,11 +108,11 @@ const parsing = new Set(["parse", "parseAsync"]);
 /** The names of one run, and the values the graph can read for them, words above all. */
 export class Names {
   private checker: Typed.Checker;
-  private altered: Pick<Altered, "has">;
+  private altered: Pick<Altered, "has" | "laterOf">;
   private held = new Map<TsSymbol, Names.Held>();
   private results = new Map<Node, Words.Value>();
 
-  constructor(checker: Typed.Checker, altered: Pick<Altered, "has">) {
+  constructor(checker: Typed.Checker, altered: Pick<Altered, "has" | "laterOf">) {
     this.checker = checker;
     this.altered = altered;
   }
@@ -121,18 +122,29 @@ export class Names {
     this.results.set(call, value);
   }
 
-  /** A name, or each name of a pattern, with what it holds. The value of an altered one is lost. */
+  /** A name, or each name of a pattern, with what it holds. */
   bind(name: BindingName, held: Names.Held) {
     if (isIdentifier(name)) {
       const symbol = this.checker.getSymbolAtLocation(name);
-      const isLost = symbol && this.altered.has(symbol);
-      if (symbol) this.held.set(symbol, isLost ? { value: unseenValue } : held);
+      if (symbol) this.held.set(symbol, this.everHeld(symbol, held));
       return;
     }
     const isList = isArrayBindingPattern(name);
     name.elements.forEach((element, index) => {
       this.bindElement(element, isList ? String(index) : keyOf(element), held);
     });
+  }
+
+  /**
+   * What a name may hold at any place of its run. A value it gets later is read with no name of
+   * the run: the ones it uses may hold another value by then.
+   */
+  private everHeld(symbol: TsSymbol, held: Names.Held): Names.Held {
+    const later = this.altered.laterOf(symbol);
+    if (!later) return { value: unseenValue };
+    if (!later.length) return held;
+    const apart = new Names(this.checker, this.altered);
+    return { value: oneOf([held.value, ...later.map((code) => apart.value(code))]) };
   }
 
   private bindElement(element: BindingElement, key: string | undefined, held: Names.Held) {
@@ -146,9 +158,10 @@ export class Names {
     this.bind(name, { value: taken, from, key });
   }
 
-  /** A local variable. */
-  declare({ name, initializer }: VariableDeclaration) {
-    const value = initializer ? this.value(initializer) : unseenValue;
+  /** A local variable. `let next;` holds nothing at first; the name of a loop holds an item. */
+  declare({ name, initializer, parent }: VariableDeclaration) {
+    const none = isVariableStatement(parent.parent) ? undefinedValue : unseenValue;
+    const value = initializer ? this.value(initializer) : none;
     this.bind(name, { value, from: initializer });
   }
 
