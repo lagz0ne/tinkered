@@ -170,3 +170,69 @@ So a gap lasts a day at most.
 `ubuntu-latest` is Ubuntu 26.04 now.
 Playwright 1.55 has no Chromium for it.
 So the lanes pin `ubuntu-24.04`.
+
+## Amended 2026-12-23: two fixed costs cut
+
+Duke, 2026-12-23 06:18 UTC: make the
+mutation run faster; speed is everything.
+His standing rule: a speed fix that works
+lands without a card.
+
+Measured on runs of 2026-12-23:
+
+- A push waits for the run before it.
+  `dd7ee52f` waited 67 minutes.
+- 47 lanes share GitHub's 20 job slots.
+  On `4679708b`, Core began 18 minutes late.
+- On a Core-only push, each cli shard still
+  installs, builds and runs its dry run:
+  about 5 minutes, to reuse every mutant.
+- Core reran 1,423 mutants in 76 minutes:
+  3.2 s each, on the Vitest runner.
+
+Proof, cloud container, 4 workers, the
+same mutants on both runners:
+
+- `src/memory.ts`, 197 mutants:
+  Vitest runner 4 min 00 s,
+  Bun runner 1 min 45 s.
+- `src/rpc.ts`, 422 mutants:
+  Vitest runner 7 min 09 s,
+  Bun runner 2 min 24 s.
+- No kill lost. 5 more kills on Bun:
+  an unhandled error between tests,
+  which fails `bun test` in CI too.
+
+Decisions:
+
+10. A lane whose package has no change
+    since the commit of its base takes the
+    base as its report. It installs, builds
+    and runs nothing. Its score is checked
+    against its config's `break`, since a
+    failed lane saves its base too.
+    Incremental would give the same report:
+    no mutant and no test of the package
+    changed. A change to `mutation.yml`
+    runs every lane.
+11. Core's lane runs on the Bun runner
+    (`@hughescr/stryker-bun-runner`), as
+    its tests run on `bun test`. It runs in
+    place: in a sandbox copy, the preload
+    resolves Core to the source outside it.
+    The lane is `core-bun`, so no Vitest
+    result is reused in its base.
+
+Not chosen:
+
+- **@mizchi/mutator 0.5.13**: on
+  `src/memory.ts` it took 1 min 20 s, but
+  ran 85 mutants of its own set (151 more
+  failed its type check). Per mutant it
+  was slower than Stryker on Bun. A new
+  set would also change what the floor
+  means.
+- **`ignoreStatic`**: 341 static mutants
+  take about half of Core's time on a
+  change, but leaving them out changes the
+  score.

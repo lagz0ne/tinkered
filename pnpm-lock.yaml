@@ -584,12 +584,12 @@ importers:
 
   packages/core:
     devDependencies:
+      '@hughescr/stryker-bun-runner':
+        specifier: 'catalog:'
+        version: 1.6.0(@stryker-mutator/core@10.0.0(@types/node@26.5.1))(typescript@7.1.2)
       '@stryker-mutator/core':
         specifier: 'catalog:'
         version: 10.0.0(@types/node@26.5.1)
-      '@stryker-mutator/vitest-runner':
-        specifier: 'catalog:'
-        version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@26.5.1))(vitest@5.0.1)
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1
