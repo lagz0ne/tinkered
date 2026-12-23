@@ -12,6 +12,7 @@ import { doesAt } from "./database";
 import { unseen } from "./file";
 import { valueIn } from "./names";
 import type { Names } from "./names";
+import { nameOf } from "./sql";
 import { chainOf, statementOf } from "./syntax";
 import { tableAt } from "./tables";
 import type { Tables } from "./tables";
@@ -33,6 +34,15 @@ function pickedIn(at: Node): Expression | undefined {
   return isSelect ? on.arguments[0] : undefined;
 }
 
+/** The tables of the rows a statement gives: of its calls, or else the one table of its text. */
+function tablesIn(built: readonly Tables.Step[], steps: readonly Tables.Step[]) {
+  const tables = [...new Set((built.length ? built : steps).map(({ table }) => table))];
+  const isKnown = built.length > 0 || tables.length === 1;
+  return isKnown && !tables.includes(unseen) ? tables : undefined;
+}
+
+const calleeOf = (node: Node) => (isCallExpression(node) ? node.expression.getText() : "");
+
 /** What the statements of one run give. `after` are the tables it had locked by then. */
 export class Reads {
   private checker: Typed.Checker;
@@ -50,6 +60,15 @@ export class Reads {
   }
 
   /**
+   * `tx.query.pr.findFirst(…)`: its relations name the table, so the table counts only when it
+   * has that name too.
+   */
+  private related(at: Node, after: string[]): Words.Read | undefined {
+    const [, name] = /\.query\.(\w+)\.find(?:First|Many)$/.exec(calleeOf(at)) ?? [];
+    return name === undefined ? undefined : { kind: "read", tables: [nameOf(name)], after };
+  }
+
+  /**
    * The rows of a statement, or the fields it picks from them. A row of an SQL text over two
    * tables does not say which one a column is of.
    */
@@ -59,9 +78,8 @@ export class Reads {
     const picked = first && pickedIn(first.at);
     if (picked) return this.fields(picked, after);
 
-    const tables = [...new Set((first ? built : steps).map(({ table }) => table))];
-    const isKnown = !tables.includes(unseen) && (first !== undefined || tables.length === 1);
-    return { kind: "read", tables: isKnown ? tables : undefined, after };
+    const related = first && this.related(first.at, after);
+    return related ?? { kind: "read", tables: tablesIn(built, steps), after };
   }
 
   /** `select({ id: pr.id, user: users })`: a column in each field, or a table's row. */

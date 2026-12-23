@@ -6,7 +6,7 @@ import { z } from "zod";
 import * as other from "./other";
 import * as table from "./schema";
 import { db, tx } from "./store";
-import type { Tx } from "./store";
+import type { Full, Tx } from "./store";
 
 const word = z.enum(["a", "b", "c"]);
 const found = z.object({ id: z.number(), status: z.string() });

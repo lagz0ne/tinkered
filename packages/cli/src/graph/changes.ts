@@ -53,7 +53,7 @@ import { Altered } from "./altered";
 import { checksOf, eitherFact, eitherWay, mayBe, passed } from "./checks";
 import type { Checks } from "./checks";
 import { unseen } from "./file";
-import { eitherAt, nextAt, noLock, nowhere } from "./locks";
+import { distinct, eitherAt, nextAt, noLock, nowhere } from "./locks";
 import type { Locks } from "./locks";
 import { Names, asksSame, bare } from "./names";
 import { functionOf } from "./reader";
@@ -167,6 +167,15 @@ const nothing: Changes.Outcome = {
   gives: unseenValue,
 };
 
+/** A call by an address, or by code the graph has not: it says nothing. */
+export const anyCall: Changes.Given = { input: unseenValue, held: [] };
+
+/** The ways to call one operation that are read apart. */
+const mostCalls = 100;
+
+/** The items of a list in the code that are read one by one. */
+const mostItems = 12;
+
 type Write = Pick<Changes.Change, "table" | "at" | "checks">;
 
 /**
@@ -179,7 +188,8 @@ export class Changes {
   private checker: Typed.Checker;
   private scripts: ReadonlyMap<string, Changes.Script>;
   private altered: Altered;
-  private outcomes = new Map<string, Changes.Outcome>();
+  /** What each operation does, by the `Given` of the call. */
+  private outcomes = new Map<string, Map<string, Changes.Outcome>>();
   private active = new Set<string>();
 
   constructor(
@@ -192,21 +202,43 @@ export class Changes {
     this.altered = new Altered(checker, files);
   }
 
-  /** What a call does. A call that comes back to an operation on the way to it adds nothing. */
-  outcomeOf(label: string, given: Changes.Given): Changes.Outcome {
+  /**
+   * What a call does. A call that comes back to an operation on the way to it adds nothing. After
+   * `mostCalls` ways to call one, it is read as a call that says nothing: calls two by two, many
+   * levels deep, would take minutes.
+   */
+  outcomeOf(label: string, asked: Changes.Given): Changes.Outcome {
     const script = this.scripts.get(label);
     if (!script || this.active.has(label)) return nothing;
-    const key = `${label} ${JSON.stringify(given)}`;
-    const known = this.outcomes.get(key);
-    if (known) return known;
+    const known = this.outcomes.get(label) ?? new Map<string, Changes.Outcome>();
+    this.outcomes.set(label, known);
 
+    const isFull = known.size >= mostCalls && !known.has(JSON.stringify(asked));
+    const given = isFull ? anyCall : asked;
+    const key = JSON.stringify(given);
+    const outcome = known.get(key) ?? this.walked(label, script, given);
+    known.set(key, outcome);
+    return outcome;
+  }
+
+  private walked(label: string, script: Changes.Script, given: Changes.Given) {
     this.active.add(label);
     const names = new Names(this.checker, this.altered);
     const outcome = new Walk(this.checker, this, script, names).outcome(given);
     this.active.delete(label);
-    this.outcomes.set(key, outcome);
     return outcome;
   }
+}
+
+/** Each change once: two calls that send the same thing make the same ones. */
+function eachOnce(changes: Changes.Change[]) {
+  const seen = new Map<Node, Set<string>>();
+  return changes.filter(({ at, ...change }) => {
+    const known = seen.get(at) ?? new Set<string>();
+    const [key, before] = [JSON.stringify(change), known.size];
+    seen.set(at, known.add(key));
+    return known.size > before;
+  });
 }
 
 /** One walk of a `run`, in the order of the code, with the facts that hold at each place. */
@@ -251,9 +283,14 @@ class Walk {
       if (step.verb === "put") this.unread(step, "put");
     }
 
-    const { changes, begun, answers, gives } = this;
     const locks = eitherAt(this.locks, this.taken("return"));
-    return { changes, locks, begun, answers, gives: oneOf(gives) };
+    return {
+      changes: eachOnce(this.changes),
+      locks,
+      begun: distinct(this.begun),
+      answers: this.answers,
+      gives: oneOf(this.gives),
+    };
   }
 
   private body(body: ConciseBody, facts: Checks.Fact[]): void {
@@ -430,7 +467,7 @@ class Walk {
 
   /** Walks code for one item of a list: for each one the code spells out, or else for any. */
   private eachItem(list: Words.Value, name: BindingName | undefined, walk: () => void) {
-    const isShown = list.kind === "list" && !list.rest;
+    const isShown = list.kind === "list" && !list.rest && list.items.length <= mostItems;
     const items = isShown ? list.items : [eachOf(list)];
     this.ways(
       ...items.map((value) => () => {

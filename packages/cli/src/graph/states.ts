@@ -1,10 +1,11 @@
 import type { Graph } from "@/graph";
 
+import { anyCall } from "./changes";
 import type { Changes } from "./changes";
 import type { Checks } from "./checks";
 import { listed, sorted, unseen } from "./file";
 import { longest } from "./locks";
-import { bothPass, passing, unseenValue } from "./words";
+import { bothPass, passing } from "./words";
 import type { Words } from "./words";
 
 /** Where the guard of a change is, in the order a line prints them (ADR 0219). */
@@ -138,7 +139,7 @@ export class States {
 
   /** What an operation does when the graph knows nothing of its input. */
   private alone(label: string) {
-    return this.changes.outcomeOf(label, { input: unseenValue, held: [] });
+    return this.changes.outcomeOf(label, anyCall);
   }
 
   /**

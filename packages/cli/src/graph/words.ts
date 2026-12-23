@@ -65,16 +65,29 @@ export function eachOf(value: Words.Value): Words.Value {
 }
 
 /** The methods that give some or all items of what they are called on, in some order. */
-const picking = new Set(
-  "filter slice sort toSorted reverse toReversed values find findLast at".split(" "),
-);
+const picking = new Set("filter slice sort toSorted reverse toReversed values".split(" "));
 
-/** What a method gives that only picks items: a list with any of them. */
+/** The methods that give one item, or `undefined`. */
+const taking = new Set(["find", "findLast", "at"]);
+
+/** What a method gives that only picks items: a list with any of them, or one. */
 export function pickedBy(method: string, value: Words.Value): Words.Value {
   const each = eachOf(value);
+  if (taking.has(method)) return oneOf([each, undefinedValue]);
   if (picking.has(method)) return { kind: "list", items: [], rest: each };
   if (method !== "entries") return unseenValue;
   return { kind: "list", items: [], rest: { kind: "list", items: [unseenValue, each] } };
+}
+
+/** `Object.entries(next)`, or its `keys` or `values`, when the code spells out each field. */
+export function listedIn(callee: string, value: Words.Value): Words.Value {
+  if (value.kind !== "record" || value.rest) return unseenValue;
+  const items = Object.entries(value.fields).map(([key, each]): Words.Value => {
+    const word: Words.Value = { kind: "word", word: key };
+    if (callee === "Object.entries") return { kind: "list", items: [word, each] };
+    return callee === "Object.keys" ? word : each;
+  });
+  return { kind: "list", items };
 }
 
 /** The words a value is one of, or a list may hold: `undefined` when it may be another thing. */

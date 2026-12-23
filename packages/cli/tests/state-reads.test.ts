@@ -57,6 +57,11 @@ const before: Record<string, Form> = {
     go: 'const { rows } = await tx.execute(sql`select status from ${$T}`); await lockAll(); if (rows[0]?.status !== "a") return; await to("b");',
     lines: ["a>b check"],
   },
+  related: {
+    beside: `declare const full: Full;`,
+    go: `const mine = await full.query.related.findFirst(); await lockAll(); if (mine?.status !== "a") return; await to("b");`,
+    lines: ["a>b check"],
+  },
   sentText: {
     part: "return sql`select status from ${$T}`;",
     go: `const query = await part.run({ input: row }); const { rows } = await tx.execute(query); await lockAll(); if (rows[0]?.status !== "a") return; await to("b");`,
@@ -164,6 +169,11 @@ const sent: Record<string, Form> = {
   },
   joinedOther: {
     go: `const [both] = await tx.select().from($T).innerJoin(table.users, eq(table.users.id, $T.id)); if (both?.users.status !== "a") return; await to("b");`,
+    lines: ["any>b by"],
+  },
+  otherRelation: {
+    beside: `declare const full: Full;`,
+    go: `const bill = await full.query.users.findFirst(); if (bill?.status !== "a") return; await to("b");`,
     lines: ["any>b by"],
   },
   filledColumn: {
@@ -279,6 +289,26 @@ const words: Record<string, Form> = {
   steps: {
     go: `for (const step of [{ from: "a", next: "b" }, { from: "b", next: "c" }] as const) { if (row.status !== step.from) continue; await tx.update($T).set({ status: step.next }).where(eq($T.id, 1)); }`,
     lines: ["a>b check", "b>c check"],
+  },
+  entriesOf: {
+    go: `for (const [from, next] of Object.entries({ a: "b", b: "c" })) { if (row.status !== from) continue; await tx.update($T).set({ status: next }).where(eq($T.id, 1)); }`,
+    lines: ["a>b check", "b>c check"],
+  },
+  keysOf: {
+    go: `for (const next of Object.keys({ b: 1, c: 2 })) await tx.update($T).set({ status: next }).where(eq($T.id, 1));`,
+    lines: ["any>b by", "any>c by"],
+  },
+  valuesOf: {
+    go: `for (const next of Object.values({ x: "b", y: "c" })) await tx.update($T).set({ status: next }).where(eq($T.id, 1));`,
+    lines: ["any>b by", "any>c by"],
+  },
+  foundWord: {
+    go: `const next = ["b", "c"].find((each) => each !== row.status); await tx.update($T).set({ status: next }).where(eq($T.id, 1));`,
+    lines: ["any>b by", "any>c by"],
+  },
+  longList: {
+    go: `for (const next of ["b", "c", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b", "b"]) await tx.update($T).set({ status: next }).where(and(eq($T.id, 1), ne($T.status, next)));`,
+    lines: ["?>b where", "?>c where"],
   },
   enumWord: {
     beside: `enum Status { Open = "a", Shut = "b" }`,

@@ -55,6 +55,7 @@ import {
   fieldOf,
   filledIn,
   listOf,
+  listedIn,
   oneOf,
   parsedFrom,
   pickedBy,
@@ -102,6 +103,9 @@ export declare namespace Names {
 
 /** The calls that give what they are given, or a copy of it. */
 const giving = new Set(["structuredClone", "Object", "Promise.all"]);
+
+/** The calls that give the fields of an object as a list. */
+const listing = new Set(["Object.entries", "Object.keys", "Object.values"]);
 
 /** The methods of a schema that give back what they are given. */
 const parsing = new Set(["parse", "parseAsync"]);
@@ -283,15 +287,21 @@ export class Names {
   /** A call that gives what it is given, or a part of it. The graph reads no other one. */
   private called({ expression, arguments: [first] }: CallExpression): Words.Value {
     const callee = expression.getText();
-    if (first && giving.has(callee)) return this.value(first);
+    const copy = first && this.copied(callee, first);
+    if (copy) return copy;
     if (!isPropertyAccessExpression(expression)) return unseenValue;
 
     const { name, expression: on } = expression;
-    if (parsing.has(name.text) && callee !== "JSON.parse") {
-      return first ? parsedFrom(this.value(first)) : unseenValue;
-    }
     if (name.text === "then") return this.thenOf(first);
-    return pickedBy(name.text, this.whole(on));
+    const isParsed = parsing.has(name.text) && callee !== "JSON.parse";
+    if (!isParsed) return pickedBy(name.text, this.whole(on));
+    return first ? parsedFrom(this.value(first)) : unseenValue;
+  }
+
+  /** What a function of the language gives: a value, a copy of it, or a list of its fields. */
+  private copied(callee: string, given: Expression) {
+    if (giving.has(callee)) return this.value(given);
+    return listing.has(callee) ? listedIn(callee, this.value(given)) : undefined;
   }
 
   /** `rows.then((all) => all[0])`: the walk gave `all` what the promise gives. */
