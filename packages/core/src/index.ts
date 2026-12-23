@@ -2240,12 +2240,11 @@ function addWatcher(
 ): () => void {
   ensureOpen(layer);
   let rec: NodeState | undefined = record;
-  /** A watcher measures against the value at subscribe time. The first one sets the shared `prev`,
-   * which may still be unset. A later one can join in a batch or in a watcher, before the others
-   * heard of a write: it keeps a `prev` of its own, as a namespaced watcher does. */
-  const now = readCell(layer, target);
-  if (!rec.watch?.size) rec.prev = now;
-  else if (!Object.is(rec.prev, now)) return addWatcherNs(layer, target, NO_NAMESPACE, fn);
+  if (!rec.watch?.size) rec.prev = readCell(layer, target);
+  else {
+    const late = watchLate(layer, target, rec, fn);
+    if (late) return late;
+  }
 
   markWatched(layer);
   let w: Watcher | undefined = { fn, id: ++lastWatcher };
@@ -2304,6 +2303,20 @@ function dataController<T>(
   };
   const keyed = (target as Partial<KeyedField>).keyed;
   return keyed === undefined ? control : (keyed.control(control, layer) as Scope.DataController<T>);
+}
+
+/** The first watcher of a cell sets the shared `prev` to the value at its join. A later one can
+ * join in a batch or in a watcher, before the others heard of a write: it keeps a `prev` of its
+ * own, as a namespaced watcher does. Apart from `addWatcher`, so V8 still inlines that one. */
+function watchLate(
+  layer: Layer,
+  target: Data.Cell<unknown>,
+  rec: NodeState,
+  fn: (next: unknown, prev: unknown) => void,
+): (() => void) | undefined {
+  if (!Object.is(rec.prev, readCell(layer, target))) {
+    return addWatcherNs(layer, target, NO_NAMESPACE, fn);
+  }
 }
 
 function addWatcherNs(
