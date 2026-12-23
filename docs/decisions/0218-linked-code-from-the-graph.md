@@ -231,10 +231,27 @@ with small apps. Each case is now a test:
   the `run` calls. Now a small SQL reader takes
   the text apart, not a list of patterns.
 
-A `const` counts as state by its name in a file,
-not by its symbol. So a second value with the
-same name may keep an answer out by mistake. It
-never lets a wrong one in.
+A second round found more forms, such as a
+class's private counter, a value changed by a
+helper, and `db["run"](…)`. A list of forms does
+not end. So the two readers now work the other
+way round:
+
+- A value outside the `run` is `state` when a use
+  of it changes it, or goes where the reader has
+  no rule.
+- A use of a database with no rule gives
+  `read:?` and `put:?`.
+
+A form nobody thought of then keeps an answer
+out. It does not let a wrong one in. In
+omarchy-mail and Hedl the new rules changed 4 of
+1,101 operations, and omarchy-mail's file stayed
+the same.
+
+Still not seen: what a function handed in does
+(`given`), what a package does, and a cast that
+hides a type.
 
 ### Not built
 

@@ -5,11 +5,10 @@ import {
   isPropertyAccessExpression,
 } from "typescript-api/ast/is";
 
-import { ownSymbol } from "@/core-code";
-import { packageOf } from "@/place";
 import { memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
+import { doesAt } from "./database";
 import { unseen } from "./file";
 import { valueIn } from "./names";
 import type { Names } from "./names";
@@ -19,9 +18,6 @@ import type { Tables } from "./tables";
 import { keyText } from "./units";
 import { unseenValue } from "./words";
 import type { Words } from "./words";
-
-/** The methods of a drizzle database that take a query made before. */
-const sending = new Set(["execute", "all", "get", "values"]);
 
 /** Whether a step is a call of drizzle, as `from(pr)`, and no part of an SQL text. */
 const isBuilt = ({ at }: Tables.Step) => statementOf(at) === at;
@@ -49,15 +45,8 @@ export class Reads {
 
   /** `tx.execute(query)`: rows of a query that other code made, so of any table. */
   sent(node: Node, after: string[]): Words.Read | undefined {
-    if (!isCallExpression(node) || !node.arguments.length) return undefined;
-    const { expression } = node;
-    if (!isPropertyAccessExpression(expression) || !sending.has(expression.name.text)) {
-      return undefined;
-    }
-
-    const symbol = ownSymbol(this.checker, expression.name);
-    const isDrizzle = symbol?.declarations.some(({ path }) => packageOf(path) === "drizzle-orm");
-    return isDrizzle ? { kind: "read", after } : undefined;
+    const isSent = isCallExpression(node) && doesAt(this.checker, node) === "sent";
+    return isSent ? { kind: "read", after } : undefined;
   }
 
   /**

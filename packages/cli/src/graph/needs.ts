@@ -1,4 +1,4 @@
-import { NodeFlags, SyntaxKind } from "typescript-api/ast";
+import { SyntaxKind } from "typescript-api/ast";
 import type {
   BindingElement,
   Expression,
@@ -23,6 +23,7 @@ import {
   isModuleDeclaration,
   isNewExpression,
   isObjectBindingPattern,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isTaggedTemplateExpression,
@@ -37,11 +38,11 @@ import { packageOf } from "@/place";
 import { isStringLiteralLike } from "@/typed";
 import type { Typed } from "@/typed";
 
+import { isFunction } from "./change";
+import { isDatabase } from "./database";
 import { unseen } from "./file";
-import { isFollowed, isHolder } from "./held-state";
 import type { HeldState } from "./held-state";
 import { functionOf } from "./reader";
-import { isDatabase } from "./tables";
 import { keyText } from "./units";
 
 /** Where code outside the app comes from, by its file: the word a need of it gets. */
@@ -121,6 +122,13 @@ function readsClock(name: Identifier) {
   return !isPropertyAccessExpression(parent) && !isBinaryExpression(parent);
 }
 
+/** `format()` of `Intl.DateTimeFormat`, given no time. */
+const formatsNow = (node: Node) =>
+  isCallExpression(node) &&
+  isPropertyAccessExpression(node.expression) &&
+  /^format(?:ToParts)?$/.test(node.expression.name.text) &&
+  !node.arguments.length;
+
 const isWithin = (node: Node, body: Node) =>
   node.getSourceFile() === body.getSourceFile() && node.pos >= body.pos && node.end <= body.end;
 
@@ -152,16 +160,22 @@ function ownerOf(member: Node | undefined): string | undefined {
   return named ? parent.name?.getText() : ownerOf(parent);
 }
 
-/** Whether a declaration is a `let` or a `var`, outside the code that uses it: state. */
-const isLoose = (node: Node | undefined) =>
-  node !== undefined && isVariableDeclaration(node) && !(node.parent.flags & NodeFlags.Const);
-
 /** The value a member's or a const's declaration holds, or the declaration. */
 const valueIn = (node: Node | undefined) =>
   node && (isPropertyAssignment(node) || isVariableDeclaration(node)) ? node.initializer : node;
 
 /** State of a module, or of a function that made the value. */
 const state = "state";
+
+/** A callee the reader can follow: a member, or a function written in place. */
+function isFollowed(callee: Expression): boolean {
+  if (isParenthesizedExpression(callee)) return isFollowed(callee.expression);
+  return (
+    isPropertyAccessExpression(callee) ||
+    isFunction(callee) ||
+    callee.kind === SyntaxKind.SuperKeyword
+  );
+}
 
 /** What a call names, when the code cannot say which function it is: one handed in. */
 const handedIn = "given";
@@ -215,9 +229,14 @@ class Needs {
 
   private at(node: Node, body: Node) {
     if (isAwaitExpression(node)) this.found.add("await");
-    if (isTaggedTemplateExpression(node)) this.called(node.tag);
+    if (formatsNow(node)) this.found.add("Date.now");
     if (isPropertyAccessExpression(node)) this.member(node);
     if (isIdentifier(node) && isUse(node)) this.name(node, body);
+    this.calls(node);
+  }
+
+  private calls(node: Node) {
+    if (isTaggedTemplateExpression(node)) this.called(node.tag);
     if (isCallExpression(node) || isNewExpression(node)) {
       this.called(node.expression, node.arguments);
     }
@@ -238,7 +257,7 @@ class Needs {
     if (callee.kind === SyntaxKind.ImportKeyword) return this.imported(given[0]);
     if (isIdentifier(callee)) this.handed(callee);
     else if (!this.canFollow(callee)) this.found.add(handedIn);
-    for (const each of given.filter(isIdentifier)) if (this.isFunction(each)) this.handed(each);
+    for (const each of given.filter(isIdentifier)) if (this.isCallable(each)) this.handed(each);
   }
 
   /** A callee the reader has. `db.transaction(() => …)()` gives back the function it was given. */
@@ -248,7 +267,7 @@ class Needs {
     return this.origin(callee.expression.name)?.source === "bun:sqlite";
   }
 
-  private isFunction(name: Identifier) {
+  private isCallable(name: Identifier) {
     return this.checker.getTypeAtLocation(name).getCallSignatures().length > 0;
   }
 
@@ -274,11 +293,18 @@ class Needs {
     const { declared, source } = from;
     if (source) return this.outside(source, declared, access.name.text);
 
-    const node = valueIn(declared.resolve());
+    const made = declared.resolve();
+    const node = valueIn(made);
+    if (made) this.kept(made);
     if (node && isGetAccessorDeclaration(node)) this.code(node);
     else if (isCalled(access) && !isDatabase(this.checker, access.parent)) {
       this.body(node, handedIn);
     }
+  }
+
+  /** A `const` of a module, by the module's name: `all.hits`. */
+  private kept(made: Node) {
+    if (isVariableDeclaration(made) && this.held.isHeld(made)) this.found.add(state);
   }
 
   /** What the host or a package gives, but for a type that only makes and holds a value. */
@@ -311,7 +337,7 @@ class Needs {
     const node = declared.resolve();
     if (!node || this.isOwn(node, body)) return;
     this.body(valueIn(node), undefined);
-    if (isLoose(node) || isHolder(name, node, this.held)) this.found.add(state);
+    if (this.held.isHeld(node)) this.found.add(state);
   }
 
   /** What the language's own names give that is not the same on each call. */

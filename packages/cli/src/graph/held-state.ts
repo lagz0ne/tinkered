@@ -1,204 +1,441 @@
 import { SyntaxKind } from "typescript-api/ast";
-import type { Expression, Identifier, Node, SourceFile, TypeNode } from "typescript-api/ast";
+import type {
+  BindingName,
+  CallExpression,
+  ClassLikeDeclaration,
+  Expression,
+  ForOfStatement,
+  MemberName,
+  NewExpression,
+  Node,
+  PropertyDeclaration,
+  SourceFile,
+} from "typescript-api/ast";
 import {
-  isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
-  isBinaryExpression,
+  isBindingElement,
   isCallExpression,
-  isDeleteExpression,
-  isElementAccessExpression,
-  isFunctionExpression,
+  isClassDeclaration,
+  isClassExpression,
+  isConstructorDeclaration,
+  isExportSpecifier,
+  isExpressionWithTypeArguments,
+  isForOfStatement,
+  isFunctionDeclaration,
+  isGetAccessorDeclaration,
   isIdentifier,
-  isImportDeclaration,
   isImportSpecifier,
-  isNamespaceImport,
+  isMethodDeclaration,
   isNewExpression,
-  isNonNullExpression,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
-  isPostfixUnaryExpression,
-  isPrefixUnaryExpression,
+  isParameterDeclaration,
   isPropertyAccessExpression,
-  isRegularExpressionLiteral,
-  isSatisfiesExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isShorthandPropertyAssignment,
+  isTypeNode,
   isVariableDeclaration,
+  isVariableDeclarationList,
 } from "typescript-api/ast/is";
+import { TypeFlags } from "typescript-api/sync";
+import type { Type } from "typescript-api/sync";
 
-/** The methods that change the list, the map or the set they are called on. */
-const changers = new Set(
-  "set add delete clear push pop shift unshift splice sort reverse fill copyWithin append".split(
-    " ",
-  ),
+import { isCoreFile, ownSymbol } from "@/core-code";
+import { packageOf } from "@/place";
+import type { Typed } from "@/typed";
+
+import {
+  holderOf,
+  isAssigned,
+  isChangedAt,
+  isChanger,
+  isFunction,
+  isGlobal,
+  isHostFile,
+  isLook,
+  isLoose,
+  isName,
+  namesIn,
+  partOf,
+  stepping,
+  wholeOf,
+} from "./change";
+
+/** The calls of `Object` and `Reflect` that change their first argument. */
+const patches = new Set(
+  "assign defineProperty defineProperties setPrototypeOf set deleteProperty".split(" "),
 );
 
-/** `Object`'s own calls that change their first argument. */
-const patches = new Set(["assign", "defineProperty", "defineProperties", "setPrototypeOf"]);
+/** The types whose values may have parts. */
+const changeable =
+  TypeFlags.Any |
+  TypeFlags.Unknown |
+  TypeFlags.Instantiable |
+  TypeFlags.Object |
+  TypeFlags.NonPrimitive;
 
-/** The holders the language has: one made with no argument is made to be filled. */
-const holders = new Set(["Map", "Set", "WeakMap", "WeakSet", "Array"]);
+/** Whether a file is of the app: not of Core, the host or a package. */
+const isApp = (path: string) => !isCoreFile(path) && !isHostFile(path) && !packageOf(path);
 
-/** A value without the words around it: `(x as T)!` is `x`. */
-function bare(node: Expression): Expression {
-  const isWrapped =
-    isParenthesizedExpression(node) ||
-    isAsExpression(node) ||
-    isSatisfiesExpression(node) ||
-    isNonNullExpression(node);
-  return isWrapped ? bare(node.expression) : node;
+const isStatic = ({ modifiers }: PropertyDeclaration) =>
+  modifiers?.some(({ kind }) => kind === SyntaxKind.StaticKeyword) === true;
+
+const isNamed = (node: Node) =>
+  isFunctionDeclaration(node) || isMethodDeclaration(node) || isGetAccessorDeclaration(node);
+
+const isClass = (node: Node): node is ClassLikeDeclaration =>
+  isClassDeclaration(node) || isClassExpression(node);
+
+/** A use of a member stands for the member: `this.n` for `n`. */
+const usedAs = (use: MemberName): Node =>
+  isPropertyAccessExpression(use.parent) && use.parent.name === use ? use.parent : use;
+
+/** Whether a name in a value is a member's or a property's, and not a value itself. */
+function isLabel(name: Node) {
+  const { parent } = name;
+  if (isPropertyAccessExpression(parent)) return parent.name === name;
+  return isPropertyAssignment(parent) && parent.name === name;
 }
 
-/** `=`, `+=`, `??=` and the rest. */
-const isAssignment = (kind: SyntaxKind) =>
-  kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
-
-/** The names of `buckets.get(key).rows`, from its root: a call gives a part of what it is on. */
-function chainOf(node: Expression): string[] {
-  const value = bare(node);
-  if (isIdentifier(value)) return [value.text];
-  if (isPropertyAccessExpression(value)) return [...chainOf(value.expression), value.name.text];
-  const isPart = isElementAccessExpression(value) || isCallExpression(value);
-  return isPart ? chainOf(value.expression) : [];
+/** The function some code is in. */
+function functionAround(node: Node): Node {
+  let at = node;
+  while (at.parent && !isFunction(at) && !isConstructorDeclaration(at)) at = at.parent;
+  return at;
 }
 
-/** `++` and `--`. */
-const steps = new Set([SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken]);
-
-/** The value a call changes in place: `rows.push(x)`, `Object.assign(hits, more)`. */
-function changedByCall(node: Node) {
-  if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return undefined;
-
-  const { expression, name } = node.expression;
-  if (expression.getText() === "Object" && patches.has(name.text)) return node.arguments[0];
-  return changers.has(name.text) ? expression : undefined;
+/** The name a function is called by. */
+function nameOfCode(code: Node) {
+  const { parent } = code;
+  const isValue = isPropertyAssignment(parent) || isVariableDeclaration(parent);
+  const name = isValue ? parent.name : isNamed(code) ? code.name : undefined;
+  return name && isName(name) ? name : undefined;
 }
 
-/** The value a node changes in place: `hits.n += 1`, `delete hits.n`, `rows.push(x)`. */
-function changedBy(node: Node): Expression | undefined {
-  if (isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) return node.left;
-  if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
-    return steps.has(node.operator) ? node.operand : undefined;
+/** The names code gives a value it takes: `const all = hits`, `for (const row of rows)`. */
+function namesAt(node: Node): (BindingName | MemberName)[] | undefined {
+  if (isForOfStatement(node)) return loopNames(node);
+  if (isPropertyDeclaration(node)) return isName(node.name) ? [node.name] : undefined;
+  const isBinding =
+    isVariableDeclaration(node) || isParameterDeclaration(node) || isBindingElement(node);
+  return isBinding && node.name ? [node.name] : undefined;
+}
+
+const loopNames = ({ initializer }: ForOfStatement) =>
+  isVariableDeclarationList(initializer)
+    ? initializer.declarations.map(({ name }) => name)
+    : undefined;
+
+/** The name of what a call calls: `push` for `rows.push(row)`. */
+const calleeOf = ({ expression }: CallExpression | NewExpression) =>
+  isPropertyAccessExpression(expression) ? expression.name : expression;
+
+/** `this.n = n` in a class's own constructor. */
+function isSetUp(use: Node) {
+  if (!isPropertyAccessExpression(use) || use.expression.kind !== SyntaxKind.ThisKeyword) {
+    return false;
   }
-  return isDeleteExpression(node) ? node.expression : changedByCall(node);
-}
-
-/** The names a change in place counts for: `hits`, and `all.hits` when `all` may be a module. */
-function namesOf(value: Expression | undefined) {
-  const [root, member] = value ? chainOf(value) : [];
-  if (root === undefined) return [];
-  return member === undefined ? [root] : [root, `${root}.${member}`];
-}
-
-/** Another name for a value, or for a part of it: `const all = hits`. */
-function aliasAt(node: Node) {
-  if (!isVariableDeclaration(node) || !node.initializer || !isIdentifier(node.name)) {
-    return undefined;
-  }
-  const [source] = chainOf(node.initializer);
-  return source === undefined ? undefined : { name: node.name.text, source };
+  return isAssigned(use) && isConstructorDeclaration(functionAround(use));
 }
 
 /**
- * The outer `const` values the app's code changes in place, by name: in the file that declares
- * one, or in a file that imports it, under another name too. By name, not by symbol: a second
- * value with the same name in one file counts as well, so an answer is never called steady
- * by mistake.
+ * Whether a value outside a `run` keeps what a call left in it. Every use of its name in the app
+ * is followed: into its parts, another name, a function it is given to, a callback. It is state
+ * when a use changes it, and when a use goes where the reader has no rule: so a wrong answer is
+ * "state", not "none".
  */
 export class HeldState {
-  private readonly inFile = new Map<string, Set<string>>();
-  private readonly imported = new Set<string>();
+  private readonly checker: Typed.Checker;
+  private readonly uses = new Map<string, MemberName[]>();
+  /** The other names a name is imported or exported under. */
+  private readonly others = new Map<string, Set<string>>();
+  private readonly held = new Map<Node, boolean>();
+  private readonly changed = new Map<Node, boolean>();
+  /** The classes and object literals with a part that is state. */
+  private readonly parts = new Map<Node, boolean>();
+  /** What the question now asked has found, to forget each "no" of it. */
+  private open: (() => void)[] = [];
 
-  constructor(files: readonly SourceFile[]) {
-    for (const file of files) this.read(file);
+  constructor(checker: Typed.Checker, files: readonly SourceFile[]) {
+    this.checker = checker;
+    for (const file of files) this.index(file);
   }
 
-  isChanged(name: string, file: string) {
-    return this.imported.has(name) || this.inFile.get(file)?.has(name) === true;
+  /** Whether what a declaration outside a `run` makes is state. */
+  isHeld(declared: Node): boolean {
+    return this.once(this.held, declared, () => this.holds(declared));
   }
 
-  /** A set gives what is added while it is read: `const b = a; const c = b` is followed back. */
-  private read(file: SourceFile) {
-    const changed = new Set<string>();
-    const sources = new Map<string, string>();
-    const visit = (node: Node) => {
-      for (const name of namesOf(changedBy(node))) changed.add(name);
-      const alias = aliasAt(node);
-      if (alias) sources.set(alias.name, alias.source);
-      node.forEachChild(visit);
-    };
-    visit(file);
-
-    for (const name of changed) {
-      const source = sources.get(name);
-      if (source !== undefined) changed.add(source);
+  private index(node: Node) {
+    if (isTypeNode(node)) return;
+    if (isName(node)) {
+      const uses = this.uses.get(node.text);
+      if (uses) uses.push(node);
+      else this.uses.set(node.text, [node]);
     }
-
-    this.inFile.set(file.fileName, changed);
-    for (const statement of file.statements) {
-      if (isImportDeclaration(statement)) this.share(statement, changed);
+    if (isImportSpecifier(node) || isExportSpecifier(node)) {
+      const from = (node.propertyName ?? node.name).text;
+      this.others.set(from, (this.others.get(from) ?? new Set()).add(node.name.text));
     }
+    node.forEachChild((child) => this.index(child));
   }
 
-  /** The names other files export that this one changes: `import { hits as h }`, `all.hits`. */
-  private share(node: Node, changed: ReadonlySet<string>) {
-    if (isImportSpecifier(node) && changed.has(node.name.text)) {
-      this.imported.add((node.propertyName ?? node.name).text);
-    }
-    if (isNamespaceImport(node)) {
-      const space = `${node.name.text}.`;
-      const members = [...changed].filter((name) => name.startsWith(space));
-      for (const name of members) this.imported.add(name.slice(space.length));
-    }
-    node.forEachChild((child) => this.share(child, changed));
+  /**
+   * A node asked for again while it is followed adds nothing to its own answer. So a "no" found on
+   * the way may rest on an answer that is not there yet: it is kept only when the first question
+   * ends in "no" too.
+   */
+  private once(known: Map<Node, boolean>, node: Node, read: () => boolean) {
+    const answer = known.get(node);
+    if (answer !== undefined) return answer;
+
+    const isFirst = this.open.length === 0;
+    this.open.push(() => known.get(node) || known.delete(node));
+    known.set(node, false);
+    const found = read();
+    known.set(node, found);
+    if (isFirst) this.settle(found);
+    return found;
   }
-}
 
-/** A value made with nothing in it, to be filled: `new Map()`, `[]`, `{}`. */
-function isEmptyHolder(value: Expression) {
-  if (isArrayLiteralExpression(value)) return value.elements.length === 0;
-  if (isObjectLiteralExpression(value)) return value.properties.length === 0;
-  if (!isNewExpression(value) || !isIdentifier(value.expression)) return false;
-  return holders.has(value.expression.text) && !value.arguments?.length;
-}
+  private settle(found: boolean) {
+    if (found) for (const forget of this.open) forget();
+    this.open = [];
+  }
 
-/** `readonly string[]`, `ReadonlyMap<…>`: nothing fills a value of this type. */
-const isReadOnlyType = (type: TypeNode | undefined) =>
-  type !== undefined && /^readonly\b/i.test(type.getText());
+  private holds(declared: Node) {
+    if (isClassDeclaration(declared)) return this.hasChangedField(declared, isStatic);
+    if (isParameterDeclaration(declared)) return this.isAnyChanged(declared.name);
+    if (isFunctionDeclaration(declared)) return this.hasChangedMember(declared.name);
 
-/** The members of a `/…/g` that go on from where the last call ended. */
-const stepping = new Set(["test", "exec", "lastIndex"]);
+    const whole = wholeOf(declared);
+    if (!isVariableDeclaration(whole)) return false;
+    return isLoose(whole) || this.holdsConst(whole.initializer, declared);
+  }
 
-function isStepped(name: Identifier, value: Expression) {
-  const { parent } = name;
-  return (
-    isRegularExpressionLiteral(value) &&
-    /\/\w*[gy]\w*$/.test(value.text) &&
-    isPropertyAccessExpression(parent) &&
-    stepping.has(parent.name.text)
-  );
-}
+  private holdsConst(made: Expression | undefined, declared: Node) {
+    const [name] = namesAt(declared) ?? [];
+    if (!made || !name) return false;
+    if (isFunction(made)) return this.hasChangedMember(name);
+    return !this.isInert(name) && this.isAnyPartHeld(name, made);
+  }
 
-/** Whether an expression makes a value that code can change in place. */
-const isMade = (value: Expression) =>
-  isObjectLiteralExpression(value) || isArrayLiteralExpression(value) || isNewExpression(value);
+  private isAnyPartHeld(name: BindingName | MemberName, made: Expression) {
+    return this.isAnyChanged(name) || this.hasChangedPart(made) || !this.isFixed(made);
+  }
 
-/** Whether a name is a `const` that holds state: made empty to be filled, or changed in place. */
-export function isHolder(name: Identifier, node: Node, held: HeldState) {
-  if (!isVariableDeclaration(node) || !isIdentifier(node.name) || !node.initializer) return false;
+  /** `count.n += 1` on a function: the only state a function has by its name. */
+  private hasChangedMember(name: BindingName | MemberName | undefined) {
+    if (!name || !isName(name)) return false;
+    return this.usesOf(name).some((use) => {
+      const part = partOf(use);
+      return part !== undefined && isChangedAt(part);
+    });
+  }
 
-  const value = bare(node.initializer);
-  if (isEmptyHolder(value)) return !isReadOnlyType(node.type);
-  if (!isMade(value)) return isStepped(name, value);
-  return held.isChanged(node.name.text, node.getSourceFile().fileName);
-}
+  /** Whether each value one is made of is fixed too: `const all = { hits }`. */
+  private isFixed(value: Node): boolean {
+    if (isTypeNode(value) || isFunction(value)) return true;
+    if (isIdentifier(value) && !isLabel(value) && this.isNameHeld(value)) return false;
 
-/** A callee the reader can follow: a member, or a function written in place. */
-export function isFollowed(callee: Expression) {
-  const value = bare(callee);
-  return (
-    isPropertyAccessExpression(value) ||
-    isArrowFunction(value) ||
-    isFunctionExpression(value) ||
-    value.kind === SyntaxKind.SuperKeyword
-  );
+    let isAll = true;
+    value.forEachChild((child) => {
+      isAll = isAll && this.isFixed(child);
+    });
+    return isAll;
+  }
+
+  /** A `let` is read once, when the module starts. */
+  private isNameHeld(name: Node) {
+    const declared = this.declaredAt(name);
+    return declared !== undefined && !isLoose(wholeOf(declared)) && this.isHeld(declared);
+  }
+
+  /** Whether the class or the object literal that makes a value has a part that is state. */
+  private hasChangedPart(value: Expression) {
+    const declarations = this.checker.getTypeAtLocation(value).getSymbol()?.declarations ?? [];
+    return declarations.some((handle) => {
+      const made = isApp(handle.path) ? handle.resolve() : undefined;
+      return made !== undefined && this.once(this.parts, made, () => this.isPartHeld(made));
+    });
+  }
+
+  private isPartHeld(made: Node) {
+    if (isClass(made)) return this.hasChangedField(made, (field) => !isStatic(field));
+    if (!isObjectLiteralExpression(made)) return false;
+    return made.properties.some((each) => {
+      if (isPropertyAssignment(each)) return isName(each.name) && this.isChanged(each.name);
+      return isShorthandPropertyAssignment(each) && this.isNameHeld(each.name);
+    });
+  }
+
+  private hasChangedField(made: ClassLikeDeclaration, is: (field: PropertyDeclaration) => boolean) {
+    for (let at: ClassLikeDeclaration | undefined = made; at; at = this.baseOf(at)) {
+      const fields = [...at.members].filter(isPropertyDeclaration).filter(is);
+      if (fields.some(({ name }) => isName(name) && this.isChanged(name))) return true;
+    }
+    return false;
+  }
+
+  /** The app's own class a class extends. */
+  private baseOf({ heritageClauses }: ClassLikeDeclaration) {
+    const base = heritageClauses?.find(({ token }) => token === SyntaxKind.ExtendsKeyword);
+    const [from] = base?.types ?? [];
+    const made =
+      from && isExpressionWithTypeArguments(from) ? this.declaredAt(from.expression) : undefined;
+    return made && isClass(made) ? made : undefined;
+  }
+
+  private isAnyChanged(name: BindingName | MemberName) {
+    return namesIn(name).some((each) => this.isChanged(each));
+  }
+
+  /** Whether a use of a declared name changes its value. */
+  private isChanged(name: MemberName): boolean {
+    return this.once(this.changed, name, () =>
+      this.usesOf(name).some((use) => !isSetUp(use) && this.leaks(use)),
+    );
+  }
+
+  private usesOf(name: MemberName) {
+    const texts = [name.text, ...(this.others.get(name.text) ?? [])];
+    return texts
+      .flatMap((text) => this.uses.get(text) ?? [])
+      .filter((use) => use !== name && this.declaredAt(use) === name.parent)
+      .map(usedAs);
+  }
+
+  /** The app's declaration of a name. */
+  private declaredAt(name: Node) {
+    const { parent } = name;
+    const symbol = isShorthandPropertyAssignment(parent)
+      ? this.checker.getShorthandAssignmentValueSymbol(parent)
+      : ownSymbol(this.checker, name);
+    const handle = symbol?.valueDeclaration;
+    return handle && isApp(handle.path) ? handle.resolve() : undefined;
+  }
+
+  /** A value nothing changes in place: a text or a number, a unit, or a package's own value. */
+  private isInert(node: Node) {
+    return this.isInertType(this.checker.getTypeAtLocation(node));
+  }
+
+  private isInertType(type: Type): boolean {
+    if (type.isUnionType()) return type.getTypes().every((each) => this.isInertType(each));
+    if (type.isIntersectionType()) return type.getTypes().some((each) => this.isInertType(each));
+    if (!(type.flags & changeable)) return true;
+
+    const [made] = type.getSymbol()?.declarations ?? [];
+    return made !== undefined && !isApp(made.path) && !isHostFile(made.path);
+  }
+
+  /** Whether one use of a value, or of a part of it, may change it. */
+  private leaks(node: Node): boolean {
+    if (isChangedAt(node)) return true;
+    const part = partOf(node);
+    if (part) return this.isPartChanged(part);
+    if (this.isInert(node)) return false;
+
+    const holder = holderOf(node);
+    return holder ? this.leaks(holder) : this.isPassedOn(node);
+  }
+
+  private isPartChanged(part: Expression) {
+    if (this.isStepped(part)) return true;
+    const call = part.parent;
+    if (!isCallExpression(call) || call.expression !== part) return this.leaks(part);
+    return this.isChangedByMethod(part) || this.isChangedInCallback(call) || this.leaks(call);
+  }
+
+  /** `next.test(text)` on a `/…/g`. */
+  private isStepped(part: Expression) {
+    if (!isPropertyAccessExpression(part) || !stepping.has(part.name.text)) return false;
+    const { expression } = part;
+    const from = isPropertyAccessExpression(expression) ? expression.name : expression;
+    const value = this.valueAt(from);
+    return value !== undefined && isGlobal(value);
+  }
+
+  /** A method of the app is read where it is written; one picked at run time is not known. */
+  private isChangedByMethod(callee: Expression) {
+    if (!isPropertyAccessExpression(callee)) return false;
+    const [declared] = ownSymbol(this.checker, callee.name)?.declarations ?? [];
+    return isChanger(callee.name.text) && !(declared && isApp(declared.path));
+  }
+
+  /** `rows.forEach((row) => { row.n += 1; })`: a callback is given the parts. */
+  private isChangedInCallback(call: CallExpression | NewExpression) {
+    return (call.arguments ?? []).some((each) => {
+      const code = isIdentifier(each) ? this.valueAt(each) : each;
+      return code !== undefined && this.paramsOf(code).some(({ name }) => this.isAnyChanged(name));
+    });
+  }
+
+  /** The value a name's declaration holds, or the function or class it is. */
+  private valueAt(name: Node) {
+    const declared = this.declaredAt(name);
+    const isHolding =
+      declared && (isPropertyAssignment(declared) || isVariableDeclaration(declared));
+    return isHolding ? declared.initializer : declared;
+  }
+
+  private paramsOf(code: Node) {
+    if (isClass(code)) return [...code.members].find(isConstructorDeclaration)?.parameters ?? [];
+    return isFunction(code) ? code.parameters : [];
+  }
+
+  /** Whether a value that goes to another name, into a call, or out of a function changes there. */
+  private isPassedOn(node: Node): boolean {
+    const { parent } = node;
+    if (isAssigned(node)) return true;
+    if (isCallExpression(parent) || isNewExpression(parent)) return this.isChangedIn(parent, node);
+    if (isReturnStatement(parent) || isArrowFunction(parent)) return this.isChangedAfter(parent);
+
+    const names = namesAt(parent);
+    return names ? names.some((name) => this.isAnyChanged(name)) : !isLook(parent);
+  }
+
+  private placeIn(call: CallExpression | NewExpression, given: Node) {
+    return (call.arguments ?? []).findIndex((each) => each === given);
+  }
+
+  /** Whether a call changes an argument: by the app's code, or by one of the language's own. */
+  private isChangedIn(call: CallExpression | NewExpression, given: Node): boolean {
+    const at = this.placeIn(call, given);
+    if (at < 0) return false;
+
+    const name = calleeOf(call);
+    const path = ownSymbol(this.checker, name)?.declarations[0]?.path;
+    if (path === undefined || isApp(path)) return this.isChangedByCode(name, given, at);
+    return isHostFile(path) && this.isChangedByHost(call, at === 0 && patches.has(name.getText()));
+  }
+
+  /** `Object.values(rows)` gives the parts; `Array.from(rows, change)` gives them to a callback. */
+  private isChangedByHost(call: CallExpression | NewExpression, isPatch: boolean) {
+    return isPatch || this.isChangedInCallback(call) || this.leaks(call);
+  }
+
+  /** A spread gives each parameter from there on; a rest takes each argument from there on. */
+  private isChangedByCode(name: Node, given: Node, at: number) {
+    const code = this.valueAt(name);
+    if (!code || !(isFunction(code) || isClass(code))) return true;
+
+    const params = this.paramsOf(code);
+    const from = Math.min(at, params.length - 1);
+    const isSpread = given.kind === SyntaxKind.SpreadElement;
+    const taken = params.slice(from, isSpread ? undefined : from + 1);
+    return taken.some((param) => this.isAnyChanged(param.name));
+  }
+
+  /** Whether a caller changes what a function gives back. */
+  private isChangedAfter(from: Node) {
+    const code = functionAround(from);
+    if (isCallExpression(code.parent)) return this.leaks(code.parent);
+    const name = nameOfCode(code);
+    return (
+      name !== undefined &&
+      this.usesOf(name).some(({ parent }) => isCallExpression(parent) && this.leaks(parent))
+    );
+  }
 }

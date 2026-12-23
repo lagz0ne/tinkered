@@ -25,14 +25,14 @@ type Group = {
 };
 
 const pieces =
-  /--[^\n]*|\/\*[\s\S]*?\*\/|\$(\w*)\$[\s\S]*?\$\1\$|[$:@][\p{L}_][\p{L}\p{N}_]*|'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[\w+\]|[\p{L}\p{N}_?]+|\S/gu;
+  /--[^\n]*|\be'(?:[^'\\]|\\.|'')*'|\/\*[\s\S]*?\*\/|\$(\w*)\$[\s\S]*?\$\1\$|[$:@][\p{L}_][\p{L}\p{N}_]*|'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[\w+\]|[\p{L}\p{N}_?]+|\S/giu;
 
 /** A name as the graph spells it: SQL reads `Task` and `task` as one table. */
 export const nameOf = (word = "") => word.replaceAll(/["'`[\]]/g, "").toLowerCase();
 
 function tokenOf(text: string): Token[] {
   if (text.startsWith("--") || text.startsWith("/*")) return [];
-  if (/^(?:'|\$\w*\$)/.test(text)) return [{ kind: "text", text }];
+  if (/^(?:e?'|\$\w*\$)/i.test(text)) return [{ kind: "text", text }];
   if (/^["`[]./.test(text)) return [{ kind: "name", text }];
   return [{ kind: /^[\p{L}\p{N}_?]/u.test(text) ? "word" : "mark", text }];
 }
@@ -121,6 +121,7 @@ class Reader {
   }
 
   private restart() {
+    this.names.clear();
     this.groups = [];
     this.open(undefined);
   }
@@ -133,7 +134,7 @@ class Reader {
 
   private bracket() {
     const first = this.word(this.at + 1);
-    const isQuery = /^(?:select|with|values|insert|update|delete|\()$/.test(first);
+    const isQuery = /^(?:select|with|values|insert|update|delete|table|\()$/.test(first);
     const isList = this.group.inFrom && /^(?:from|join|,|lateral)$/.test(this.word(this.at - 1));
     this.open(this.namedHere(), isQuery || isList);
     if (isList && !isQuery) this.list();
@@ -193,16 +194,19 @@ class Reader {
     return token !== undefined && token.kind !== "mark";
   }
 
-  /** The table named next, and what is done to it. A name with a bracket after it is a function. */
+  /**
+   * The table named next, and what is done to it. A name with a bracket after it is a function. A
+   * name `with` makes is read as what it makes; a write is always of the table.
+   */
   private table(verb: Sql.Verb, columns: string[] = []) {
     const found = this.nameAt(this.at + 1);
     if (!found) return;
 
     const isCall = verb === "read" && this.word(found.at + 1) === "(";
     const { name } = found;
-    const isOwn = this.names.has(name) && !this.groups.some(({ own }) => own === name);
+    const isMade = this.names.has(name) && !this.groups.some(({ own }) => own === name);
     this.at = found.at;
-    if (!isCall && !isOwn) this.touches.push({ verb, table: name, columns });
+    if (!isCall && !(verb === "read" && isMade)) this.touches.push({ verb, table: name, columns });
   }
 
   /** The statements that may be a part of another one. */
@@ -212,6 +216,7 @@ class Reader {
     ["merge", () => this.into(["put", "set", "drop"])],
     ["delete", () => this.table("drop")],
     ["update", () => this.table("set", this.columns())],
+    ["table", () => this.table("read")],
   ]);
 
   /** The statements that stand alone. */

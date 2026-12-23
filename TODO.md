@@ -145,7 +145,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
   Owner: Claude (thread "Generate shortcut paths from the graph").
   Next: lands with format 5. The thread "Formally verify Core with tla-ts" adds locks and guards to `src/graph/tables.ts`.
-  Verify: `tests/work-facts.test.ts` 48/48; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
+  Verify: `tests/work-facts.test.ts` 89/89; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
 
 - **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
   Owner: Claude (thread "Generate shortcut paths from the graph").

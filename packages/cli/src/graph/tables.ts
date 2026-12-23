@@ -6,17 +6,18 @@ import type {
   TemplateExpression,
 } from "typescript-api/ast";
 import {
-  isAwaitExpression,
   isCallExpression,
-  isClassDeclaration,
   isExpressionStatement,
+  isIdentifier,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isTaggedTemplateExpression,
   isTemplateExpression,
+  isTypeNode,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
-import type { NodeHandle, Type } from "typescript-api/sync";
+import { TypeFlags } from "typescript-api/sync";
+import type { NodeHandle } from "typescript-api/sync";
 
 import { ownSymbol, valueOf } from "@/core-code";
 import type { Exits } from "@/exits";
@@ -24,6 +25,7 @@ import { packageOf } from "@/place";
 import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
+import { doesAt, hidesStatement, isDatabase, isPartOfStatement, madeAt, makerAt } from "./database";
 import { unseen } from "./file";
 import { functionOf } from "./reader";
 import { changesIn, nameOf, touchesOf } from "./sql";
@@ -99,21 +101,6 @@ function stepsIn(sql: string, at: Node): Tables.Step[] {
   return touchesOf(sql).map((touch) => ({ ...touch, at }));
 }
 
-/** The type of a database's own value: Bun's `Database`, or what drizzle makes of one. */
-function isDatabaseType(type: Type): boolean {
-  if (type.isIntersectionType()) return type.getTypes().some(isDatabaseType);
-  const symbol = type.getSymbol();
-  return (symbol?.declarations ?? []).some(({ path }) =>
-    /[/\\]bun-types[/\\]sqlite\.d\.ts$/.test(path)
-      ? symbol?.name === "Database"
-      : packageOf(path) === "drizzle-orm" && /Database$/.test(symbol?.name ?? ""),
-  );
-}
-
-/** Whether an expression gives a database, at once or by a promise the code waits for. */
-export const isDatabase = (checker: Typed.Checker, node: Node) =>
-  isDatabaseType(checker.getTypeAtLocation(isAwaitExpression(node.parent) ? node.parent : node));
-
 /** The values a call is given: its arguments, and those in an object it is given. */
 const givenTo = (call: CallExpression) =>
   call.arguments.flatMap((each): Node[] =>
@@ -152,9 +139,6 @@ const unread = (at: Node): Tables.Step[] => [
   anyRead(at),
   { verb: "put", table: unseen, columns: [], at },
 ];
-
-/** The methods of Bun's `Database` that take SQL text. */
-const textMethods = new Set(["query", "run", "exec", "prepare"]);
 
 /** The drizzle methods that take a table to read: `from`, `$count`, and each kind of join. */
 const isTableRead = (method: string) => /^(?:from|\$count|\w+Join(?:Lateral)?)$/.test(method);
@@ -238,16 +222,7 @@ function drizzleStep(checker: Typed.Checker, call: CallExpression, method: strin
   return [{ verb, table: tableAt(checker, first), columns, at: call }];
 }
 
-/** A call of Bun's own `Database` that takes SQL text: a `Statement` of it takes values. */
-function takesSql(declared: NodeHandle, method: string) {
-  if (!textMethods.has(method) || !/[/\\]bun-types[/\\]sqlite\.d\.ts$/.test(declared.path)) {
-    return false;
-  }
-  const owner = declared.resolve()?.parent;
-  return owner !== undefined && isClassDeclaration(owner) && owner.name?.text === "Database";
-}
-
-/** What Bun's `Database` does to tables with the SQL text a call gives it. */
+/** What the SQL text a call gives does to tables. */
 function textSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
   const texts = sqlTexts(checker, call.arguments[0]);
   return texts?.flatMap((sql) => stepsIn(sql, call)) ?? unread(call);
@@ -255,9 +230,7 @@ function textSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] 
 
 /** The names a tag of SQL has: drizzle's `sql`, and Bun's own client. */
 const isSqlTag = (declared: NodeHandle | undefined) =>
-  declared !== undefined &&
-  (packageOf(declared.path) === "drizzle-orm" ||
-    /[/\\]bun-types[/\\]sql\.d\.ts$/.test(declared.path));
+  declared !== undefined && /^(?:drizzle|sql)$/.test(makerAt(declared.path) ?? "");
 
 /** What the type of a tag is declared in: `sql` may be a const, a parameter or a field. */
 const tagOf = (checker: Typed.Checker, tag: Expression) =>
@@ -282,30 +255,68 @@ function taggedSteps(
   return stepsIn(sql, at);
 }
 
-/** What one call, or one tagged SQL text, does to tables. */
+/** What one node of the code does to tables: a call, a tagged SQL text, or a hidden statement. */
 export function stepsAt(checker: Typed.Checker, node: Node): Tables.Step[] {
+  if (hidesStatement(checker, node)) return unread(node);
   if (isTaggedTemplateExpression(node)) return taggedSteps(checker, node, node);
   return isCallExpression(node) ? callSteps(checker, node) : [];
 }
 
-/**
- * What one call does to tables, by the package that declares its method. `sql.raw(text)` takes its
- * text as a value.
- */
+/** What one call does to tables: a database's own method, or a step of a drizzle query. */
 function callSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
+  switch (doesAt(checker, call)) {
+    case "unknown":
+      return unread(call);
+    case "text":
+      return textSteps(checker, call);
+    case "sent":
+      return sentSteps(checker, call);
+    case "none":
+      return [];
+    case "chain":
+    case undefined:
+      return chainSteps(checker, call);
+  }
+}
+
+function chainSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
   if (!isPropertyAccessExpression(call.expression)) return [];
+
   const { name } = call.expression;
   const [declared] = ownSymbol(checker, name)?.declarations ?? [];
-  if (!declared) return [];
-
-  if (takesSql(declared, name.text)) return textSteps(checker, call);
-  if (packageOf(declared.path) !== "drizzle-orm") return [];
+  if (!declared || makerAt(declared.path) !== "drizzle") return [];
   return name.text === "raw" ? textSteps(checker, call) : drizzleStep(checker, call, name.text);
 }
 
 /**
+ * What `db.execute(…)` of drizzle does: its text, or a statement that is read where it is made.
+ * One handed in is not known here.
+ */
+function sentSteps(checker: Typed.Checker, call: CallExpression) {
+  const [sent] = call.arguments;
+  if (!sent) return [];
+  if (checker.getTypeAtLocation(sent).flags & TypeFlags.StringLike) return textSteps(checker, call);
+  const isMade = !isIdentifier(sent) || madeAt(checker, sent) !== undefined;
+  return isMade ? [] : unread(call);
+}
+
+/** A statement a name holds, made outside the code that uses it: `stmts.byId`, `wipe`. */
+function keptBy(checker: Typed.Checker, node: Node) {
+  const made = isIdentifier(node) ? madeAt(checker, node) : undefined;
+  if (!made || isTableMaker(checker, made)) return undefined;
+  return isPartOfStatement(checker, made) ? made : undefined;
+}
+
+/** `sqliteTable("task", …)`: what its columns say is no statement. */
+const isTableMaker = (checker: Typed.Checker, node: Node) => {
+  const made = makerOf(checker, node);
+  return made !== undefined && /Table$/.test(calleeName(made));
+};
+
+/**
  * What an operation's `run` does to tables, in source order, a callback's code too. Then what the
- * app's plain functions it calls do: `helpers` are their bodies (`needsOf`).
+ * app's plain functions it calls do: `helpers` are their bodies (`needsOf`). A statement made
+ * outside the `run` counts where the `run` names it.
  */
 export function tablesOf(
   checker: Typed.Checker,
@@ -318,10 +329,13 @@ export function tablesOf(
   const seen = new Set<Node>();
   const steps: Tables.Step[] = [];
   const visit = (node: Node) => {
-    if (seen.has(node)) return;
+    if (seen.has(node) || isTypeNode(node)) return;
+
     seen.add(node);
     node.forEachChild(visit);
     steps.push(...stepsAt(checker, node));
+    const kept = keptBy(checker, node);
+    if (kept) visit(kept);
   };
 
   for (const code of [body, ...helpers]) visit(code);

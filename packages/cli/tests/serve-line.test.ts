@@ -75,7 +75,7 @@ const tsconfig = JSON.stringify({
 
 let printed: string[] | undefined;
 
-// One graph per test, so a planted bug runs only the tests that reach it.
+/** One graph per test, so a planted bug runs only the tests that reach it. */
 beforeEach(() => {
   printed = undefined;
 });
