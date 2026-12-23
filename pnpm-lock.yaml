@@ -391,8 +391,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cli
       '@types/bun':
-        specifier: ^1.3.0
-        version: 1.4.4
+        specifier: ^1.5.0
+        version: 1.5.0
       '@types/react':
         specifier: ^19
         version: 19.3.0
@@ -515,8 +515,8 @@ importers:
         specifier: 'catalog:'
         version: 10.0.0(@types/node@26.5.1)
       '@types/bun':
-        specifier: ^1.3.0
-        version: 1.4.4
+        specifier: ^1.5.0
+        version: 1.5.0
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1
@@ -652,8 +652,8 @@ importers:
         specifier: 'catalog:'
         version: 10.0.0(@types/node@26.5.1)
       '@types/bun':
-        specifier: ^1.3.0
-        version: 1.4.4
+        specifier: ^1.5.0
+        version: 1.5.0
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1
@@ -2374,8 +2374,8 @@ packages:
   '@types/babel__traverse@7.28.0':
     resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
 
-  '@types/bun@1.4.4':
-    resolution: {integrity: sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ==}
+  '@types/bun@1.5.0':
+    resolution: {integrity: sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -2967,6 +2967,9 @@ packages:
 
   bun-types@1.4.4:
     resolution: {integrity: sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ==}
+
+  bun-types@1.5.0:
+    resolution: {integrity: sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w==}
 
   cac@7.0.0:
     resolution: {integrity: sha512-tixWYgm5ZoOD+3g6UTea91eow5z6AAHaho3g0V9CNSNb45gM8SmflpAc+GRd1InC4AqN/07Unrgp56Y94N9hJQ==}
@@ -5582,9 +5585,9 @@ snapshots:
     dependencies:
       '@babel/types': 7.29.8
 
-  '@types/bun@1.4.4':
+  '@types/bun@1.5.0':
     dependencies:
-      bun-types: 1.4.4
+      bun-types: 1.5.0
 
   '@types/chai@5.2.3':
     dependencies:
@@ -6079,6 +6082,12 @@ snapshots:
       yaml: 2.9.1
 
   bun-types@1.4.4:
+    dependencies:
+      '@types/node': 26.5.1
+      undici-types: 8.9.0
+    optional: true
+
+  bun-types@1.5.0:
     dependencies:
       '@types/node': 26.5.1
       undici-types: 8.9.0
