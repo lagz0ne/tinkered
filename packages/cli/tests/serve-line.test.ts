@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeEach, expect, test } from "vitest";
 
 import { main } from "@/index";
 
@@ -74,6 +74,11 @@ const tsconfig = JSON.stringify({
 });
 
 let printed: string[] | undefined;
+
+// One graph per test, so a planted bug runs only the tests that reach it.
+beforeEach(() => {
+  printed = undefined;
+});
 
 /** The serve line of one address, from one graph of the app. */
 function lineOf(address: string) {

@@ -22,7 +22,7 @@ import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
 import { serveRowsIn } from "./graph/serves";
 import { straysIn } from "./graph/strays";
-import { readText, tableFacts, tablesOf } from "./graph/tables";
+import { hasKeys, readText, tableFacts, tablesOf } from "./graph/tables";
 import { boundTags, tagNeeds } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
 import { usesOf } from "./graph/uses";
@@ -52,13 +52,14 @@ export declare namespace Graph {
    * fact is never a judgement: the reader of the line judges it (ADR 0161, amended). `writes`,
    * `calls` and `uses` are those facts, sorted, for the graph rules (ADR 0167, amended).
    * `faults` are the faults its calls of a contract member can end with, sorted. `end` is the
-   * last line of its `operation(…)` call.
+   * last line of its `operation(…)` call. `keyed` says that a drizzle set names its columns.
    */
   type Line = Row & {
     end: number;
     name: string | undefined;
     reads: string[];
     sql: string | undefined;
+    keyed: boolean;
     exits: string[];
     faults: string[];
     writes: string[];
@@ -211,6 +212,7 @@ function opLineOf(checker: Typed.Checker, operation: Exits.Operation, bound: Rea
       parts,
       reads: sorted(facts.reads),
       sql: readText(checker, steps),
+      keyed: hasKeys(steps),
       writes,
       calls,
       uses,

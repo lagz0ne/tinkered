@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { main } from "@/index";
 
@@ -72,6 +72,7 @@ const units = [
   `  },`,
   `});`,
   `export const task = sqliteTable("task", {});`,
+  `export const person = sqliteTable("Person", {});`,
   `type Turn = { db(): Promise<OrmDatabase>; next(): number };`,
   `declare const made: Turn;`,
   `export const turn = resource({ label: "turn", factory: () => made });`,
@@ -113,7 +114,16 @@ const storing = [
   `import { z } from "zod";`,
   ``,
   `import { sql } from "drizzle-orm";`,
-  `import { db, orm, task, turn } from "./units";`,
+  `import { db, orm, person, task, turn } from "./units";`,
+  ``,
+  `export const people = operation({`,
+  `  label: "orm.people",`,
+  `  depends: { orm },`,
+  `  run: async ({ orm }) => {`,
+  `    await orm.select().from(person);`,
+  `    await orm.execute(sql\`delete from \${person}\`);`,
+  `  },`,
+  `});`,
   ``,
   `const unread = "m.unread = 1";`,
   ``,
@@ -282,7 +292,10 @@ beforeAll(() => {
   for (const name of ["@tinkered", "zod"]) {
     symlinkSync(at(`node_modules/${name}`), join(app, "node_modules", name));
   }
+}, 60_000);
 
+// One graph per test, so a planted bug runs only the tests that reach it.
+beforeEach(() => {
   lines = main(["graph", app], "/").out.split("\n");
 }, 60_000);
 
@@ -348,6 +361,10 @@ test("a method that hands on the database is no need; any other method of a dep 
 
 test("a drizzle call names the table its const is made with", () => {
   expect(partOf("orm.move", "tables")).toBe("tables{put:task,read:task,set:task.status}");
+});
+
+test("one table has one name, however its const and the SQL text spell it", () => {
+  expect(partOf("orm.people", "tables")).toBe("tables{drop:person,read:person}");
 });
 
 test("a served call that reaches the same heavy work from two operations has a twice line", () => {

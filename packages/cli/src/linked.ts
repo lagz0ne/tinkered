@@ -51,7 +51,11 @@ function ownWritesOf(facts: readonly string[], { triggers, parents }: Schema.Own
 /** The tables an operation writes, and in a transaction those of what it calls. */
 function writesOf(line: Graph.Line, byLabel: ReadonlyMap<string, Graph.Line>, schema: Schema.Own) {
   const reached = hasTransaction(line) ? [...reachOf(byLabel, line.label)] : [line.label];
-  const facts = reached.flatMap((label) => byLabel.get(label)?.tables ?? []);
+  const facts = reached.flatMap((label) => {
+    const { tables = [], keyed } = byLabel.get(label) ?? {};
+    // A drizzle key is not the column's name in SQL text: such a set counts for the whole table.
+    return keyed ? tables.map((fact) => fact.replace(/^(set:[^.]+)\..*/, "$1")) : tables;
+  });
   const writes = facts.filter(isWrite);
   return uniq([...writes.map(targetOf), ...ownWritesOf(writes, schema)]);
 }

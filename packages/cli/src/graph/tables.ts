@@ -86,6 +86,7 @@ function sqlTexts(checker: Typed.Checker, node: Expression | undefined) {
   return texts.every((each) => each !== undefined) ? texts : undefined;
 }
 
+/** A name as the graph spells it: SQL reads `Task` and `task` as one table. */
 const nameOf = (word = "") => word.replaceAll(/["'`[\]]/g, "").toLowerCase();
 
 /** Each table a pattern names in the text, but for one a `with` names. */
@@ -229,7 +230,7 @@ function tableAt(checker: Typed.Checker, node: Expression | undefined) {
   if (!node) return unseen;
   const value = madeWith(checker, isPropertyAccessExpression(node) ? node.name : node);
   const [name] = value && isCallExpression(value) ? value.arguments : [];
-  return name && isStringLiteralLike(name) ? name.text : unseen;
+  return name && isStringLiteralLike(name) ? nameOf(name.text) : unseen;
 }
 
 /** The columns a drizzle `update(t).set({ … })` writes; a set the code does not write is `?`. */
@@ -346,6 +347,19 @@ export function readText(checker: Typed.Checker, steps: readonly Tables.Step[]) 
   const text = texts.join("\n");
   return texts.includes(undefined) || text.includes(gap) ? undefined : text;
 }
+
+/**
+ * Whether a set names its columns by the keys of a drizzle table: SQL text may spell such a
+ * column another way (`usedAt` and `used_at`).
+ */
+export const hasKeys = (steps: readonly Tables.Step[]) =>
+  steps.some(
+    ({ at, columns }) =>
+      columns.length > 0 &&
+      isCallExpression(at) &&
+      isPropertyAccessExpression(at.expression) &&
+      at.expression.name.text === "update",
+  );
 
 /** The facts of `tables{}`: `read:messages`, `set:messages.unread`, one per column a set writes. */
 export const tableFacts = (steps: readonly Tables.Step[]) =>

@@ -29,6 +29,12 @@ const shipped = {
     `  }`,
     `}`,
   ].join("\n"),
+  "node_modules/drizzle-orm/package.json": `{ "name": "drizzle-orm", "types": "index.d.ts" }`,
+  "node_modules/drizzle-orm/index.d.ts": [
+    `export declare function sqliteTable(name: string, columns: object): { name: string };`,
+    `interface Changes { set(values: object): Promise<void> }`,
+    `export declare class OrmDatabase { update(table: { name: string }): Changes }`,
+  ].join("\n"),
   "node_modules/sign-in/package.json": `{ "name": "sign-in", "types": "index.d.ts" }`,
   "node_modules/sign-in/index.d.ts": [
     `export declare function signIn(options: { database: object }): { user(): string };`,
@@ -241,4 +247,31 @@ test("a check finds a file that is not what the graph gives", { timeout: 60_000 
 
   writeFileSync(join(app, "tinker.linked.ts"), "export const linked = {};\n");
   expect(main(["check", app], "/").out).toContain("tinker.linked.ts:1 tinker/linked");
+});
+
+test("a drizzle set ends each read of its table: SQL text may spell its column another way", () => {
+  const { listed } = written({
+    "src/orm.ts": [
+      `import { capsule } from "@tinkered/core";`,
+      `import { OrmDatabase, sqliteTable } from "drizzle-orm";`,
+      ``,
+      `export const tag = sqliteTable("tag", {});`,
+      `export const orm = capsule({`,
+      `  label: "orm",`,
+      `  hooks: { start: async ({ next }) => (await next(), new OrmDatabase()) },`,
+      `});`,
+    ].join("\n"),
+    "src/mail.ts": [
+      mail,
+      `import { orm, tag } from "./orm";`,
+      `export const usedAt = operation({`,
+      `  label: "mail.usedAt",`,
+      `  depends: { orm },`,
+      `  run: ({ orm }) => orm.update(tag).set({ usedAt: 1 }),`,
+      `});`,
+      op("used", "select used_at from tag"),
+    ].join("\n"),
+  });
+  expect(listed("usedAt")).toEqual(["tag"]);
+  expect(listed("used,")).toEqual(["tag"]);
 });
