@@ -18,6 +18,7 @@ import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
 import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
 import type { Help } from "./help";
+import { linkedFile, linkedFindings, linkedText } from "./linked";
 import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
 import { readPins } from "./pins";
@@ -299,7 +300,10 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  {
+  graph: Graph.Of,
+  graphRules: readonly Check.GraphRule[],
+) {
+  const {
     ops,
     views,
     capsules,
@@ -312,9 +316,8 @@ function graphStage(
     locks,
     outside,
     found,
-  }: Graph.Of,
-  graphRules: readonly Check.GraphRule[],
-) {
+  } = graph;
+
   const rows = [
     ...ops,
     ...views,
@@ -329,7 +332,8 @@ function graphStage(
     ...outside,
   ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
-  const compared = write ? [] : graphFindings(root, rows);
+  if (write) writeLinked(root, graph);
+  const compared = write ? [] : [...graphFindings(root, rows), ...linkedFindings(root, graph)];
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
 }
 
@@ -475,6 +479,12 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
   }
 }
 
+/** Writes `tinker.linked.ts` for an app that has one: the app asks for it by making the file. */
+function writeLinked(root: string, graph: Graph.Of) {
+  const path = join(root, linkedFile);
+  if (existsSync(path)) writeFileSync(path, linkedText(graph));
+}
+
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
@@ -495,6 +505,7 @@ function graphCommand(root: string, write: boolean): Main.Result {
   if (!write) return { code: 0, out: graphText(rows), err: "" };
 
   writeFileSync(join(root, graphFile), graphFileText(rows));
+  writeLinked(root, graph);
   return { code: 0, out: `wrote ${graphFile}: ${linesCount(graph)}\n`, err: "" };
 }
 

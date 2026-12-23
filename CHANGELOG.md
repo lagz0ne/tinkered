@@ -57,6 +57,19 @@ They move to one version together.
 - `tables{}` names a table taken out of the
   schema by a pattern (`const { pr } = schema`).
   It was `?`.
+- `tinker.linked.ts`: shortcuts written from
+  `tinker.graph` (ADR 0218). Make the file empty
+  to ask for it; `tinker check --write` writes
+  it, and `tinker check` finds a stale one.
+  - `ws.server({ linked })` and
+    `http.server({ linked })`: an address with no
+    hook around it is one run, not three. Its
+    trace has no `ws.serve` and no `rpc.answer`.
+  - `shortcuts(linked)`, a capsule: an operation
+    that only reads keeps its answer until a
+    table it reads is written. Only for a
+    database that one process writes.
+  - An app without the file runs as before.
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

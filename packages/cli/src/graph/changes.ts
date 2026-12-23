@@ -35,6 +35,7 @@ import {
   isPropertyAccessExpression,
   isReturnStatement,
   isSwitchStatement,
+  isTaggedTemplateExpression,
   isThrowStatement,
   isTryStatement,
   isVariableDeclaration,
@@ -160,8 +161,9 @@ function chainOf(call: Node) {
   return chain;
 }
 
-/** The value a chain starts from: `tx` in `tx.select(…).from(t)`. */
+/** The value a chain starts from: `tx` in `tx.select(…).from(t)`, or in ``tx.execute(sql`…`)``. */
 function startOf(call: Node): Expression | undefined {
+  if (isTaggedTemplateExpression(call)) return startOf(call.parent);
   if (!isCallExpression(call) || !isPropertyAccessExpression(call.expression)) return undefined;
   const on = call.expression.expression;
   return isCallExpression(on) ? startOf(on) : on;
@@ -354,7 +356,14 @@ class Walk {
     node.forEachChild((child) => {
       this.visit(child, facts);
     });
-    if (isCallExpression(node)) this.call(node, facts);
+    this.acts(node, facts);
+  }
+
+  /** What a node does once its parts ran: a call of an operation, or a statement on a table. */
+  private acts(node: Node, facts: Fact[]) {
+    const label = isCallExpression(node) && this.script.sites.get(node);
+    if (label) this.runs(node, label, facts);
+    for (const step of this.script.steps.get(node) ?? []) this.step(step, facts);
   }
 
   private declares(node: VariableDeclaration, facts: Fact[]) {
@@ -387,12 +396,6 @@ class Walk {
       isBlock(body) ? this.block(body.statements, facts) : this.visit(body, facts),
     );
     this.inner -= 1;
-  }
-
-  private call(node: CallExpression, facts: Fact[]) {
-    const label = this.script.sites.get(node);
-    if (label !== undefined) return this.runs(node, label, facts);
-    for (const step of this.script.steps.get(node) ?? []) this.step(step, facts);
   }
 
   /** A call of an operation: what it does, with the facts that hold here. */

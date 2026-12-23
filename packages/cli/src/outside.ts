@@ -42,6 +42,9 @@ function walked(root: string, folder: string): string[] {
   });
 }
 
+/** The app's own files, from its root: those git shows, or all it holds when it is in no repo. */
+export const filesOf = (root: string) => gitFiles(root) ?? walked(root, "");
+
 /**
  * The lines of a file that hold code, as cloc counts them: a line that is not blank and not only
  * a comment. It reads the parsed tokens, so a `//` inside a string is code, and a blank line
@@ -90,7 +93,7 @@ function isOutsideCode(root: string, path: string) {
 export function outsideCounts(app: Typed.App) {
   const { root } = app;
   const counts = new Map<string, { files: number; lines: number }>();
-  for (const path of gitFiles(root) ?? walked(root, "")) {
+  for (const path of filesOf(root)) {
     if (!isOutsideCode(root, path)) continue;
 
     const folder = folderOf(path);

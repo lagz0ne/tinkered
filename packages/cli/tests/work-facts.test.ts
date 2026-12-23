@@ -30,13 +30,18 @@ const shipped = {
     `export declare function sqliteTable(name: string, columns: object): { name: string };`,
     `type Table = ReturnType<typeof sqliteTable>;`,
     `interface Rows extends Promise<object[]> { where(on: object): Rows }`,
+    `interface Query { findMany(on?: object): Promise<object[]> }`,
+    `export declare function sql(text: TemplateStringsArray, ...values: unknown[]): object;`,
     `interface Changes { set(values: object): Rows }`,
     `export declare class Orm {`,
     `  select(): { from(table: Table): Rows };`,
     `  insert(table: Table): { values(row: object): Rows };`,
     `  update(table: Table): Changes;`,
     `  delete(table: Table): Rows;`,
+    `  execute(text: object): Promise<object[]>;`,
+    `  query: { task: Query };`,
     `}`,
+    `export declare class OrmDatabase extends Orm {}`,
   ].join("\n"),
   "node_modules/mail-parse/package.json": `{ "name": "mail-parse", "types": "index.d.ts" }`,
   "node_modules/mail-parse/index.d.ts": `export declare function parse(raw: string): string;`,
@@ -45,8 +50,8 @@ const shipped = {
 const units = [
   `/// <reference types="bun-types" />`,
   `import { Database } from "bun:sqlite";`,
-  `import { Orm, sqliteTable } from "drizzle-orm";`,
-  `import { capsule } from "@tinkered/core";`,
+  `import { Orm, OrmDatabase, sqliteTable } from "drizzle-orm";`,
+  `import { capsule, resource } from "@tinkered/core";`,
   ``,
   `export const db = capsule({`,
   `  label: "db",`,
@@ -67,6 +72,9 @@ const units = [
   `  },`,
   `});`,
   `export const task = sqliteTable("task", {});`,
+  `type Turn = { db(): Promise<OrmDatabase>; next(): number };`,
+  `declare const made: Turn;`,
+  `export const turn = resource({ label: "turn", factory: () => made });`,
 ].join("\n");
 
 const needing = [
@@ -104,7 +112,8 @@ const storing = [
   `import { operation } from "@tinkered/core";`,
   `import { z } from "zod";`,
   ``,
-  `import { db, orm, task } from "./units";`,
+  `import { sql } from "drizzle-orm";`,
+  `import { db, orm, task, turn } from "./units";`,
   ``,
   `const unread = "m.unread = 1";`,
   ``,
@@ -139,6 +148,33 @@ const storing = [
   `  depends: { db },`,
   `  run: ({ db }, { input }) => db.query(input).all(),`,
   `});`,
+  `export const page = operation({`,
+  `  label: "sql.page",`,
+  `  input: z.string(),`,
+  `  depends: { db },`,
+  `  run: ({ db }, { input }) => db.query(\`select * from mail \${input}\`).all(),`,
+  `});`,
+  `export const raw = operation({`,
+  `  label: "orm.raw",`,
+  `  input: z.string(),`,
+  `  depends: { orm },`,
+  `  run: ({ orm }, { input }) => orm.execute(sql\`update \${task} set status = \${input}\`),`,
+  `});`,
+  `export const lent = operation({`,
+  `  label: "orm.lent",`,
+  `  depends: { turn },`,
+  `  run: async ({ turn }) => (await turn.db()).select().from(task),`,
+  `});`,
+  `export const taken = operation({`,
+  `  label: "orm.taken",`,
+  `  depends: { turn },`,
+  `  run: ({ turn }) => turn.next(),`,
+  `});`,
+  `export const many = operation({`,
+  `  label: "orm.many",`,
+  `  depends: { orm },`,
+  `  run: ({ orm }) => orm.query.task.findMany(),`,
+  `});`,
   `export const move = operation({`,
   `  label: "orm.move",`,
   `  depends: { orm },`,
@@ -148,6 +184,25 @@ const storing = [
   `    await orm.insert(task).values({});`,
   `  },`,
   `});`,
+].join("\n");
+
+const tagged = [
+  `import { createScope, operation, tag } from "@tinkered/core";`,
+  ``,
+  `export const viewer = tag<string>({ label: "viewer" });`,
+  `export const place = tag<string>({ label: "place" });`,
+  `export const mine = operation({`,
+  `  label: "tag.mine",`,
+  `  depends: { viewer },`,
+  `  run: ({ viewer }) => viewer,`,
+  `});`,
+  `export const where = operation({`,
+  `  label: "tag.where",`,
+  `  depends: { place },`,
+  `  run: ({ place }) => place,`,
+  `});`,
+  `export const scope = createScope({ tags: [place("here")] });`,
+  `export const serve = (name: string) => scope.createSession({ tags: [viewer(name)] });`,
 ].join("\n");
 
 const serving = [
@@ -215,6 +270,7 @@ beforeAll(() => {
     "src/units.ts": units,
     "src/needing.ts": needing,
     "src/storing.ts": storing,
+    "src/tagged.ts": tagged,
     "src/serving.ts": serving,
     "cmds/server.ts": cmd,
     ...shipped,
@@ -253,6 +309,11 @@ test("a tool the run takes, a wait, module state and a function handed in are ne
   expect(partOf("need.given", "needs")).toBe("needs{given}");
 });
 
+test("a tag a session gives a value is a need; one only the scope gives is none", () => {
+  expect(partOf("tag.mine", "needs")).toBe("needs{tag:viewer}");
+  expect(partOf("tag.where", "needs")).toBe("needs{}");
+});
+
 test("a package's work is a need, by the package's name", () => {
   expect(partOf("mail.parts", "needs")).toBe("needs{mail-parse}");
 });
@@ -267,7 +328,22 @@ test("a write names its columns when it sets them, inside a transaction too", ()
 
 test("a choice between two texts may do either; a text the code does not have is ?", () => {
   expect(partOf("sql.pick", "tables")).toBe("tables{drop:sent,put:sent}");
-  expect(partOf("sql.any", "tables")).toBe("tables{read:?}");
+  expect(partOf("sql.any", "tables")).toBe("tables{put:?,read:?}");
+});
+
+test("a select with a part the code does not have may read any table; it writes none", () => {
+  expect(partOf("sql.page", "tables")).toBe("tables{read:?,read:mail}");
+});
+
+test("drizzle's sql text names the table its const is made with, and a relational query is ?", () => {
+  expect(partOf("orm.raw", "tables")).toBe("tables{set:task.status}");
+  expect(partOf("orm.many", "tables")).toBe("tables{read:?}");
+});
+
+test("a method that hands on the database is no need; any other method of a dep is", () => {
+  expect(partOf("orm.lent", "needs")).toBe("needs{await,drizzle-orm}");
+  expect(partOf("orm.lent", "tables")).toBe("tables{read:task}");
+  expect(partOf("orm.taken", "needs")).toBe("needs{given}");
 });
 
 test("a drizzle call names the table its const is made with", () => {

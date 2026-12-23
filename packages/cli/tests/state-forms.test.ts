@@ -319,6 +319,10 @@ const writes: Record<string, Form> = {
     go: `await tx.update(odd).set({ status: "in review" }).where(eq(odd.id, 1));`,
     lines: ["any>in_review by"],
   },
+  tagged: {
+    go: "await tx.execute(sql`update ${tagged} set status = 'b' where id = 1`); await to(\"b\");",
+    lines: ["?>? by", "any>b by"],
+  },
   upsert: {
     go: `await tx.insert(upsert).values({ id: 1, status: "a" }).onConflictDoUpdate({ target: upsert.id, set: { status: "b" } });`,
     lines: ["any>b by"],
@@ -349,29 +353,19 @@ const locks: Record<string, Form> = {
   },
 };
 
-const all = {
-  ...conditions,
-  ...lists,
-  ...blocks,
-  ...answers,
-  ...sent,
-  ...guards,
-  ...writes,
-  ...locks,
-};
-
-const schema = [
-  `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
-  ``,
-  ...Object.keys(all).map(
-    (name) =>
-      `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").notNull() });`,
-  ),
-  ...["teams", "users", "seats"].map(
-    (name) =>
-      `export const ${name} = pgTable("${name}", { id: integer("id"), name: text("name") });`,
-  ),
-].join("\n");
+const schemaOf = (names: string[]) =>
+  [
+    `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
+    ``,
+    ...names.map(
+      (name) =>
+        `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").notNull() });`,
+    ),
+    ...["teams", "users", "seats"].map(
+      (name) =>
+        `export const ${name} = pgTable("${name}", { id: integer("id"), name: text("name") });`,
+    ),
+  ].join("\n");
 
 const store = [
   `import { resource } from "@tinkered/core";`,
@@ -386,7 +380,7 @@ const store = [
 
 const imports = [
   `import { operation } from "@tinkered/core";`,
-  `import { and, eq, ne, notInArray, or } from "drizzle-orm";`,
+  `import { and, eq, ne, notInArray, or, sql } from "drizzle-orm";`,
   `import { z } from "zod";`,
   ``,
   `import * as table from "./schema";`,
@@ -460,32 +454,38 @@ const orders = [
     "db",
     `await db.transaction(async (tx) => { await tx.delete(users); await tx.delete(seats); });`,
   ),
+  lockOp(
+    "text",
+    "tx",
+    "await tx.execute(sql`delete from ${teams}`); await tx.execute(sql`update ${seats} set name = 'a'`);",
+  ),
   lockOp("loose", "db", `await db.delete(seats); await db.delete(users);`),
   lockOp(
     "plain",
     "tx",
     `await tx.select().from(seats); await tx.insert(teams).values({ id: 1 }); await tx.delete(users);`,
   ),
-  `export { above, again, begun, loose, plain, third };`,
+  `export { above, again, begun, loose, plain, text, third };`,
 ];
 
-const ops = [
-  ...imports,
-  `const word = z.enum(["a", "b", "c"]);`,
-  `const found = z.object({ id: z.number(), status: z.string() });`,
-  `const input = found.extend({`,
-  `  text: z.string(),`,
-  `  words: z.array(z.string()),`,
-  `  next: z.enum(["b", "c"]).nullable(),`,
-  `  patch: z.object({ status: word }),`,
-  `  paid: z.boolean(),`,
-  `  mode: z.string(),`,
-  `}).partial({ text: true, words: true, next: true, patch: true, paid: true, mode: true });`,
-  `export const forms: unknown[] = [];`,
-  ...Object.entries(all).flatMap(opsOf),
-];
+const opsFile = (forms: Record<string, Form>) =>
+  [
+    ...imports,
+    `const word = z.enum(["a", "b", "c"]);`,
+    `const found = z.object({ id: z.number(), status: z.string() });`,
+    `const input = found.extend({`,
+    `  text: z.string(),`,
+    `  words: z.array(z.string()),`,
+    `  next: z.enum(["b", "c"]).nullable(),`,
+    `  patch: z.object({ status: word }),`,
+    `  paid: z.boolean(),`,
+    `  mode: z.string(),`,
+    `}).partial({ text: true, words: true, next: true, patch: true, paid: true, mode: true });`,
+    `export const forms: unknown[] = [];`,
+    ...Object.entries(forms).flatMap(opsOf),
+  ].join("\n");
 
-const app = {
+const appOf = (forms: Record<string, Form>) => ({
   "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
   "tsconfig.json": JSON.stringify({
     extends: at("base/tsconfig.json"),
@@ -498,11 +498,11 @@ const app = {
     include: ["src"],
   }),
   "vite.config.ts": `import { defineConfig } from "vite-plus";\n\nexport default defineConfig({});\n`,
-  "src/schema.ts": schema,
+  "src/schema.ts": schemaOf(Object.keys(forms)),
   "src/store.ts": store,
-  "src/ops.ts": ops.join("\n"),
+  "src/ops.ts": opsFile(forms),
   "src/orders.ts": [...imports, ...orders].join("\n"),
-};
+});
 
 const folders: string[] = [];
 
@@ -510,28 +510,25 @@ afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-let printed: string[] | undefined;
-
-/** The lines of the app's graph, from one graph of the app. */
-function graphLines() {
-  if (printed) return printed;
-
+/** The lines of the graph of an app with these forms. Each test reads its own app, so a tool that
+ * plants a bug knows which tests run the code. */
+function graphLines(forms: Record<string, Form>) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-state-forms-"));
   folders.push(folder);
   symlinkSync(at("node_modules"), join(folder, "node_modules"));
-  for (const [path, text] of Object.entries(app)) {
+  for (const [path, text] of Object.entries(appOf(forms))) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
-  printed = main(["graph", folder], "/").out.split("\n");
-  return printed;
+  return main(["graph", folder], "/").out.split("\n");
 }
 
 /** The lines of each form, without those of its inserts, and short as a form writes them. */
 function linesOf(forms: Record<string, Form>) {
+  const printed = graphLines(forms);
   return Object.keys(forms).map((name) => {
     const start = `state ${name}.status#`;
-    const lines = graphLines().filter((line) => line.startsWith(start) && !line.includes("#new>"));
+    const lines = printed.filter((line) => line.startsWith(start) && !line.includes("#new>"));
     return [name, ...lines.map((line) => line.replace(start, "").replace(`{${name}.go}`, ""))];
   });
 }
@@ -577,11 +574,11 @@ test(
   "a lock line names the lowest operation that takes the locks in that order",
   { timeout },
   () => {
-    const lines = graphLines().filter((line) => line.startsWith("lock "));
+    const lines = graphLines({}).filter((line) => line.startsWith("lock "));
 
     expect(lines).toEqual([
-      "lock lockFirst>lockOther by{lockOther.go}",
       "lock seats>teams>users by{lock.third}",
+      "lock teams>seats by{lock.text}",
       "lock teams>users by{lock.both}",
       "lock users>seats by{lock.begun}",
     ]);

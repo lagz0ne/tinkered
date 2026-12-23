@@ -445,13 +445,12 @@ function folderOf() {
   return folder;
 }
 
-let printed: string[] | undefined;
-
-/** The lines of the app's graph that start with `word`, from one graph of the app. */
-function linesOf(word: string) {
-  printed ??= main(["graph", folderOf()], "/").out.split("\n");
-  return printed.filter((line) => line.startsWith(word));
-}
+/** The lines of the app's graph that start with `word`. Each test makes its own graph, so a tool
+ * that plants a bug knows which tests run the code. */
+const linesOf = (word: string) =>
+  main(["graph", folderOf()], "/")
+    .out.split("\n")
+    .filter((line) => line.startsWith(word));
 
 test(
   "a state line says the status before, the status after, and where the guard is",

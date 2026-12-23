@@ -25,19 +25,22 @@ const changing = new Set([
 /** A need that costs little by itself. */
 const cheap = new Set(["await", "bun", "log", "raise"]);
 
-const isRead = (fact: string) => fact.startsWith("read:") && !fact.includes(unseen);
+const isRead = (fact: string) => fact.startsWith("read:");
 
 /** The operations `start` reaches through its calls, and `start`. */
-function reachOf(works: Works, start: string) {
+export function reachOf(works: Works, start: string) {
   const reached = new Set([start]);
   for (const label of reached) for (const call of works.get(label)?.calls ?? []) reached.add(call);
   return reached;
 }
 
 /** An operation the graph has whole, that writes nothing, and needs nothing that changes. */
-function isSteady(work: Work | undefined) {
+export function isSteady(work: Work | undefined) {
   if (!work || work.writes.length || !work.tables.every(isRead)) return false;
-  return !work.needs.some((need) => changing.has(need) || (need === "bun" && !work.tables.length));
+  return !work.needs.some(
+    (need) =>
+      changing.has(need) || need.startsWith("tag:") || (need === "bun" && !work.tables.length),
+  );
 }
 
 /** A read of a table, or the work of a package: worth doing once. */

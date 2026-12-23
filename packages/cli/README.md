@@ -571,6 +571,14 @@ store.message.flag needs{bun}
   and no tables.
 - No graph rule reads the two parts yet.
 
+A method that hands on the database, such as a
+session's `transaction.db()`, is no need: what is
+done with it is in `tables`.
+
+A tag that a session or one call may bind is a
+need too, `tag:viewer`: two callers may get two
+answers. One that only the scope binds is none.
+
 ### Serve lines
 
 After the hook lines comes one line per address
@@ -699,7 +707,8 @@ state pr.status#new>draft by{approvals.create}
 - A guard you remove changes these lines, so
   `tinker check` fails until you read the diff.
 - `?` is a word the graph cannot read. An update
-  by SQL text gives `#?>?`.
+  by SQL text gives `#?>?`, also in drizzle's
+  `sql` tag.
 
 ### Lock lines
 
@@ -872,6 +881,36 @@ tinker.graph says writes{}
 - A change to the line shape raises the format,
   with a CHANGELOG line that names the shape.
   An app that reads the file skips `#` lines.
+
+### The linked file
+
+`tinker.linked.ts` holds the shortcuts the graph
+can prove. An app asks for it: make the file
+empty, then run `tinker check --write`. From then
+on `tinker check` compares it, as it does
+`tinker.graph`.
+
+```ts
+export const linked: Linked = {
+  routes: ["mail.open"],
+  reads: [[mail.list, "messages"]],
+  writes: [[mail.mark, "messages.unread"]],
+};
+```
+
+- `routes`: addresses with no hook around their
+  run.
+- `reads`: operations that only read, with their
+  tables, and each column that a write sets alone
+  and their SQL may read.
+- `writes`: the operations that write them.
+
+The end of the file says what is left out, and
+why: `mail.drop writes messages: export it`.
+
+It cannot see a second process that writes the
+database: do not use it there. `@tinkered/bun`
+says how a server takes the file.
 
 ### Graph rules
 

@@ -145,9 +145,10 @@ Measured with a scratch reader:
 
 ## Limits
 
-- The words come from drizzle calls. A write or
-  a lock that drizzle's `execute` gets as `sql`
-  text gives no line, nor does
+- The words come from drizzle calls. An update by
+  SQL text, also in drizzle's `sql` tag, gives
+  `#?>?` and its lock. A `select … for update` in
+  SQL text gives no lock, nor does
   `pg_advisory_xact_lock`.
 - A guard after a `switch`, or one whose answer
   is `true` or `false`, is not followed: the
@@ -201,6 +202,11 @@ Measured on 2026-12-23, on each app's main:
   missed guard and 2 changes with no line. All
   are fixed, and the traps are tests now
   (`packages/cli/tests/state-line.test.ts`).
+- **Code forms**: 80 small operations, one per
+  way to write a check, a write or a lock
+  (`packages/cli/tests/state-forms.test.ts`).
+  They found one more missed guard: a row out of
+  a list literal or a `? :`.
 
 ## Rejected
 

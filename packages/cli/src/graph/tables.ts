@@ -1,13 +1,22 @@
-import type { CallExpression, Expression, Node } from "typescript-api/ast";
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  TaggedTemplateExpression,
+  TemplateExpression,
+} from "typescript-api/ast";
 import {
+  isAwaitExpression,
   isCallExpression,
   isClassDeclaration,
+  isExpressionStatement,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
+  isTaggedTemplateExpression,
   isTemplateExpression,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
-import type { NodeHandle } from "typescript-api/sync";
+import type { NodeHandle, Type } from "typescript-api/sync";
 
 import { ownSymbol, valueOf } from "@/core-code";
 import type { Exits } from "@/exits";
@@ -45,19 +54,26 @@ function wordAt(checker: Typed.Checker, node: Expression) {
   return plain ? unseen : undefined;
 }
 
-/** The SQL a call is given, with each hole a `const` string fills; none for any other hole. */
+/** Text in a statement that the code does not say: it may name any table. */
+const gap = "\u0000";
+
+/**
+ * The SQL a call is given, with each hole a `const` string fills, and a gap for any other hole.
+ * None when no part of it is written.
+ */
 function sqlText(checker: Typed.Checker, node: Expression | undefined): string | undefined {
   if (!node) return undefined;
   const value = valueOf(checker, node);
   if (isStringLiteralLike(value)) return value.text;
   if (!isTemplateExpression(value)) return wordAt(checker, value);
 
-  const spans = value.templateSpans.map(({ expression, literal }) => {
-    const hole = sqlText(checker, expression);
-    return hole === undefined ? undefined : hole + literal.text;
-  });
-  return spans.includes(undefined) ? undefined : value.head.text + spans.join("");
+  return withHoles(value, (hole) => sqlText(checker, hole) ?? gap);
 }
+
+/** A template's text, with what `fill` gives for each hole. */
+const withHoles = (template: TemplateExpression, fill: (hole: Expression) => string) =>
+  template.head.text +
+  template.templateSpans.map((span) => fill(span.expression) + span.literal.text).join("");
 
 /** Each SQL text a call may be given: a choice between two texts is both. */
 function sqlTexts(checker: Typed.Checker, node: Expression | undefined) {
@@ -78,14 +94,36 @@ function named(sql: string, pattern: RegExp, but: ReadonlySet<string>) {
   return [...new Set(names)].filter((name) => name && !but.has(name));
 }
 
-/** The columns an `update … set` writes: the names left of each `=` before its `where`. */
+/** SQL with a `~` for all that is in brackets: a nested query has words of its own. */
+function outer(sql: string): string {
+  const next = sql.replaceAll(/\([^()]*\)/g, "~");
+  return next === sql ? sql : outer(next);
+}
+
+/**
+ * The columns an `update … set` writes: the names left of each `=` before its `where`. None, so
+ * the whole table, when one side is a list of columns: `set (a, b) = (…)`.
+ */
 function columnsOf(sql: string) {
-  const [, list = ""] = /\bset\s+([\s\S]*?)(?:\swhere\s|\sreturning\s|$)/i.exec(sql) ?? [];
+  const text = outer(sql);
+  if (/(?:\bset|,)\s*~\s*=/i.test(text)) return [];
+  const [, list = ""] = /\bset\s+([\s\S]*?)(?:\swhere\s|\sreturning\s|$)/i.exec(text) ?? [];
   return [...list.matchAll(/(?:^|,)\s*(["'`\w?]+)\s*=/g)].map(([, name]) => nameOf(name));
 }
 
-/** What one SQL text does. Text that is no query, such as a `pragma`, does nothing to a table. */
+/** The statement a text with a gap is, as far as its written words say: a `select`, or unknown. */
+const isSelect = (sql: string) =>
+  /^\s*(?:select|with)\b/i.test(sql) && !/\b(?:insert|update|delete|replace)\b/i.test(sql);
+
+/**
+ * What one SQL text does. Text that is no query, such as a `pragma`, does nothing to a table. A
+ * gap in a `select` may name one more table to read; any other text with a gap may do anything.
+ */
 function stepsIn(sql: string, at: Node): Tables.Step[] {
+  if (sql.includes(gap)) {
+    const rest = stepsIn(sql.replaceAll(gap, " "), at);
+    return [...rest, ...(isSelect(sql) ? [anyRead(at)] : unread(at))];
+  }
   const within = new Set(
     [...sql.matchAll(/(?:\bwith|,)\s+(?:recursive\s+)?(\w+)\s+as\s*\(/gi)].map(([, n]) =>
       nameOf(n),
@@ -111,13 +149,68 @@ function stepsIn(sql: string, at: Node): Tables.Step[] {
   ];
 }
 
-/** A statement the graph cannot read: it may touch any table. */
-const unread = (at: Node): Tables.Step => ({ verb: "read", table: unseen, columns: [], at });
+/** The type of a database's own value: Bun's `Database`, or what drizzle makes of one. */
+function isDatabaseType(type: Type): boolean {
+  if (type.isIntersectionType()) return type.getTypes().some(isDatabaseType);
+  const symbol = type.getSymbol();
+  return (symbol?.declarations ?? []).some(({ path }) =>
+    /[/\\]bun-types[/\\]sqlite\.d\.ts$/.test(path)
+      ? symbol?.name === "Database"
+      : packageOf(path) === "drizzle-orm" && /Database$/.test(symbol?.name ?? ""),
+  );
+}
+
+/** Whether an expression gives a database, at once or by a promise the code waits for. */
+export const isDatabase = (checker: Typed.Checker, node: Node) =>
+  isDatabaseType(checker.getTypeAtLocation(isAwaitExpression(node.parent) ? node.parent : node));
+
+/** The values a call is given: its arguments, and those in an object it is given. */
+const givenTo = (call: CallExpression) =>
+  call.arguments.flatMap((each): Node[] =>
+    isObjectLiteralExpression(each)
+      ? each.properties.map((property) => memberName(property) ?? property)
+      : [each],
+  );
+
+/** Packages that write only as the code says: the statement that does is read where it is. */
+const isKnownPackage = (name: string) =>
+  name === "drizzle-orm" || name === "bun-types" || name.startsWith("@tinkered");
+
+/** The package that declares what a call calls. */
+function calledPackage(checker: Typed.Checker, { expression }: CallExpression) {
+  const callee = isPropertyAccessExpression(expression) ? expression.name : expression;
+  const [declared] = ownSymbol(checker, callee)?.declarations ?? [];
+  return declared && packageOf(declared.path);
+}
+
+/**
+ * The package a call hands a database to, that may write with it at a time of its own: a sign-in
+ * package. One whose answer the code drops only loads something, as an extension of SQLite does.
+ */
+export function handedTo(checker: Typed.Checker, node: Node) {
+  if (!isCallExpression(node) || isExpressionStatement(node.parent)) return undefined;
+  if (!givenTo(node).some((each) => isDatabase(checker, each))) return undefined;
+
+  const name = calledPackage(checker, node);
+  return name && !isKnownPackage(name) ? name : undefined;
+}
+
+const anyRead = (at: Node): Tables.Step => ({ verb: "read", table: unseen, columns: [], at });
+
+/** A statement the graph cannot read: it may read any table, and write any. */
+const unread = (at: Node): Tables.Step[] => [
+  anyRead(at),
+  { verb: "put", table: unseen, columns: [], at },
+];
 
 /** The methods of Bun's `Database` that take SQL text. */
 const textMethods = new Set(["query", "run", "exec", "prepare"]);
 
-const drizzleReads = new Set(["from", "innerJoin", "leftJoin", "rightJoin", "fullJoin"]);
+/** The drizzle methods that take a table to read: `from`, `$count`, and each kind of join. */
+const isTableRead = (method: string) => /^(?:from|\$count|\w+Join(?:Lateral)?)$/.test(method);
+
+/** Drizzle's relational queries: the tables come from its relations, which the graph has not. */
+const relational = new Set(["findMany", "findFirst"]);
 
 const drizzleWrites = new Map<string, Tables.Step["verb"]>([
   ["insert", "put"],
@@ -162,7 +255,8 @@ function setColumns(call: CallExpression) {
 
 function drizzleStep(checker: Typed.Checker, call: CallExpression, method: string): Tables.Step[] {
   const [first] = call.arguments;
-  if (drizzleReads.has(method)) {
+  if (relational.has(method)) return [anyRead(call)];
+  if (isTableRead(method)) {
     return [{ verb: "read", table: tableAt(checker, first), columns: [], at: call }];
   }
 
@@ -184,33 +278,84 @@ function takesSql(declared: NodeHandle, method: string) {
 /** What Bun's `Database` does to tables with the SQL text a call gives it. */
 function textSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
   const texts = sqlTexts(checker, call.arguments[0]);
-  return texts?.flatMap((sql) => stepsIn(sql, call)) ?? [unread(call)];
+  return texts?.flatMap((sql) => stepsIn(sql, call)) ?? unread(call);
+}
+
+/** The names a tag of SQL has: drizzle's `sql`, and Bun's own client. */
+const isSqlTag = (declared: NodeHandle | undefined) =>
+  declared !== undefined &&
+  (packageOf(declared.path) === "drizzle-orm" ||
+    /[/\\]bun-types[/\\]sql\.d\.ts$/.test(declared.path));
+
+/** What the type of a tag is declared in: `sql` may be a const, a parameter or a field. */
+const tagOf = (checker: Typed.Checker, tag: Expression) =>
+  ownSymbol(checker, tag)?.declarations.find(isSqlTag) ??
+  checker.getTypeAtLocation(tag).getSymbol()?.declarations.find(isSqlTag);
+
+/**
+ * What a tagged SQL text does: drizzle's own, given to `execute` or as a part of a query, and
+ * Bun's. A hole that is a drizzle table is that table; any other hole is a value.
+ */
+function taggedSteps(
+  checker: Typed.Checker,
+  { tag, template }: TaggedTemplateExpression,
+  at: Node,
+) {
+  if (!tagOf(checker, tag)) return [];
+  if (!isTemplateExpression(template)) return stepsIn(template.text, at);
+  const sql = withHoles(template, (hole) => {
+    const table = tableAt(checker, hole);
+    return table === unseen ? ` ${unseen} ` : table;
+  });
+  return stepsIn(sql, at);
+}
+
+/** What one call, or one tagged SQL text, does to tables. */
+export function stepsAt(checker: Typed.Checker, node: Node): Tables.Step[] {
+  if (isTaggedTemplateExpression(node)) return taggedSteps(checker, node, node);
+  return isCallExpression(node) ? callSteps(checker, node) : [];
 }
 
 /** What one call does to tables, by the package that declares its method. */
-function stepsAt(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
+function callSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[] {
   if (!isPropertyAccessExpression(call.expression)) return [];
   const { name } = call.expression;
   const [declared] = ownSymbol(checker, name)?.declarations ?? [];
   if (!declared) return [];
 
   if (takesSql(declared, name.text)) return textSteps(checker, call);
-  const drizzle = packageOf(declared.path) === "drizzle-orm";
-  return drizzle ? drizzleStep(checker, call, name.text) : [];
+  if (packageOf(declared.path) !== "drizzle-orm") return [];
+  // `sql.raw(text)`: the text is a value here.
+  return name.text === "raw" ? textSteps(checker, call) : drizzleStep(checker, call, name.text);
 }
 
 /** What an operation's own `run` does to tables, in source order, a callback's code too. */
 export function tablesOf(checker: Typed.Checker, { run }: Exits.Operation): Tables.Step[] {
   const body = functionOf(run)?.body;
-  if (!body) return [unread(run)];
+  if (!body) return unread(run);
 
   const steps: Tables.Step[] = [];
   const visit = (node: Node) => {
     node.forEachChild(visit);
-    if (isCallExpression(node)) steps.push(...stepsAt(checker, node));
+    steps.push(...stepsAt(checker, node));
   };
   visit(body);
   return steps;
+}
+
+/**
+ * The SQL an operation reads with, as one text; none when a read is not whole in the code, or
+ * names no columns, as a drizzle query. A column no text names cannot change what it reads.
+ */
+export function readText(checker: Typed.Checker, steps: readonly Tables.Step[]) {
+  const texts = steps
+    .filter(({ verb }) => verb === "read")
+    .map(({ at }) => {
+      const isText = isCallExpression(at) && stepsAt(checker, at).length > 0;
+      return isText ? sqlTexts(checker, at.arguments[0])?.join("\n") : undefined;
+    });
+  const text = texts.join("\n");
+  return texts.includes(undefined) || text.includes(gap) ? undefined : text;
 }
 
 /** The facts of `tables{}`: `read:messages`, `set:messages.unread`, one per column a set writes. */
