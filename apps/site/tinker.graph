@@ -64,9 +64,9 @@ sea.clock.now.do exits{value} faults{} reads{} writes{} calls{} uses{} tree{} ow
 sea.press.do exits{value} faults{} reads{sea.waves.get,sea.waves.where} writes{sea.waves.delete,sea.waves.set} calls{} uses{} tree{for(if) && if ??} own{5} depth{2} reach{0} weight{5}
 stackblitz.open exits{value} faults{} reads{} writes{} calls{stackblitz.project} uses{stackblitz.sdk} tree{stackblitz.project} own{0} depth{1} reach{1} weight{0}
 stackblitz.project exits{value} faults{} reads{} writes{} calls{} uses{} tree{.map ??} own{0} depth{1} reach{0} weight{0}
-tide.arrive exits{value} faults{} reads{?,tide.ahead.get,tide.seen.get,tide.sent.get} writes{?,tide.seen.set} calls{ocean.land,tide.sync} uses{} tree{if(tide.sync) .map for(if(ocean.land))} own{4} depth{3} reach{2} weight{13}
-tide.send exits{value} faults{?} reads{} writes{tide.sent.update} calls{?} uses{} tree{.update ?} own{0} depth{1} reach{0} weight{0}
-tide.sync exits{value} faults{?} reads{} writes{tide.ahead.set} calls{?} uses{} tree{? if} own{1} depth{1} reach{0} weight{1}
+tide.arrive exits{value} faults{} reads{?,tide.ahead.get,tide.seen.get,tide.sent.get} writes{?,tide.seen.set} calls{ocean.land,tide.sync} uses{} tree{if(tide.sync) .map for(if(ocean.land))} own{4} depth{3} reach{3} weight{13}
+tide.send exits{value} faults{decode,encode,failed,invalid,link,missing,refused} reads{} writes{tide.sent.update} calls{src/sea/contract.ts#seaApi/wave.press} uses{} tree{.update src/sea/contract.ts#seaApi/wave.press} own{0} depth{1} reach{1} weight{0}
+tide.sync exits{value} faults{decode,encode,failed,invalid,link,missing,refused} reads{} writes{tide.ahead.set} calls{src/sea/contract.ts#seaApi/clock.now} uses{} tree{src/sea/contract.ts#seaApi/clock.now if} own{1} depth{1} reach{1} weight{1}
 view src/bench/page.tsx#BenchPage reads{bench.run.get} runs{bench.run.do}
 view src/bench/subjects.ts#tinker reads{?,shared.get} runs{}
 view src/play/page.tsx#PlayPage reads{play.view.get} runs{play.view.set}

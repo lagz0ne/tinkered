@@ -13,7 +13,7 @@ worklist.failed exits{kept,unknown} faults{} reads{} writes{worklist.forms.set} 
 worklist.fault exits{kept,unknown} faults{} reads{} writes{} calls{} uses{} tree{?: && if if ?: if} own{6} depth{1} reach{0} weight{6}
 worklist.finish exits{done} faults{} reads{worklist.screen.get} writes{worklist.forms.set} calls{worklist.stamp} uses{} tree{worklist.stamp .find .find if && else else} own{4} depth{1} reach{1} weight{4}
 worklist.held exits{value} faults{} reads{} writes{} calls{} uses{} tree{||} own{1} depth{0} reach{0} weight{1}
-worklist.inspect exits{loading,ready,unavailable} faults{} reads{?,worklist.readFailed.get,worklist.screen.get} writes{} calls{worklist.intakeControls,worklist.lineControls,worklist.listControls,worklist.rowControls} uses{worklist.parts} tree{if(?:) && ?:(worklist.rowControls) && ?:(worklist.intakeControls) .map(worklist.lineControls) ?:(worklist.listControls)} own{8} depth{2} reach{6} weight{26}
+worklist.inspect exits{loading,ready,unavailable} faults{} reads{worklist.readFailed.get,worklist.screen.get} writes{} calls{worklist.intakeControls,worklist.lineControls,worklist.listControls,worklist.rowControls} uses{worklist.parts} tree{if(?:) && ?:(worklist.rowControls) && ?:(worklist.intakeControls) .map(worklist.lineControls) ?:(worklist.listControls)} own{8} depth{2} reach{6} weight{26}
 worklist.intakeControls exits{value} faults{} reads{} writes{} calls{worklist.controls} uses{} tree{worklist.controls ?? ?:} own{1} depth{1} reach{1} weight{2}
 worklist.key exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}
 worklist.latest exits{value} faults{} reads{worklist.forms.of} writes{} calls{} uses{} tree{??} own{0} depth{0} reach{0} weight{0}

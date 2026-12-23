@@ -25,6 +25,15 @@ They move to one version together.
   onError{…} onFinish{…} retry{…}`.
   Run `tinker check --write` once, read the
   diff, and commit it.
+- `tinker.graph` names five uses that were `?`
+  or had no mark: a member of a bare `rpc` const
+  and a board's `invalidate` by their place
+  (`src/contract.ts#api/todo.add`), an operation
+  a package ships (`@tinkered/bun#ws.client.reset`),
+  each operation of `(a ? x : y).run()`, and a
+  whole capsule as a dep in `uses{}`. In our two
+  largest apps 41 operations each had a `?`; now
+  none has.
 - The packages are built by tsdown on
   Rolldown 1.2.11, not by Vite+ (ADR 0217).
   The JavaScript you install is the same,

@@ -56,6 +56,8 @@ export declare namespace Typed {
     | "getTypePredicateOfSignature"
     | "typeToString"
   > & {
+    /** The app's folder: a unit with no label is named by its file's path from here. */
+    root: string;
     getSymbolAtLocation(node: Node): TsSymbol | undefined;
     getAliasedSymbol(symbol: TsSymbol): TsSymbol;
   };
@@ -186,7 +188,11 @@ function namesIn(file: SourceFile) {
  * file. An alias's target is asked once per symbol: the checker interns symbols, so one symbol
  * is one object. The answers are the checker's own: only the round trips are fewer.
  */
-export function checkerOf({ checker }: Project, files: readonly SourceFile[]): Typed.Checker {
+export function checkerOf(
+  root: string,
+  { checker }: Project,
+  files: readonly SourceFile[],
+): Typed.Checker {
   const symbols = new Map<Node, TsSymbol | undefined>();
   for (const file of files) {
     const names = namesIn(file);
@@ -203,6 +209,7 @@ export function checkerOf({ checker }: Project, files: readonly SourceFile[]): T
   };
 
   return {
+    root,
     getSymbolAtLocation: (node) =>
       symbols.has(node) ? symbols.get(node) : checker.getSymbolAtLocation(node),
     getAliasedSymbol: aliasedOf,

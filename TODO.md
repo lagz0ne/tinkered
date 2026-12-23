@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: lands with format 5, so apps meet one format change.
+  Verify: `tests/named-deps.test.ts` 5/5; cli tests 447/447; operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
+
 - **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
   Owner: Claude (thread "Generate shortcut paths from the graph").
   Next: land.

@@ -1258,7 +1258,7 @@ test(
     const twice = (label: string) => [
       `export const ${label} = operation({`,
       `  label: "home.${label}",`,
-      `  depends: { all: loose["users.all"] },`,
+      `  depends: { all: door.user["users.me"] },`,
       `  run: ({ all }, { random }) => {`,
       `    if (random.next() < 0.5) {`,
       `      all.run({ input: null });`,
@@ -1456,7 +1456,7 @@ test(
 );
 
 test(
-  "a member of a bare rpc const, with a label or not, keeps calls{?}",
+  "a member of a bare rpc const, with a label or not, is named by the const's place",
   { timeout: 60_000 },
   () => {
     const { code, out } = graphWith([
@@ -1475,8 +1475,8 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.all exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.count exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+      `home.all exits{value} ${wire} reads{} writes{} calls{src/units.ts#loose/users.all} uses{} tree{src/units.ts#loose/users.all} own{0} depth{0} reach{1} weight{0}\n` +
+        `home.count exits{value} ${wire} reads{} writes{} calls{src/units.ts#counted/users.count} uses{} tree{src/units.ts#counted/users.count} own{0} depth{0} reach{1} weight{0}\n` +
         accessLines +
         rooted,
     );
@@ -1612,7 +1612,7 @@ test(
     const { code, out } = graphWith([
       `export const mixed = operation({`,
       `  label: "home.mixed",`,
-      `  depends: { me: access.user["users.me"], all: loose["users.all"] },`,
+      `  depends: { me: access.user["users.me"], all: door.user["users.me"] },`,
       `  run: ({ me, all }) => [me.run({ input: null }), all.run({ input: null })],`,
       `});`,
     ]);
@@ -1794,8 +1794,8 @@ test(
 );
 
 test(
-  "a resource with no written label, under a key not written, or in a tag is uses{?}; a " +
-    "capsule or a tag's value with a factory key is no resource",
+  "a resource with no written label, under a key not written, or in a tag is uses{?}; a whole " +
+    "capsule is named by its label; a tag's value with a factory key is no resource",
   { timeout: 60_000 },
   () => {
     const { code, out } = usesGraph([
@@ -1844,7 +1844,7 @@ test(
         "home.boxed exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.keyed exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.one exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.plain exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.plain exits{value} faults{} reads{} writes{} calls{} uses{odd} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "capsule db exports{mail=db.mail,pool=pg.pool} governs{} config{} hooks{}\n" +
         "capsule odd exports{factory=pg.pool} governs{} config{} hooks{}\n" +
@@ -1918,7 +1918,7 @@ const views = [
 const viewLines = [
   "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
   "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "view src/home/home.tsx#Count reads{?,access.logins.get} runs{?}",
+  "view src/home/home.tsx#Count reads{?,access.logins.get} runs{src/units.ts#counted/users.count}",
   "view src/home/home.tsx#SignIn reads{access.codes.where,access.logins.get} " +
     "runs{access.user/users.me,home.again,home.forget}",
   "view src/home/home.tsx#default reads{} runs{home.forget}",
@@ -2053,11 +2053,11 @@ const boardViews = {
   ].join("\n"),
 };
 
-test("a view names a remote board's member by its cell, bare or through a capsule; a bare rpc member stays ? (#101)", () => {
+test("a view names a remote board's member by its cell, bare or through a capsule; an rpc member both ways (#101)", () => {
   const out = main(["graph", appOf(boardViews)], "/").out;
 
   expect(out.split("\n").filter((line) => line.startsWith("view "))).toEqual([
-    "view src/list.tsx#Bare reads{todo.done.get,todo.list.where} runs{?}",
+    "view src/list.tsx#Bare reads{todo.done.get,todo.list.where} runs{src/contract.ts#todoApi/todo.add}",
     "view src/list.tsx#Through reads{todo.list.where} runs{todo.api/todo.add}",
   ]);
 });

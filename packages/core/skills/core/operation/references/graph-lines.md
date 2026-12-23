@@ -8,10 +8,15 @@ A member of an rpc contract that a capsule
 exports is named `capsule.export/key`:
 `access.user["users.me"]` gives
 `calls{access.user/users.me}`. The `/` marks a
-contract member: the capsule path, then the
-contract key. A member is named only when the
-capsule's `label` is a string and its `exports`
-object is written in the `capsule` call. An
+contract member: the contract's name, then the
+contract key. A member through a capsule is named
+only when the capsule's `label` is a string and
+its `exports` object is written in the `capsule`
+call. A bare `rpc` or `remoteData` const is named
+by its place: `calls{src/contract.ts#api/todo.add}`,
+`calls{src/contract.ts#todoBoard/invalidate}`. An
+operation a package ships is
+`calls{@tinkered/bun#ws.client.reset}`. An
 operation or a cell that a capsule exports is
 named as its import is: `mail.send` gives
 `calls{mail.send}`. A call of the op a tag holds
@@ -38,7 +43,9 @@ which side runs the member.
 `uses{}` names a resource by its own label when
 the dep is the `const` that holds the
 `resource(…)` call, a keyed read of it, or a
-capsule's export of it. Any other resource dep
+capsule's export of it. A whole capsule as a dep
+is its label: `uses{mail.store}`. Any other
+resource dep
 gives `uses{?}`: a `const` that holds another
 `const`, a member of a namespace import, a label
 not written as a string, a key not written in

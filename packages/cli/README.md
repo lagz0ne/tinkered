@@ -220,8 +220,21 @@ members.invite exits{already,invited} faults{}
   `access.user["users.me"]` gives
   `calls{access.user/users.me}`. The key may be
   a name too: `access.user.list`.
-- The `/` marks a contract member: the capsule
-  path, then the contract key.
+- The `/` marks a contract member: the
+  contract's name, then the contract key.
+- A bare `rpc` or `remoteData` const has no name
+  of its own, so its place names it, as a mark
+  line does: `api["todo.add"]` gives
+  `calls{src/contract.ts#api/todo.add}`.
+- A board's own operation is a member too:
+  `todo.board.invalidate` gives
+  `calls{todo.board/invalidate}`.
+- An operation a package ships has types only.
+  It is named by the package and its path there:
+  `calls{@tinkered/bun#ws.client.reset}`. It may
+  end with any fault, so `faults` gets `?`.
+- A `run` on a choice, `(a ? x : y).run()`, may
+  call each one, so `calls` has both.
 - An operation or a cell that a capsule exports
   is named as its import is: `mail.send` gives
   `calls{mail.send}` (#69). The capsule's
@@ -264,6 +277,9 @@ members.invite exits{already,invited} faults{}
   `resource(…)` call (`tx`), a keyed read of it
   (`row({ id })`), or a capsule's export of it
   (`db.pool`).
+- A whole capsule as a dep, `{ store }`, gives
+  `run` its start value: `uses{mail.store}` is
+  the capsule's label.
 - The graph reads `src` and `cmds` only.
 
 The graph is facts only. It never judges them.
@@ -283,8 +299,7 @@ way the graph cannot follow:
   the graph cannot read, such as `{ [key]: x }`;
 - a call on a dep the graph does not know, such
   as `list.watch(…)`;
-- a dep the graph cannot name: a member of a
-  bare `rpc` const (`seaApi["clock.now"]`), a
+- a dep the graph cannot name: a
   member through a capsule whose `label` or
   `exports` object is not written in the call,
   a member under a key not written in the code,
@@ -307,9 +322,9 @@ call of its op (#80):
 A remote board's member is named by the cell it
 holds, bare or through a capsule (#101):
 `todoBoard.todos.where({})` reads
-`todo.list.where`. An rpc member is named only
-through a capsule's export:
-`todo.api["todo.add"]` runs `todo.api/todo.add`.
+`todo.list.where`. An rpc member is named both
+ways too: `todo.api["todo.add"]` runs
+`todo.api/todo.add`.
 
 The `?` goes in each set that dep can touch: a
 cell in `reads` and `writes`, a read in `reads`,

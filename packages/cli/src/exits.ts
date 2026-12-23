@@ -185,6 +185,7 @@ export function readOperations({ root, project, held }: Typed.App): Exits.App | 
     return source && !source.isDeclarationFile ? [{ path, source }] : [];
   });
   const checker = checkerOf(
+    root,
     project,
     files.map(({ source }) => source),
   );
