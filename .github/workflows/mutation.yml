@@ -142,6 +142,50 @@ jobs:
               shard: cli,
               mutate: "src/graph/views.ts",
             }
+          # The files of graph format 5 (ADR 0218, ADR 0219), by what they read.
+          - {
+              lane: cli-graph-changes,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/changes.ts",
+            }
+          - {
+              lane: cli-graph-states,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/checks.ts,src/graph/functions.ts,src/graph/locks.ts,src/graph/reads.ts,src/graph/states.ts,src/graph/syntax.ts,src/graph/written.ts",
+            }
+          - {
+              lane: cli-graph-values,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/altered.ts,src/graph/altering.ts,src/graph/names.ts,src/graph/plain-schema.ts,src/graph/remains.ts,src/graph/words.ts",
+            }
+          - {
+              lane: cli-graph-facts,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/change.ts,src/graph/database.ts,src/graph/held-state.ts,src/graph/needs.ts,src/graph/serves.ts,src/graph/sql.ts,src/graph/tables.ts,src/graph/tag-needs.ts,src/graph/twice.ts",
+            }
+          - {
+              lane: cli-graph-flow,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/flow.ts",
+            }
+          # What the graph keeps of each file between two runs (ADR 0224).
+          - {
+              lane: cli-kept,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/kept.ts,src/files.ts,src/hash.ts,src/graph/code.ts,src/graph/reading.ts,src/graph/type-key.ts",
+            }
           - {
               lane: cli-3,
               dir: packages/cli,
@@ -326,7 +370,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/changes.ts,!src/graph/checks.ts,!src/graph/names.ts,!src/graph/states.ts,!src/graph/words.ts,!src/graph/written.ts,!src/graph/altered.ts,!src/graph/locks.ts,!src/graph/syntax.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/reads.ts,!src/graph/change.ts,!src/graph/database.ts,!src/graph/altering.ts,!src/graph/functions.ts,!src/graph/plain-schema.ts,!src/graph/remains.ts,!src/graph/flow.ts,!src/kept.ts,!src/files.ts,!src/hash.ts,!src/graph/code.ts,!src/graph/reading.ts,!src/graph/type-key.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -572,7 +616,7 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 37
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 43
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on

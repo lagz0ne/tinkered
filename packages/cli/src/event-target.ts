@@ -23,7 +23,7 @@ import type { Type } from "typescript-api/sync";
 
 import type { Codemod } from "./codemods";
 import { isCoreSymbol } from "./core-code";
-import { checkerOf } from "./typed";
+import { checkerOf, Trace } from "./typed";
 import type { Typed } from "./typed";
 
 /** One change to a file's text: the span it replaces, and the new text. */
@@ -204,7 +204,8 @@ function applied(text: string, edits: readonly Edit[]) {
  * event. A destructure of a removed member, and an event that may be undefined or null, are
  * left to the writer.
  */
-export function eventTarget({ root, project, held }: Typed.App): Codemod.Result {
+export function eventTarget(app: Typed.App): Codemod.Result {
+  const { root, project, held } = app;
   if (!project) return { texts: new Map(), byHand: [] };
   const files = [...held].flatMap((name) => {
     const path = relative(root, name).replaceAll("\\", "/");
@@ -214,7 +215,9 @@ export function eventTarget({ root, project, held }: Typed.App): Codemod.Result 
     return source && !source.isDeclarationFile ? [{ path, source }] : [];
   });
   const checker = checkerOf(
+    app,
     project,
+    new Trace(root),
     files.map(({ source }) => source),
   );
 

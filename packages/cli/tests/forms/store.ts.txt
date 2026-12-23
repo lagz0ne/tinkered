@@ -1,0 +1,13 @@
+import { resource } from "@tinkered/core";
+import type { defineRelations } from "drizzle-orm";
+import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+
+import type * as schema from "./schema";
+
+type Db = PgAsyncDatabase<PgQueryResultHKT>;
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+declare const opened: { db: Db; tx: Tx };
+export const db = resource({ label: "db", factory: () => opened.db });
+export const tx = resource({ label: "tx", factory: () => opened.tx });
+/** A database that knows the relations of the tables. */
+export type Full = PgAsyncDatabase<PgQueryResultHKT, ReturnType<typeof defineRelations<typeof schema>>>;

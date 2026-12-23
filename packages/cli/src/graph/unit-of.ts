@@ -1,5 +1,6 @@
 import type {
   CallExpression,
+  Declaration,
   Expression,
   Identifier,
   Node,
@@ -14,10 +15,21 @@ import {
 } from "typescript-api/ast/is";
 import type { Type } from "typescript-api/sync";
 
+import { ownSymbol } from "@/core-code";
+import { packagePlace, placeOf } from "@/place";
 import type { Typed } from "@/typed";
 
 import { unseen } from "./file";
-import { coreName, exportOf, memberOf, propertyAt, resourceCall, unitAt, unitIn } from "./units";
+import {
+  callAt,
+  coreName,
+  exportOf,
+  memberOf,
+  propertyAt,
+  resourceCall,
+  unitAt,
+  unitIn,
+} from "./units";
 import type { Unit } from "./units";
 
 /** A dep that reads one part of a keyed cell: `issues.where({ teamId })`. */
@@ -78,14 +90,37 @@ function exportedContract(checker: Typed.Checker, on: Identifier, key: string) {
 }
 
 /**
- * An rpc contract a capsule exports, and the name its members take: `access.user`. A bare
- * `rpc` const has no name to read: one handle could have two.
+ * An `rpc` or `remoteData` call a value names, and the name its members take: `access.user` for
+ * one a capsule exports, `src/contract.ts#api` for a bare const, which has no label of its own.
  */
 function contractOf(checker: Typed.Checker, value: Expression) {
+  if (isIdentifier(value)) {
+    const symbol = ownSymbol(checker, value);
+    const call = callAt(checker, symbol);
+    const name = placeOf(checker.root, symbol);
+    return call && name ? { call, name } : undefined;
+  }
   const member = memberOf(value);
   return member && isIdentifier(member.on)
     ? exportedContract(checker, member.on, member.key)
     : undefined;
+}
+
+/** What a remoteData capsule has past its cells: two operations, and two cells of its own. */
+const boardUnits = new Map([
+  ["drop", "operation"],
+  ["invalidate", "operation"],
+  ["faults", "data"],
+  ["states", "data"],
+]);
+
+/** A board's own unit: `todoBoard.invalidate` is `src/contract.ts#todoBoard/invalidate`. */
+function boardUnit(checker: Typed.Checker, value: Expression): Unit | undefined {
+  const member = memberOf(value);
+  const made = member && boardUnits.get(member.key);
+  const board = made ? contractOf(checker, member.on) : undefined;
+  if (!made || !board || coreName(board.call) !== "remoteData") return undefined;
+  return { made, label: `${board.name}/${member.key}`, call: board.call };
 }
 
 /** The type of a property of `type`, at `at`. */
@@ -112,7 +147,7 @@ function faultsOf(checker: Typed.Checker, rpc: CallExpression) {
 
 /**
  * The operation an rpc contract's member is: `access.user["users.me"]` is `access.user/users.me`,
- * the capsule path, `/`, then the contract key. A key the contract does not write is not one.
+ * the contract's name, `/`, then its key. A key the contract does not write is not one.
  */
 function contractMember(checker: Typed.Checker, value: Expression): Unit | undefined {
   const member = memberOf(value);
@@ -120,7 +155,7 @@ function contractMember(checker: Typed.Checker, value: Expression): Unit | undef
   if (!contract || coreName(contract.call) !== "rpc") return undefined;
 
   const [contracts] = contract.call.arguments;
-  if (!propertyAt(contracts, member.key)) return undefined;
+  if (!contracts || !checker.getTypeAtLocation(contracts).getProperty(member.key)) return undefined;
   return {
     made: "operation",
     label: `${contract.name}/${member.key}`,
@@ -137,7 +172,7 @@ function edgeOf(checker: Typed.Checker, on: Expression) {
   const placed = isPropertyAccessExpression(on) && placements.includes(on.name.text);
   const unit = placed ? on.expression : on;
   if (isIdentifier(unit)) return unitAt(checker, checker.getSymbolAtLocation(unit));
-  return contractMember(checker, on) ?? exportedUnit(checker, unit);
+  return contractMember(checker, on) ?? boardUnit(checker, unit) ?? exportedUnit(checker, unit);
 }
 
 /**
@@ -151,7 +186,32 @@ export function unitOf(checker: Typed.Checker, value: Expression): Unit | undefi
 
   const member = contractMember(checker, value) ?? boardMember(checker, value);
   if (member) return member;
+  const own = boardUnit(checker, value);
+  if (own) return bareOf(own);
   const exported = exportedUnit(checker, value);
   if (exported) return bareOf(exported);
   return isPropertyAccessExpression(value) ? edgeOf(checker, value.expression) : undefined;
+}
+
+/** An edge's own words, which name no unit: `ws.client.reset.controller` is on `reset`. */
+const edges = ["controller", ...placements];
+
+/** The name a value starts at, and the keys after it: `ws` and `client`, `reset`. */
+function chainOf(value: Expression): { on: Expression; keys: string[] } {
+  const member = memberOf(value);
+  if (!member) return { on: value, keys: [] };
+  const { on, keys } = chainOf(member.on);
+  return { on, keys: edges.includes(member.key) ? keys : [...keys, member.key] };
+}
+
+/**
+ * Where a package declares what a dep's value names: `ws.client.reset` is
+ * `@tinkered/bun#ws.client.reset`. Its code is not here, so its types and this name are all the
+ * graph has. A unit of the app has a label to read, so it gets no such name.
+ */
+export function shippedAt(checker: Typed.Checker, declaration: Declaration | undefined) {
+  if (!declaration || !isPropertyAssignment(declaration)) return undefined;
+  const { on, keys } = chainOf(declaration.initializer);
+  const place = isIdentifier(on) ? packagePlace(ownSymbol(checker, on)) : undefined;
+  return place && [place, ...keys].join(".");
 }

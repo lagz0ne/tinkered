@@ -199,45 +199,45 @@ const ops = [
 /** What `look` touches: its bare `all` reads the cell's value. */
 const looked =
   "issue.look exits{value} faults{} reads{issues.list.get,issues.list.of} " +
-  "writes{issues.list.delete} calls{} uses{} tree{|| if else} own{3} depth{1} reach{0} weight{3}";
+  "writes{issues.list.delete} calls{} uses{} needs{} tables{} tree{|| if else} own{3} depth{1} reach{0} weight{3}";
 
 /** What each move touches, however its deps are written. */
 const moved =
   "exits{gone,moved,stale} faults{} reads{issues.list.of,issues.list.where} writes{issues.list.set} " +
-  "calls{issues.inTeam} uses{} tree{issues.inTeam ?: if if} own{3} depth{1} reach{1} weight{3}";
+  "calls{issues.inTeam} uses{} needs{random} tables{} tree{issues.inTeam ?: if if} own{3} depth{1} reach{1} weight{3}";
 
 /** The outside line of each app here: its `vite.config.ts`, 9 lines of code (ADR 0186). */
 const rooted = "outside . files{1} lines{9}\n";
 
 /** A graph as `tinker.graph` holds it: the format line first. */
-const filed = (lines: string) => `# tinker.graph 4\n${lines}`;
+const filed = (lines: string) => `# tinker.graph 5\n${lines}`;
 
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
-  "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} tree{if .update} own{1} depth{1} reach{0} weight{1}",
-  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} tree{&& ?:(issues.inTeam)} own{2} depth{1} reach{1} weight{3}",
-  "issue.boxed exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{slot:box} own{0} depth{0} reach{1} weight{0}",
-  "issue.boxes exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "count.tick exits{value} faults{} reads{count.get,issues.list.where} writes{count.update} calls{} uses{} needs{} tables{} tree{if .update} own{1} depth{1} reach{0} weight{1}",
+  "guard exits{refused,value} faults{} reads{issues.list.get} writes{} calls{issues.inTeam} uses{} needs{} tables{} tree{&& ?:(issues.inTeam)} own{2} depth{1} reach{1} weight{3}",
+  "issue.boxed exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} needs{} tables{} tree{slot:box} own{0} depth{0} reach{1} weight{0}",
+  "issue.boxes exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "issue.clear.do exits{cleared,kept} faults{} reads{} writes{issues.list.delete} " +
-    "calls{issues.inTeam} uses{} tree{issues.inTeam ?: switch(case case)} own{2} depth{1} reach{1} weight{2}",
-  "issue.hand exits{value} faults{} reads{?} writes{?} calls{issues.inTeam} uses{} tree{issues.inTeam ?:} own{1} depth{1} reach{1} weight{1}",
-  "issue.late exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} tree{.then} own{0} depth{1} reach{0} weight{0}",
+    "calls{issues.inTeam} uses{} needs{} tables{} tree{issues.inTeam ?: switch(case case)} own{2} depth{1} reach{1} weight{2}",
+  "issue.hand exits{value} faults{} reads{?} writes{?} calls{issues.inTeam} uses{} needs{} tables{} tree{issues.inTeam ?:} own{1} depth{1} reach{1} weight{1}",
+  "issue.late exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} needs{await} tables{} tree{.then} own{0} depth{1} reach{0} weight{0}",
   looked,
-  "issue.maybe exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.move.again exits{gone,moved,stale} faults{?} reads{?} writes{?} calls{?} uses{} tree{?} own{?} depth{?} reach{?} weight{?}",
+  "issue.maybe exits{value} faults{?} reads{} writes{} calls{slot:box} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.move.again exits{gone,moved,stale} faults{?} reads{?} writes{?} calls{?} uses{} needs{?} tables{put:?,read:?} tree{?} own{?} depth{?} reach{?} weight{?}",
   `issue.move.do ${moved}`,
   `issue.move.shared ${moved}`,
   `issue.move.spread ${moved}`,
-  "issue.pass exits{value} faults{?} reads{?} writes{?} calls{?} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.peek exits{value} faults{} reads{?} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.ping exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}",
-  "issue.ping.again exits{value} faults{?} reads{?} writes{?} calls{?} uses{} tree{?} own{?} depth{?} reach{?} weight{?}",
-  "issue.quoted exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.raw exits{value} faults{} reads{?} writes{?} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.rename exits{value} faults{?} reads{?} writes{?} calls{?} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issue.shelved exits{value} faults{} reads{?} writes{?} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "issues.inTeam.again exits{value} faults{} reads{} writes{} calls{} uses{} tree{?} own{?} depth{?} reach{?} weight{?}",
+  "issue.pass exits{value} faults{?} reads{?} writes{?} calls{?} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.peek exits{value} faults{} reads{?} writes{} calls{} uses{} needs{tag:?} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.ping exits{value} faults{?} reads{} writes{} calls{?} uses{} needs{} tables{} tree{?} own{0} depth{0} reach{0} weight{0}",
+  "issue.ping.again exits{value} faults{?} reads{?} writes{?} calls{?} uses{} needs{?} tables{put:?,read:?} tree{?} own{?} depth{?} reach{?} weight{?}",
+  "issue.quoted exits{value} faults{} reads{issues.list.get} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.raw exits{value} faults{} reads{?} writes{?} calls{} uses{} needs{tag:?} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.rename exits{value} faults{?} reads{?} writes{?} calls{?} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issue.shelved exits{value} faults{} reads{?} writes{?} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "issues.inTeam.again exits{value} faults{} reads{} writes{} calls{} uses{} needs{?} tables{put:?,read:?} tree{?} own{?} depth{?} reach{?} weight{?}",
   rooted.trimEnd(),
   "",
 ].join("\n");
@@ -411,9 +411,9 @@ test("an op labelled view keeps its one-word key in the file", { timeout: 60_000
     `export const view = operation({ label: "view", run: () => 1 });`,
   ].join("\n");
   const graph = [
-    "# tinker.graph 4",
-    "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-    "view exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
+    "# tinker.graph 5",
+    "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+    "view exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
     rooted.trimEnd(),
     "",
   ].join("\n");
@@ -469,9 +469,9 @@ test(
     const { code, out } = main(["graph", folder], "/");
 
     expect(out).toBe(
-      "mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}\n" +
+      "mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} needs{} tables{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}\n" +
         "mail.welcome exits{value} faults{} reads{mail.sent.get} writes{mail.sent.set} " +
-        "calls{mail.send} uses{} tree{mail.send} own{0} depth{0} reach{2} weight{0}\n" +
+        "calls{mail.send} uses{} needs{} tables{} tree{mail.send} own{0} depth{0} reach{2} weight{0}\n" +
         "capsule mail exports{send=mail.send,sent=mail.sent} governs{} config{backend} hooks{}\n" +
         rooted,
     );
@@ -498,7 +498,7 @@ test("a loop over a list slot names the slot, not `?` (#71)", { timeout: 60_000 
   const { code, out } = main(["graph", folder], "/");
 
   expect(out).toBe(
-    "signup.join exits{value} faults{?} reads{} writes{} calls{slot:signup.on} uses{} tree{for} own{1} depth{1} reach{0} weight{1}\n" +
+    "signup.join exits{value} faults{?} reads{} writes{} calls{slot:signup.on} uses{} needs{await} tables{} tree{for} own{1} depth{1} reach{0} weight{1}\n" +
       rooted,
   );
   expect(code).toBe(0);
@@ -712,7 +712,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 4: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 5: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -729,7 +729,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 4: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 5: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -758,7 +758,22 @@ test(
         `b\`;`,
       ].join("\n"),
       "lib/types.d.ts": "export type A = string;\n",
-      "scripts/b.mjs": `console.log("// not a comment");\n`,
+      "scripts/b.mjs": `#!/usr/bin/env node\nconsole.log("// not a comment");\n`,
+      "ui/note.tsx": [
+        `/* a comment */ const slashes = /\\/\\/ \\/\\*/;`,
+        `const text = \`\${slashes}`,
+        `// no comment \${slashes} // none`,
+        `/* none \${slashes}`,
+        `// none\`; /* a comment`,
+        `that ends */ export const note = (`,
+        `  <p>`,
+        `    // no comment`,
+        ``,
+        `    {/* a comment */}`,
+        `    {text}`,
+        `  </p>`,
+        `);`,
+      ].join("\n"),
       "tinker/x.ts": "export const x = 1;\n",
       "cmds/y.ts": "export const y = 1;\n",
       ".cache/z.js": "export const z = 1;\n",
@@ -771,6 +786,7 @@ test(
       "outside . files{1} lines{9}",
       "outside lib files{1} lines{3}",
       "outside scripts files{1} lines{1}",
+      "outside ui files{1} lines{12}",
     ]);
     expect(code).toBe(0);
   },
@@ -1258,7 +1274,7 @@ test(
     const twice = (label: string) => [
       `export const ${label} = operation({`,
       `  label: "home.${label}",`,
-      `  depends: { all: loose["users.all"] },`,
+      `  depends: { all: door.user["users.me"] },`,
       `  run: ({ all }, { random }) => {`,
       `    if (random.next() < 0.5) {`,
       `      all.run({ input: null });`,
@@ -1444,11 +1460,11 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      `home.adminNames exits{value} ${wire} reads{} writes{} calls{access.admin/list} uses{} tree{access.admin/list} own{0} depth{0} reach{1} weight{0}\n` +
-        `home.ban exits{value} ${wire} reads{} writes{} calls{access.staff/ban} uses{} tree{access.staff/ban} own{0} depth{0} reach{1} weight{0}\n` +
+      `home.adminNames exits{value} ${wire} reads{} writes{} calls{access.admin/list} uses{} needs{} tables{} tree{access.admin/list} own{0} depth{0} reach{1} weight{0}\n` +
+        `home.ban exits{value} ${wire} reads{} writes{} calls{access.staff/ban} uses{} needs{} tables{} tree{access.staff/ban} own{0} depth{0} reach{1} weight{0}\n` +
         `home.names exits{error,panic,value} ${wire} reads{} writes{} ` +
-        `calls{access.user/list} uses{} tree{access.user/list} own{0} depth{0} reach{1} weight{0}\n` +
-        `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
+        `calls{access.user/list} uses{} needs{} tables{} tree{access.user/list} own{0} depth{0} reach{1} weight{0}\n` +
+        `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} needs{} tables{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
         accessLines +
         rooted,
     );
@@ -1456,7 +1472,7 @@ test(
 );
 
 test(
-  "a member of a bare rpc const, with a label or not, keeps calls{?}",
+  "a member of a bare rpc const, with a label or not, is named by the const's place",
   { timeout: 60_000 },
   () => {
     const { code, out } = graphWith([
@@ -1475,8 +1491,8 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.all exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.count exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+      `home.all exits{value} ${wire} reads{} writes{} calls{src/units.ts#loose/users.all} uses{} needs{} tables{} tree{src/units.ts#loose/users.all} own{0} depth{0} reach{1} weight{0}\n` +
+        `home.count exits{value} ${wire} reads{} writes{} calls{src/units.ts#counted/users.count} uses{} needs{} tables{} tree{src/units.ts#counted/users.count} own{0} depth{0} reach{1} weight{0}\n` +
         accessLines +
         rooted,
     );
@@ -1497,7 +1513,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} needs{} tables{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
         accessLines +
         rooted,
     );
@@ -1517,7 +1533,7 @@ test("a member under a key not written in the code keeps calls{?}", { timeout: 6
 
   expect(code).toBe(0);
   expect(out).toBe(
-    "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+    "home.whoAmI exits{value} faults{?} reads{} writes{} calls{?} uses{} needs{} tables{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
       accessLines +
       rooted,
   );
@@ -1539,7 +1555,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.answer exits{error,panic,value} faults{?} reads{} writes{} calls{?} uses{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
+      "home.answer exits{error,panic,value} faults{?} reads{} writes{} calls{?} uses{} needs{} tables{} tree{?} own{0} depth{0} reach{0} weight{0}\n" +
         accessLines +
         rooted,
     );
@@ -1560,7 +1576,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
+      `home.whoAmI exits{value} ${wire} reads{} writes{} calls{access.user/users.me} uses{} needs{} tables{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n` +
         accessLines +
         rooted,
     );
@@ -1579,7 +1595,7 @@ test("two member calls give one set of faults", { timeout: 60_000 }, () => {
   expect(code).toBe(0);
   expect(out).toBe(
     `home.both exits{value} ${wire} reads{} writes{} ` +
-      `calls{access.user/list,access.user/users.me} uses{} tree{access.user/users.me access.user/list} own{0} depth{0} reach{2} weight{0}\n` +
+      `calls{access.user/list,access.user/users.me} uses{} needs{} tables{} tree{access.user/users.me access.user/list} own{0} depth{0} reach{2} weight{0}\n` +
       accessLines +
       rooted,
   );
@@ -1598,8 +1614,8 @@ test("a call of a plain op gives faults{}", { timeout: 60_000 }, () => {
 
   expect(code).toBe(0);
   expect(out).toBe(
-    "home.local exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-      "home.near exits{value} faults{} reads{} writes{} calls{home.local} uses{} tree{home.local} own{0} depth{0} reach{1} weight{0}\n" +
+    "home.local exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+      "home.near exits{value} faults{} reads{} writes{} calls{home.local} uses{} needs{} tables{} tree{home.local} own{0} depth{0} reach{1} weight{0}\n" +
       accessLines +
       rooted,
   );
@@ -1612,7 +1628,7 @@ test(
     const { code, out } = graphWith([
       `export const mixed = operation({`,
       `  label: "home.mixed",`,
-      `  depends: { me: access.user["users.me"], all: loose["users.all"] },`,
+      `  depends: { me: access.user["users.me"], all: door.user["users.me"] },`,
       `  run: ({ me, all }) => [me.run({ input: null }), all.run({ input: null })],`,
       `});`,
     ]);
@@ -1620,7 +1636,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       `home.mixed exits{value} faults{?,${faultSet}} reads{} writes{} ` +
-        "calls{?,access.user/users.me} uses{} tree{access.user/users.me ?} own{0} depth{0} reach{1} weight{0}\n" +
+        "calls{?,access.user/users.me} uses{} needs{} tables{} tree{access.user/users.me ?} own{0} depth{0} reach{1} weight{0}\n" +
         accessLines +
         rooted,
     );
@@ -1679,7 +1695,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{access.user/users.me} uses{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n" +
+      "home.whoAmI exits{value} faults{?} reads{} writes{} calls{access.user/users.me} uses{} needs{} tables{} tree{access.user/users.me} own{0} depth{0} reach{1} weight{0}\n" +
         accessLines +
         rooted,
     );
@@ -1720,7 +1736,7 @@ test(
     expect(code).toBe(0);
     expect(out).toBe(
       "home.codesNow exits{value} faults{} reads{access.codes.where,access.logins.get} " +
-        "writes{access.codes.delete,access.logins.set} calls{} uses{} tree{if} own{1} depth{1} reach{0} weight{1}\n" +
+        "writes{access.codes.delete,access.logins.set} calls{} uses{} needs{} tables{} tree{if} own{1} depth{1} reach{0} weight{1}\n" +
         accessLines +
         rooted,
     );
@@ -1799,8 +1815,8 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.save exits{value} faults{} reads{} writes{} calls{} uses{db.tx} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.sync exits{value} faults{} reads{} writes{} calls{} uses{db.mail,db.row,db.tx,pg.pool} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+      "home.save exits{value} faults{} reads{} writes{} calls{} uses{db.tx} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.sync exits{value} faults{} reads{} writes{} calls{} uses{db.mail,db.row,db.tx,pg.pool} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "capsule db exports{mail=db.mail,pool=pg.pool} governs{} config{} hooks{}\n" +
         "capsule odd exports{factory=pg.pool} governs{} config{} hooks{}\n" +
         rooted,
@@ -1809,8 +1825,8 @@ test(
 );
 
 test(
-  "a resource with no written label, under a key not written, or in a tag is uses{?}; a " +
-    "capsule or a tag's value with a factory key is no resource",
+  "a resource with no written label, under a key not written, or in a tag is uses{?}; a whole " +
+    "capsule is named by its label; a tag's value with a factory key is no resource",
   { timeout: 60_000 },
   () => {
     const { code, out } = usesGraph([
@@ -1855,12 +1871,12 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "home.any exits{value} faults{} reads{} writes{} calls{} uses{?,db.tx} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.boxed exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.keyed exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.one exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.plain exits{value} faults{} reads{} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
-        "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+      "home.any exits{value} faults{} reads{} writes{} calls{} uses{?,db.tx} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.boxed exits{value} faults{} reads{} writes{} calls{} uses{?} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.keyed exits{value} faults{} reads{} writes{} calls{} uses{?} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.one exits{value} faults{} reads{} writes{} calls{} uses{?} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.plain exits{value} faults{} reads{} writes{} calls{} uses{odd} needs{given} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
+        "home.shelf exits{value} faults{} reads{} writes{} calls{} uses{?} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}\n" +
         "capsule db exports{mail=db.mail,pool=pg.pool} governs{} config{} hooks{}\n" +
         "capsule odd exports{factory=pg.pool} governs{} config{} hooks{}\n" +
         rooted,
@@ -1931,9 +1947,9 @@ const views = [
 
 /** The graph of `views`: the op lines, then the view lines, sorted by name. */
 const viewLines = [
-  "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "view src/home/home.tsx#Count reads{?,access.logins.get} runs{?}",
+  "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "view src/home/home.tsx#Count reads{?,access.logins.get} runs{src/units.ts#counted/users.count}",
   "view src/home/home.tsx#SignIn reads{access.codes.where,access.logins.get} " +
     "runs{access.user/users.me,home.again,home.forget}",
   "view src/home/home.tsx#default reads{} runs{home.forget}",
@@ -1958,9 +1974,9 @@ const signIn = [
 
 /** The graph of `signIn`. */
 const signInLines = [
-  "# tinker.graph 4",
-  "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
-  "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "# tinker.graph 5",
+  "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
+  "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "view src/home/home.tsx#SignIn reads{access.logins.get} runs{home.forget}",
   accessLines.trimEnd(),
   rooted.trimEnd(),
@@ -2068,11 +2084,11 @@ const boardViews = {
   ].join("\n"),
 };
 
-test("a view names a remote board's member by its cell, bare or through a capsule; a bare rpc member stays ? (#101)", () => {
+test("a view names a remote board's member by its cell, bare or through a capsule; an rpc member both ways (#101)", () => {
   const out = main(["graph", appOf(boardViews)], "/").out;
 
   expect(out.split("\n").filter((line) => line.startsWith("view "))).toEqual([
-    "view src/list.tsx#Bare reads{todo.done.get,todo.list.where} runs{?}",
+    "view src/list.tsx#Bare reads{todo.done.get,todo.list.where} runs{src/contract.ts#todoApi/todo.add}",
     "view src/list.tsx#Through reads{todo.list.where} runs{todo.api/todo.add}",
   ]);
 });
@@ -2164,6 +2180,6 @@ test("a dep's run or settle handed on by name is a call of its op, not ? (#80)",
   const out = main(["graph", appOf({ "src/ops.ts": handed })], "/").out;
 
   expect(out).toContain(
-    "ui.toggle exits{value} faults{} reads{} writes{} calls{ui.flip,ui.nudge} uses{}",
+    "ui.toggle exits{value} faults{} reads{} writes{} calls{ui.flip,ui.nudge} uses{} needs{given} tables{}",
   );
 });

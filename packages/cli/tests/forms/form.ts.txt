@@ -1,0 +1,34 @@
+{
+  const { $name } = table;
+  $beside
+  const read = operation({
+    label: "$name.read",
+    input,
+    depends: { tx },
+    run: async ({ tx }) => {
+      const [row] = await tx.select().from($name);
+      return found.parse(row);
+    },
+  });
+  const deep = operation({
+    label: "$name.deep",
+    input,
+    run: async (_deps, { input }) => { $deep },
+  });
+  const part = operation({
+    label: "$name.part",
+    input,
+    depends: { tx, db, read: read.controller, deep: deep.controller },
+    run: async ({ tx, db, read, deep }, { raise, input }) => { $part },
+  });
+  forms.push(operation({
+    label: "$name.go",
+    input,
+    depends: { tx, db, read: read.controller, part: part.controller },
+    run: async ({ tx, db, read, part }, { input }) => {
+      await tx.insert($name).values([{ id: 1, status: "a" }, { id: 2, status: "c" }]);
+      const row = await read.run({ input });
+      $go
+    },
+  }));
+}

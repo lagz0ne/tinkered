@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 import type {
+  ImportSpecifier,
   Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
@@ -17,11 +18,11 @@ import {
   isPropertyAssignment,
   isStringLiteral,
 } from "typescript-api/ast/is";
-import { TypeFlags } from "typescript-api/sync";
-import type { Type } from "typescript-api/sync";
+import { TypeFlags, all } from "typescript-api/sync";
+import type { APIRequestGenerator, Checker, Type } from "typescript-api/sync";
 
 import type { Tools } from "./tools";
-import { checkerOf, isStringLiteralLike, memberName } from "./typed";
+import { isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
 export declare namespace Exits {
@@ -45,11 +46,6 @@ export declare namespace Exits {
   };
   /** A file of the app's own code, and its path from the app's root. */
   type File = { path: string; source: SourceFile };
-  /**
-   * The app's own files, its operations, and the checker that read them: it resolves the names
-   * they use.
-   */
-  type App = { checker: Typed.Checker; files: File[]; operations: Operation[] };
 }
 
 /** The exit of a return with no `kind` of its own. */
@@ -67,33 +63,35 @@ export const appCode = /^(?:src|cmds)\//;
 /** A test file declares no exit: its operations are fixtures. */
 const testFile = /\.test\.[mc]?tsx?$/;
 
+/** Whether the graph reads a file, by its path from the app's root. */
+export const isAppFile = (path: string) => appCode.test(path) && !testFile.test(path);
+
 /** A union's members, or the type alone. */
 const partsOf = (type: Type) => (type.isUnionType() ? type.getTypes() : undefined) ?? [type];
 
-function kindsOf(checker: Typed.Checker, type: Type) {
-  const kind = type.getProperty("kind");
+function* kindsOf(checker: Checker, type: Type): APIRequestGenerator<string[]> {
+  const kind = yield* type.getProperty.gen("kind");
   if (!kind) return [];
 
-  const of = checker.getTypeOfSymbol(kind);
-  const parts = partsOf(of);
+  const parts = partsOf(yield* checker.getTypeOfSymbol.gen(kind));
   return parts.every((part) => part.isStringLiteralType()) ? parts.map((part) => part.value) : [];
 }
 
-/** Each exit a return type holds: a union gives one per member, and a promise gives its value's. */
-function exitsOf(checker: Typed.Checker, returned: Type) {
-  const type = checker.getAwaitedType(returned) ?? returned;
+function* exitsOfPart(checker: Checker, part: Type): APIRequestGenerator<string[]> {
+  if ((yield* checker.typeToString.gen(part)) === refusal) return ["refused"];
+  const kinds = yield* kindsOf(checker, part);
+  return kinds.length ? kinds : [plain];
+}
+
+/** Each exit of a `run`: a union gives one per member, and a promise gives its value's. */
+function* exitsOf(checker: Checker, run: ObjectLiteralElementLike): APIRequestGenerator<string[]> {
+  const returned = yield* returnOf(checker, run);
+  if (!returned) return [];
+  const type = (yield* checker.getAwaitedType.gen(returned)) ?? returned;
   if (type.flags & TypeFlags.Never) return [];
 
-  const exits = new Set<string>();
-  for (const part of partsOf(type)) {
-    if (checker.typeToString(part) === refusal) {
-      exits.add("refused");
-      continue;
-    }
-    const kinds = kindsOf(checker, part);
-    for (const kind of kinds.length ? kinds : [plain]) exits.add(kind);
-  }
-  return [...exits].sort();
+  const exits = yield* all(...partsOf(type).map((part) => exitsOfPart(checker, part)));
+  return [...new Set(exits.flat())].sort();
 }
 
 /** The names a file imports from a package, by name: `import { a, b as c } from "…"`. */
@@ -108,8 +106,14 @@ export function importsOf(source: SourceFile, from: string) {
   });
 }
 
-/** The names a file imports from Core. */
-export const coreImports = (source: SourceFile) => importsOf(source, "@tinkered/core");
+const fromCore = new WeakMap<SourceFile, readonly ImportSpecifier[]>();
+
+/** The names a file imports from Core. Each call of the file asks for them, so it reads them once. */
+export function coreImports(source: SourceFile) {
+  const known = fromCore.get(source) ?? importsOf(source, "@tinkered/core");
+  fromCore.set(source, known);
+  return known;
+}
 
 /** The name `operation` has in this file, when it comes from Core. */
 function coreOperation(source: SourceFile) {
@@ -118,7 +122,7 @@ function coreOperation(source: SourceFile) {
   )?.name.text;
 }
 
-function member(options: ObjectLiteralExpression, name: string) {
+export function member(options: ObjectLiteralExpression, name: string) {
   return options.properties.find((property) => {
     const key = memberName(property);
     return key && isIdentifier(key) && key.text === name;
@@ -126,12 +130,18 @@ function member(options: ObjectLiteralExpression, name: string) {
 }
 
 /** The return type of an operation's `run`, written as a property or as a method. */
-function returnOf(checker: Typed.Checker, run: ObjectLiteralElementLike) {
+function* returnOf(
+  checker: Checker,
+  run: ObjectLiteralElementLike,
+): APIRequestGenerator<Type | undefined> {
   if (isMethodDeclaration(run)) {
-    return checker.getSignatureFromDeclaration(run)?.getReturnType();
+    const signature = yield* checker.getSignatureFromDeclaration.gen(run);
+    return signature && (yield* signature.getReturnType.gen());
   }
   if (!isPropertyAssignment(run)) return undefined;
-  return checker.getTypeAtLocation(run.initializer).getCallSignatures()[0]?.getReturnType();
+  const type = yield* checker.getTypeAtLocation.gen(run.initializer);
+  const [signature] = yield* type.getCallSignatures.gen();
+  return signature && (yield* signature.getReturnType.gen());
 }
 
 /** The options of a call of `operation`, when the call has them as a literal. */
@@ -149,9 +159,10 @@ export function labelOf(options: ObjectLiteralExpression) {
   return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
-function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) {
+/** The operations a file writes, in the order they end; their exits are asked later. */
+function operationsIn(source: SourceFile, path: string) {
   const operation = coreOperation(source);
-  const found: Exits.Operation[] = [];
+  const found: Omit<Exits.Operation, "exits">[] = [];
   if (!operation) return found;
 
   const visit = (node: Node) => {
@@ -161,35 +172,22 @@ function operationsIn(checker: Typed.Checker, source: SourceFile, path: string) 
     const run = options && member(options, "run");
     if (!label || !run) return;
 
-    const returned = returnOf(checker, run);
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
-    const exits = returned ? exitsOf(checker, returned) : [];
-    found.push({ path, line, end, label, options, run, exits });
+    found.push({ path, line, end, label, options, run });
   };
   visit(source);
   return found;
 }
 
-/**
- * The app's own files and its operations, read with the types of the app's own `tsconfig.json`.
- * An app with no `tsconfig.json` has none. Only an app file's tree is fetched from TS 7.
- */
-export function readOperations({ root, project, held }: Typed.App): Exits.App | undefined {
-  if (!project) return undefined;
-
-  const files = [...held].flatMap((name): Exits.File[] => {
-    const path = relative(root, name).replaceAll("\\", "/");
-    if (!appCode.test(path) || testFile.test(path)) return [];
-    const source = project.program.getSourceFile(name);
-    return source && !source.isDeclarationFile ? [{ path, source }] : [];
-  });
-  const checker = checkerOf(
-    project,
-    files.map(({ source }) => source),
-  );
-  const operations = files.flatMap(({ path, source }) => operationsIn(checker, source, path));
-  return { checker, files, operations };
+/** The operations of some files, read with the types of the app's own `tsconfig.json`. */
+export function readOperations(
+  checker: Typed.Checker,
+  files: readonly Exits.File[],
+): Exits.Operation[] {
+  const found = files.flatMap(({ path, source }) => operationsIn(source, path));
+  const exits = checker.inRounds(found, (each, { run }) => exitsOf(each, run));
+  return found.map((each, at) => ({ ...each, exits: exits[at] ?? [] }));
 }
 
 /** Where a page test leaves its store's text: one `.json` file a test file, under the app. */

@@ -1,10 +1,7 @@
-import { relative } from "node:path";
-
 import { SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
   Expression,
-  Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
 } from "typescript-api/ast";
@@ -24,7 +21,8 @@ import { coreName, isCoreSymbol, ownSymbol } from "./core-code";
 import { labelOf } from "./exits";
 import type { Exits } from "./exits";
 import type { Graph } from "./graph";
-import { isStringLiteralLike, memberName } from "./typed";
+import { placeOf } from "./place";
+import { callsIn, isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls that make a unit with `tags`: its facts (ADR 0129). */
@@ -94,16 +92,6 @@ function isMarker(checker: Typed.Checker, made: Expression) {
   return alias?.name === "Marker" && isCoreSymbol(alias);
 }
 
-/** The package of a file under `node_modules`: `@easel/world`, or `zod`. */
-const packageOf = (file: string) =>
-  /[/\\]node_modules[/\\]((?:@[^/\\]+[/\\])?[^/\\]+)[/\\](?!.*[/\\]node_modules[/\\])/.exec(
-    file,
-  )?.[1];
-
-/** A package's name, or a file's path from the app's root. */
-const whereOf = (root: string, file: string) =>
-  (packageOf(file) ?? relative(root, file)).replaceAll("\\", "/");
-
 /**
  * Where a marker is declared, and its name there (ADR 0178): `@easel/world#move` for one of a
  * package, `src/marks.ts#state` for one of the app. A package ships types, so its label is not
@@ -111,9 +99,7 @@ const whereOf = (root: string, file: string) =>
  */
 function nameOf(checker: Typed.Checker, root: string, made: Expression) {
   const symbol = ownSymbol(checker, isPropertyAccessExpression(made) ? made.name : made);
-  const [declared] = symbol?.declarations ?? [];
-  if (!symbol || !declared) return "?";
-  return `${whereOf(root, declared.path)}#${symbol.name}`;
+  return placeOf(root, symbol) ?? "?";
 }
 
 /** Each call in a unit's `tags`, through a list written in place. */
@@ -123,13 +109,12 @@ function factsIn(tags: Expression): CallExpression[] {
 }
 
 /** A call that makes a unit with `tags`: its options, and what `tags` holds. */
-function taggedUnit(checker: Typed.Checker, node: Node) {
-  if (!isCallExpression(node) || !makers.has(coreName(checker, node.expression) ?? "")) return;
-  const [options] = node.arguments;
-  if (!options || !isObjectLiteralExpression(options)) return;
-
+function taggedUnit(checker: Typed.Checker, { expression, arguments: [options] }: CallExpression) {
+  if (!options || !isObjectLiteralExpression(options)) return undefined;
   const tags = options.properties.find((each) => memberName(each)?.getText() === "tags");
-  return tags && isPropertyAssignment(tags) ? { options, tags: tags.initializer } : undefined;
+  if (!tags || !isPropertyAssignment(tags)) return undefined;
+  const isUnit = makers.has(coreName(checker, expression) ?? "");
+  return isUnit ? { options, tags: tags.initializer } : undefined;
 }
 
 /** The mark lines of one unit, at the line of its call. */
@@ -158,13 +143,10 @@ export function marksIn(
   root: string,
   { path, source }: Exits.File,
 ): Graph.Row[] {
-  const rows: Graph.Row[] = [];
-  const visit = (node: Node) => {
-    const unit = taggedUnit(checker, node);
-    const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    if (unit) rows.push(...rowsOf(checker, root, { path, line }, unit));
-    node.forEachChild(visit);
-  };
-  visit(source);
-  return rows;
+  return callsIn(source).flatMap((call) => {
+    const unit = taggedUnit(checker, call);
+    if (!unit) return [];
+    const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+    return rowsOf(checker, root, { path, line }, unit);
+  });
 }

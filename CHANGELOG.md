@@ -9,6 +9,72 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## Unreleased
+
+- `tinker.graph` is format 5. It has one new
+  line per address an rpc capsule runs
+  (ADR 0218):
+  `serve cmds/server.ts#issue.move
+  runs{issue.move.do} onStart{…} onSuccess{…}
+  onError{…} onFinish{…} retry{…}`.
+  Run `tinker check --write` once, read the
+  diff, and commit it. The new lines take time:
+  a full read of an app of 383 operations goes
+  from 3.0 to 3.7 s.
+- `tinker check` runs the types, the lint and the
+  graph at the same time (ADR 0190). In CI, before
+  the tests, an app of 383 operations takes 7.1 s,
+  and took 10.2 s. After an edit of one file it
+  takes 6.7 s, and took 9.1 s. With `"types":
+  "tsrs"` in `tinker.json` that is 3.3 s, and was
+  5.5 s. `"incremental": true` in the app's
+  tsconfig saves about 1 s more with `tsc`.
+- `tinker graph` and `tinker check` keep what they
+  read of each file in `node_modules/.cache/tinker/`
+  (ADR 0224). After an edit of one file they read
+  only the files that it can change, and print the
+  same graph. In an app of 383 operations
+  `tinker graph` takes 2.0 s after an edit, and
+  took 3.2 s; with no edit it takes 0.6 s. The
+  first run writes the facts and takes 4.6 s,
+  once. With `CI` set a run reads everything and
+  keeps nothing.
+- `tinker.graph` names five uses that were `?`
+  or had no mark: a member of a bare `rpc` const
+  and a board's `invalidate` by their place
+  (`src/contract.ts#api/todo.add`), an operation
+  a package ships (`@tinkered/bun#ws.client.reset`),
+  each operation of `(a ? x : y).run()`, and a
+  whole capsule as a dep in `uses{}`. In our two
+  largest apps 41 operations each had a `?`; now
+  they have none and two.
+- Each operation's line in `tinker.graph` has two
+  new parts. `needs{await,clock,postal-mime}` is
+  what its `run` takes from outside.
+  `tables{read:messages,set:messages.unread}` is
+  what its SQL or drizzle calls touch. A new line
+  names work one served call may do twice:
+  `twice mail.open render.readMime
+  by{invite.of,render.brief}` (ADR 0218).
+- `tinker.graph` prints the state chart of each
+  status column, read from your drizzle calls
+  (ADR 0219). One line per change, with the
+  operation that holds its guard:
+  `state pr.status#draft>requested
+  where{approvals.request}`. `any` in place of
+  the word before means that the graph sees no
+  check of it. A check counts only for a row that
+  the code read from that table, and only while
+  the code leaves that field as it was.
+  A guard you remove by mistake is now a finding.
+- `tinker.graph` prints each order in which a
+  call locks rows of two tables or more:
+  `lock teams>users by{admin.updateTeam}`. Two
+  lines in opposite order can deadlock.
+- `tables{}` names a table taken out of the
+  schema by a pattern (`const { pr } = schema`).
+  It was `?`.
+
 ## 0.52.0
 
 `tinker check` warns of an operation that is too

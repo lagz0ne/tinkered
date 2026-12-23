@@ -18,6 +18,7 @@ import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
 import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
 import type { Help } from "./help";
+import { mayKeep } from "./kept";
 import { warningsOf, warningsText } from "./limits";
 import type { Limits } from "./limits";
 import { latestUrl, startNotice, withNotice } from "./notice";
@@ -28,7 +29,7 @@ import type { File } from "./plain";
 import { rules } from "./rules";
 import { fixOf, listSkills, loadSkill, sectionsOf } from "./skills";
 import type { Skills } from "./skills";
-import { runStage, runTests, runTools } from "./tools";
+import { runStage, runTests, startTools } from "./tools";
 import type { Tools } from "./tools";
 import type { Typed } from "./typed";
 import { withTypes } from "./typed";
@@ -128,7 +129,8 @@ function failed(
  * own rules read the config, so they run first: a bad config stops the run before the tools.
  * The gap rule allows a marked Tinker finding of either stage, never a `tsc` or other lint
  * error; its own findings are rules. The graph stage runs no app code, so it comes before the
- * tests (ADR 0161); no gap allows a graph finding.
+ * tests (ADR 0161); no gap allows a graph finding. It is read while the tools run, and thrown
+ * away when one of them has a finding.
  */
 function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
   const { root } = app;
@@ -144,7 +146,9 @@ function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
     limits,
     typesTool,
   } = readApp(app);
-  const tools = runTools(app, sources, typesTool);
+  const toolsReport = startTools(app, sources, typesTool);
+  const graph = graphOf(app, mayKeep(app));
+  const tools = toolsReport();
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
   const own = all.filter(isOwn);
@@ -161,7 +165,7 @@ function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
   if (broken.length) return failed(root, "rules", broken, gaps);
 
   const ran = [...tools.ran, `rules (${sources.length} files)`];
-  const { report: clean, ...told } = afterRules(app, write, {
+  const { report: clean, ...told } = afterRules(root, graph, write, {
     ran,
     skipped: tools.skipped,
     gaps,
@@ -264,7 +268,8 @@ function afterExits(
  * pass (ADR 0175 point 14).
  */
 function afterRules(
-  app: Typed.App,
+  root: string,
+  graph: Graph.Of,
   write: boolean,
   {
     ran,
@@ -286,15 +291,14 @@ function afterRules(
     tests?: string;
   },
 ): { report: Main.Report } & Told {
-  const { root } = app;
-  const graph = graphOf(app);
   const changed = graphStage(root, write, graph, graphRules);
   if (changed.length) {
     return { report: failed(root, "graph", changed, gaps), facts: [], warnings: [] };
   }
 
-  const { ops, views, hooks, marks, copies, outside } = graph;
-  const lined = [ops, views, hooks, marks, copies, outside].flat().length;
+  const { ops, views, hooks, serves, marks, copies, twice, states, locks, outside } = graph;
+  const lined = [ops, views, hooks, serves, marks, copies, twice, states, locks, outside].flat()
+    .length;
   if (lined) ran.push(graphRan(graph, graphRules.length, write));
 
   const { found, named, facts } = budgetStage(root, budgets, files);
@@ -314,10 +318,37 @@ function afterRules(
 function graphStage(
   root: string,
   write: boolean,
-  { ops, views, capsules, hooks, marks, copies, outside, found }: Graph.Of,
+  graph: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const rows = [...ops, ...views, ...capsules, ...hooks, ...marks, ...copies, ...outside];
+  const {
+    ops,
+    views,
+    capsules,
+    hooks,
+    serves,
+    marks,
+    copies,
+    twice,
+    states,
+    locks,
+    outside,
+    found,
+  } = graph;
+
+  const rows = [
+    ...ops,
+    ...views,
+    ...capsules,
+    ...hooks,
+    ...serves,
+    ...marks,
+    ...copies,
+    ...twice,
+    ...states,
+    ...locks,
+    ...outside,
+  ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
   return [...compared, ...ruleFindings(ops, graphRules), ...found];
@@ -463,14 +494,18 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
-  const graph = withTypes(root, graphOf);
+  const graph = withTypes(root, (app) => graphOf(app, mayKeep(app)));
   const rows = [
     ...graph.ops,
     ...graph.views,
     ...graph.capsules,
     ...graph.hooks,
+    ...graph.serves,
     ...graph.marks,
     ...graph.copies,
+    ...graph.twice,
+    ...graph.states,
+    ...graph.locks,
     ...graph.outside,
   ];
   if (!write) return { code: 0, out: graphText(rows), err: "" };

@@ -129,13 +129,17 @@ const nested = [
   `});`,
 ].join("\n");
 
-/** An app with these files. Its `node_modules` is this package's, with `@easel/world` beside. */
+/**
+ * An app with these files. Its `node_modules` is this package's, with `@easel/world` beside, but
+ * with no `.vite-temp`: the lint would walk into it, and see the short-lived files of other tests.
+ */
 function appOf(files: Record<string, string>) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-marks-"));
   folders.push(folder);
 
   mkdirSync(join(folder, "node_modules/@easel/world"), { recursive: true });
   for (const name of readdirSync(at("node_modules"))) {
+    if (name === ".vite-temp") continue;
     symlinkSync(at(`node_modules/${name}`), join(folder, "node_modules", name));
   }
   for (const [path, text] of Object.entries(world)) {

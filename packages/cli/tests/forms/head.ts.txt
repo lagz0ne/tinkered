@@ -1,0 +1,23 @@
+import { operation } from "@tinkered/core";
+import { and, eq, inArray, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
+
+import * as other from "./other";
+import * as table from "./schema";
+import { db, tx } from "./store";
+import type { Full, Tx } from "./store";
+
+const word = z.enum(["a", "b", "c"]);
+const found = z.object({ id: z.number(), status: z.string() });
+const input = found.extend({
+  text: z.string().optional(),
+  words: z.array(z.string()).optional(),
+  next: z.enum(["b", "c"]).nullish(),
+  patch: z.object({ status: word }).optional(),
+  paid: z.boolean().optional(),
+  mode: z.string().optional(),
+  ids: z.array(z.number()).optional(),
+  rows: z.array(found).optional(),
+});
+export const forms: unknown[] = [];

@@ -14,6 +14,7 @@ import {
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
+import workerThreads, { Worker, type WorkerOptions } from "node:worker_threads";
 
 /**
  * Keeps the answer of a tool by the content it reads, as Bazel's action cache does (ADR 0170
@@ -61,10 +62,14 @@ function tempOf(path: string) {
 /** In a git folder, the files that say what git ignores: a tool of ours reads no commit. */
 const gitFiles = ["HEAD", "config", "info/exclude"];
 
+/** A copy of its config that `vp` writes beside it for a moment, while `tsc` runs. */
+const passing = /\.timestamp-[^/]*\.mjs$/;
+
 /** The paths under a folder. A link counts as one path: a `recursive` read would follow it. */
 function pathsIn(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
+    if (passing.test(path)) return [];
     if (!entry.isDirectory()) return [path];
     if (entry.name !== ".git") return pathsIn(path);
     return gitFiles.map((file) => join(path, file)).filter((file) => existsSync(file));
@@ -212,7 +217,15 @@ export function toolMemo(store: string) {
   };
 }
 
+/** A thread has its own modules, so the tools that `tinker check` starts on one need the memo too. */
+class MemoWorker extends Worker {
+  constructor(script: string | URL, options?: WorkerOptions) {
+    super(script, { ...options, execArgv: ["--import", import.meta.url] });
+  }
+}
+
 if (process.env.TOOL_MEMO) {
   Object.assign(childProcess, { spawnSync: toolMemo(process.env.TOOL_MEMO) });
+  Object.assign(workerThreads, { Worker: MemoWorker });
   syncBuiltinESMExports();
 }

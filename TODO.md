@@ -25,6 +25,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Ready
 
+- **cli/tests-shared-modules** — found on `cli/graph-state-lines`. Twelve test files give each app one link to the package's `node_modules`, and then run `tinker check` on the app. Vite writes a short-lived `node_modules/.vite-temp/*.mjs` there. The linter skips a real `node_modules` folder, but it walks into a link. So a check can stop with `lint/unknown Failed to open file` when another test removes that file. 2 of 12 runs failed under load. `state-line`, `marks`, `outside` and `budget` have the fix: a real folder, a link per package, and no link to `.vite-temp`.
+  Owner: none yet.
+  Next: make the folder and link each package in it, as `marks.test.ts` does, in the other files that run `check` with a whole link: effects, effect-tests, exits, graph, graph-rules, loose-watch, module-state, notice, reads, stages, unit-spread.
+  Verify: six runs of each file at the same time, two rounds, all green.
+
 - **react/batch-render** — from the review of `core/batch-writes` (#137, ADR 0207). No React test pins one render after a batch. Core's tests pin one telling and one build.
   Owner: none yet.
   Next: in `packages/react/tests/use-data-keyed.test.tsx`, with its render counter: 10 sets of one part in `batch` give 1 render of that part's panel and 0 of the others.
@@ -137,17 +142,31 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **react/no-document** — ADR 0221 (Duke, 2026-12-23, option 1). A view in a renderer with no `document` drew once and kept its first value. The hooks now have one path.
-  Owner: Claude lead (thread "One stack").
-  Next: a green `mutation` run on main, then Done.
-  Proof: 3 tests in `no-document.server.test.tsx`, red on main before it. An independent review found that a streamed server page could lose a keyed resource early; one test pins the fix. 183 React tests green, 8,251 B of 10,240.
+- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
+  Next: Duke's go for main, with format 5. After that the lint is the longest part.
+  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 792 CLI tests.
 
-- **core/deep-check-bugs** — bugs 21 to 29 ([paths and causes](docs/states/code-models/README.md)), one card for `core/keyed-input-put-back`, `core/watcher-joins-late`, `core/write-after-seal`, `core/end-order` and `core/memory-stream-signal`. A close and a release now use one drain; a late watcher keeps its own `prev`; a keyed resource looks again after the tellings that waited; a stream reader checks its signal.
-  Owner: Claude lead (thread "Formally verify Core with tla-ts").
-  Bench queue 2026-12-22 on 487fd1d3 against main 9ceaeb0: `lifecycle`, `taggedres` and `write` show no difference, release and close is 4.2% faster, a keyed resource with 10 watchers was 11% slower. Cause: a map that each batch filled and emptied. It is a linked list now.
-  Speed 2026-12-23 on this commit against main 242101fd, in the cloud container, turn by turn on one core with Node 24, NOT in the queue: 11 cases, none slower than main beyond the noise of a copy of main. `watchclose` was 3% slower at first: `addWatcher` had grown from 157 to 211 bytecode bytes, so V8 stopped inlining it. The late join is its own function now (184 bytes), and V8 inlines `addWatcher` again.
+- **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
   Next: the green `mutation` run on main, then Done.
-  Verify: 24 new tests in `packages/core/tests/statechart/`, 23 red on main 9ceaeb0; Core 1,722 tests; `pnpm run check`; the fast-code lanes pass on Node 26.13.1; the code models hold; 21 planted bugs in the new lines; 4 million random worlds on the final code. Sizes 25,168 B and 36,019 B, inside Duke's approval of 2026-12-22 (at most 25,171 and 36,020). Not run: the bench queue on this commit, and a second reviewer.
+  Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves,items}.test.ts` with 510 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
+
+- **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `tests/work-facts.test.ts` 90/90; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
+
+- **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `tests/named-deps.test.ts` 5/5; cli tests 447/447; operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
+
+- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
+  Owner: Claude (thread "Learn from HyperJS speed for Tinker").
+  Next: the green `mutation` run on main, then Done.
+  Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").

@@ -47,7 +47,9 @@ function appOf(tools: Tools, files: Record<string, string> = {}) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-tool-output-"));
   folders.push(folder);
   const { tsc, config, report, stage } = {
-    ...{ tsc: { lines: [] }, config: { lines: gated }, report: { lines: clean } },
+    tsc: { lines: [] },
+    config: { lines: gated },
+    report: { lines: clean },
     ...tools,
   };
   const bin = {
@@ -60,7 +62,7 @@ function appOf(tools: Tools, files: Record<string, string> = {}) {
     "tinker.json": JSON.stringify(stage ? { stages: ["my-stage"] } : {}),
     "tsconfig.json": JSON.stringify({ include: ["src"] }),
     "vite.config.js": "export default {};",
-    "tinker.graph": "# tinker.graph 4\noutside . files{1} lines{1}\n",
+    "tinker.graph": "# tinker.graph 5\noutside . files{1} lines{1}\n",
     "src/a.ts": "export const one = 1;\n",
     ...files,
     ...Object.fromEntries(

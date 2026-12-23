@@ -54,6 +54,7 @@
     "@tinkered/react": "workspace:*",
     "@types/node": "^26.1.1",
     "@types/react": "^19",
+    "drizzle-orm": "catalog:",
     "react": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",
