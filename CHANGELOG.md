@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.51.2
+
+`tinker upgrade` writes good code for one more
+case.
+
+Upgrade:
+
+- No step is needed.
+
+Changes:
+
+- `tinker upgrade` from before 0.37.0: an
+  `event.op` inside the arguments of an
+  `event.is(...)` became `event.targetrget`.
+  Now it becomes `event.target`.
+
 ## 0.51.1
 
 A view in a renderer with no `document`, such
