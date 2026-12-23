@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: land.
+  Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
+
 - **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
   Owner: Claude (thread "Learn from HyperJS speed for Tinker").
   Next: Duke picks the order of the next slices (ADR 0218, "who gains"). Slice 1 stays off main until the generator needs it.

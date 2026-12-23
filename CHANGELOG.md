@@ -11,6 +11,12 @@ They move to one version together.
 
 ## Unreleased
 
+- `serve` hands a handler Bun's own request when
+  the body is up to 64 KiB and its
+  `Content-Length` is within each handler's
+  `maxBody`: a small POST costs a third less
+  server CPU. Larger and chunked bodies are
+  counted as before.
 - `tinker.graph` is format 5. It has one new
   line per address an rpc capsule runs
   (ADR 0218):

@@ -38,6 +38,14 @@ const defaultMaxBody = 1_048_576;
  */
 const linger = 30_000;
 
+/**
+ * The largest body a handler gets as Bun's own request, with no copy. Its Content-Length is within
+ * every cap, and the HTTP parser ends the body there, so nothing is left to count. Bun reads the
+ * rest of an unread body of this size itself and keeps the connection; on Bun 1.5.0 a longer one,
+ * cancelled as it arrives, stalls it.
+ */
+const uncopied = 65_536;
+
 /** Bun's calls that take a request: they know only Bun's own, not a copy. */
 const byRequest = new Set<string | symbol>(["requestIP", "timeout", "upgrade"]);
 
@@ -243,19 +251,35 @@ export const serve = capsule({
         raise("MissingConfig", { label: "serve", key: "websocket" });
       }
       const found = socket ? [socket, ...rest] : rest;
+      const tooLarge = () => new Response(null, { status: 413 });
+      /** One handler's reply to a request `serve` does not count: a cap of 0 still takes no read. */
+      const ask = async (handler: Handler, request: Request, bun: Server<never>) => {
+        const unread = handler.maxBody === 0 && !request.bodyUsed;
+        const reply = await handler.fetch(request, scope, bun);
+        return unread && request.bodyUsed ? tooLarge() : reply;
+      };
       /** A body over the cap of the handler that read it is a 413, whatever that handler did. */
       const replyTo = async (request: Request, body: CappedBody | null, bun: Server<never>) => {
         for (const handler of found) {
-          const reply = await (body
-            ? body.ask(handler, scope)
-            : handler.fetch(request, scope, bun));
-          if (body?.over) return new Response(null, { status: 413 });
+          const reply = await (body ? body.ask(handler, scope) : ask(handler, request, bun));
+          if (body?.over) return tooLarge();
           if (reply !== undefined) return reply ?? undefined;
         }
         return new Response(null, { status: 404 });
       };
-      /** A request with no body takes no extra step; a reply waits for an unread body's end. */
+      /**
+       * The largest body no handler needs counted. A cap of 0 is a handler that reads no body, as
+       * `ws.server` with no bytes key: it lowers nothing, and a read it makes is still a 413.
+       */
+      const uncounted = () =>
+        Math.min(uncopied, ...found.map((handler) => handler.maxBody || defaultMaxBody));
+      /**
+       * A request with no body, or a small one of a known length, takes no extra step; past that,
+       * a reply waits for an unread body's end.
+       */
       const answer = (request: Request, bun: Server<never>) => {
+        const length = Number(request.headers.get("content-length"));
+        if (length > 0 && length <= uncounted()) return replyTo(request, null, bun);
         if (!request.body) return replyTo(request, null, bun);
         const body = new CappedBody(request, request.body, bun);
         return replyTo(request, body, bun).then((reply) => body.finish(reply));

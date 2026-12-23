@@ -98,6 +98,9 @@ export default defineMain(({ env, signal, stdout }) => {
   for `serve`'s own 404 and 413.
 - It reads for up to 30 s. Past that, the
   reply closes the connection.
+- A body up to 64 KiB with a `Content-Length`
+  within each handler's `maxBody` is not
+  counted: the handler gets Bun's own request.
 - A handler's `request.signal` aborts when
   the client leaves, body or not.
 - `server.requestIP(request)` and
