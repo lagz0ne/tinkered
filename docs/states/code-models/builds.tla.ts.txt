@@ -1,0 +1,238 @@
+// A resource with an async factory, and one built on it, on the real Core code.
+// Rules: ADR 0063 d1-d6, ADR 0026 d1-d4, ADR 0044 (a failed async build stays), ADR 0027, and the
+// README lines on a rejected build and on a superseded build.
+//
+// P builds in two parts, with one end registered before the wait and one after it. Q reads P, and
+// lives at the root or in the session. Two runs read Q, one from the root (or the session), one
+// from the session. The app resolves, settles builds, releases, ends runs and closes, in any order.
+import { createScope, operation, resource, type Resource } from "../src/main";
+import { world } from "./builds.world";
+
+type Unit = "P" | "Q";
+type Who = "r1" | "r2";
+let place: "" | "scope" | "session" = "";
+/** Each build: its unit, its number, and `wait`, `ok`, `no` or `late` (settled after a release). */
+let builds: { id: string; state: string; released: boolean; reads: string; at: string }[] = [];
+/** Each end that was registered, and each that ran with its status. */
+let registered: string[] = [];
+let ran: string[] = [];
+/** Each run: what it read, and whether its body still runs. */
+let runs: { [who: string]: { reads: string; live: boolean; done: string; at: string } } = {};
+let closing: { [at: string]: string } = {};
+let closed: { [at: string]: string } = {};
+let releases = 0;
+let broke: string[] = [];
+
+const turns = async (n = 60): Promise<void> => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+const note = (what: string): void => {
+  if (!broke.includes(what)) broke = [...broke, what];
+};
+const build = (id: string) => builds.find((one) => one.id === id);
+const mark = (id: string, change: Partial<(typeof builds)[number]>): void => {
+  builds = builds.map((one) => (one.id === id ? { ...one, ...change } : one));
+};
+/** An end runs: nothing may still use its build. */
+const end = (id: string, status: string): void => {
+  const of = id.split(".")[0] ?? "";
+  if (ran.some((one) => one.startsWith(`${id}:`))) note(`an end ran twice`);
+  ran = [...ran, `${id}:${status}`];
+  if (Object.values(runs).some((run) => run.live && run.reads.split("+").includes(of))) {
+    note("an end ran while a run uses its build");
+  }
+  const above = builds.filter((one) => one.reads === of).map((one) => one.id);
+  const open = registered.some(
+    (one) => above.includes(one.split(".")[0] ?? "") && !ran.some((done) => done.startsWith(`${one}:`)),
+  );
+  if (open) note("an end ran before the end of a build on it");
+  const later = registered.filter((one) => one.startsWith(`${of}.`) && one > id);
+  if (later.some((one) => !ran.some((done) => done.startsWith(`${one}:`)))) {
+    note("the ends of a build did not run last first");
+  }
+};
+const start = (unit: Unit, reads: string, at: string): string => {
+  const same = builds.filter((one) => one.id.startsWith(unit) && one.at === at);
+  const id = `${unit}${builds.filter((one) => one.id.startsWith(unit)).length + 1}`;
+  // A unit built on a released build is itself part of that release (ADR 0063 d3).
+  const released = build(reads)?.released === true;
+  if (!released && same.some((one) => !one.released)) note("a second build with no release");
+  builds = [...builds, { id, state: "wait", released, reads, at }];
+  return id;
+};
+
+/** The scope, the session and the units. */
+export const begin = (target: "scope" | "session", second: boolean) => {
+  if (place !== "") return;
+  place = target;
+  const wait = (id: string): Promise<void> =>
+    new Promise((ok, no) => world.gates.set(id, { ok, no: () => no(new Error(id)) }));
+  const p = resource({
+    label: "builds.p",
+    factory: async (_deps, ctx) => {
+      const id = start("P", "", "root");
+      registered = [...registered, `${id}.1`];
+      ctx.defer((out) => end(`${id}.1`, out.status));
+      await wait(id);
+      registered = [...registered, `${id}.2`];
+      ctx.defer((out) => end(`${id}.2`, out.status));
+      return id;
+    },
+  });
+  const q = resource({
+    label: "builds.q",
+    target,
+    depends: { p },
+    factory: ({ p: got }, ctx) => {
+      const id = start("Q", String(got), target === "scope" ? "root" : "session");
+      registered = [...registered, `${id}.1`];
+      ctx.defer((out) => end(`${id}.1`, out.status));
+      if (!second) {
+        mark(id, { state: "ok" });
+        return `${id}+${String(got)}`;
+      }
+      return wait(id).then(() => {
+        registered = [...registered, `${id}.2`];
+        ctx.defer((out) => end(`${id}.2`, out.status));
+        return `${id}+${String(got)}`;
+      });
+    },
+  });
+  world.run = operation({
+    label: "builds.run",
+    input: (raw: unknown): string => String(raw),
+    depends: { q },
+    run: async ({ q: got }, { input: who }) => {
+      const old = runs[who];
+      if (old === undefined) return;
+      runs = { ...runs, [who]: { ...old, reads: String(got), live: true } };
+      await new Promise<void>((resolve) => world.gates.set(who, { ok: resolve, no: resolve }));
+      runs = { ...runs, [who]: { ...old, reads: String(got), live: false } };
+    },
+  });
+  world.p = p as unknown as Resource.Handle<Promise<string>>;
+  world.q = q;
+  const root = createScope();
+  world.root = root;
+  world.session = root.createSession();
+};
+const scopeAt = (at: "root" | "session") => (at === "root" ? world.root : world.session);
+
+/** A run that reads Q starts. */
+export const run = async (who: Who, at: "root" | "session") => {
+  const scope = scopeAt(at);
+  if (scope === undefined || world.run === undefined || runs[who] !== undefined) return;
+  if (closing[at] || closing.root || (place === "session" && at === "root")) return;
+  if (who === "r2" && runs.r1 === undefined) return;
+  // Only one run may wait for a build at a time, so its body knows its name.
+  if (Object.values(runs).some((one) => one.reads === "" && one.done === "")) return;
+  runs = { ...runs, [who]: { reads: "", live: false, done: "", at } };
+  const op = world.run;
+  const settle = (done: string): void => {
+    const old = runs[who];
+    if (old) runs = { ...runs, [who]: { ...old, done, live: false } };
+  };
+  try {
+    scope.run(op, { input: who }).then(
+      () => settle("ok"),
+      (error: unknown) => settle(`no ${error instanceof Error ? error.message : ""}`),
+    );
+  } catch {
+    settle("threw");
+  }
+  await turns();
+};
+/** The app resolves P or Q with no run. */
+export const resolveUnit = async (unit: Unit, at: "root" | "session") => {
+  const scope = scopeAt(at);
+  if (scope === undefined || closing[at] || closing.root || builds.length >= 4) return;
+  if (unit === "Q" && place === "session" && at === "root") return;
+  const target = unit === "P" ? world.p : world.q;
+  if (target === undefined) return;
+  try {
+    void Promise.resolve(scope.resolve(target as never)).catch(() => {});
+  } catch {
+    // A sticky failure may throw at once.
+  }
+  await turns();
+};
+/** A waiting build settles. */
+export const settle = async (id: "P1" | "P2" | "Q1" | "Q2", how: "ok" | "no") => {
+  const one = build(id);
+  const gate = world.gates.get(id);
+  if (one === undefined || gate === undefined || one.state !== "wait") return;
+  mark(id, { state: how });
+  gate[how]();
+  await turns();
+};
+/** A run ends. */
+export const endRun = async (who: Who) => {
+  if (!runs[who]?.live) return;
+  world.gates.get(who)?.ok();
+  await turns();
+};
+/** The app releases P (and Q with it) or Q. */
+export const release = async (unit: Unit) => {
+  if (world.root === undefined || closing.root || releases >= 2) return;
+  const scope = unit === "Q" && place === "session" ? world.session : world.root;
+  const target = unit === "P" ? world.p : world.q;
+  if (scope === undefined || target === undefined) return;
+  if (unit === "Q" && place === "session" && closing.session) return;
+  if (!builds.some((one) => !one.released && (unit === "P" || one.id.startsWith("Q")))) return;
+  releases += 1;
+  builds = builds.map((one) =>
+    unit === "P" || one.id.startsWith("Q") ? { ...one, released: true } : one,
+  );
+  scope.release(target as never);
+  await turns();
+};
+/** The app closes the root or the session. */
+export const close = async (at: "root" | "session", mode: "forced" | "graceful") => {
+  const scope = scopeAt(at);
+  if (scope === undefined || closing[at] || closing.root) return;
+  closing = { ...closing, [at]: mode };
+  void scope.close({ graceful: mode === "graceful" }).then((out) => {
+    closed = { ...closed, [at]: out.status };
+  });
+  await turns(120);
+};
+
+// ---- Rules -----------------------------------------------------------------------------
+
+/** One build of a unit at a time, and a failed one stays, until a release (ADR 0044). */
+export const oneBuildUntilRelease = () => !broke.includes("a second build with no release");
+/** ADR 0063 d4. */
+export const endWaitsForRuns = () => !broke.includes("an end ran while a run uses its build");
+/** ADR 0063 d4. */
+export const endWaitsForDependents = () =>
+  !broke.includes("an end ran before the end of a build on it");
+/** ADR 0026 d1. */
+export const endsLastFirst = () => !broke.includes("the ends of a build did not run last first");
+/** An end runs once. */
+export const endRunsOnce = () => !broke.includes("an end ran twice");
+const waits = () =>
+  builds.some((one) => one.state === "wait") || Object.values(runs).some((one) => one.live);
+/** ADR 0027: a close resolves when no build and no run waits. */
+export const closeResolves = () =>
+  closing.root === undefined || waits() || closed.root !== undefined;
+/** After the root closed, each end ran. */
+export const everyEndRan = () => closed.root === undefined || ran.length === registered.length;
+/** ADR 0063 d3, d4: an instance that nothing holds ends after its release, with no close. */
+export const releasedEnds = () =>
+  waits() ||
+  registered.every((one) => {
+    const of = build(one.split(".")[0] ?? "");
+    return !of?.released || ran.some((done) => done.startsWith(`${one}:`));
+  });
+/** Each run settles when no build and no body waits. */
+export const runsSettle = () =>
+  waits() || Object.values(runs).every((one) => one.done !== "" || one.live);
+/** ADR 0026 d4: the first end wins: `released` for a release, `failed` for a failed build. */
+export const endSaysWhy = () =>
+  ran.every((line) => {
+    const [id = "", status = ""] = line.split(":");
+    const of = build(id.split(".")[0] ?? "");
+    if (of?.state === "no") return status === "failed" || (of.released && status === "released");
+    if (of?.released) return status === "released" || closing.root !== undefined || closing.session !== undefined;
+    return status !== "released" && (status !== "failed" || Object.values(builds).some((b) => b.state === "no"));
+  });

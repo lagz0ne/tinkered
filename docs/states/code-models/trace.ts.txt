@@ -1,0 +1,21 @@
+// bun trace.ts <model> <srcDir> 'a("x") > b()': replays one trace, prints each let that changed.
+import * as fs from "node:fs"; import * as path from "node:path";
+const [model, srcDir, trace] = process.argv.slice(2) as [string, string, string];
+const core = await import(path.resolve(srcDir, "main.ts")); const testing = await import(path.resolve(srcDir, "testing.ts"));
+const js = new Bun.Transpiler({ loader: "ts", target: "bun" });
+const wrap = (src: string, extra: string) => { let code = js.transformSync(src).replace(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)";?/g, (_m, n: string, f: string) => `const {${n.replace(/ as /g, ": ")}} = __from(${JSON.stringify(f)});`);
+  const names = [...src.matchAll(/^export (?:const|let|function|async function) (\w+)/gm)].map((m) => m[1]);
+  code = code.replace(/export (const|let|function|async function) /g, "$1 ").replace(/export \{[^}]*\};?/g, "");
+  return new Function("__from", `${code}\n${extra}\nreturn { ${names.join(", ")}${extra ? ", __state" : ""} };`); };
+const src = fs.readFileSync(`models/${model}.tla.ts`, "utf8"); const wf = `models/${model}.world.ts`;
+const world = fs.existsSync(wf) ? wrap(fs.readFileSync(wf, "utf8"), "")(() => ({})) : undefined;
+const lets = [...src.matchAll(/^let (\w+)/gm)].map((m) => m[1]);
+const live = wrap(src, `const __state = () => ({ ${lets.join(", ")} });`)((f: string) => f.includes("world") ? world : f.includes("testing") ? testing : core);
+const rules = [...(src.split("// ---- Rules")[1] ?? "").matchAll(/^export const (\w+) = \(\)/gm)].map((m) => m[1]!);
+process.on("unhandledRejection", () => {});
+let old: Record<string, string> = {};
+for (const step of trace.split(" > ")) { const m = /^(\w+)\((.*)\)$/.exec(step.trim())!; await live[m[1]!](...JSON.parse(`[${m[2]}]`));
+  const now = Object.fromEntries(Object.entries(live.__state()).map(([k, v]) => [k, JSON.stringify(v)]));
+  console.log(`> ${step.trim()}`); for (const k in now) if (now[k] !== old[k] && old[k] !== undefined) console.log(`    ${k} = ${now[k]}`); old = now;
+  const bad = rules.filter((r) => !live[r]()); if (bad.length) console.log("    BROKEN", bad.join(", ")); }
+process.exit(0);

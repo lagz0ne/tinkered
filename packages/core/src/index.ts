@@ -1660,8 +1660,11 @@ export function resource(config: {
     return Object.assign(unit, { unit });
   }
   const depends = (config.depends ?? {}) as Scope.Depends;
+  /** A slot can hold any unit, so also a resource that can hook (ADR 0151). */
+  const slots = seesResource(depends) === 2;
   const mayHook =
     config.factory.length >= 2 ||
+    slots ||
     Object.values(depends).some((dep) => isResource(dep) && (dep as HookFlag).mayHook !== false);
   return {
     [resourceSym]: true,
@@ -1673,7 +1676,7 @@ export function resource(config: {
     factory: config.factory as Resource.Handle<unknown>["factory"],
     capsule: undefined,
     passed: undefined,
-    slots: seesResource(depends) === 2,
+    slots,
   } as Resource.Handle<unknown> & Exported;
 }
 
@@ -1725,6 +1728,9 @@ type ResourceInstance = {
   left: number | undefined;
   done: Promise<void> | undefined;
   finish: (() => void) | undefined;
+  /** A close or a release still has to reach its hooks. It ends in that turn, or, when something
+   * holds it then, with its last holder. */
+  waits: boolean;
 };
 
 /** A hook tagged with its exact instance (undefined for onClose), kept in registration order. */
@@ -2112,6 +2118,8 @@ function writeCell(
   chain: readonly Namespace[] | undefined = layer.ns,
 ): void {
   ensureOpen(layer);
+  /** A forced close aborts the layers under it at once, and closes each one later. */
+  if (layer.aborted) scopeClosed();
   /** A call's signal only stops its work (ADR 0182): its writes land where its caller's do. */
   let at = layer;
   while (at.cells) at = at.cells;
@@ -2127,12 +2135,12 @@ function writeCell(
   tellWrite(at, target, key);
 }
 
-type PendingWatch = Listener & { next: unknown; prev: unknown };
+type PendingWatch = { watcher: NsWatcher; next: unknown; prev: unknown };
 
 function notifyNs(pending: PendingWatch[] | undefined): void {
   if (!pending) return;
   try {
-    for (const p of pending) p.fn(p.next, p.prev);
+    for (const p of pending) p.watcher.fn(p.next, p.prev);
   } catch (error) {
     watcherThrew(error);
   }
@@ -2151,7 +2159,7 @@ function pendingNsWatchers(
     const prev = watcher.prev;
     if ((target as Data.Cell<unknown> & TellEqField).tellEq(prev, next)) continue;
     watcher.prev = next;
-    (pending ??= []).push({ fn: watcher.fn, next, prev });
+    (pending ??= []).push({ watcher, next, prev });
   }
   return pending;
 }
@@ -2234,8 +2242,11 @@ function addWatcher(
 ): () => void {
   ensureOpen(layer);
   let rec: NodeState | undefined = record;
-  /** The first watcher measures against the value at subscribe time; `prev` may still be unset. */
   if (!rec.watch?.size) rec.prev = readCell(layer, target);
+  else {
+    const late = watchLate(layer, target, rec, fn);
+    if (late) return late;
+  }
 
   markWatched(layer);
   let w: Watcher | undefined = { fn, id: ++lastWatcher };
@@ -2296,6 +2307,20 @@ function dataController<T>(
   return keyed === undefined ? control : (keyed.control(control, layer) as Scope.DataController<T>);
 }
 
+/** The first watcher of a cell sets the shared `prev` to the value at its join. A later one can
+ * join in a batch or in a watcher, before the others heard of a write: it keeps a `prev` of its
+ * own, as a namespaced watcher does. Apart from `addWatcher`, so V8 still inlines that one. */
+function watchLate(
+  layer: Layer,
+  target: Data.Cell<unknown>,
+  rec: NodeState,
+  fn: (next: unknown, prev: unknown) => void,
+): (() => void) | undefined {
+  if (!Object.is(rec.prev, readCell(layer, target))) {
+    return addWatcherNs(layer, target, NO_NAMESPACE, fn);
+  }
+}
+
 function addWatcherNs(
   layer: Layer,
   target: Data.Cell<unknown>,
@@ -2320,6 +2345,8 @@ function addWatcherNs(
   }
 
   return () => {
+    /** An earlier watcher can stop this one while its telling already waits in the list. */
+    watcher.fn = noop;
     nsWatch.all.delete(watcher);
     for (const key of chain) {
       const watch = keys.get(key);
@@ -3567,9 +3594,13 @@ function resolveSelectedDep(
   selected: Selection | undefined,
   caller?: RunState,
 ): unknown {
-  return selected && isResource(dep)
-    ? resourceSlot(layer, dep, span, chain, selected)
-    : resolveDep(layer, dep, span, chain, caller);
+  if (selected) {
+    if (isResource(dep)) return resourceSlot(layer, dep, span, chain, selected);
+    if (isTagEdge(dep) && dep.kind !== "controller") {
+      return tagSlot(layer, dep, span, chain, caller, selected);
+    }
+  }
+  return resolveDep(layer, dep, span, chain, caller);
 }
 
 /** Edges register before the factory runs (eager deps, ADR 0044); a build superseded while its
@@ -3821,6 +3852,7 @@ function instanceOf(
       left: undefined,
       done: undefined,
       finish: undefined,
+      waits: false,
     };
     state.owned = owned;
   }
@@ -3899,52 +3931,31 @@ function holdCount(owned: ResourceInstance | undefined): number {
   return owned?.needs?.size ?? 0;
 }
 
-function finishHook(
-  owned: ResourceInstance,
-  fn: DeferEntry["fn"],
-  prev?: Promise<void>,
-): Promise<void> | undefined {
+function finishHook(owned: ResourceInstance, fn: DeferEntry["fn"]): Promise<void> | undefined {
   if (owned.ending && owned.left === undefined) return owned.done;
   if (!owned.ending) {
     owned.ending = true;
     owned.left = owned.hooks.length;
   }
-  const run = (): Promise<void> | undefined =>
-    thenDone(runDefers(owned.layer, [fn], owned.end as Scope.End), (): void => {
-      owned.left = (owned.left as number) - 1;
-      if (owned.left === 0) completeInstance(owned);
-    });
-  if (!prev) return run();
-  return prev.then(run, run);
+  return thenDone(runDefers(owned.layer, [fn], owned.end as Scope.End), (): void => {
+    owned.left = (owned.left as number) - 1;
+    if (owned.left === 0) completeInstance(owned);
+  });
 }
 
 /** Release extracts defers first; close owns its drain snapshot, so finish need not filter again. */
-function finishInstance(owned: ResourceInstance, prev?: Promise<void>): Promise<void> | undefined {
-  if (!owned.end || owned.ending || isHeld(owned)) return owned.done;
+function finishInstance(owned: ResourceInstance): Promise<void> | undefined {
+  if (!owned.end || owned.ending || owned.waits || isHeld(owned)) return owned.done;
   owned.ending = true;
 
-  const { layer: owner } = owned;
-  const finish = (): Promise<void> | undefined =>
-    thenDone(
-      runDefers(
-        owner,
-        owned.hooks.map((hook) => hook.fn),
-        owned.end as Scope.End,
-      ),
-      () => completeInstance(owned),
-    );
-
-  if (prev) {
-    const queued = prev.then(finish, finish);
-    addWork(owner, queued);
-    queued.then(
-      () => owner.pending.delete(queued),
-      () => owner.pending.delete(queued),
-    );
-    return queued;
-  }
-
-  return finish();
+  return thenDone(
+    runDefers(
+      owned.layer,
+      owned.hooks.map((hook) => hook.fn),
+      owned.end,
+    ),
+    () => completeInstance(owned),
+  );
 }
 
 function startBuildInstance(
@@ -4873,13 +4884,23 @@ function closeInstances(layer: Layer, body: Scope.Outcome | undefined): Promise<
   if (!built.length) return drainDefersSync(layer, layer.hooks, settled);
 
   for (const owned of built) unlinkInstance(owned, settled);
-  const wait = drainDefersSync(layer, [...layer.hooks], settled);
-  return wait ? wait.then(() => finishBuilt(layer, built)) : finishBuilt(layer, built);
+  const wait = drainInstances(layer, built, [...layer.hooks], settled);
+  if (wait) return wait.then(() => joinPending(layer));
+  return layer.pending.size ? joinPending(layer) : undefined;
 }
 
-function finishBuilt(layer: Layer, built: ResourceInstance[]): Promise<void> | undefined {
+/** The one drain of a close and of a release (ADR 0063): each instance ends in its turn, last
+ * hook first, one at a time. One with no hooks has no turn: it lets go of its dependencies first,
+ * so the drain finds each of them free. */
+function drainInstances(
+  layer: Layer,
+  built: Iterable<ResourceInstance>,
+  entries: DeferEntry[],
+  end: Scope.End,
+): Promise<void> | undefined {
+  for (const owned of built) owned.waits = owned.hooks.length > 0;
   for (const owned of built) finishTracked(owned);
-  return layer.pending.size ? joinPending(layer) : undefined;
+  return drainDefersSync(layer, entries, end);
 }
 
 async function joinPending(layer: Layer): Promise<void> {
@@ -4922,11 +4943,8 @@ function drainEntrySync(
 ): Promise<void> | undefined {
   if (entry.owned) {
     const owned = entry.owned as ResourceInstance;
-    if (isHeld(owned)) {
-      finishTracked(owned);
-      return undefined;
-    }
-    return finishHook(owned, entry.fn);
+    owned.waits = false;
+    return isHeld(owned) ? undefined : finishHook(owned, entry.fn);
   }
 
   let pending: void | PromiseLike<void>;
@@ -5845,17 +5863,14 @@ function collectAffected(target: Node, targetOwner: Layer): Affected[] {
   return order;
 }
 
-/** A released owner's affected resources and their OLD defers, extracted up front. */
-type Released = {
-  built: Set<ResourceInstance>;
-  hooks: DeferEntry[];
-};
+/** The instances a release unlinked on one layer. */
+type Released = Set<ResourceInstance>;
 
 /** Release a node and cascade to its dependents across owners. Two phases so a throwing/closing/
  * rebuilding callback can never strand a dependent or sweep up a fresh value: first collect every
- * affected (node, owner), drop all their caches, and EXTRACT their old defers up front (keeps a
- * rebuild's fresh defer out of the drain — r10); then notify watchers and drain the pre-extracted
- * defers. Owners drain DESCENDANTS-FIRST (ledger invariant 6: children before parents), each chained
+ * affected instance and drop all their caches; then notify watchers and drain the hooks of those
+ * instances (a rebuild's fresh hook belongs to another instance, so the drain leaves it — r10).
+ * Owners drain DESCENDANTS-FIRST (ledger invariant 6: children before parents), each chained
  * after the prior via `prev`, so a dependency — always at a same-or-ancestor owner — tears down after
  * its dependents (and after that owner's full, incl. async, drain); within an owner it is reverse-
  * registration order. Each owner's drain waits for in-flight OPERATIONS borrowing its resources
@@ -5913,7 +5928,6 @@ function releaseNamedResource(owner: Layer, target: Resource.Handle<unknown>, ns
 }
 
 function drainRelease(affected: Map<Layer, Released>, notify?: () => void): void {
-  for (const [owner, released] of affected) orderReleased(owner, released);
   try {
     notify?.();
   } finally {
@@ -5930,11 +5944,8 @@ function collectNamedRelease(
     if (!isLiveNamedRelease(state)) continue;
     for (const dependent of state.users ?? []) pending.push(dependent);
 
-    const released = affected.get(state.layer) ?? {
-      built: new Set<ResourceInstance>(),
-      hooks: [],
-    };
-    if (state.owned) released.built.add(state.owned);
+    const released: Released = affected.get(state.layer) ?? new Set();
+    if (state.owned) released.add(state.owned);
     affected.set(state.layer, released);
 
     unlinkNamedState(state);
@@ -5970,16 +5981,19 @@ function isHeld(owned: ResourceInstance): boolean {
 /** A build that failed while it resolved its dependencies ran no factory, so nothing of it must
  * end before them (ADR 0063 d4): it gives back the holds it took, those after the first `kept`.
  * Left in place, such a hold could close a loop with a hold of a later build, and `close()`
- * would never resolve (ADR 0027). `kept` is undefined once the factory has its dependencies. */
+ * would never resolve (ADR 0027). `kept` is undefined once the factory has its dependencies. A
+ * release does not wait for its borrowers (ADR 0063, as built), so a dependency has no turn left. */
 function giveBackHolds(owned: ResourceInstance | undefined, kept: number | undefined): void {
   if (kept === undefined || !owned?.needs) return;
 
   let at = 0;
   for (const dependency of owned.needs) {
     if (at++ < kept) continue;
+
     owned.needs.delete(dependency);
     dependency.users--;
     owned.layer.holds--;
+    dependency.waits = false;
     readyToFinish.push(dependency);
   }
   drainReady();
@@ -5994,36 +6008,34 @@ function idleOf(owned: ResourceInstance): Promise<void> {
   return done;
 }
 
+/** Drain what a release unlinked on one layer, once the borrowers of those instances and the
+ * drain of the layer before it settle. It takes their hooks off the layer only then: a factory
+ * that still ran at the release can have registered one more. The layer tracks the drain, so a
+ * close waits for all of it. */
 function drainReleasedOwner(
-  entry: Released,
+  layer: Layer,
+  built: Released,
   previous: Promise<void> | undefined,
 ): Promise<void> | undefined {
-  let prev = previous;
-  const borrowed = [...entry.built].filter((owned) => owned.borrows > 0).map(idleOf);
-  const gate = borrowed.length ? Promise.allSettled(borrowed).then(() => undefined) : undefined;
-  for (const hook of entry.hooks) {
-    const owned = hook.owned as ResourceInstance;
-    if (isHeld(owned)) continue;
-    prev = finishHook(owned, hook.fn, gate ?? prev) ?? prev;
-  }
-  return drainHookless(entry.built, gate ?? prev);
-}
+  const drain = (): Promise<void> | undefined => {
+    const mine = (hook: DeferEntry): boolean => built.has(hook.owned as ResourceInstance);
+    const hooks = layer.hooks.filter(mine);
+    layer.hooks = layer.hooks.filter((hook) => !mine(hook));
+    return drainInstances(layer, built, hooks, RELEASED);
+  };
+  const waits = [...built].filter((owned) => owned.borrows > 0).map(idleOf);
+  /** None ends before the drain starts, also when its own borrower is done first. */
+  for (const owned of built) owned.waits = true;
+  const done =
+    previous || waits.length ? Promise.allSettled([previous, ...waits]).then(drain) : drain();
 
-function drainHookless(
-  built: Set<ResourceInstance>,
-  previous: Promise<void> | undefined,
-): Promise<void> | undefined {
-  let prev = previous;
-  for (const owned of built) {
-    if (owned.hooks.length || isHeld(owned)) continue;
-    prev = finishInstance(owned, prev) ?? prev;
-  }
-  return prev;
+  track(layer, done, noop);
+  return done;
 }
 
 function drainReleased(affected: Map<Layer, Released>): void {
   let prev: Promise<void> | undefined;
-  for (const [, entry] of byDepthDesc(affected)) prev = drainReleasedOwner(entry, prev);
+  for (const [layer, entry] of byDepthDesc(affected)) prev = drainReleasedOwner(layer, entry, prev);
 }
 
 /** Affected owners deepest-first (descendants before ancestors): a released dependency lives at a
@@ -6038,33 +6050,25 @@ function layerDepth(layer: Layer): number {
   return depth;
 }
 
-/** Drop every affected node's cache at its owner, then extract each affected owner's OLD defers (in
- * registration order) BEFORE any cleanup or watcher runs. Returns whether any data cell was reset (so
- * the caller flushes watchers). Extracting up front keeps a rebuild's fresh defer out of the drain. */
+/** Drop a resource's caches at its owner and collect the instances they held, BEFORE any cleanup
+ * or watcher runs. */
 function collectReleasedInstances(
   owner: Layer,
   target: Resource.Handle<unknown>,
   affected: Map<Layer, Released>,
 ): void {
   const state = nodeState(owner, target);
-  const entry = affected.get(owner) ?? { built: new Set(), hooks: [] };
-  if (state.owned) entry.built.add(state.owned);
+  const released: Released = affected.get(owner) ?? new Set();
+  if (state.owned) released.add(state.owned);
 
   if (state.named) {
     for (const bucket of state.named.values()) {
-      if (bucket.owned) entry.built.add(bucket.owned);
+      if (bucket.owned) released.add(bucket.owned);
     }
   }
 
-  affected.set(owner, entry);
+  affected.set(owner, released);
   invalidateResource(owner, target, state);
-}
-
-function orderReleased(owner: Layer, entry: Released): void {
-  for (const hook of owner.hooks.toReversed()) {
-    if (hook.owned && entry.built.has(hook.owned)) entry.hooks.push(hook);
-  }
-  owner.hooks = owner.hooks.filter((hook) => !hook.owned || !entry.built.has(hook.owned));
 }
 
 function invalidateAffected(order: Affected[], affected: Map<Layer, Released>): boolean {
@@ -8303,15 +8307,17 @@ type KeyWindow = Exclude<Data.Key, string>;
 type KeyedSlot = { readonly key: Data.Key; readonly member: unknown };
 
 /** What Core knows of one value of a keyed cell. `base` and `changed` say that one write made
- * this value from the value with id `base`, at the keys in `changed`; when that is one key, a
- * watcher visits only the parts of that key. `base` is an id, not the value, so a value never
- * holds its past alive.
+ * this value from the value with id `base`, at key `changed`; a watcher then visits only the
+ * parts of that key. A `setMany` that changed more than one gives its keys in `many`: a list for
+ * each `set` would make a write of a small cell about 10% slower. `base` is an id, not the value,
+ * so a value never holds its past alive.
  * `where` keeps each part's answer: a value never changes, so neither does its answer, and a
  * reader gets the same list until its part changes. */
 type KeyedIndex = {
   readonly id: number;
   readonly base: number;
-  readonly changed: readonly Data.Key[] | undefined;
+  readonly changed: Data.Key | undefined;
+  readonly many: readonly Data.Key[] | undefined;
   readonly slots: Map<string, KeyedSlot>;
   where: Map<string, readonly unknown[]> | undefined;
 };
@@ -8401,10 +8407,18 @@ class KeyedSpec {
   store(
     slots: Map<string, KeyedSlot>,
     base: number,
-    changed: readonly Data.Key[] | undefined,
+    changed: Data.Key | undefined,
+    many?: readonly Data.Key[],
   ): unknown[] {
     const value = Array.from(slots.values(), (slot) => slot.member);
-    KeyedSpec.indexes.set(value, { id: ++KeyedSpec.last, base, changed, slots, where: undefined });
+    KeyedSpec.indexes.set(value, {
+      id: ++KeyedSpec.last,
+      base,
+      changed,
+      many,
+      slots,
+      where: undefined,
+    });
     return value;
   }
 }
@@ -8452,28 +8466,33 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   }
 
   set(member: unknown): void {
-    const slot = this.slotOf(member);
-    this.put(slot.key, slot);
+    const next = admit(this.spec.label, this.spec.parse, member);
+    const key = this.spec.key(next);
+    this.put(key, { key, member: next });
   }
 
   /** The members are read before the cell, as in `set`: a `parse` may write the cell. Nothing is
    * written until each one has its slot, so a member that throws writes none (ADR 0211). */
   setMany(members: readonly unknown[]): void {
-    const given = members.map((member) => this.slotOf(member));
+    const given = members.map((raw) => {
+      const member = admit(this.spec.label, this.spec.parse, raw);
+      return { key: this.spec.key(member), member };
+    });
 
     const index = this.spec.indexOf(this.get());
     const slots = new Map(index.slots);
-    const changed: Data.Key[] = [];
+    const many: Data.Key[] = [];
     for (const slot of given) {
       const text = this.spec.text(slot.key);
       const old = slots.get(text);
       if (old && this.spec.eq(old.member, slot.member)) continue;
 
       slots.set(text, slot);
-      changed.push(slot.key);
+      many.push(slot.key);
     }
 
-    if (changed.length) this.inner.set(this.spec.store(slots, index.id, changed));
+    if (!many.length) return;
+    this.inner.set(this.spec.store(slots, index.id, many[0], many.length > 1 ? many : undefined));
   }
 
   delete(key: Data.Key): void {
@@ -8572,7 +8591,8 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
    * controller's value; else undefined. */
   step(value: readonly unknown[]): readonly Data.Key[] | undefined {
     const index = this.spec.indexOf(value);
-    return index.base === this.spec.indexOf(this.get()).id ? index.changed : undefined;
+    if (index.base !== this.spec.indexOf(this.get()).id) return undefined;
+    return index.many ?? [index.changed as Data.Key];
   }
 
   /** remoteData's: write a value made under another layer as this controller's own (a request
@@ -8581,12 +8601,6 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const changed = this.step(value);
     this.inner.set(value);
     return changed;
-  }
-
-  /** One member as the cell keeps it, by the cell's `parse` and its key. */
-  private slotOf(raw: unknown): KeyedSlot {
-    const member = admit(this.spec.label, this.spec.parse, raw);
-    return { key: this.spec.key(member), member };
   }
 
   /** Set or delete one member. An unchanged slot keeps the old list. */
@@ -8599,7 +8613,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const slots = new Map(index.slots);
     if (slot) slots.set(text, slot);
     else slots.delete(text);
-    this.inner.set(this.spec.store(slots, index.id, [key]));
+    this.inner.set(this.spec.store(slots, index.id, key));
   }
 
   private heldKeys(
@@ -8677,7 +8691,8 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       parts.set(text, entry);
     }
 
-    const watcher = { fn, id: ++lastWatcher };
+    const late = this.joinLate(entry, fn);
+    const watcher = { fn: late ? noop : fn, id: ++lastWatcher };
     entry.watchers.add(watcher);
     if (!this.stop) {
       this.seen = this.spec.indexOf(this.get()).id;
@@ -8688,6 +8703,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
     const joined = entry;
     return () => {
+      late?.();
       if (!joined.watchers.delete(watcher) || joined.watchers.size !== 0) return;
       parts.delete(text);
       joined.leave?.();
@@ -8696,6 +8712,24 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       this.stop?.();
       this.stop = undefined;
     };
+  }
+
+  /** A watcher that joins in a batch or in a watcher can read a value its part has not told yet.
+   * The part has one `prev`, so this watcher watches the cell with its own. */
+  private joinLate(
+    { part, at, prev, watchers }: KeyedRead,
+    fn: (next: unknown, prev: unknown) => void,
+  ): (() => void) | undefined {
+    if (!watchers.size) return;
+
+    let known = at(this.get());
+    if (sameRead(part, prev, known)) return;
+
+    return this.watch(() => {
+      const from = known;
+      known = at(this.get());
+      if (!sameRead(part, from, known)) fn(known, from);
+    });
   }
 
   /** The root already stops its streams on close. A session owes one leave per active part.
@@ -8728,15 +8762,17 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const parts = this.parts as Map<string, KeyedRead>;
     const value = this.get();
     const index = this.spec.indexOf(value);
-    const changed = index.base === this.seen ? index.changed : undefined;
+    const step = index.base === this.seen && !index.many;
     const last = lastWatcher;
 
     this.seen = index.id;
-    const texts =
-      changed?.length === 1
-        ? changed.flatMap((key) => readTexts(this.spec.label, key, parts))
-        : parts.keys();
-    for (const text of texts) this.visit(parts.get(text), value, last);
+    if (step) {
+      for (const text of readTexts(this.spec.label, index.changed as Data.Key, parts)) {
+        this.visit(parts.get(text), value, last);
+      }
+      return;
+    }
+    for (const entry of parts.values()) this.visit(entry, value, last);
   }
 
   private visit(entry: KeyedRead | undefined, value: readonly unknown[], last: number): void {
@@ -8744,16 +8780,21 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
     const next = entry.at(value);
     const prev = entry.prev;
-    if (prev === next) return;
-    if (entry.part) {
-      const x = prev as readonly unknown[],
-        y = next as readonly unknown[];
-      if (x.length === y.length && x.every((m, i) => m === y[i])) return;
-    }
+    if (sameRead(entry.part, prev, next)) return;
 
     entry.prev = next;
     notify(entry.watchers, next, prev, last);
   }
+}
+
+/** Whether a part's read did not change: the same member, or for `where` (`part` is set) the same
+ * members in the same order. */
+function sameRead(part: Data.Key | undefined, prev: unknown, next: unknown): boolean {
+  if (prev === next || !part) return prev === next;
+
+  const x = prev as readonly unknown[],
+    y = next as readonly unknown[];
+  return x.length === y.length && x.every((m, i) => m === y[i]);
 }
 
 /** One cell, single or keyed, in one object shape. Declared here, after the release block, so
@@ -8891,6 +8932,8 @@ type BuiltSource = {
   readonly read: () => unknown;
   readonly watch?: (fn: () => void) => () => void;
   readonly gives?: Data.Reader<unknown> | undefined;
+  /** This entry's watcher on a keyed resource it reads, while it watches. */
+  heard?: BuiltWatcher;
 };
 
 /** A Set iterator visits new registrations too. Stop at the first one made during
@@ -8987,6 +9030,12 @@ function partOf(label: string, field: string, value: unknown): unknown {
 
 type Parked = { readers: Set<BuiltEntry>; done: Promise<void> };
 
+/** A keyed resource's watcher, with the value and the fault it last heard of. */
+type BuiltWatcher = Watcher & {
+  told: unknown;
+  toldFault: { readonly error: unknown } | undefined;
+};
+
 /** One entry of a keyed resource (ADR 0150): one per unit and per config as text, on one layer. It
  * computes again only when an input is not the same as the last time. A compute is a build, so
  * it makes a resource span with the keyed resource's label (ADR 0157). The first watcher watches
@@ -9004,7 +9053,12 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** Where a compute's span opens: the layer of the first reader, and its namespace chain. */
   declare private layer: Layer;
   declare private chain: readonly Namespace[] | undefined;
-  private watchers = new Set<Watcher>();
+  private watchers = new Set<BuiltWatcher>();
+  /** Its place in the list of looks. An array or a map would allocate in each batch. */
+  private listed = false;
+  private lookNext: BuiltEntry | undefined = undefined;
+  /** While listed: the depth of the round that asked for the look, or -1 when none is due. */
+  private lookDepth = -1;
   /** The ends the last compute registered, and the one context every compute gets. */
   private ends: (() => void)[] = [];
   declare private ctx: Resource.KeyedCtx<Scope.Config>;
@@ -9021,9 +9075,6 @@ class BuiltEntry implements Data.Reader<unknown> {
   declare private finish: ((error?: { error: unknown }) => void) | undefined;
   /** A failed build of a source: the entry's fault for as long as it lives. */
   private failed = false;
-  /** The value and the fault the watchers last heard of. */
-  declare private told: unknown;
-  declare private toldFault: { readonly error: unknown } | undefined;
   constructor(
     own: Map<string, BuiltEntry>,
     text: string,
@@ -9112,22 +9163,30 @@ class BuiltEntry implements Data.Reader<unknown> {
     return (this.own.get(this.text) ?? this).join(fn);
   }
 
+  /** A watch by an entry that has this one as its source `by`. */
+  private follow(by: BuiltSource, wake: () => void): () => void {
+    ensureOpen(this.layer);
+    return (this.own.get(this.text) ?? this).join(wake, by);
+  }
+
   /** Add a watcher to this entry, which is its key's entry or takes the key's empty place. The
-   * first watcher watches the sources. */
-  private join(fn: (next: unknown, prev: unknown) => void): () => void {
-    if (!this.watchers.size) {
-      this.own.set(this.text, this);
-
-      this.fresh(this.def.label);
-      this.told = this.value;
-      this.toldFault = this.fault;
-
+   * first watcher watches the sources. A later one can join in a batch, before the entry heard of
+   * its writes: it starts from the value now, and a look tells the others. */
+  private join(fn: (next: unknown, prev: unknown) => void, by?: BuiltSource): () => void {
+    const first = !this.watchers.size;
+    if (first) this.own.set(this.text, this);
+    this.fresh(this.def.label);
+    if (first) {
+      const wake = () => this.wake();
       for (const source of this.sources) {
-        if (source.watch) this.stops.push(source.watch(() => this.wake()));
+        const { gives, watch } = source;
+        if (gives instanceof BuiltEntry) this.stops.push(gives.follow(source, wake));
+        else if (watch) this.stops.push(watch(wake));
       }
-    }
+    } else if (inRound) this.lookLater();
 
-    const watcher = { fn, id: ++lastWatcher };
+    const watcher = { fn, id: ++lastWatcher, told: this.value, toldFault: this.fault };
+    if (by) by.heard = watcher;
     this.watchers.add(watcher);
     return () => {
       if (this.watchers.delete(watcher)) this.discard();
@@ -9274,18 +9333,63 @@ class BuiltEntry implements Data.Reader<unknown> {
 
   /** A source changed or a build settled: compute now, and tell each watcher when the value or
    * the fault is not what it last heard. Another reader may have computed first, so it compares
-   * with what the watchers heard, not with what this entry held. */
+   * with what each watcher heard, not with what this entry held.
+   *
+   * While rounds wait, an input can be ahead of its own telling. When a watcher then puts that
+   * input back, its telling finds no change and wakes no one. So this entry looks once more when
+   * no round waits. A wake with no round waiting sees the last values, so it cancels that look. */
   private wake(): void {
+    if (waiting.length > roundAt) this.lookLater();
+    else this.lookDepth = -1;
     this.fresh(computing);
     if (this.wait) return;
 
-    const prev = this.told;
-    const fault = this.fault;
-    if (fault === this.toldFault && Object.is(prev, this.value)) return;
+    this.sayRead();
+    const { value, fault } = this;
+    const last = lastWatcher;
+    for (const watcher of this.watchers) {
+      if (watcher.id > last) break;
+      const prev = watcher.told;
+      if (fault === watcher.toldFault && Object.is(prev, value)) continue;
 
-    this.told = this.value;
-    this.toldFault = fault;
-    notify(this.watchers, this.value, prev);
+      watcher.told = value;
+      watcher.toldFault = fault;
+      watcher.fn(value, prev);
+    }
+  }
+
+  /** This entry can read a keyed resource before that one tells its value. That one must then
+   * measure its next telling against what this entry read, or a value put back would wake no one. */
+  private sayRead(): void {
+    let at = 0;
+    for (const { heard } of this.sources) {
+      if (heard) heard.told = this.inputs?.[at];
+      at++;
+    }
+  }
+
+  private lookLater(): void {
+    this.lookDepth = roundDepth;
+    if (this.listed) return;
+
+    this.listed = true;
+    this.lookNext = looks;
+    looks = this;
+  }
+
+  /** Leave the list of looks, as its first entry. */
+  unlist(): void {
+    looks = this.lookNext;
+    this.lookNext = undefined;
+    this.listed = false;
+  }
+
+  /** Wait as a round that wakes this entry, if its look is still due and it has a watcher. */
+  look(): boolean {
+    if (this.lookDepth < 0 || !this.watchers.size) return false;
+
+    waiting.push({ label: this.def.label, depth: this.lookDepth, run: () => this.wake() });
+    return true;
   }
 }
 
@@ -9302,6 +9406,11 @@ type Round = { readonly label: string; readonly depth: number; readonly run: () 
 const waiting: Round[] = [];
 let inRound = false;
 let roundDepth = 0;
+/** The first round that still waits. */
+let roundAt = 0;
+/** The keyed resources that look again when no other round waits, the last one first. A look is no
+ * write: it keeps the depth of the round that asked for it. */
+let looks: BuiltEntry | undefined;
 
 /** The deepest chain of writes one write may set off: Vue's limit for one job. */
 const ROUND_LIMIT = 100;
@@ -9391,17 +9500,28 @@ export function batch(work: () => void): void {
   else openRound(work);
 }
 
+/** No round waits: the next look that is due, if any, becomes one. */
+function nextLook(): boolean {
+  while (looks) {
+    const entry = looks;
+    entry.unlist();
+    if (entry.look()) return true;
+  }
+  return false;
+}
+
 /** Run the rounds that waited, then close. A chain deeper than the limit raises `UpdateDepth`.
  * A watcher that throws ends its own round only: the rounds that wait still run, then the first
  * error goes to the first write. */
 function drainRounds(first: { readonly error: unknown } | undefined): void {
   let failed = first;
   try {
-    for (let at = 0; at < waiting.length; at++) {
+    for (let at = 0; at < waiting.length || nextLook(); at++) {
       const next = waiting[at] as Round;
       if (next.depth > ROUND_LIMIT) tooDeep(waiting, at);
 
       roundDepth = next.depth;
+      roundAt = at + 1;
       try {
         next.run();
       } catch (error) {
@@ -9412,6 +9532,8 @@ function drainRounds(first: { readonly error: unknown } | undefined): void {
     inRound = false;
     roundDepth = 0;
     waiting.length = 0;
+    roundAt = 0;
+    while (looks) looks.unlist();
   }
   if (failed !== undefined) throw failed.error;
 }
@@ -9462,15 +9584,18 @@ function openRun(
 }
 
 /** A tag's value as `depends` takes it (ADR 0151): a unit in a slot arrives as that unit
- * would, any other value as is. */
+ * would, any other value as is. A resource in it is held as one named in `depends` is. */
 function slotOf(
   layer: Layer,
   value: unknown,
   up: SpanImpl | undefined,
   chain: readonly Namespace[] | undefined,
   caller: RunState | undefined,
+  selected: Selection | undefined,
 ): unknown {
-  return isUnit(value) ? resolveDep(layer, value as Scope.Dependency, up, chain, caller) : value;
+  return isUnit(value)
+    ? resolveSelectedDep(layer, value as Scope.Dependency, up, chain, selected, caller)
+    : value;
 }
 
 /** A tag edge in `depends`: each unit in it arrives as `depends` delivers that unit (ADR 0151). */
@@ -9480,18 +9605,21 @@ function tagSlot(
   up: SpanImpl | undefined,
   chain: readonly Namespace[] | undefined,
   caller: RunState | undefined,
+  selected?: Selection,
 ): unknown {
   const raw = tagEdge(layer, dep, chain);
   if (dep.kind === "all") {
-    const items = (raw as unknown[]).map((value) => slotOf(layer, value, up, chain, caller));
+    const items = (raw as unknown[]).map((value) =>
+      slotOf(layer, value, up, chain, caller, selected),
+    );
     return items.some(isThenable) ? Promise.all(items) : items;
   }
-  if (dep.kind !== "optional") return slotOf(layer, raw, up, chain, caller);
+  if (dep.kind !== "optional") return slotOf(layer, raw, up, chain, caller, selected);
 
   const found = raw as Tag.Presence<unknown>;
   if (!found.present) return found;
 
-  const value = slotOf(layer, found.value, up, chain, caller);
+  const value = slotOf(layer, found.value, up, chain, caller, selected);
   return isThenable(value)
     ? (value as PromiseLike<unknown>).then((built) => ({ present: true, value: built }))
     : { present: true, value };

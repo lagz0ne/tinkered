@@ -219,6 +219,8 @@ const steps = resource({
       parse: (v: unknown) => T,
       onFault: (r: Failed) => unknown,
       leave: AbortController,
+      /** Whether the caller's signal or the owner's stopped the stream: it ends as a break does. */
+      gone: () => boolean,
     ) => {
       const queue: Reply[] = [];
       let wake = () => {};
@@ -230,6 +232,8 @@ const steps = resource({
         leave.abort();
         wake();
       });
+      /** `ended` can take as long as the worker likes, so a stop also wakes the reader itself. */
+      leave.signal.addEventListener("abort", () => wake(), { once: true });
       /** The worker can fail before the reader reaches its first item. */
       void ended.catch(() => undefined);
 
@@ -246,7 +250,7 @@ const steps = resource({
         async *[Symbol.asyncIterator]() {
           try {
             for (;;) {
-              if (stopped) return;
+              if (stopped || gone()) return;
               const reply = queue.shift();
               if (reply?.ok) {
                 meta = reply.meta;
@@ -392,7 +396,8 @@ const steps = resource({
             }
 
             /** The caller, owner and reader can each end the stream (ADR 0169). */
-            leave = leaving(event.signal, signal);
+            const owner = event.signal;
+            leave = leaving(owner, signal);
             const closed = leave.signal;
             return pull(
               async (push) => {
@@ -421,6 +426,7 @@ const steps = resource({
               (v) => (remote ? parse(contract.output, v) : v),
               faulted,
               leave,
+              () => owner.aborted || signal?.aborted === true,
             );
           },
           {

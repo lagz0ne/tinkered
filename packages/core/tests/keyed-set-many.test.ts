@@ -38,6 +38,18 @@ test("setMany tells the cell once, each part it changed once, and no other part"
   expect(heard).toEqual(["all: a,b,c,d,e", "p1: a,c,e", "p3: d", "of: c"]);
 });
 
+test("setMany of one member tells its readers in the order set does", () => {
+  const items = seeded();
+  const heard: string[] = [];
+  items.where({ project: "p1" }).watch(() => heard.push("where"));
+  items.of({ project: "p1", id: "a" }).watch(() => heard.push("of"));
+
+  items.set(task("p1", "a", "one"));
+  items.setMany([task("p1", "a", "two")]);
+
+  expect(heard).toEqual(["of", "where", "of", "where"]);
+});
+
 test("setMany runs the member's parse on each member", () => {
   const items = seeded();
   const wide = { ...task("p1", "c"), extra: true };

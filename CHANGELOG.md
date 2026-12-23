@@ -64,6 +64,33 @@ They move to one version together.
   no `ctx` and a second dependency that has
   an end. Before, the release of that second
   dependency and `close()` never resolved.
+- `close()` waits for every end of a release.
+  Before, `release(pool)` and then `close()`
+  could resolve while the last async cleanup
+  still ran.
+- A release and a close end resources one at
+  a time, latest first, also when a run held
+  one of them. Before, two dependencies of one
+  resource could end at the same time, and a
+  dependency could end before a later
+  `onClose`. Check a cleanup that counted on
+  the old order.
+- A resource behind a slot tag stays open for
+  the run or the resource that reads it, also
+  in an `optional` or an `all` slot.
+- After a forced close began, a cell write in
+  a call with a `signal`, or in a session,
+  throws `Disposed`, as a plain call's does.
+- A keyed resource tells its watchers the last
+  value when a watcher puts an input back in a
+  batch.
+- A watcher that joins in a batch or in
+  another watcher starts from the value at its
+  join. One that an earlier watcher stops
+  hears nothing more, also in a namespace.
+- A stream that its caller's `signal` stops
+  ends clean and at once, also on the memory
+  link and where the key is implemented.
 - `tinker check` runs TypeScript 7.1 content
   mappers, such as Reylo's for `.sql`, when
   `tinker.json` says `"runExternalCode": true`.

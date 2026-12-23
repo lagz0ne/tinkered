@@ -125,9 +125,12 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // A release before the first hold unlinks the late instance (bug 20, card
 // core/release-before-first-hold): +29 B, so the cap goes 24755 to 24784 (Duke 2026-12-21 12:38
 // UTC card: "Raise caps by 29 B").
+// Bugs 21 to 29 of docs/states/code-models (the order of ends, writes after the seal, watchers that
+// join or leave in a batch, a value a watcher puts back): +384 B, so the cap goes 24784 to 25168
+// (Duke 2026-12-22 12:08 UTC card: "Fix all 8, raise both caps", at most 25171).
 // `setMany` on a keyed cell (ADR 0211, decision 9: "the size caps of Core go up by what `setMany`
-// costs, and no more"; Duke 2026-12-15, option B): +106 B, so the cap goes 24784 to 24890.
-const coreCap = 24890;
+// costs, and no more"; Duke 2026-12-15, option B): +106 B, so the cap goes 25168 to 25274.
+const coreCap = 25274;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -149,9 +152,11 @@ const coreCap = 24890;
 // 35531 to 35582 (Duke 2026-12-21 08:54 UTC card: option A).
 // The bug 20 fix moved it by the same Core code: +29 B, 35582 to 35611 (Duke 2026-12-21 12:38
 // UTC card: "Raise caps by 29 B").
+// The fixes of bugs 21 to 29, with a stream that ends at its caller's stop: +408 B, 35611 to 36019
+// (Duke 2026-12-22 12:08 UTC card: "Fix all 8, raise both caps", at most 36020).
 // `setMany` moved it by the same Core code and by its keys in a served cell's write (ADR 0211,
-// decision 9): +108 B, so the cap goes 35611 to 35719.
-const runtimeCap = 35719;
+// decision 9): +108 B, so the cap goes 36019 to 36127.
+const runtimeCap = 36127;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
