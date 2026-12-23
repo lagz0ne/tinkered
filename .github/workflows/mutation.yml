@@ -45,10 +45,10 @@ jobs:
       # its dry run finds no test (vitest related), on main too.
       matrix:
         include:
-          # Core runs on the Bun runner, as its tests do (`bun test`): 2.7x
-          # faster than the Vitest runner on the same mutants. A new lane name
-          # keeps the Vitest runner's results out of its base.
-          - { lane: core-bun, dir: packages/core, config: stryker.config.json }
+          # Core runs on the warm runner (scripts/warm-mutation, ADR 0170 d17):
+          # one Bun process, a new Core per mutant, virtual time. A new lane
+          # name keeps another runner's results out of its base.
+          - { lane: core-warm, dir: packages/core, config: stryker.config.json }
           - { lane: react, dir: packages/react, config: stryker.config.json }
           # A new cache key keeps the Vitest runner results out of the command run.
           - { lane: ui-command, dir: packages/ui, config: stryker.config.json }

@@ -297,3 +297,64 @@ What a push no longer sees, until night:
 
 The nightly run sees both, and a red
 nightly base fails every push (d14).
+
+## Amended 2026-12-23: Core mutants run in one warm process
+
+Duke, 2026-12-23 11:14 UTC: "if we read
+more carefully to what tinkered is, we'll be
+able to do mutation much faster rather than
+sticking to the bruteforcing nature without
+loosing the quality bar".
+
+What brute force did: 1,824 of 7,286 mutants
+were static. Each got the whole suite in a
+new process: about 11 s when it survived,
+and most of that was real waiting.
+
+Facts of Tinkered that a runner can use:
+
+- Core's state is in its scopes and its
+  modules. New modules are a new Core.
+- Core reads the clock in one place
+  (ADR 0034). The tests use no mocks.
+- Units are made at module load, so the
+  imports say which tests can see a static
+  mutant.
+
+Precedents: a fork server (AFL), a paused
+clock that moves on when idle (tokio),
+killers first (PIT's history).
+
+Proof, all Core mutants, cloud container,
+4 workers, against the Bun runner on CI:
+
+- 4 min 32 s for 7,295 mutants, with
+  Stryker's start and the dry run.
+- 7,286 mutants in both runs. No real kill
+  lost. 3 more real kills.
+- 47 mutants that CI called a timeout now
+  survive. Plain `bun test` passes with each
+  of them: a slow machine had counted them
+  as killed.
+- Score 87.76, before 88.36. The 47 false
+  timeouts are the difference.
+
+Decisions:
+
+17. Core's lane runs on our own Stryker test
+    runner, `scripts/warm-mutation`. One Bun
+    process per worker gives each mutant a
+    new Core, in virtual time. Stryker keeps
+    the mutants, the report and the floor.
+    This replaces d11.
+18. A failure is a kill only when the mutant
+    causes it: the test alone fails with the
+    mutant and passes without it, or the
+    order of `bun test` shows the same.
+19. A static mutant runs every test, but for
+    a test over 20 ms that neither runs nor
+    imports the mutant's code.
+20. A mutant is a timeout by its hit count,
+    or when one test gives no sign of life
+    for 5 s. The machine's speed no longer
+    decides it.
