@@ -20,7 +20,7 @@ import {
   isStringLiteral,
 } from "typescript-api/ast/is";
 import { API } from "typescript-api/sync";
-import type { Checker as TsChecker, Project, Symbol as TsSymbol } from "typescript-api/sync";
+import type { Checker as TsChecker, Project, Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Check } from "./check";
 import { configOf } from "./config";
@@ -42,16 +42,14 @@ export declare namespace Typed {
   /**
    * The checker calls the CLI makes. One call is one round trip to TS 7's process, so
    * `getSymbolAtLocation` reads each name of the app's files from one batch per file, asked
-   * before the walk (ADR 0190 decision 3). Any other node it asks for on its own.
+   * before the walk (ADR 0190 decision 3). Any other node it asks for on its own, and the type
+   * of a node or of a symbol: each once.
    */
   type Checker = Pick<
     TsChecker,
     | "getAwaitedType"
     | "getNonNullableType"
-    | "getShorthandAssignmentValueSymbol"
     | "getSignatureFromDeclaration"
-    | "getTypeAtLocation"
-    | "getTypeOfSymbol"
     | "getTypeOfSymbolAtLocation"
     | "getTypePredicateOfSignature"
     | "typeToString"
@@ -60,6 +58,9 @@ export declare namespace Typed {
     root: string;
     getSymbolAtLocation(node: Node): TsSymbol | undefined;
     getAliasedSymbol(symbol: TsSymbol): TsSymbol;
+    getShorthandAssignmentValueSymbol(node: Node): TsSymbol | undefined;
+    getTypeAtLocation(node: Node): Type;
+    getTypeOfSymbol(symbol: TsSymbol): Type;
   };
 }
 
@@ -183,42 +184,45 @@ function namesIn(file: SourceFile) {
   return names;
 }
 
+/** Asks a question once for each thing: `known` are the answers so far. */
+function once<Of, Answer>(ask: (of: Of) => Answer, known = new Map<Of, { answer: Answer }>()) {
+  return (of: Of) => {
+    const found = known.get(of) ?? { answer: ask(of) };
+    known.set(of, found);
+    return found.answer;
+  };
+}
+
 /**
  * The project's checker, with the symbol of each name in `files` asked first, one batch per
- * file. An alias's target is asked once per symbol: the checker interns symbols, so one symbol
- * is one object. The answers are the checker's own: only the round trips are fewer.
+ * file. What it says of a node or a symbol is asked once: it interns symbols, so one symbol is
+ * one object. The answers are the checker's own: only the round trips are fewer.
  */
 export function checkerOf(
   root: string,
   { checker }: Project,
   files: readonly SourceFile[],
 ): Typed.Checker {
-  const symbols = new Map<Node, TsSymbol | undefined>();
+  const symbols = new Map<Node, { answer: TsSymbol | undefined }>();
   for (const file of files) {
     const names = namesIn(file);
     if (!names.length) continue;
     const found = checker.getSymbolAtLocation(names);
-    names.forEach((name, at) => symbols.set(name, found[at]));
+    names.forEach((name, at) => symbols.set(name, { answer: found[at] }));
   }
-
-  const targets = new Map<TsSymbol, TsSymbol>();
-  const aliasedOf = (symbol: TsSymbol) => {
-    const target = targets.get(symbol) ?? checker.getAliasedSymbol(symbol);
-    targets.set(symbol, target);
-    return target;
-  };
 
   return {
     root,
-    getSymbolAtLocation: (node) =>
-      symbols.has(node) ? symbols.get(node) : checker.getSymbolAtLocation(node),
-    getAliasedSymbol: aliasedOf,
+    getSymbolAtLocation: once((node: Node) => checker.getSymbolAtLocation(node), symbols),
+    getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol)),
     getAwaitedType: checker.getAwaitedType,
     getNonNullableType: checker.getNonNullableType,
-    getShorthandAssignmentValueSymbol: checker.getShorthandAssignmentValueSymbol,
+    getShorthandAssignmentValueSymbol: once((node: Node) =>
+      checker.getShorthandAssignmentValueSymbol(node),
+    ),
     getSignatureFromDeclaration: checker.getSignatureFromDeclaration,
-    getTypeAtLocation: checker.getTypeAtLocation,
-    getTypeOfSymbol: checker.getTypeOfSymbol,
+    getTypeAtLocation: once((node: Node) => checker.getTypeAtLocation(node)),
+    getTypeOfSymbol: once((symbol: TsSymbol) => checker.getTypeOfSymbol(symbol)),
     getTypeOfSymbolAtLocation: checker.getTypeOfSymbolAtLocation,
     getTypePredicateOfSignature: checker.getTypePredicateOfSignature,
     typeToString: checker.typeToString,

@@ -24,6 +24,7 @@ import {
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
+  isVariableDeclaration,
   isVariableDeclarationList,
 } from "typescript-api/ast/is";
 
@@ -162,8 +163,10 @@ export const wholeOf = (node: Node): Node =>
   isBindingElement(node) ? wholeOf(node.parent.parent) : node;
 
 /** Whether a declaration is a `let` or a `var`. */
-export const isLoose = ({ parent }: Node) =>
-  isVariableDeclarationList(parent) && !(parent.flags & NodeFlags.Const);
+export const isLoose = (node: Node) =>
+  isVariableDeclaration(node) &&
+  isVariableDeclarationList(node.parent) &&
+  !(node.parent.flags & NodeFlags.Const);
 
 /** Whether a `/…/` keeps its place between two calls. */
 export const isGlobal = (value: Node) =>

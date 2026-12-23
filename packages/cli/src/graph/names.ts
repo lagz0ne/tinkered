@@ -12,6 +12,7 @@ import type {
   Node,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
+  PropertyAccessExpression,
   VariableDeclaration,
 } from "typescript-api/ast";
 import {
@@ -206,9 +207,14 @@ export class Names {
   }
 
   value(expression: Expression): Words.Value {
+    const value = this.whole(expression);
+    return value.kind === "unseen" ? this.typed(bare(expression)) : value;
+  }
+
+  /** The value of code that another part of the code reads a part of, so it is no word. */
+  private whole(expression: Expression): Words.Value {
     const node = bare(expression);
-    const value = this.results.get(node) ?? this.shown(node);
-    return value.kind === "unseen" ? this.typed(node) : value;
+    return this.results.get(node) ?? this.shown(node);
   }
 
   /** The one word a name or a member has by its type: `Status.Open`, or `next` in a `case "b"`. */
@@ -220,15 +226,19 @@ export class Names {
 
   private shown(node: Expression): Words.Value {
     if (isIdentifier(node)) return this.named(node);
-    if (isPropertyAccessExpression(node)) {
-      return fieldOf(this.value(node.expression), node.name.text);
-    }
+    if (isPropertyAccessExpression(node)) return this.member(node);
     if (isElementAccessExpression(node)) return this.atKey(node);
     if (isCallExpression(node)) return this.called(node);
 
     if (isNewExpression(node)) return this.newSet(node);
     if (isConditionalExpression(node)) return this.either(node);
     return isBinaryExpression(node) ? this.joined(node) : this.written(node);
+  }
+
+  /** `row.status`, or `words.open` of a module that is imported whole. */
+  private member({ expression, name }: PropertyAccessExpression): Words.Value {
+    const made = isIdentifier(name) ? this.madeInModule(name) : undefined;
+    return made ? this.value(made) : fieldOf(this.whole(expression), name.text);
   }
 
   /** `left ?? right` and `left || right`, or `left && right`, that may be `false`. */
@@ -258,7 +268,7 @@ export class Names {
 
   /** `next[status]`: what is under a key the code spells out, or under any one. */
   private atKey({ expression, argumentExpression }: ElementAccessExpression): Words.Value {
-    const on = this.value(expression);
+    const on = this.whole(expression);
     if (isNumericLiteral(argumentExpression)) return fieldOf(on, argumentExpression.text);
     const key = this.value(argumentExpression);
     return key.kind === "word" ? fieldOf(on, key.word) : eachOf(on);
@@ -281,7 +291,7 @@ export class Names {
       return first ? parsedFrom(this.value(first)) : unseenValue;
     }
     if (name.text === "then") return this.thenOf(first);
-    return pickedBy(name.text, this.value(on));
+    return pickedBy(name.text, this.whole(on));
   }
 
   /** `rows.then((all) => all[0])`: the walk gave `all` what the promise gives. */

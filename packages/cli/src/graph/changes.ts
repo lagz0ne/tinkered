@@ -19,6 +19,7 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAwaitExpression,
   isBinaryExpression,
   isBlock,
   isBreakStatement,
@@ -365,12 +366,14 @@ class Walk {
     });
   }
 
-  /** `raise("Name")`: its type is `never`, so it gives no answer and nothing after it runs. */
+  /**
+   * `raise("Name")`: its type is `never`, so it gives no answer and nothing after it runs. What
+   * the code waits for is a promise.
+   */
   private raises(node: Expression) {
-    const call = bare(node);
-    return (
-      isCallExpression(call) && (this.checker.getTypeAtLocation(call).flags & TypeFlags.Never) !== 0
-    );
+    const call = isAwaitExpression(node) ? node : bare(node);
+    if (!isCallExpression(call)) return false;
+    return (this.checker.getTypeAtLocation(call).flags & TypeFlags.Never) !== 0;
   }
 
   private branch(node: IfStatement, facts: Checks.Fact[]): Checks.Fact[] | undefined {
@@ -624,14 +627,17 @@ class Walk {
    */
   private locksOf(node: CallExpression, { locks, answers }: Changes.Outcome) {
     const after = nextAt(this.locks, locks);
-    const isPromise = this.checker.getTypeAtLocation(node).getProperty("then") !== undefined;
-    if (!isSettled(node) && (!isPromise || isWaitedFor(node))) {
+    if (!isSettled(node) && (isWaitedFor(node) || !this.isPromise(node))) {
       this.called.set(node, answers);
       this.locks = after;
     } else if (isWaitedFor(node, ["then", "catch", "finally"])) {
       const { orders } = eitherAt(this.locks, after);
       this.locks = { orders, held: this.locks.held };
     } else this.begun.push(...after.orders);
+  }
+
+  private isPromise(node: Expression) {
+    return this.checker.getTypeAtLocation(node).getProperty("then") !== undefined;
   }
 
   private step(step: Tables.Step, facts: Checks.Fact[]) {

@@ -1,23 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { expect, test } from "vitest";
 
-import { afterAll, expect, test } from "vitest";
-
-import { main } from "@/index";
-
-/** This package's folder: an app links its `node_modules`, with Core, zod and Drizzle. */
-const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
-
-/**
- * One way to write a change of a status, and the lines it must give. The code runs in the
- * operation `<name>.go`, with a `row` of the table `<name>`, whose status is `a`, `b` or `c`.
- * `to("b")` is the update to `b`, and `find()` a read of the row. `part` is the code of a second
- * operation, `<name>.part`, that `go` can call, and `deep` of a third one that `part` can call.
- * `beside` is a plain function next to them. A line with no name is for `<name>.go`.
- */
-type Form = { go: string; part?: string; deep?: string; beside?: string; lines: string[] };
+import { expected, linesOf } from "./forms/lines";
+import type { Form } from "./forms/lines";
 
 const conditions: Record<string, Form> = {
   and: { go: `if (row.status === "a" && input.id > 0) await to("b");`, lines: ["a>b check"] },
@@ -57,7 +41,10 @@ const conditions: Record<string, Form> = {
   andRun: { go: `row.status === "a" && (await to("b"));`, lines: ["a>b check"] },
   orRun: { go: `row.status === "a" || (await to("b"));`, lines: ["c>b check"] },
   named: { go: `const open = row.status === "a"; if (open) await to("b");`, lines: ["a>b check"] },
-  namedLet: { go: `let open = row.status === "a"; if (open) await to("b");`, lines: ["any>b by"] },
+  namedLet: {
+    go: `let open = row.status === "a"; if (input.paid) open = true; if (open) await to("b");`,
+    lines: ["any>b by"],
+  },
   taken: { go: `const { status } = row; if (status === "a") await to("b");`, lines: ["a>b check"] },
   takenAs: {
     go: `const { status: now } = row; if (now === "a") await to("b");`,
@@ -215,7 +202,7 @@ const blocks: Record<string, Form> = {
   },
   loopOther: {
     go: `for (const word of ["a", "c"]) if (row.status !== word) await to("b");`,
-    lines: ["any>b by"],
+    lines: ["a>b check", "c>b check"],
   },
   sentRows: {
     go: `for (const each of input.rows ?? []) { if (each.status !== "a") continue; await to("b"); }`,
@@ -619,7 +606,7 @@ const locks: Record<string, Form> = {
   },
   lockOther: {
     go: `await tx.select().from(table.lockFirst).for("update"); if ((await find()).status !== "a") return; await to("b");`,
-    lines: ["a>b check"],
+    lines: ["a>b check", "lock lockfirst>lockother by"],
   },
   lockInPart: {
     part: `await tx.select().from(lockInPart).for("update"); return find();`,
@@ -716,11 +703,11 @@ const locks: Record<string, Form> = {
   },
   lockOfOther: {
     go: `await tx.select().from(table.users).leftJoin(lockOfOther, eq(lockOfOther.id, 1)).for("update", { of: table.users }); if ((await find()).status !== "a") return; await to("b");`,
-    lines: ["a>b check"],
+    lines: ["a>b check", "lock users>lockofother by"],
   },
   lockOfBoth: {
     go: `await tx.select().from(table.users).leftJoin(lockOfBoth, eq(lockOfBoth.id, 1)).for("update", { of: [table.users, lockOfBoth] }); if ((await find()).status !== "a") return; await to("b");`,
-    lines: ["a>b locked"],
+    lines: ["a>b locked", "lock users>lockofboth by"],
   },
   readBeforeLock: {
     go: `await tx.select().from(readBeforeLock).for("update"); if (row.status !== "a") return; await to("b");`,
@@ -790,148 +777,6 @@ const again: Record<string, Form> = {
   },
 };
 
-/**
- * The operations of a form, with `to(…)` and `find()` written out for its table. `go` also
- * inserts `a` and `c`, so the column has three words.
- */
-const opsOf = ([name, { beside, deep, part, go }]: [string, Form]) =>
-  [
-    `{`,
-    `  const { ${name} } = table;`,
-    `  ${beside ?? ""}`,
-    `  const read = operation({`,
-    `    label: "${name}.read",`,
-    `    input,`,
-    `    depends: { tx },`,
-    `    run: async ({ tx }) => {`,
-    `      const [row] = await tx.select().from(${name});`,
-    `      return found.parse(row);`,
-    `    },`,
-    `  });`,
-    `  const deep = operation({`,
-    `    label: "${name}.deep",`,
-    `    input,`,
-    `    run: async (_deps, { input }) => { ${deep ?? ""} },`,
-    `  });`,
-    `  const part = operation({`,
-    `    label: "${name}.part",`,
-    `    input,`,
-    `    depends: { tx, db, read: read.controller, deep: deep.controller },`,
-    `    run: async ({ tx, db, read, deep }, { raise, input }) => { ${part ?? ""} },`,
-    `  });`,
-    `  forms.push(operation({`,
-    `    label: "${name}.go",`,
-    `    input,`,
-    `    depends: { tx, db, read: read.controller, part: part.controller },`,
-    `    run: async ({ tx, db, read, part }, { input }) => {`,
-    `      await tx.insert(${name}).values([{ id: 1, status: "a" }, { id: 2, status: "c" }]);`,
-    `      const row = await read.run({ input });`,
-    `      ${go}`,
-    `    },`,
-    `  }));`,
-    `}`,
-  ]
-    .join("\n")
-    .replaceAll(/to\((".")\)/g, `tx.update(${name}).set({ status: $1 }).where(eq(${name}.id, 1))`)
-    .replaceAll("find()", `read.run({ input })`);
-
-const settings = {
-  "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
-  "tsconfig.json": JSON.stringify({
-    extends: at("base/tsconfig.json"),
-    compilerOptions: {
-      target: "esnext",
-      module: "esnext",
-      moduleResolution: "bundler",
-      skipLibCheck: true,
-    },
-    include: ["src"],
-  }),
-  "vite.config.ts": `import { defineConfig } from "vite-plus";\n\nexport default defineConfig({});\n`,
-  "src/store.ts": [
-    `import { resource } from "@tinkered/core";`,
-    `import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";`,
-    ``,
-    `type Db = PgAsyncDatabase<PgQueryResultHKT>;`,
-    `export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];`,
-    `declare const opened: { db: Db; tx: Tx };`,
-    `export const db = resource({ label: "db", factory: () => opened.db });`,
-    `export const tx = resource({ label: "tx", factory: () => opened.tx });`,
-  ].join("\n"),
-};
-
-/** What the operations of all forms use. */
-const head = [
-  `import { operation } from "@tinkered/core";`,
-  `import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";`,
-  `import { z } from "zod";`,
-  ``,
-  `import * as table from "./schema";`,
-  `import { db, tx } from "./store";`,
-  `import type { Tx } from "./store";`,
-  ``,
-  `const word = z.enum(["a", "b", "c"]);`,
-  `const found = z.object({ id: z.number(), status: z.string() });`,
-  `const input = found.extend({`,
-  `  text: z.string(),`,
-  `  words: z.array(z.string()),`,
-  `  next: z.enum(["b", "c"]).nullable(),`,
-  `  patch: z.object({ status: word }),`,
-  `  paid: z.boolean(),`,
-  `  mode: z.string(),`,
-  `  ids: z.array(z.number()),`,
-  `  rows: z.array(found),`,
-  `}).partial({ text: true, words: true, next: true, patch: true, paid: true, mode: true, ids: true, rows: true });`,
-  `export const forms: unknown[] = [];`,
-  ``,
-];
-
-/** A table for each form, and one that forms join with. */
-const schema = [
-  `import { integer, pgTable, text } from "drizzle-orm/pg-core";`,
-  ``,
-  `export const users = pgTable("users", { id: integer("id"), name: text("name") });`,
-];
-
-const folders: string[] = [];
-
-afterAll(() => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-});
-
-/**
- * The graph of an app with these forms. Each test reads its own app, so a tool that plants a bug
- * knows which tests run the code.
- */
-function graphOf(forms: Record<string, Form>) {
-  const folder = mkdtempSync(join(tmpdir(), "tinker-state-forms-"));
-  folders.push(folder);
-  symlinkSync(at("node_modules"), join(folder, "node_modules"));
-  mkdirSync(join(folder, "src"));
-
-  const tables = Object.keys(forms).map(
-    (name) =>
-      `export const ${name} = pgTable("${name}", { id: integer("id").notNull(), status: text("status").default("d").notNull() });`,
-  );
-  const files = {
-    ...settings,
-    "src/schema.ts": [...schema, ...tables].join("\n"),
-    "src/ops.ts": [...head, ...Object.entries(forms).map(opsOf)].join("\n"),
-  };
-  for (const [path, text] of Object.entries(files)) writeFileSync(join(folder, path), text);
-  return main(["graph", folder], "/").out.split("\n");
-}
-
-/** The lines of each form, without those of its inserts, and short as a form writes them. */
-function linesOf(forms: Record<string, Form>) {
-  const printed = graphOf(forms);
-  return Object.keys(forms).map((name) => {
-    const start = `state ${name.toLowerCase()}.status#`;
-    const lines = printed.filter((line) => line.startsWith(start) && !/#new>[ac] /.test(line));
-    return [name, ...lines.map((line) => line.replace(start, "").replace(`{${name}.go}`, ""))];
-  });
-}
-
 test.each([
   ["a check holds where its condition lets the code run", conditions],
   ["a check against a list holds for each word the code names in it", lists],
@@ -945,5 +790,5 @@ test.each([
 ])("%s", { timeout: 60_000 }, (_, forms) => {
   const lines = linesOf(forms);
 
-  expect(lines).toEqual(Object.entries(forms).map(([name, form]) => [name, ...form.lines]));
+  expect(lines).toEqual(expected(forms));
 });
