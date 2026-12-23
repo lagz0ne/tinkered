@@ -9,16 +9,31 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.51.0
 
-- A server sends a served write before it tells
-  its own watchers. Two bugs are gone:
-  - a server watcher that threw stopped the
-    send, so no client heard of the write;
-  - a server watcher that wrote a plain cell
-    again, as one that trims a title, left each
-    client on the first value.
-    The throw still goes to the writer.
+`setMany` writes many members of a keyed cell
+in one copy. `close()`, releases, late watchers
+and served writes keep their rules in more
+cases.
+
+Upgrade:
+
+- No step is needed for Core, React and Bun.
+- Where a loop of `set` fills a keyed cell,
+  use `setMany`. Then run
+  `bunx tinker check --write`: the graph line
+  changes.
+- An app on `"types": "tsrs"` moves to `tsrs`
+  7.1.0.
+- An app whose `tsconfig.json` lists
+  `contentMappers` adds
+  `"runExternalCode": true` to `tinker.json`.
+- Check a cleanup that counted on two
+  resources that end at the same time: they
+  end one at a time now, latest first.
+
+Changes:
+
 - A keyed cell has `setMany(members)`: many
   members in one write, with one copy of the
   cell (ADR 0211). Use it where a loop of
@@ -37,19 +52,16 @@ They move to one version together.
   `writes{<cell>.setMany}`: run
   `bunx tinker check --write` after the change.
 
-- The packages are built by tsdown on
-  Rolldown 1.2.11, not by Vite+ (ADR 0217).
-  The JavaScript you install is the same,
-  byte for byte. The `.d.mts` files now come
-  from TypeScript 7.1.2. Nothing to change.
-- Contributors: the repo no longer runs on
-  `vp` (ADR 0217); the site and the examples
-  keep Vite+. After a pull:
-  1. `pnpm install` (it also moves the git
-     hooks to `.githooks/`);
-  2. `pnpm -r run build`;
-  3. `pnpm run check`, then
-     `pnpm -r run test`.
+- A server sends a served write before it tells
+  its own watchers. Two bugs are gone:
+  - a server watcher that threw stopped the
+    send, so no client heard of the write;
+  - a server watcher that wrote a plain cell
+    again, as one that trims a title, left each
+    client on the first value.
+
+  The throw still goes to the writer.
+
 - `close()` resolves after a resource cycle
   when you resolve two of its members.
   A reads B and B reads A: each resolve throws
@@ -118,6 +130,19 @@ They move to one version together.
   made before `ready` when Node shows that
   test only as an `at async` frame (Vitest 5.1
   does so).
+- The packages are built by tsdown on
+  Rolldown 1.2.11, not by Vite+ (ADR 0217).
+  The JavaScript you install is the same,
+  byte for byte. The `.d.mts` files now come
+  from TypeScript 7.1.2. Nothing to change.
+- Contributors: the repo no longer runs on
+  `vp` (ADR 0217); the site and the examples
+  keep Vite+. After a pull:
+  1. `pnpm install` (it also moves the git
+     hooks to `.githooks/`);
+  2. `pnpm -r run build`;
+  3. `pnpm run check`, then
+     `pnpm -r run test`.
 
 ## 0.50.0
 
