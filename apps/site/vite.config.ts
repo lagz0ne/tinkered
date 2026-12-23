@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { gates } from "@tinkered/cli/config";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
@@ -25,13 +26,28 @@ const alias = {
   "@repo": at("../.."),
 };
 
+/**
+ * Each file in `src/routes` is a route. The plugin writes `src/routeTree.gen.ts` from them, and puts
+ * each route's component in a file of its own that loads with the route.
+ */
+const routes = tanstackRouter({
+  target: "react",
+  autoCodeSplitting: true,
+  routesDirectory: at("src/routes"),
+  generatedRouteTree: at("src/routeTree.gen.ts"),
+  // Its default header has a comment that turns off every lint rule; `lint` below names the file.
+  routeTreeFileHeader: ["// Written by TanStack's router plugin from src/routes. Do not edit."],
+  quoteStyle: "double",
+  semicolons: true,
+});
+
 /** The Bun server in dev (`bun --hot cmds/api.ts`): Vite answers the page, Bun the rest. */
 const api = `http://127.0.0.1:${process.env.API_PORT ?? 3001}`;
 
 export default defineConfig({
   // The browser half: the page and its modules, with React Fast Refresh. Bun runs the server.
   root: at("cmds"),
-  plugins: [react(), clientMeta(at(".")), textImport()],
+  plugins: [routes, react(), clientMeta(at(".")), textImport()],
   define,
   resolve: { alias },
   // public/ holds the play preview's modules and esbuild.wasm (scripts/vendor.ts writes them).
@@ -104,6 +120,7 @@ export default defineConfig({
   },
   // Markdown fences keep the line breaks we wrote.
   fmt: {
+    ignorePatterns: ["src/routeTree.gen.ts"],
     embeddedLanguageFormatting: "off",
     sortImports: {
       customGroups: [{ groupName: "base", elementNamePattern: ["~/**"] }],
@@ -119,6 +136,7 @@ export default defineConfig({
     },
   },
   lint: {
+    ignorePatterns: ["src/routeTree.gen.ts"],
     plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
     jsPlugins: [
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },

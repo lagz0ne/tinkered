@@ -3,7 +3,8 @@ import { z } from "zod/mini";
 
 import { definition } from "./language";
 import { library } from "./sources";
-import { dirty, files, nav, project, projectName, renaming, starters, theme, view } from "./state";
+import { starters } from "./starters";
+import { dirty, files, nav, project, projectName, renaming, theme, view } from "./state";
 import type { Place } from "./state";
 
 // Every visitor action is an operation: the input is parsed at the door, the cells it writes are
@@ -136,13 +137,18 @@ export const closeFile = operation({
   },
 });
 
-/** Renames a tab; its history follows it. A name already taken is refused: returns false. */
+/**
+ * Renames a tab; its history follows it. A name already taken, or a file that is no tab, is refused:
+ * returns false.
+ */
 export const renameFile = operation({
   label: "play.rename",
   input: z.object({ from: name, to: name }),
   depends: { files: files.controller, dirty: dirty.controller, nav: nav.controller },
   run: ({ files, dirty, nav }, { input: { from, to } }) => {
-    if ([...files.get(), ...library].some((f) => f.name === to)) return false;
+    const names = files.get().map((f) => f.name);
+    if (!names.includes(from) || names.includes(to)) return false;
+    if (library.some((f) => f.name === to)) return false;
 
     dirty.set(true);
     files.update((list) => list.map((f) => (f.name === from ? { ...f, name: to } : f)));

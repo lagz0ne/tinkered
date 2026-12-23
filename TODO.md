@@ -137,6 +137,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **site/server-draw** — ADR 0222. File routes, the server draws the first screen, and models of the shared sea and Play. The deploy script compares the live `/index.html`, and looks for drawn text on `/`.
+  Owner: Claude lead (thread "Update template to Bun 1.5").
+  Next: after the deploy, open the live pages and check that each is drawn.
+  Verify: `pnpm run check`, the site tests, `check:plain` and `check:orders` green; `tests/built.test.ts` shows React take over each drawn page with no error.
+
 - **react/no-document** — ADR 0221 (Duke, 2026-12-23, option 1). A view in a renderer with no `document` drew once and kept its first value. The hooks now have one path.
   Owner: Claude lead (thread "One stack").
   Next: a green `mutation` run on main, then Done.

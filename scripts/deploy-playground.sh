@@ -41,13 +41,15 @@ api -X POST "$DOKPLOY_URL/api/compose.update" \
 api -X POST "$DOKPLOY_URL/api/compose.deploy" \
   -d "$(jq -n --arg id "$COMPOSE_ID" '{composeId: $id}')" >/dev/null
 
-# Live means: a healthy container on the new image, and the public page is the
-# index.html this run built.
+# Live means: a healthy container on the new image, the public /index.html is the one this
+# run built, and the home page has its text: the server draws it, so it never equals
+# index.html (ADR 0222).
 want="$(sha256sum apps/site/dist/client/index.html | cut -d' ' -f1)"
 for _ in $(seq 1 60); do
   healthy="$(docker ps --filter "ancestor=$name:$sha" --filter health=healthy --format '{{.ID}}' | head -1)"
-  got="$(curl -fsS "$LIVE_URL" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
-  if [ -n "$healthy" ] && [ "$got" = "$want" ]; then
+  got="$(curl -fsS "${LIVE_URL%/}/index.html" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+  home="$(curl -fsS "$LIVE_URL" 2>/dev/null || true)"
+  if [ -n "$healthy" ] && [ "$got" = "$want" ] && [[ "$home" == *"<main"* ]]; then
     echo "live: $name:$sha"
     # Keep the newest few images, so a roll back stays one compose edit away.
     docker images "$name" --format '{{.Tag}} {{.CreatedAt}}' | sort -k2 -r |

@@ -64,10 +64,11 @@ jobs:
       - name: Skills
         run: pnpm run skills
 
-      # The site keeps the template's own gates: its lint, types and plain-function check.
+      # The site keeps the template's own gates: its lint, types, plain-function check
+      # and its models in every order.
       - name: Site checks
         working-directory: apps/site
-        run: bun run typecheck && bun run check:plain && bun run check:style
+        run: bun run typecheck && bun run check:plain && bun run check:style && bun run check:orders
 
       - name: Release check
         run: node --test scripts/release-check.test.mjs

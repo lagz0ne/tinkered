@@ -12,7 +12,8 @@ import { guideOps, guidePaths, guideRoutes } from "@/guide/ops.server";
 import { sea } from "@/sea/contract";
 import { seaOps } from "@/sea/ops.server";
 
-import { pages } from "./pages";
+import { pageRows } from "./page.server";
+import { pages, paths } from "./pages";
 
 /** The env's defaults: the dev port when `PORT` is unset. */
 const defaults = { PORT: "4318" };
@@ -53,6 +54,7 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
       "GET /api/health": health,
       "POST /api/telemetry": sink.route,
       ...guideRoutes,
+      ...pageRows,
     },
   });
   const app = createScope({
@@ -61,7 +63,7 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
       serve({
         port: Number({ ...defaults, ...env }.PORT),
         pages,
-        paths: guidePaths,
+        paths: [...guidePaths, ...paths],
         websocket: socket,
         handlers: [rpc, table],
         development: env.NODE_ENV !== "production",

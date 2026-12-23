@@ -19,6 +19,10 @@
       },
       "tinker/components/telemetry/thread.server.ts": {
         "plain": "A check inside the native observer callbacks: a span here would feed the telemetry it sends."
+      },
+      "cmds/page.tsx": {
+        "pageCapsules": "Lists what a page's root installs, for the tab and for a server render: it runs before that root exists.",
+        "pageRouter": "Makes the router around that root: TanStack Router's own factory, called by both sides."
       }
     }
   },
