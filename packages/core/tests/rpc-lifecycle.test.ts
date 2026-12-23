@@ -832,6 +832,15 @@ test("F2: each side checks an output once, and again only after a hook that may 
   expect(await checksOf({ implement: { list }, onError: [recovers] })).toEqual([[1, 2], 2]);
   expect(await checksOf({ implement: { list }, onSuccess: [sees] })).toEqual([[1, 2], 3]);
   expect(await checksOf({ implement: { list: breaks }, onError: [recovers] })).toEqual([[3], 2]);
+  const stops = operation({
+    label: "list.stops",
+    input: hook.success,
+    run: (): undefined => {
+      throw new Error("no");
+    },
+  });
+  const both = { onSuccess: [stops], onError: [recovers] };
+  expect(await checksOf({ implement: { list }, ...both })).toEqual([[3], 3]);
 });
 
 test("F2: a client onSuccess never sees a bad wire value: the error goes to onError", async () => {
