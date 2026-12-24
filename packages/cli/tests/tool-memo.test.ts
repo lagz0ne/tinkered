@@ -135,3 +135,14 @@ test("Stryker's mutants in the copy of such a file do not run the tool, a change
   run();
   expect(count()).toBe(2);
 });
+
+test("git lists the files of a repo each time, as its index is no text of the app", () => {
+  const spawnSync = toolMemo(folder());
+  const app = folder({ "a.txt": "1" });
+  const git = (...args: string[]) => spawnSync("git", args, { cwd: app, encoding: "utf8" }).stdout;
+
+  git("init");
+  expect(git("ls-files", "--cached")).toBe("");
+  git("add", "a.txt");
+  expect(git("ls-files", "--cached")).toBe("a.txt\n");
+});
