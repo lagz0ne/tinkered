@@ -14,6 +14,7 @@ They move to one version together.
 `tinker.graph` shows how a status changes, which
 tables a call locks, and what each served address
 runs. `tinker check` is faster.
+`@tinkered/react` runs on Preact.
 
 Upgrade:
 
@@ -87,12 +88,13 @@ Changes:
   schema by a pattern (`const { pr } = schema`).
   It was `?`.
 - `@tinkered/react` runs on Preact 11 (ADR 0225).
-  Alias `react` and `react-dom` to
-  `preact/compat` in the bundler; the app code
-  does not change. In our three apps the start
-  code is 56 to 57 KB smaller (gzip). What Preact
-  does in another way is in the
-  [React README](packages/react/README.md#preact).
+  To move a page, add `preact` and alias `react`
+  and `react-dom` to `preact/compat` in the
+  bundler. Read the differences in the
+  [React README](packages/react/README.md#preact)
+  first. In our three apps the start code goes
+  from 164 to 107 KB, and from 176 to 119 KB
+  twice (gzip).
 - A `SessionProvider`, or a `ScopeProvider` with
   `create`, keeps its session open on Preact while
   a view in it waits for data. Before, it closed

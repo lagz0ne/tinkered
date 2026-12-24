@@ -36,7 +36,7 @@ GitHub release; the
 The hooks also run on Preact 11 in a page
 ([ADR 0225](../../docs/decisions/0225-tinkered-react-runs-on-preact.md)).
 In our apps that makes the start code about 56 KB
-smaller (gzip). The app code does not change.
+smaller (gzip). Most app code does not change.
 Add `preact` and set the alias in `vite.config.ts`:
 
 ```ts

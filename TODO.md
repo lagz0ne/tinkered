@@ -144,7 +144,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
   Owner: Claude (thread "Make Tinker's reactivity engine much faster").
-  Next: land after 0.53.0, release, then Hedl, acountee and the web page of omarchy-mail move to Preact.
+  Next: it goes out with 0.53.0. acountee and the web page of omarchy-mail are on Preact; Hedl moves when 0.53.0 is on npm.
   Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
 
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
