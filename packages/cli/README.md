@@ -151,6 +151,9 @@ Two limits:
 - An answer that ran a package is kept only when
   `graph.pure` names the package.
 
+The binary runs in any folder. It does not read a
+`bunfig.toml` there.
+
 The build stops when the page holds server code,
 or when the page or the server holds test code.
 

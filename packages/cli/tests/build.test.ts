@@ -164,7 +164,10 @@ function appOf(more: Record<string, string> = {}) {
 
 /** Starts the binary: where it listens, and the lines it prints. */
 async function start(app: string) {
-  const child = spawn(join(app, "dist/server"), { stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(join(app, "dist/server"), {
+    cwd: app,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   children.push(child);
   const lines: string[] = [];
   const reader = createInterface({ input: child.stdout });
@@ -203,6 +206,8 @@ test("the binary holds the page, and answers from a kept answer", { timeout: 60_
     err: "",
   });
 
+  // The folder's own `bunfig.toml` is for `bun`, not for the binary that starts there.
+  writeFileSync(join(app, "bunfig.toml"), `preload = ["./not-there.ts"]\n`);
   const { url, lines, call } = await start(app);
   const page = await fetch(new URL("/deep/link", url));
   expect(await page.text()).toContain("<title>Mail</title>");

@@ -25,7 +25,8 @@ async function bundle(plan: Build.Plan): Promise<string[]> {
   const { root, server } = plan;
   const made = await Bun.build({
     entrypoints: server.map((path) => join(root, path)),
-    compile: { outfile: join(root, "dist/server") },
+    // The binary runs in any folder: a `bunfig.toml` there is for `bun`, not for it.
+    compile: { outfile: join(root, "dist/server"), autoloadBunfig: false },
     format: "esm",
     bytecode: true,
     minify: true,

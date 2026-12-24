@@ -9,6 +9,15 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.54.1
+
+### Fixed
+
+- **`tinker build`: the binary starts in a folder
+  that has a `bunfig.toml`.** It read that file as
+  its own config, so a `preload` there stopped the
+  server at start. Now it does not read it.
+
 ## 0.54.0
 
 `tinker build` makes the page and the server in
