@@ -28,6 +28,7 @@
     "./config": "./dist/config.mjs",
     "./test": "./dist/test.mjs",
     "./vite": "./dist/vite.mjs",
+    "./walk": "./dist/walk.mjs",
     "./lint": "./lint/index.mjs",
     "./tsconfig.json": "./base/tsconfig.json",
     "./package.json": "./package.json"
@@ -48,14 +49,18 @@
     "typescript-api": "npm:typescript@7.1.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:",
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
     "@tinkered/core": "workspace:*",
     "@tinkered/react": "workspace:*",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.1.1",
+    "@types/pg": "catalog:",
     "@types/react": "^19",
     "drizzle-orm": "catalog:",
+    "fast-check": "catalog:",
+    "pg": "catalog:",
     "react": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",
@@ -66,10 +71,14 @@
   },
   "peerDependencies": {
     "@tinkered/core": "workspace:^",
+    "fast-check": "^5.0.0",
     "vite-plus": "^1.0.0"
   },
   "peerDependenciesMeta": {
     "@tinkered/core": {
+      "optional": true
+    },
+    "fast-check": {
       "optional": true
     },
     "vite-plus": {

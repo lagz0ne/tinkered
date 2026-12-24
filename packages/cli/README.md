@@ -1685,6 +1685,99 @@ of its write.
 - A live mutant may still be checked by a file
   that is not traced.
 
+## The walk
+
+`@tinkered/cli/walk` makes real calls on the real
+app, state by state, and holds each call to rules
+that any app must keep (ADR 0229). It finds what
+no one wrote a test for.
+
+It is one test file in the app, with your own
+test tool:
+
+```ts
+import { sqliteWorld, walk } from "@tinkered/cli/walk";
+import * as fc from "fast-check";
+
+const found = await walk({
+  world: sqliteWorld({ rows, exec }),
+  people: { ann: scope },
+  operations: [notes],
+  values: { id: fc.integer({ min: 1, max: 3 }) },
+  parts: ({ notes }) =>
+    notes.map((note) => `done ${note.done}`),
+});
+
+expect(found.broken).toEqual([]);
+```
+
+Install `fast-check` in the app first:
+
+```bash
+bun add -d fast-check
+```
+
+How it runs:
+
+1. It starts from the rows in the database.
+2. In each state it calls every operation. The
+   inputs come from the operation's own schema.
+3. A call that gives a new state gives the next
+   place to search. `parts` says what is new.
+4. It makes some calls again with other people's
+   rows beside them. Nothing may change.
+5. It makes the way to each broken rule shorter,
+   and runs it again.
+6. It puts the first rows back.
+
+The rules that need no line from you:
+
+- no call ends in a raw error;
+- a call that says no writes nothing;
+- a call changes no row that its input and its
+  answer do not lead to;
+- a call that names a row does not change another
+  one;
+- other people's rows change no answer and no
+  write.
+
+Your own rules go in `always` (what must hold of
+the rows) and `judge` (a model of the app).
+
+What it gives:
+
+- `broken`: each broken rule, with the shortest
+  way to it.
+- `never`: operations that changed nothing.
+- `empty`: tables with no row in any state.
+- `states`, `calls`: how much it did.
+- `atOnce`: the next part.
+
+### Two calls at once
+
+`found.atOnce()` runs each two calls at the same
+time. The first call stops after each of its
+statements, and the second one runs there. The end
+must be the end of one of the two orders.
+
+```ts
+const world = await pgWorld(query, { url });
+// Connect the app to world.gate.url, then:
+const found = await walk({ world, … });
+expect(await found.atOnce()).toEqual([]);
+```
+
+- It works on Postgres only.
+- The app needs no change. Its connections go
+  through a gate that reads the Postgres wire. The
+  gate has no TLS.
+- `lane: [0, 4]` takes the first of four parts, so
+  four jobs do it side by side.
+- `logs` names tables that only keep a history.
+- It is a large sample, not a proof.
+
+The skill `walk` says how to read each finding.
+
 ## Upgrade
 
 `tinker upgrade` moves the app to npm's latest

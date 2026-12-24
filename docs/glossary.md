@@ -559,3 +559,7 @@ New sections are lists, one term per item (vertical layout,
 - **pinned** — A fact is pinned when a test that reached it fails under its graph mutant. A **live** mutant: every test that reached the fact still passes (ADR 0173).
 - **`tinker pins`** — The command that runs graph mutants on the ops a change touches, only in the test files that reached each fact, and prints each live one; it never fails for one (ADR 0173).
 - **codemod** — Code that rewrites an app's code for one version's API change: `0.37.0 event-target` moves `event.op` to `event.target`. `tinker upgrade --from <version>` runs each codemod past that version (ADR 0192, as `ng update`'s migrations).
+- **walk** — Real calls on the real app, state by state, made from the operations' own schemas and held to rules (ADR 0229, as a stateful property test).
+- **part** — In a walk: a short text that tells one state of the app from another, such as `list closed` (ADR 0229).
+- **gate** — In a walk: a door on the Postgres wire that lets one statement go at a time, so the order of two calls is chosen (ADR 0229).
+- **cut** — In a walk: the statement after which the first call stops and the second one runs (ADR 0229, as a CHESS preemption).

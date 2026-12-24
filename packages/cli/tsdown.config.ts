@@ -9,6 +9,7 @@ export default defineConfig({
     bundle: "src/bundle.ts",
     "dev-page": "src/dev-page.ts",
     vite: "src/vite.ts",
+    walk: "src/walk/index.ts",
   },
   dts: { generator: "tsgo" },
   exports: false,
