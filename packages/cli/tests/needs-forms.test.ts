@@ -249,7 +249,7 @@ const short: Record<string, Work> = {
 
 /** A tag of one form, and code that may give it a value of its own. */
 const tagged = (name: string, beside = "", depends = "who") => ({
-  go: `return more;`,
+  go: `return ownDeps;`,
   depends,
   beside: `
     import { capsule, createScope } from "@tinkered/core";

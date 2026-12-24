@@ -164,8 +164,6 @@ export class HeldState {
   private changed = new Map<Node, boolean>();
   /** The classes and object literals with a part that is state. */
   private parts = new Map<Node, boolean>();
-  /** What the question now asked has found, to forget each "no" of it. */
-  private open: (() => void)[] = [];
 
   constructor(checker: Typed.Checker, code: Code, kept: Kept) {
     this.checker = checker;
@@ -210,26 +208,17 @@ export class HeldState {
   }
 
   /**
-   * A node asked for again while it is followed adds nothing to its own answer. So a "no" found on
-   * the way may rest on an answer that is not there yet: it is kept only when the first question
-   * ends in "no" too.
+   * A node asked for again while it is followed adds nothing to its own answer. A "no" found on the
+   * way may rest on that, and no harm is done: one "yes" anywhere makes the whole question a "yes".
    */
   private once(known: Map<Node, boolean>, node: Node, read: () => boolean) {
     const answer = known.get(node);
     if (answer !== undefined) return answer;
 
-    const isFirst = this.open.length === 0;
-    this.open.push(() => known.get(node) || known.delete(node));
     known.set(node, false);
     const found = read();
     known.set(node, found);
-    if (isFirst) this.settle(found);
     return found;
-  }
-
-  private settle(found: boolean) {
-    if (found) for (const forget of this.open) forget();
-    this.open = [];
   }
 
   private holds(declared: Node) {

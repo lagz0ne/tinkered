@@ -239,12 +239,64 @@ const statements: Record<string, Work> = {
   },
 };
 
-test.each([["the tables of a statement, however the code gives it to the database", statements]])(
-  "%s",
-  { timeout: 60_000 },
-  (_, works) => {
-    const said = saidOf(works);
+const pg = `declare const pg: import("bun").SQL;`;
 
-    expect(said).toEqual(wanted(works));
+const others: Record<string, Work> = {
+  bunTag: { go: `return pg\`select * from hit\`;`, beside: pg, tables: `read:hit` },
+  bunUnsafe: { go: `return pg.unsafe("delete from hit");`, beside: pg, tables: `drop:hit` },
+  bunFile: { go: `return pg.file("a.sql");`, beside: pg, tables: `put:?,read:?` },
+  bunClose: { go: `return pg.close();`, beside: pg, tables: `` },
+  joined: {
+    go: `return orm.select().from(task).leftJoin(person, {});`,
+    tables: `read:person,read:task`,
   },
-);
+  joinedLateral: {
+    go: `return orm.select().from(task).innerJoinLateral(person, {});`,
+    tables: `read:person,read:task`,
+  },
+  counted: { go: `return orm.$count(task);`, tables: `read:task` },
+  first: { go: `return orm.query.task.findFirst();`, tables: `read:?` },
+  named: {
+    go: `const some = orm.select().from(task).as("some"); return orm.select().from(some);`,
+    tables: `read:task`,
+  },
+  namedView: {
+    go: `return orm.select().from(view);`,
+    beside: `import { pgView } from "drizzle-orm"; const view = pgView("some").as((from) => from.select().from(task));`,
+    tables: `read:task`,
+  },
+  madeName: {
+    go: `return orm.select().from(made);`,
+    beside: `import { sqliteTable } from "drizzle-orm"; declare const name: string; const made = sqliteTable(name, {});`,
+    tables: `read:?`,
+  },
+  madeWithTime: {
+    go: `return orm.select().from(made);`,
+    beside: `import { sqliteTable } from "drizzle-orm"; const made = sqliteTable("made", { at: sql\`now()\` });`,
+    tables: `read:made`,
+    needs: `drizzle-orm`,
+  },
+  textOfAnother: { go: `return input.text.includes("now()");`, tables: ``, needs: `` },
+  orderOfTwo: {
+    go: `const order = input.n ? "order by at" : "limit 1"; return db.query(\`select * from hit \${order}\`).all();`,
+    tables: `read:?,read:hit`,
+  },
+  columnOfTwo: {
+    go: `return db.query(\`select * from hit order by \${input.key}\`).all();`,
+    tables: `read:hit`,
+  },
+  openPragma: { go: `return db.exec(\`pragma \${input.text}\`);`, tables: `put:?,read:?` },
+  openTable: {
+    go: `return db.exec(\`create table copy as select \${input.text}\`);`,
+    tables: `put:?,read:?`,
+  },
+};
+
+test.each([
+  ["the tables of a statement, however the code gives it to the database", statements],
+  ["the tables of a query, by each way that Bun and drizzle have to name one", others],
+])("%s", { timeout: 60_000 }, (_, works) => {
+  const said = saidOf(works);
+
+  expect(said).toEqual(wanted(works));
+});
