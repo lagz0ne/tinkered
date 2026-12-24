@@ -54,6 +54,14 @@ jobs:
       - name: Check (format, lint, types on Bun)
         run: pnpm run check
 
+      # Two calls at once (ADR 0229) need the real locks of a Postgres. The runner
+      # image has one, stopped.
+      - name: Postgres for the walk's tests
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
+          echo "PG_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+
       - name: Test
         run: pnpm -r run test
 

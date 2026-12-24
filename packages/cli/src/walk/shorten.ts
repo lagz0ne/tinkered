@@ -57,8 +57,12 @@ export async function shorten(
   let best = await run(broken.path);
   if (!best) return broken;
 
+  /** A call left out may let one after it go, so it looks again until no single call can go. */
   for (let at = best.path.length - 2; at >= 0; at--) {
-    best = (await without(best, at)) ?? best;
+    const shorter = await without(best, at);
+    if (!shorter) continue;
+    best = shorter;
+    at = best.path.length - 1;
   }
   return { rule: broken.rule, what: best.what, path: best.path };
 }

@@ -166,6 +166,181 @@ test("a refusal that wrote is told", async () => {
   expect(rules).toEqual(["says no but writes: reopen"]);
 });
 
+test("a list where each line says no is a refusal too", async () => {
+  const reopen = operation({
+    label: "reopen",
+    input: one,
+    run: async (_deps, { input: { id } }) => {
+      await query(`UPDATE lists SET name = 'x' WHERE id = ${id}`);
+      return { results: [{ id, success: false }] };
+    },
+  });
+  expect((await walkApp({ reopen })).rules).toEqual(["says no but writes: reopen"]);
+
+  const some = operation({
+    label: "reopen",
+    input: one,
+    run: async (_deps, { input: { id } }) => {
+      await query(`UPDATE lists SET name = 'x' WHERE id = ${id}`);
+      return {
+        results: [
+          { id, success: false },
+          { id, success: true },
+        ],
+        left: [],
+      };
+    },
+  });
+  expect((await walkApp({ reopen: some })).rules).toEqual([]);
+});
+
+/** Notes that hang together by a thread, so each one leads to the others. */
+const threads = `
+CREATE TABLE threads (id int PRIMARY KEY);
+CREATE TABLE notes (thread_id int NOT NULL REFERENCES threads (id), note_no int NOT NULL,
+  seen boolean NOT NULL DEFAULT false, PRIMARY KEY (thread_id, note_no));
+INSERT INTO threads VALUES (1);
+INSERT INTO notes VALUES (1, 1), (1, 2);`;
+
+/** Walks one operation on some tables of its own. */
+const walkOne = async (tables: string, op: object, options: Partial<Walk.Options> = {}) => {
+  await query(`DROP TABLE items, lists; ${tables}`);
+  return walkApp({}, { operations: [{ op }], parts: () => [], ...options });
+};
+
+test("a call that names one row by its key and changes another is told", async () => {
+  const see = (where: string) =>
+    operation({
+      label: "see",
+      input: z.object({ threadId: z.literal(1), noteNo: z.literal(1) }),
+      run: async (_deps, { input }) => {
+        await query(`UPDATE notes SET seen = true WHERE thread_id = ${input.threadId} ${where}`);
+        return { kind: "done" };
+      },
+    });
+
+  const { broken } = await walkOne(threads, see("AND note_no = 2"));
+  expect(broken[0]).toMatch(
+    /^names one row and changes another: see\n {2}note_no of notes .*"note_no":2/,
+  );
+  await query(start);
+  expect((await walkOne(threads, see("AND note_no = 1"))).broken).toEqual([]);
+});
+
+test("a row with no foreign key is a stranger until the app names the link", async () => {
+  const tables = `
+CREATE TABLE files (id int PRIMARY KEY);
+CREATE TABLE pages (id int PRIMARY KEY, file_no int NOT NULL, read boolean NOT NULL);
+INSERT INTO files VALUES (7);
+INSERT INTO pages VALUES (3, 7, false)`;
+  const read = operation({
+    label: "read",
+    input: z.object({ file: z.literal(7) }),
+    run: async (_deps, { input: { file } }) => {
+      await query(`UPDATE pages SET read = true WHERE file_no = ${file}`);
+      return { kind: "done" };
+    },
+  });
+  expect((await walkOne(tables, read, { beside: 0 })).rules).toEqual([
+    "touches a row it does not name: read",
+  ]);
+
+  await query(start);
+  await query(`DROP TABLE items, lists; ${tables}`);
+  const links = [{ table: "pages", column: "file_no", to: "files", at: "id" }];
+  const { rules } = await walkApp(
+    {},
+    { world: await pgWorld(query, { links }), operations: [{ read }], parts: () => [], beside: 0 },
+  );
+  expect(rules).toEqual([]);
+});
+
+test("a table that rules everyone has no rows of others, and a table to keep is not seen", async () => {
+  const limit = operation({
+    label: "limit",
+    run: async () => {
+      const [row] = await query(`SELECT sum(most)::int AS most FROM limits`);
+      return { most: row.most };
+    },
+  });
+  const tables = `CREATE TABLE limits (most int NOT NULL); INSERT INTO limits VALUES (2)`;
+  const rulesWith = async (options: PgWorld.Options) => {
+    await query(`${start} DROP TABLE items, lists; ${tables}`);
+    const world = await pgWorld(query, options);
+    const found = await walkApp({}, { world, operations: [{ limit }], parts: () => [] });
+    return { rules: found.rules, tables: world.tables };
+  };
+
+  expect((await rulesWith({})).rules).toEqual(["answers another thing beside others: limit"]);
+  expect(await rulesWith({ shared: ["limits"] })).toEqual({ rules: [], tables: ["limits"] });
+  expect(await rulesWith({ keep: ["limits"] })).toEqual({ rules: [], tables: [] });
+});
+
+test("a name with no unique index is a name when the app says so", async () => {
+  const tables = `
+CREATE TABLE files (id serial PRIMARY KEY, hash text NOT NULL);
+INSERT INTO files (hash) VALUES ('aa11')`;
+  const find = operation({
+    label: "find",
+    input: z.object({ hash: z.literal("aa11") }),
+    run: async (_deps, { input: { hash } }) => {
+      const rows = await query(`SELECT id FROM files WHERE hash = '${hash}'`);
+      return { found: rows.length };
+    },
+  });
+  const rulesWith = async (options: PgWorld.Options) => {
+    await query(`${start} DROP TABLE items, lists; ${tables}`);
+    const world = await pgWorld(query, options);
+    return (await walkApp({}, { world, operations: [{ find }], parts: () => [] })).rules;
+  };
+
+  expect(await rulesWith({})).toEqual(["answers another thing beside others: find"]);
+  expect(await rulesWith({ names: { files: ["hash"] } })).toEqual([]);
+});
+
+test("a file and bytes show as what they are, not as an empty object", async () => {
+  const keep = operation({
+    label: "keep",
+    input: z.object({ file: z.file(), bytes: z.instanceof(Uint8Array) }),
+    run: () => {
+      throw new Error("no room");
+    },
+  });
+  const file = new File(["abc"], "a.txt");
+  const { broken } = await walkApp(
+    {},
+    {
+      operations: [{ keep }],
+      values: { file: fc.constant(file), bytes: fc.constant(new Uint8Array(4)) },
+      states: 1,
+    },
+  );
+
+  expect(broken).toEqual([
+    'threw: keep no room\n  no room\n  ann: keep {"file":"file a.txt, 3 bytes","bytes":"4 bytes"}',
+  ]);
+});
+
+test("a way made shorter names its rows by the ids they then have", async () => {
+  const finish = does("finish", (id) => `UPDATE items SET done = true WHERE id = ${id}`);
+  const { broken } = await walkApp(
+    { finish },
+    {
+      states: 60,
+      always: {
+        "no item is done": ({ items }) => (items.some(({ done }) => done) ? "one is" : undefined),
+      },
+    },
+  );
+
+  expect(
+    broken[0]
+      .split("\n")
+      .slice(2)
+      .map((each) => each.replace(/create .*/, "create")),
+  ).toEqual(["  ann: create", '  ann: add {"id":1}', '  ann: finish {"id":1}']);
+});
+
 test("a write with no where touches rows that the call does not name", async () => {
   const finish = does("finish", () => `UPDATE items SET done = true`);
   const { rules } = await walkApp({ finish });
@@ -325,6 +500,14 @@ test("an operation left out makes no call", async () => {
 
   expect(broken).toEqual([]);
   expect(never.map((each) => each.split(":")[0])).toEqual(["finish"]);
+});
+
+test("two operations of one name are refused, for one would never be called", async () => {
+  const other = { again: does("close", () => "SELECT 1") };
+  const both = walkApp({}, { operations: [sound, other], states: 1 });
+
+  await expect(both).rejects.toMatchObject({ kind: "SameName" });
+  expect((await walkApp({}, { operations: [sound, sound], states: 1 })).broken).toEqual([]);
 });
 
 test("two calls at once need a world that holds the statements", async () => {

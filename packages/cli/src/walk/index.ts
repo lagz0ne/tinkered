@@ -80,6 +80,18 @@ function operationsOf(from: object): [string, AnyOperation][] {
   });
 }
 
+/** The operations to call, by name; two that share a name would hide one of them. */
+function operationsIn({ operations, leave = {} }: Walk.Options) {
+  const all: Record<string, AnyOperation> = {};
+  for (const [name, each] of operations.flatMap(operationsOf)) {
+    if (name in all && all[name] !== each) {
+      return raise("SameName", { reason: `two operations have the name "${name}"` });
+    }
+    if (!(name in leave)) all[name] = each;
+  }
+  return all;
+}
+
 /** A call that failed, as the answer it is: refused by the app, or a raw error. */
 function failureOf(error: unknown) {
   let deep = Object(error);
@@ -97,11 +109,9 @@ const brokenText = ({ rule, what, path }: Act.Broken) =>
  * joins with no line of test. A few rules hold for any app; `always` and `judge` add the app's own.
  */
 export async function walk(options: Walk.Options): Promise<Walk.Found> {
-  const { world, people, values = {}, leave = {} } = options;
+  const { world, people, values = {} } = options;
   const { states = 60, beside = 1500, seed = 1, everyone = () => false } = options;
-  const operations = Object.fromEntries(
-    options.operations.flatMap(operationsOf).filter(([name]) => !(name in leave)),
-  );
+  const operations = operationsIn(options);
   const inputs = new Map(
     Object.entries(operations).map(([name, { input }]) => [name, inputsOf(name, input, values)]),
   );

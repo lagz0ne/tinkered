@@ -68,8 +68,8 @@ INSERT INTO stock VALUES (1, 2), (2, 5);`);
     });
 
   /** Reads what is left, then takes one: `lock` holds the row from the read on. */
-  const buy = (lock: string) =>
-    inTurn("buy", async (db, id) => {
+  const buy = (lock: string, label = "buy") =>
+    inTurn(label, async (db, id) => {
       const read = await db.query(`SELECT left_over FROM stock WHERE id = $1 ${lock}`, [id]);
       const left = Number(read.rows[0].left_over);
       if (left < 1) return { kind: "failed" };
@@ -142,8 +142,67 @@ INSERT INTO stock VALUES (1, 2), (2, 5);`);
     expect(await atOnce({ note }, { logs: ["log"] })).toEqual([]);
   });
 
+  test("a call that says no and writes nothing is honest, though no order says no", async () => {
+    const claim = operation({
+      label: "claim",
+      input: z.object({ id: z.int() }),
+      run: async (_deps, { input: { id } }) => {
+        const db = await pool.connect();
+        try {
+          await db.query("BEGIN");
+          await db.query("SELECT 1 FROM stock WHERE id = $1 FOR UPDATE NOWAIT", [id]);
+          await db.query("UPDATE stock SET left_over = left_over + 1 WHERE id = $1", [id]);
+          await db.query("COMMIT");
+          return { kind: "done" };
+        } catch {
+          await db.query("ROLLBACK");
+          return { kind: "failed", reason: "BUSY" };
+        } finally {
+          db.release();
+        }
+      },
+    });
+
+    expect(await atOnce({ claim })).toEqual([]);
+  });
+
+  test("a call that waits for the other inside the app is let through", async () => {
+    let last: Promise<unknown> = Promise.resolve();
+    const inQueue = buy("");
+    const queued = operation({
+      label: "queued",
+      input: z.object({ id: z.int() }),
+      run: (_deps, { input }) => {
+        const mine = last.then(() => scope.run(inQueue, { input }));
+        last = mine.catch(() => undefined);
+        return mine;
+      },
+    });
+
+    expect(await atOnce({ queued })).toEqual([]);
+  });
+
+  test("a statement that a call leaves behind goes on, and a named statement is read", async () => {
+    const add = inTurn("add", async (db, id) => {
+      const text = "UPDATE stock SET left_over = left_over + 1 WHERE id = $1";
+      await db.query({ name: "add-one", text, values: [id] });
+      return { kind: "added" };
+    });
+    const loud = operation({
+      label: "loud",
+      input: z.object({ id: z.int() }),
+      run: async (_deps, { input }) => {
+        const said = await scope.run(add, { input });
+        void pool.query("SELECT count(*) FROM stock");
+        return said;
+      },
+    });
+
+    expect(await atOnce({ loud })).toEqual([]);
+  });
+
   test("each lane takes its own part of the pairs", async () => {
-    const operations = { buy: buy(""), sell: buy("") };
+    const operations = { buy: buy(""), sell: buy("", "sell") };
     const lanes = [
       await atOnce(operations, { lane: [0, 2] }),
       await atOnce(operations, { lane: [1, 2] }),

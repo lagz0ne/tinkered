@@ -15,6 +15,8 @@ type Payloads = {
   Mutant: { op: string; callee: string };
   /** `walk` cannot make values for a field: its schema says too little, and `values` names none. */
   NoValues: { at: string; reason: string };
+  /** `walk` got two operations of one name: one of them would never be called. */
+  SameName: { reason: string };
   /** Two calls at once were asked of a world that cannot hold their statements. */
   NoGate: { reason: string };
 };

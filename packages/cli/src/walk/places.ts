@@ -1,5 +1,5 @@
 import type { Explore } from "./explore";
-import { groupBy, spreadBy } from "./spread";
+import { coverBy, groupBy, spreadBy } from "./spread";
 import { type Act, namesIn } from "./stage";
 
 /** A state, and two calls that both change something there. */
@@ -36,27 +36,28 @@ function waysOf({ state, acts }: Place) {
     two.names.some((other) => field !== "by" && other.field === field && other.text === text),
   );
 
-  return new Set([
+  const ways = new Set([
     ...rows.map((mark) => mark.slice(0, mark.indexOf("#"))),
     ...named(one, two, "1"),
     ...named(two, one, "2"),
     ...same.map(({ field }) => `= ${field}`),
   ]);
+  return [...ways].toSorted();
 }
 
 /**
- * The places of a pair in the order to try: those that meet in the most ways first, one for each
- * way to meet, then a second of each. Two calls that meet in no way they show may still meet
- * through what the app counts, such as the last owner, so one of them goes second.
+ * The places of a pair in the order to try. First the fewest that show each way to meet at least
+ * once; then one for each mix of ways, in turn. Two calls that meet in no way they show may still
+ * meet through what the app counts, such as the last owner, so one of them goes second.
  */
 export function placesOf(all: Place[], most: number) {
   const ranked = all
     .map((place) => ({ place, ways: waysOf(place) }))
-    .toSorted((one, two) => two.ways.size - one.ways.size);
-  const none = ranked.filter(({ ways }) => !ways.size);
+    .toSorted((one, two) => two.ways.length - one.ways.length);
+  const [first, ...cover] = coverBy(ranked, ({ ways }) => ways);
+  const none = ranked.filter(({ ways }) => !ways.length).slice(0, 1);
+  const mixes = spreadBy(ranked, ({ ways }) => ways.join(), most);
 
-  const order = new Set([...ranked.slice(0, 1), ...none.slice(0, 1), ...ranked]);
-  return spreadBy([...order], ({ ways }) => [...ways].toSorted().join(), most).map(
-    ({ place }) => place,
-  );
+  const order = new Set([...(first ? [first] : []), ...none, ...cover, ...mixes]);
+  return [...order].slice(0, most).map(({ place }) => place);
 }
