@@ -64,3 +64,7 @@ replace its outcome, and a hook's throw becomes a teardown error that
   owns can be ended early by that resource.
 - One more signal per layer; created on first read, so layers that never
   read it pay nothing.
+- 2026-12-24: a `remoteData` reader follows it too. It followed the work
+  signal before. So a graceful close with an open board never ended, and an
+  answer in the one step between a forced close and its abort was a
+  rejection that nobody could catch.

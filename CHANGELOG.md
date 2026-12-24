@@ -27,6 +27,15 @@ read the diff: only `serve` lines can change.
   `onStart{?}`. The list must be in the same file,
   and only hook lists may use it.
 
+- **A graceful close ends while a board is open.**
+  `scope.close({ graceful: true })`, and the root's
+  stop `signal`, waited forever when the scope read
+  a `remoteData` board. Its streams now end when
+  closing begins (ADR 0104).
+- **An answer that lands as its reader closes is
+  dropped.** It was an unhandled `Disposed` in rare
+  cases, which can stop a Bun or Node process.
+
 In the mission app all 47 addresses now say their
 operation and the guard that runs before it.
 

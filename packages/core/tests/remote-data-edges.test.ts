@@ -148,3 +148,65 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
     why: "SchemaRejected",
   });
 });
+
+/** A server with one plain key and one keyed row, and a tab that reads both. `answered` runs on
+ * the server at each answer to an ask. */
+const reading = async (answered: () => void = () => undefined) => {
+  const count = data({ label: "count", initial: 0 });
+  const rows = data({ label: "rows", mode: "keyed", key: (row: { id: string }) => row.id });
+  const board = remoteData({ count, rows });
+  const fill = operation({
+    label: "fill",
+    depends: { rows: rows.controller },
+    run: ({ rows }) => rows.set({ id: "a" }),
+  });
+  const land = operation({
+    label: "land",
+    input: transport.hook.success,
+    run: (_, { input }) => {
+      if (input.key.endsWith(".ask")) answered();
+    },
+  });
+
+  const server = await createScope({
+    capsules: [board({ serve: true, onSuccess: [land] }), memory.server({ services: [board] })],
+  }).ready;
+  closers.push(() => server.close());
+  await server.run(fill);
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+
+  const row = tab.resolve(board.rows.of("a"));
+  row.watch(() => undefined);
+  return { tab, row };
+};
+
+/** ADR 0104: a board's own waits end when closing begins, so they hold no drain. */
+test("a graceful close ends while a plain key and a keyed part are in use", async () => {
+  const { tab, row } = await reading();
+  await until(() => row.get() !== undefined);
+
+  expect(await tab.close({ graceful: true })).toMatchObject({ status: "success" });
+});
+
+test("an answer that lands as its reader closes is dropped, at each step of the close", async () => {
+  const lost: unknown[] = [];
+  const hear = (error: unknown) => void lost.push(error);
+  process.on("unhandledRejection", hear);
+  closers.push(() => process.off("unhandledRejection", hear));
+
+  for (let steps = 0; steps < 60; steps++) {
+    let tab: Scope.Handle | undefined;
+    const close = async () => {
+      for (let i = 0; i < steps; i++) await Promise.resolve();
+      await tab?.close();
+    };
+    ({ tab } = await reading(() => void close()));
+
+    await tick(5);
+    await tab.close();
+  }
+
+  expect(lost).toEqual([]);
+});
