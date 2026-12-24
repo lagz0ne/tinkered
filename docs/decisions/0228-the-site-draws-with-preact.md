@@ -23,12 +23,37 @@ React?" "Yes, Bench on its own React page".
    Preact cannot do that.
 3. A scope that still starts has a `<Suspense>`
    above it.
-4. The benchmark compares stores on React.
+4. The tab draws in a task, not in a microtask:
+   `options.debounceRendering` in
+   `cmds/browser.tsx`. See "The freeze".
+5. The benchmark compares stores on React.
    `scripts/bench.ts` builds `/bench.html` with
    React itself, and `/bench` shows it in a
    frame. The server draws the title of the page.
-5. Play's preview keeps React: it is the code a
+6. Play's preview keeps React: it is the code a
    visitor writes for React.
+
+## The freeze
+
+The first version went live on 2026-12-24 without
+point 4. A reload of `/play` sometimes froze the
+tab. It was back on React within the hour.
+
+- Preact subscribes a component to a store in an
+  effect, after the next frame.
+- The route's wait ended before that frame. The
+  store said "success", the page still "pending".
+- The router threw the ended wait again. Preact
+  tried again in a microtask, and so on.
+- Microtasks run before a frame. So no frame came,
+  and the page never heard of the change.
+- React tries again in a task, so a frame comes.
+- Only this app had it: it sets the router's
+  `defaultPendingMinMs` to 0. The default keeps
+  a pending page for 500 ms.
+
+`tests/built.test.ts` reloads Play with late
+frames. Without point 4 it fails each time.
 
 ## Measured
 

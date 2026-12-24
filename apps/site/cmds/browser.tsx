@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { hydrate } from "@tanstack/react-router/ssr/client";
 import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
+import { options } from "preact";
 import { Suspense } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 
@@ -13,6 +14,11 @@ import { play } from "@/play";
 import { vendor } from "@/play/vendor";
 
 import { pageCapsules, pageRouter } from "./page";
+
+// Preact draws in a microtask, and starts effects after the next frame. A wait that ends before the
+// router's store has its subscriber then draws again and again, and no frame comes: the tab freezes.
+// In a task, as React does it, the frame comes and the page hears that the wait is over.
+options.debounceRendering = setTimeout;
 
 /** The tab's one root. A real page hide, or a hot swap of this module, closes it. */
 const stop = new AbortController();

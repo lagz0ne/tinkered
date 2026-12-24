@@ -54,6 +54,10 @@ resolve: {
 - During a wait Preact shows the fallback, never
   the old view.
 - Preact has no `Activity`.
+- With TanStack Router and `defaultPendingMinMs: 0`
+  a page can freeze. Draw in a task:
+  `options.debounceRendering = setTimeout`
+  ([ADR 0228](../../docs/decisions/0228-the-site-draws-with-preact.md)).
 - A click in a portal does not reach the React
   parent. A popover in a Radix dialog needs
   `modal`, or a click in it closes the dialog.
