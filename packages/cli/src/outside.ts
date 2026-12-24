@@ -43,6 +43,9 @@ function walked(root: string, folder: string): string[] {
   });
 }
 
+/** The app's own files, from its root: those git shows, or all it holds when it is in no repo. */
+export const filesOf = (root: string) => gitFiles(root) ?? walked(root, "");
+
 /** The code whose own text may have a blank line, or a `//` that starts no comment. */
 const texts = new Set([
   SyntaxKind.StringLiteral,
@@ -108,7 +111,7 @@ function isOutsideCode(root: string, path: string) {
 export function outsideCounts(app: Typed.App, kept: Kept) {
   const { root } = app;
   const counts = new Map<string, { files: number; lines: number }>();
-  for (const path of gitFiles(root) ?? walked(root, "")) {
+  for (const path of filesOf(root)) {
     if (!isOutsideCode(root, path)) continue;
 
     const folder = folderOf(path);

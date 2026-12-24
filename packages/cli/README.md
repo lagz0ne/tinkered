@@ -40,7 +40,9 @@ A finding names its skill:
   tinker skill load <skill>
 
 Commands:
+  tinker build [root]
   tinker check [root] [--json] [--write] [--no-tests]
+  tinker dev [root]
   tinker graph [root] [--write]
   tinker pins [root] [--since <ref>] [--json]
   tinker skill list
@@ -68,21 +70,131 @@ More: tinker graph --help
 
 An unknown command prints the command list.
 A word from another tool also gets what to
-run in its place: `dev`, `serve`, `start`,
-`test`, `lint`, `fix`, `init` and `skills`.
+run in its place: `serve`, `start`, `test`,
+`lint`, `fix`, `init` and `skills`.
 
 ```text
-tinker dev: no such command.
-tinker starts no server. To check a change,
-run `tinker check`: it runs the tests that
-tinker.json names.
-Commands: check, graph, pins, skill, upgrade.
+tinker serve: no such command.
+To run the app, use `tinker dev`. To check a
+change, use `tinker check`: it runs the tests
+that tinker.json names, and starts no server.
+Commands: build, check, dev, graph,
+pins, skill, upgrade.
 More: tinker --help
 ```
 
-Run it with Node, not `bun --bun`.
-It reads types through the TypeScript 7 API,
-which cannot run under Bun (ADR 0190).
+It runs on Node, and on Bun with
+`bun --bun tinker`. On Windows it needs Node: the
+TypeScript 7 API cannot run under Bun there
+(ADR 0220).
+
+## Build and dev
+
+`tinker.json` says what the app is made of
+(ADR 0220):
+
+```json
+{
+  "build": {
+    "page": "cmds/index.html",
+    "server": [
+      "cmds/host.ts",
+      "cmds/telemetry-worker.ts"
+    ],
+    "plugins": ["./scripts/runtime.ts"]
+  }
+}
+```
+
+- `server`: the server's entry, then its
+  workers.
+- `page`: the page's `.html`. Leave it out when
+  there is no page.
+- `plugins`: files with the app's own Bun
+  plugins, each its default export. The build
+  takes them; dev does not.
+
+Both commands need `bun`. The page needs
+`vite-plus`. On Windows, `tinker` itself must run
+on Node: do not start it with `bun --bun`.
+
+### `tinker build`
+
+It makes the page with Vite, then the server as
+one Bun binary, `dist/server`, with the page
+inside. Start it with `dist/server`.
+
+It reads the app's graph first, and puts in the
+shortcuts the graph can prove:
+
+```text
+page    dist/client, inside the server
+server  dist/server
+short   27 calls in one run, 58 answers kept:
+        dist/linked.ts
+```
+
+- **One run:** an address with no hook around it
+  runs your operation alone. Without it, a call
+  is three runs.
+- **A kept answer:** an operation that only
+  reads gives the same answer, for the same
+  input, until a table it reads is written.
+
+You write nothing and commit nothing for it. The
+build reads the graph each time, so a shortcut
+is never old. `dist/linked.ts` is there to read:
+its end says what runs in full, and why.
+
+Two limits:
+
+- Only one process may write the database.
+- An answer that ran a package is kept only when
+  `graph.pure` names the package.
+
+The binary runs in any folder. It does not read a
+`bunfig.toml` there.
+
+The build stops when the page holds server code,
+or when the page or the server holds test code.
+
+### `tinker dev`
+
+It runs the app for a person to use: the server
+with `bun --hot`, and the page on Vite. Each
+operation runs in full: dev has no shortcut.
+
+- `DEV_PORT` (5173) is the page's port.
+- `API_PORT` (3001) is the server's. The server
+  gets it as `PORT`.
+- `PUBLIC_ORIGIN` is the page's address, when you
+  do not set it.
+
+It runs until you stop it. To check a change,
+run `tinker check`.
+
+### The page's config
+
+`tinker()` gives `vite.config.ts` what each app
+shares: the page's root, the aliases of
+`tsconfig.json`, `dist/client`, the dev ports and
+the page guard. Your own setting wins.
+
+```ts
+import { tinker } from "@tinkered/cli/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite-plus";
+
+export default defineConfig({
+  plugins: [
+    tinker({ server: ["/rpc", "/api"] }),
+    react(),
+  ],
+});
+```
+
+`server` lists the paths your server answers. In
+dev, Vite sends them on to it.
 
 ## The check loop
 
@@ -96,6 +208,11 @@ which cannot run under Bun (ADR 0190).
    `tinker.graph`, and keep each graph rule.
 4. **budget:** the start code of the page, and
    of each listed cmd, must fit its limit.
+5. **tests**, **exits** and **effects:** see
+   below, when `tinker.json` names the tests.
+6. **kept:** when `tinker.json` has a `build`.
+   Each answer the build would keep must be the
+   one a new run gives in the tests.
 
 - The types, the lint and the graph run at the
   same time. The report keeps the order above.
@@ -1057,8 +1174,9 @@ check finds no copy by itself.
 ## The limits
 
 The check warns of an operation that grows too
-big, and of a part that many operations repeat
-(ADR 0223). It reads both from the graph.
+big, of a part that many operations repeat, and
+of work that one call repeats (ADR 0223). It
+reads all three from the graph.
 
 ```text
 warnings: 2 (they do not fail the check)
@@ -1080,6 +1198,11 @@ tinker check: OK
 - `tinker/copy`: a copy line (see above). The
   default limit is 2 operations. One operation
   that has the part twice counts once.
+- `tinker/repeat`: a twice line (see above). The
+  default limit is 2: the third operation below
+  one address that asks for the same work is one
+  too many. The inputs may differ: look at the
+  callers.
 - A warning is no finding: the exit status and
   `tinker check: OK` stay the same.
 - Each rule shows its 5 biggest. `--json` gives
@@ -1092,7 +1215,8 @@ name keeps its default:
 ```json
 { "limits": {
   "complexity": { "max": 20 },
-  "copies": { "max": 3 }
+  "copies": { "max": 3 },
+  "repeats": { "max": 3 }
 } }
 ```
 
@@ -2065,6 +2189,12 @@ Each exception carries its reason as text.
   Default: `src/**`.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
+- `graph.pure`: the packages whose calls only
+  make a value, each with a reason:
+  `{ "postal-mime": "It reads mail text." }`.
+  `tinker build` keeps an answer that ran a
+  package only when it is named here.
+- `build`: see Build and dev above.
 - `budgets`: see The start budget above.
 - `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`
@@ -2122,8 +2252,8 @@ export default defineConfig({
 });
 ```
 
-It runs only where the page is built: in dev, in
-the build, and in browser tests. It refuses an
+`tinker()` has it (see Build and dev). It runs
+only where the page is built. It refuses an
 import of:
 
 - a file with a `.server.` part in its name;

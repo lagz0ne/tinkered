@@ -1,20 +1,9 @@
-import { javascript } from "@codemirror/lang-javascript";
-import { Annotation, Compartment, EditorState, Prec } from "@codemirror/state";
-import { oneDark } from "@codemirror/theme-one-dark";
-import { EditorView } from "@codemirror/view";
+import type { EditorState } from "@codemirror/state";
 import { resource } from "@tinkered/core";
-import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
-import { basicSetup } from "codemirror";
 
+import { codemirror, texts } from "./modules";
 import { back, editFile, follow, forward, track } from "./ops";
-import { library } from "./sources";
 import { files, nav, theme } from "./state";
-
-/** Marks a change the editor got from the cells (a jump, a reset), so it is not sent back. */
-const echo = Annotation.define<boolean>();
-
-/** The editor's colours, by theme name. */
-const themes = { "github-light": githubLight, "github-dark": githubDark, "one-dark": oneDark };
 
 /**
  * The CodeMirror view, built once into a detached host the page mounts by reference. It shows
@@ -25,6 +14,8 @@ const themes = { "github-light": githubLight, "github-dark": githubDark, "one-da
 export const editor = resource({
   label: "play.editor",
   depends: {
+    codemirror,
+    texts,
     files: files.controller,
     nav: nav.controller,
     theme: theme.controller,
@@ -34,7 +25,14 @@ export const editor = resource({
     back: back.controller,
     forward: forward.controller,
   },
-  factory: (deps, { defer }) => {
+  factory: async ({ codemirror, texts, ...deps }, { defer }) => {
+    const { parts, themes } = codemirror;
+    const { Annotation, basicSetup, Compartment, EditorState, EditorView, javascript, Prec } =
+      parts;
+    /** Marks a change the editor got from the cells (a jump, a reset), so it is not sent back. */
+    const echo = Annotation.define<boolean>();
+    const library = new Map<string, string>(Object.entries(texts.library));
+
     const host = document.createElement("div");
     host.className = "editor-host";
     const colours = new Compartment();
@@ -81,18 +79,18 @@ export const editor = resource({
     const show = () => {
       const { file, offset } = deps.nav.get().place;
       const tab = deps.files.get().find((f) => f.name === file);
-      const source = tab ?? library.find((s) => s.name === file);
-      if (!source) return;
+      const content = tab?.content ?? library.get(file);
+      if (content === undefined) return;
 
       if (file !== shown) {
         states.set(shown, view.state);
         const kept = states.get(file);
         shown = file;
         view.setState(
-          kept?.doc.toString() === source.content
+          kept?.doc.toString() === content
             ? kept
             : EditorState.create({
-                doc: source.content,
+                doc: content,
                 extensions: [
                   basicSetup,
                   javascript({ typescript: true, jsx: file.endsWith(".tsx") }),

@@ -15,13 +15,17 @@ export const preloads: Readonly<Record<string, readonly string[]>> = built.prelo
 /** Hashed assets never change; any other file is read fresh, so a deploy reaches the next load. */
 const immutable = { "cache-control": "public, max-age=31536000, immutable" };
 const fresh = { "cache-control": "no-cache" };
+/** Play's compiler is a wasm file under a name the CDN keeps (`scripts/vendor.ts`). */
+const wasm = { ...immutable, "content-type": "application/wasm" };
 
 /** Each client file as a static route. */
 export const pages: Record<string, Response> = {};
 
 for (const [path, file] of Object.entries(files)) {
+  const hashed = path.endsWith(".bin") ? wasm : immutable;
+
   pages[path] = new Response(Bun.file(file), {
-    headers: path.startsWith("/assets/") ? immutable : fresh,
+    headers: path.startsWith("/assets/") ? hashed : fresh,
   });
 }
 

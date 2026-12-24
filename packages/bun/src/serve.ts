@@ -2,6 +2,8 @@ import { capsule, data, tag } from "@tinkered/core";
 import type { Capsule, Scope } from "@tinkered/core";
 import type { HTMLBundle, Server, WebSocketHandler } from "bun";
 
+type Post = (request: Request, scope: Scope.Handle) => Response | Promise<Response>;
+
 /**
  * What a handler capsule's `start` returns, in Bun's own `{ fetch, websocket }` shape. `fetch`
  * answers a Response, null when it upgraded the request to a WebSocket (Bun owns it now), or
@@ -13,6 +15,14 @@ export type Handler = {
     scope: Scope.Handle,
     server: Server<never>,
   ) => Response | null | undefined | Promise<Response | null | undefined>;
+  /**
+   * Its own paths for a POST: `serve` makes each one a Bun route, so Bun finds it and no other
+   * handler is asked. `serve` has held the body's Content-Length to `maxBody` by then, and sends
+   * any other request of the path to `fetch`. Read once each handler has started.
+   */
+  posts?: () => Readonly<Record<string, Post>>;
+  /** False for a path it takes no POST of: a later handler's `posts` may then go before it. */
+  takes?: (path: string) => boolean;
   /** Bun's socket handler, typed by the handler that owns it. */
   websocket?: WebSocketHandler<never> | object;
   /**
@@ -37,6 +47,14 @@ const defaultMaxBody = 1_048_576;
  * Past it, the reply closes the connection with the rest still unread.
  */
 const linger = 30_000;
+
+/**
+ * The largest body a handler gets as Bun's own request, with no copy. Its Content-Length is within
+ * every cap, and the HTTP parser ends the body there, so nothing is left to count. Bun reads the
+ * rest of an unread body of this size itself and keeps the connection; on Bun 1.5.0 a longer one,
+ * cancelled as it arrives, stalls it.
+ */
+const uncopied = 65_536;
 
 /** Bun's calls that take a request: they know only Bun's own, not a copy. */
 const byRequest = new Set<string | symbol>(["requestIP", "timeout", "upgrade"]);
@@ -243,23 +261,72 @@ export const serve = capsule({
         raise("MissingConfig", { label: "serve", key: "websocket" });
       }
       const found = socket ? [socket, ...rest] : rest;
+      const tooLarge = () => new Response(null, { status: 413 });
+      /** A handler with a cap of 0 takes no read: one it makes is a 413, whatever it answered. */
+      const isReadInVain = (handler: Handler, request: Request) =>
+        handler.maxBody === 0 && request.bodyUsed;
+      /**
+       * The reply to a request `serve` does not count, from the handler at `from` on. A handler
+       * that answers at once that a request is not its own costs no wait.
+       */
+      const replyFrom = (
+        from: number,
+        request: Request,
+        bun: Server<never>,
+      ): Response | undefined | Promise<Response | undefined> => {
+        const handler = found[from];
+        if (!handler) return new Response(null, { status: 404 });
+
+        const settled = (reply: Response | null | undefined) => {
+          if (isReadInVain(handler, request)) return tooLarge();
+          return reply === undefined ? replyFrom(from + 1, request, bun) : (reply ?? undefined);
+        };
+        const reply = handler.fetch(request, scope, bun);
+        return reply instanceof Promise ? reply.then(settled) : settled(reply);
+      };
       /** A body over the cap of the handler that read it is a 413, whatever that handler did. */
-      const replyTo = async (request: Request, body: CappedBody | null, bun: Server<never>) => {
+      const replyCounted = async (request: Request, body: ReadableStream, bun: Server<never>) => {
+        const counted = new CappedBody(request, body, bun);
         for (const handler of found) {
-          const reply = await (body
-            ? body.ask(handler, scope)
-            : handler.fetch(request, scope, bun));
-          if (body?.over) return new Response(null, { status: 413 });
-          if (reply !== undefined) return reply ?? undefined;
+          const reply = await counted.ask(handler, scope);
+          if (counted.over) return counted.finish(tooLarge());
+          if (reply !== undefined) return counted.finish(reply ?? undefined);
         }
-        return new Response(null, { status: 404 });
+        return counted.finish(new Response(null, { status: 404 }));
       };
-      /** A request with no body takes no extra step; a reply waits for an unread body's end. */
+      /**
+       * The largest body no handler needs counted. A cap of 0 is a handler that reads no body, as
+       * `ws.server` with no bytes key: it lowers nothing, and a read it makes is still a 413. Read
+       * at the first request: a socket attached to an HTTP server knows its cap by then.
+       */
+      let uncounted: number | undefined;
+      const mostUncounted = () =>
+        (uncounted ??= Math.min(
+          uncopied,
+          ...found.map((handler) => handler.maxBody || defaultMaxBody),
+        ));
+      /**
+       * A request with no body, or a small one of a known length, takes no extra step; past that,
+       * a reply waits for an unread body's end.
+       */
       const answer = (request: Request, bun: Server<never>) => {
-        if (!request.body) return replyTo(request, null, bun);
-        const body = new CappedBody(request, request.body, bun);
-        return replyTo(request, body, bun).then((reply) => body.finish(reply));
+        const length = Number(request.headers.get("content-length"));
+        const isSmall = length > 0 && length <= mostUncounted();
+        const body = isSmall ? null : request.body;
+        return body ? replyCounted(request, body, bun) : replyFrom(0, request, bun);
       };
+      /** The handlers' own POST paths, but for one that a handler before it takes. */
+      const posts = found.flatMap(({ posts: own }, at) =>
+        Object.entries(own?.() ?? {}).flatMap(([path, post]) => {
+          if (found.slice(0, at).some((before) => before.takes?.(path) ?? true)) return [];
+          const POST = (request: Request, bun: Server<never>) => {
+            const length = Number(request.headers.get("content-length"));
+            const isSmall = length > 0 && length <= mostUncounted();
+            return isSmall ? post(request, scope) : answer(request, bun);
+          };
+          return [[path, { POST }] as const];
+        }),
+      );
 
       const server = Bun.serve({
         port: config.port,
@@ -274,6 +341,7 @@ export const serve = capsule({
         development: config.development && { hmr: false, console: true },
         routes: {
           ...Object.fromEntries([...handlerPaths, ...config.paths].map((path) => [path, answer])),
+          ...Object.fromEntries(posts),
           ...config.pages,
         },
       });

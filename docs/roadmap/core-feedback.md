@@ -1142,7 +1142,6 @@ On success, `close()` leaves `teardownErrors` out instead of giving `[]`.
 Callers must write `end.teardownErrors?.length`.
 State: open; a core ticket at its second asker.
 
-
 ## Async deps force an async body, 2026-10-08
 
 Asked by `scaffold/app-rules`. First asker.
@@ -1178,7 +1177,6 @@ const sdk = resource({
 The compiler returns TS2769: "Property 'then' is missing".
 The words do not say that a dep is async.
 State: open; second asker, so the card `core/async-dep-words` is Ready.
-
 
 ## Private brand names in the scaffold check — 2026-10-09
 
@@ -1341,7 +1339,6 @@ Asked by Hedl (hedl 9320400). First asker of each.
   It may be a bug: a closing session could drop its watchers.
 
 State: first asker; no ticket until a second asker.
-
 
 ## The site's shared sea on keyed data — 2026-11-11
 

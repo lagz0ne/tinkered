@@ -98,6 +98,9 @@ export default defineMain(({ env, signal, stdout }) => {
   for `serve`'s own 404 and 413.
 - It reads for up to 30 s. Past that, the
   reply closes the connection.
+- A body up to 64 KiB with a `Content-Length`
+  within each handler's `maxBody` is not
+  counted: the handler gets Bun's own request.
 - A handler's `request.signal` aborts when
   the client leaves, body or not.
 - `server.requestIP(request)` and
@@ -287,6 +290,43 @@ createScope({
 ```
 
 Bytes stay on the socket server's own POST.
+
+## Shortcuts from the graph
+
+`tinker build` (see `@tinkered/cli`) reads the
+app's graph, and puts in the shortcuts it can
+prove. Your code does not change.
+
+- An address with no hook around it is one run.
+  Its answers, refusals and logs stay the same.
+  Its trace has no `ws.serve` and no
+  `rpc.answer`.
+- An operation that only reads keeps its answer,
+  for its input, until a table it reads is
+  written. Kept answers are frozen. Its span
+  stays in the trace.
+
+Only one process may write the database: another
+one's write does not end a kept answer.
+
+## The page inside the server
+
+`pages` holds the page's files. `tinker build`
+fills it; in dev and in tests it is empty.
+
+```ts
+import { serve } from "@tinkered/bun";
+import { pages } from "@tinkered/bun/pages";
+
+createScope({
+  capsules: [serve({ port: 3000, pages })],
+});
+```
+
+- Each file has its own path. A file in
+  `/assets/` is kept by the browser for good.
+- Every other path gets `index.html`, so a deep
+  link works.
 
 ## Databases
 

@@ -127,6 +127,19 @@ test("a write in the part asks the window again: a new member comes in, the olde
   expect(app.asked.at(-1)).toEqual({ project: "p1", order: "-created", limit: 2 });
 });
 
+test("a serving root lists no members for a window, before and after a write", async () => {
+  const server = await createScope({
+    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+  }).ready;
+  closers.push(() => server.close());
+  const top = server.resolve(board.tasks.where({ project: "p1" }, newest));
+  const before = ids(top.get());
+
+  server.controller(tasks).set(task("p1", "a", 1));
+
+  expect([before, ids(top.get())]).toEqual([[], []]);
+});
+
 test("a write in another part does not ask the window again", async () => {
   const app = await boot();
   const tab = await app.client();

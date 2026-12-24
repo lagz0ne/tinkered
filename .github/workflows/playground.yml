@@ -6,8 +6,8 @@ name: playground
 # binary (dist/server) and its page (dist/client/index.html), as one tar in a
 # 1-day artifact of this run. The tar keeps the binary executable. The deploy
 # job runs on the self-hosted box runner that has the `tinkered-deploy`
-# label: it bakes the image from that binary and rolls the Dokploy compose
-# app to it. It builds nothing. There is no pull-request trigger.
+# label: it bakes the image from that binary and rolls the Dokploy app to it
+# with no gap. It builds nothing. There is no pull-request trigger.
 
 on:
   workflow_run:
@@ -113,5 +113,4 @@ jobs:
         env:
           DOKPLOY_URL: http://dokploy:3000
           DOKPLOY_TOKEN_FILE: /run/secrets/dokploy-token
-          COMPOSE_ID: vGQY1X2XEn7f7dyzt9LqP
         run: scripts/deploy-playground.sh

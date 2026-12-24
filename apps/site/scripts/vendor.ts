@@ -1,14 +1,19 @@
 import { mkdir, rm } from "node:fs/promises";
 
+import type { VendorUrls } from "./vendor-urls";
+
 /**
  * Before `vp build` and `vp dev`: writes the modules the play preview loads through its import
- * map into public/vendor, and the in-browser compiler into public/esbuild.wasm. Vite copies
- * public/ into dist/client, so the binary serves them as it serves the page.
+ * map into public/assets/vendor, and the in-browser compiler beside them. Vite copies public/
+ * into dist/client, so the binary serves them as it serves the page.
+ * - Each name has a hash of its content, as Vite's own assets have: a browser and the CDN keep the
+ *   file, and an edit in Play asks the server for nothing.
  * - One React and one Core for the user's code, @tinkered/react and devtools: both stay bare.
  * - React is CommonJS: each entry names its exports, so `import { useState }` works.
  */
 const site = new URL("../", import.meta.url).pathname;
-const out = `${site}public/vendor`;
+const folder = "/assets/vendor";
+const out = `${site}public${folder}`;
 const entries = `${site}node_modules/.cache/vendor`;
 
 await rm(out, { recursive: true, force: true });
@@ -46,6 +51,14 @@ const modules = [
   },
 ];
 
+const urls: Record<string, string> = {};
+
+/** Writes one file under its hashed name. */
+const keep = async (name: string, ext: string, bytes: ArrayBuffer) => {
+  urls[name] = `${folder}/${name}-${Bun.hash(bytes).toString(36)}.${ext}`;
+  await Bun.write(`${site}public${urls[name]}`, bytes);
+};
+
 for (const { name, from, external } of modules) {
   // Only the exact name stays bare: Bun's own `external` would keep `react-dom/client` out too.
   const bare: Bun.BunPlugin = {
@@ -64,11 +77,12 @@ for (const { name, from, external } of modules) {
     target: "browser",
     plugins: [bare],
     minify: true,
-    naming: `${name}.mjs`,
-    outdir: out,
     define: { "process.env.NODE_ENV": '"production"' },
   });
-  if (!built.success) throw new AggregateError(built.logs, `vendor ${name} failed`);
+  const [file] = built.outputs;
+  if (!built.success || !file) throw new AggregateError(built.logs, `vendor ${name} failed`);
+
+  await keep(name, "js", await file.arrayBuffer());
 }
 
 // The wasm binary must be the version of the esbuild-wasm the page bundles, or esbuild refuses
@@ -81,6 +95,9 @@ const embedded = Buffer.from(await wasm.arrayBuffer())
   .match(/0\.\d+\.\d+/)?.[0];
 
 if (embedded !== host) throw new Error(`esbuild.wasm is ${embedded}, esbuild-wasm is ${host}`);
-await Bun.write(`${site}public/esbuild.wasm`, wasm);
+// `.bin`, because Cloudflare keeps files by their extension and `.wasm` is not on its list. The
+// server still says `application/wasm`, so the browser compiles it while it loads.
+await keep("esbuild", "bin", await wasm.arrayBuffer());
+await Bun.write(`${entries}/urls.json`, JSON.stringify(urls satisfies VendorUrls, null, 2));
 
 console.log(`vendor: ${modules.length} modules and esbuild.wasm ${host}`);

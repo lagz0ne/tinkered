@@ -59,8 +59,16 @@ test("a page takes its search from the link: /live names its room, or the lobby"
   expect(await open("/live?room=No%20Room!")).toMatchObject({ to: "/live?room=lobby" });
 });
 
+test("/bench is drawn with its text; its frame loads only once the page runs", async () => {
+  const { status, html } = await open("/bench");
+  expect(status).toBe(200);
+  expect(drawn(html)).toContain("The cost of a change");
+  expect(drawn(html)).toContain('title="Benchmark"');
+  expect(drawn(html)).not.toContain("/bench.html");
+});
+
 test("a page that only a browser can run is sent as the shell with Loading", async () => {
-  for (const path of ["/play", "/bench", "/open/welcome"]) {
+  for (const path of ["/play", "/open/welcome"]) {
     const { status, html } = await open(path);
     expect(status).toBe(200);
     expect(drawn(html)).toContain('aria-label="Sections"');

@@ -4,12 +4,14 @@
  */
 export declare namespace Help {
   /** A command `tinker` runs. */
-  type Command = "check" | "graph" | "pins" | "skill" | "upgrade";
+  type Command = "build" | "check" | "dev" | "graph" | "pins" | "skill" | "upgrade";
 }
 
 /** The usage lines of each command, in the order the first page lists them. */
 const usages: Readonly<Record<Help.Command, readonly string[]>> = {
+  build: ["tinker build [root]"],
   check: ["tinker check [root] [--json] [--write] [--no-tests]"],
+  dev: ["tinker dev [root]"],
   graph: ["tinker graph [root] [--write]"],
   pins: ["tinker pins [root] [--since <ref>] [--json]"],
   skill: ["tinker skill list", "tinker skill load <skill>"],
@@ -18,6 +20,12 @@ const usages: Readonly<Record<Help.Command, readonly string[]>> = {
 
 /** Each command's part of the old usage text. `skill` had none, so its part is new. */
 const parts: Readonly<Record<Help.Command, string>> = {
+  build: `build makes dist/ from "build" in tinker.json: the page with Vite, then the server as one
+binary with the page inside. It reads the graph, and puts in the shortcuts the graph proves: a
+call in one run, and an answer kept until its tables are written. dist/linked.ts says which, and
+what runs in full on each call, with the reason. It stops when the page holds server code, or
+when either half holds test code.
+`,
   check: `check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
 gate, the cast gate; "runExternalCode": true lets them run the content mappers tsconfig.json
 lists), then its rules (Tinker's rules and the app's other lint), then its
@@ -25,16 +33,23 @@ graph (the code's graph must match tinker.graph, and keep each graph rule in tin
 then its budget (the start code of cmds/index.html, and of each entry "budgets" in
 tinker.json lists, must fit its limit), then its tests when tinker.json names their command:
 each exit an operation declares must be reached by a test, and the cells each exit wrote in
-the tests must match tinker.effects. Then it starts each command that "stages" in
+the tests must match tinker.effects. With "build" in tinker.json, each answer the build would
+keep must be the one a new run gives in the tests. Then it starts each command that "stages" in
 tinker.json names, from node_modules/.bin: a stage from outside prints its own findings.
-It warns of an operation with complexity over 15, and of the same part in more than 2
-operations: "limits" in tinker.json sets both numbers. A warning never fails the check.
+It warns of an operation with complexity over 15, of the same part in more than 2 operations,
+and of work that more than 2 operations of one call ask for: "limits" in tinker.json sets the
+three numbers. A warning never fails the check.
 Only the first stage that fails prints. Each finding prints its fix.
 "tinker check: OK" and exit 0 is the only sign that the work is done.
 --write runs the same stages, but writes tinker.graph and tinker.effects in place of
 comparing them, for the app to commit. It writes tinker.effects only when the tests pass.
 --no-tests stops after the budget: it skips the tests, their exits and each stage from
 outside. It exits 0 when the stages it ran are clean, but it never prints OK.
+`,
+  dev: `dev runs the app of "build" in tinker.json for a person to use: the server on Bun with
+--hot, and the page on Vite, which sends the app's paths on to the server. Each operation runs in
+full: dev puts in no shortcut. The page is at DEV_PORT (5173), the server at API_PORT (3001). It
+runs until you stop it, so it is no check: \`tinker check\` is, and it starts no server.
 `,
   graph: `graph prints the app's graph: one line per operation, with its exits and what its run reads,
 writes and calls. The lines are facts; the reader judges them. --write writes them to
@@ -111,9 +126,9 @@ export const wrongCallOf = (command: Help.Command, what: string) =>
   );
 
 const noServer = [
-  "tinker starts no server. To check a change,",
-  "run `tinker check`: it runs the tests that",
-  "tinker.json names.",
+  "To run the app, use `tinker dev`. To check a",
+  "change, use `tinker check`: it runs the tests",
+  "that tinker.json names, and starts no server.",
 ];
 
 /**
@@ -121,7 +136,6 @@ const noServer = [
  * known verb, not a typo, so a fixed table answers it, where git and cargo guess by distance.
  */
 const answers: Readonly<Record<string, readonly string[]>> = {
-  dev: noServer,
   serve: noServer,
   start: noServer,
   test: [
@@ -138,6 +152,9 @@ const answers: Readonly<Record<string, readonly string[]>> = {
   skills: ["The command is `tinker skill list`."],
 };
 
+/** The commands, on lines a phone shows whole. */
+const commandLines = ["Commands: build, check, dev, graph,", "pins, skill, upgrade."];
+
 /**
  * An unknown command (ADR 0194 decision 5): the answer of the table prints only for a word of
  * it; any other word gets the command list alone.
@@ -147,7 +164,7 @@ export function unknownOf(word: string) {
   return [
     `tinker ${word}: no such command.`,
     ...answer,
-    `Commands: ${Object.keys(usages).join(", ")}.`,
+    ...commandLines,
     "More: tinker --help",
     "",
   ].join("\n");

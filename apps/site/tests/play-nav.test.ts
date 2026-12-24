@@ -13,9 +13,10 @@ import {
   reset,
   track,
 } from "@/play/ops";
-import { library } from "@/play/sources";
+import { libraryNames } from "@/play/sources";
 import { starter } from "@/play/starters";
 import { files, nav } from "@/play/state";
+import { library } from "@/play/texts";
 
 // Go to definition and history, at the seam: TypeScript's language service over the tabs and
 // Core's and React's real sources. Ported from the playground's navigation tests; where the old
@@ -32,7 +33,12 @@ const start = async () => {
   return scope;
 };
 
-const text = (name: string) => [...starter, ...library].find((s) => s.name === name)?.content ?? "";
+const texts = new Map([
+  ...starter.map((f): [string, string] => [f.name, f.content]),
+  ...Object.entries(library),
+]);
+
+const text = (name: string) => texts.get(name) ?? "";
 
 /** The offset of the `nth` (from 0) `word` in `content`. */
 const at = (content: string, word: string, nth = 0) => {
@@ -52,9 +58,8 @@ const isCreateScope = (to: unknown) => {
 };
 
 test("the library lists Core and React sources, read only beside the tabs", () => {
-  const names = library.map((s) => s.name);
-  expect(names).toContain("@tinkered/core/main.ts");
-  expect(names).toContain("@tinkered/react/index.ts");
+  expect(libraryNames).toContain("@tinkered/core/main.ts");
+  expect(libraryNames).toContain("@tinkered/react/index.ts");
   expect(text(core)).toContain("export function createScope");
 });
 

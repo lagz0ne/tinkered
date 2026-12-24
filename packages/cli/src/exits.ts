@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { SyntaxKind } from "typescript-api/ast";
 import type {
   ImportSpecifier,
   Node,
@@ -17,6 +18,9 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isStringLiteral,
+  isSourceFile,
+  isVariableDeclaration,
+  isVariableStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags, all } from "typescript-api/sync";
 import type { APIRequestGenerator, Checker, Type } from "typescript-api/sync";
@@ -40,6 +44,9 @@ export declare namespace Exits {
     line: number;
     end: number;
     label: string;
+    /** The top-level `const` that holds it, and whether its file exports that name. */
+    name: string | undefined;
+    isExported: boolean;
     options: ObjectLiteralExpression;
     run: ObjectLiteralElementLike;
     exits: string[];
@@ -159,6 +166,18 @@ export function labelOf(options: ObjectLiteralExpression) {
   return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
+/** The name of the top-level `const` a call is the value of, and whether it is exported. */
+function heldBy({ parent }: Node) {
+  const none = { name: undefined, isExported: false };
+  if (!isVariableDeclaration(parent) || !isIdentifier(parent.name)) return none;
+  const statement = parent.parent.parent;
+  if (!isVariableStatement(statement) || !isSourceFile(statement.parent)) return none;
+
+  const { modifiers } = statement;
+  const isExported = modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword) === true;
+  return { name: parent.name.text, isExported };
+}
+
 /** The operations a file writes, in the order they end; their exits are asked later. */
 function operationsIn(source: SourceFile, path: string) {
   const operation = coreOperation(source);
@@ -174,7 +193,7 @@ function operationsIn(source: SourceFile, path: string) {
 
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
-    found.push({ path, line, end, label, options, run });
+    found.push({ path, line, end, label, ...heldBy(node), options, run });
   };
   visit(source);
   return found;

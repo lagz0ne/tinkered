@@ -5,8 +5,8 @@ type Payloads = {
   /** The app has a tool's config, but not the tool. */
   MissingTool: { tool: string; reason: string };
   /**
-   * The command runs under Bun, and the TypeScript 7 API it reads types through runs only
-   * under Node (ADR 0190).
+   * The command runs under Bun on Windows, where the TypeScript 7 API it reads types through
+   * runs only under Node (ADR 0220).
    */
   NeedsNode: { runtime: string };
   /** A tool failed and printed no finding: its own output says why. */
@@ -24,9 +24,10 @@ export declare namespace Errors {
   };
 }
 
-/** The only place the command throws a registry error. */
+/** The only place the command throws a registry error. Vite prints the message of one of `tinker()`. */
 export function raise<N extends Errors.Name>(kind: N, payload: Errors.Payload<N>): never {
-  throw Object.assign(new Error(kind), { kind, payload });
+  const why = "reason" in payload ? `${kind}: ${payload.reason}` : kind;
+  throw Object.assign(new Error(why), { kind, payload });
 }
 
 /** Narrow an unknown error to one registry entry; callers rethrow on mismatch. */

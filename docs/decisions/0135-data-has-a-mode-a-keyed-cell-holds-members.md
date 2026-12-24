@@ -185,4 +185,5 @@ by ADR 0137.
 - Cost: `parse` and `eq` keep their names, but mean
   one member in a keyed cell.
 - Cost: a write copies the map. Rough: 1 ms at
-  10,000 members.
+  10,000 members. Since ADR 0227 a write copies
+  only the list.

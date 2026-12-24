@@ -142,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
-  Owner: Claude (thread "Make Tinker's reactivity engine much faster").
-  Next: it goes out with 0.53.0. acountee and the web page of omarchy-mail are on Preact; Hedl moves when 0.53.0 is on npm.
-  Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -225,6 +220,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Parked
 
+- **core/keyed-list-of-other-cell** — found by the review of `core/keyed-one-map`. `preset(B, a.get())` gives a list of cell `A` to cell `B`. When the two cells have different `key` functions, `B` reads by the keys of `A` (old), and since ADR 0227 `A` can also read by the keys of `B`. The fix: admit a list as it is only when the same `key` function made it. It needs about 20 B more than the caps have, and no app does it. Restart: an app that presets one keyed cell from another, or room under the caps.
+
 - **core/keyed-look** — one write into a chain of n keyed resources makes n x n looks, because each `get` starts a new pass over all that is above it. A count of changes in place of the pass gives n looks, but the form that was tried gave an old value in three cases: a source dropped by its last watcher, a read while the source builds, and a nearer namespace bucket. The longest chain in our five apps is 3, where it saves about 0.01 ms a write. `resource-keyed-current.test.ts` holds the three cases. Numbers: [the learnings](research/learnings/2026-12-23-keyed-look.md).
   Restart when: an app has a chain of 10 or more keyed resources, or its profile shows `BuiltEntry.fresh`.
 
@@ -271,6 +268,39 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **site/preact** — ADR 0228 (Duke, 2026-12-24). The site draws with Preact, in the tab and on the server. The benchmark has a page of its own with React.
+  Verify: the site tests; the same walk of clicks on the React build and this one; start code 159 to 101 KB gzip.
+
+- **core/keyed-one-map** — done 2026-12-24. ADR 0227 (Duke: "How about the keyed data, can we make that way faster"). A write of a keyed cell takes the map of members from the value it replaces, in place of a copy; a held `where` reader does the one edit to its last answer. On main as `8674e7ba`, in 0.54.2.
+  Proof: `pnpm validate` green; `ci` 51581741463 and `mutation` 51581741490 green; npm has 0.54.2. The review said READY for the code on the second look; its first look found a wrong list, now a test. Random plays give the same lines on 0.54.1 and on this Core. On the published package, 100 `set`s in 1,000 rows: Node 13 to 0.5 ms, Bun 2.2 to 0.2 (a shared cloud machine, not the box queue). Caps 25475 and 36455 B.
+
+- **site/no-gap** — Duke, 2026-12-24: "Yes, start the new one first". The playground is a Dokploy Application, `tinkered-playground`, in place of a Compose app. Docker Swarm starts the new container, and the old one stops when the new one is healthy.
+  Proof: on a test address, an old version to a new one, 491 requests, none failed at the switch. On playground.tini.works, two loops of requests while the old app stopped (4c6ef516): each answer was 200.
+  The old Compose app is stopped, not deleted. The first two tries of the move started it again: `curl | grep -q` fails under `pipefail`, so the check missed each good answer. The first try gave 12 s of errors.
+
+- **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Done: released in 0.54.0 (`mutation` run 51536980752 green) and 0.54.1 (51539274601): a built server no longer reads the `bunfig.toml` of its folder.
+  The template (0.33.0, 3c59c39) and omarchy-mail (5784a2d) use both commands. Hedl keeps its own build: the shortcuts give it no speed.
+  Verify: `packages/cli/tests/build.test.ts`, `linked.test.ts`, `packages/core/tests/shortcuts.test.ts`, `packages/bun/tests/linked.test.ts`; copies of the template and omarchy-mail build and pass `tinker check`; wait per call in ADR 0220.
+
+- **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Done: released in 0.54.0; `mutation` run 51536980752 green.
+  Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
+
+- **site/no-needless-roll** — Duke, 2026-12-24: "the page is down". A deploy stops the one container before the new one is healthy, so the page answered 404 for up to 2 minutes. Of the last 11 deploys, 4 changed nothing in the site.
+  Now the deploy script does not roll when the new image is the live image.
+  Verify: the script with stand-ins for `docker` and `curl`: same image, no roll; new image, or no healthy container, a roll. After this push, `playground` says "already live as".
+
+- **site/fast-play** — ADR 0226 (Duke, 2026-12-24: the code part of the playground is slow). The first result needs no compiler, and the browser and Cloudflare keep the compiler and the preview's modules.
+  Verify: `tests/play.test.ts` and `tests/built.test.ts` in `apps/site`; on a simulated phone the first result shows at 0.7 s, was 3.6 s.
+
+- **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
+  Owner: Claude (thread "Make Tinker's reactivity engine much faster").
+  Done: 0.53.0 is on npm (2026-12-24). The pages of Hedl (8955174), acountee (63def92) and omarchy-mail (405e849) run on Preact with it.
+  Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
 
 - **cli/graph-read-speed** — ADR 0190 decision 8 and ADR 0224 (Duke, 2026-12-23: "it can go way faster than this", then "Keep facts per file first"). Types, lint and graph run side by side, and the graph keeps its facts per file.
   The check after an edit, before the tests, 0.52.0 and 0.53.0: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s. The lint is the longest part now.

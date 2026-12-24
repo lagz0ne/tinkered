@@ -59,7 +59,9 @@ The lead's probe on main, n sets in one
    and keyed as `set` does.
 3. It is one write: the map is copied once
    and the list is made once. Its readers are
-   told once, as for one `set`.
+   told once, as for one `set`. Since ADR 0227
+   a write over the cell's own value does not
+   copy the map.
 4. A key that comes twice in the list: the
    last member wins. A new key goes to the
    end, in the order of the list. That is

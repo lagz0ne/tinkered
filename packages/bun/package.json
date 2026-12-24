@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/bun",
-  "version": "0.53.0",
+  "version": "0.54.2",
   "description": "Tinker on Bun: the host on Bun.serve, rpc over one WebSocket, and Bun's own databases (Bun.SQL, bun:sqlite).",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -16,6 +16,7 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./client": "./dist/client.mjs",
+    "./pages": "./dist/pages.mjs",
     "./sql": "./dist/sql.mjs",
     "./sqlite": "./dist/sqlite.mjs",
     "./package.json": "./package.json"

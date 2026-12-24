@@ -3,7 +3,20 @@ import { join } from "node:path";
 
 import type { Plugin } from "vite-plus";
 
+import { vendorUrls } from "./vendor-urls";
+
 type Chunk = { fileName: string; isEntry: boolean; imports: string[]; moduleIds: string[] };
+
+/** What the ocean, the project `/play` opens, imports: the preview asks for these as it starts. */
+const preview = [
+  "react",
+  "react-jsx-runtime",
+  "react-dom",
+  "react-dom-client",
+  "core",
+  "tinker-react",
+  "zod-mini",
+].flatMap((name) => vendorUrls[name] ?? []);
 
 /** These files, and each file that loads with them. */
 function withImports(chunks: Map<string, Chunk>, from: string[]) {
@@ -75,7 +88,9 @@ export function clientMeta(root: string): Plugin {
 
       // Beside dist/client, not in it: the binary embeds dist/client, and this list is no page file.
       mkdirSync(join(base, "dist"), { recursive: true });
-      const meta = { inputs, routes: routeFiles(chunks) };
+      const routes = routeFiles(chunks);
+      if (routes["/play"]) routes["/play"].push(...preview);
+      const meta = { inputs, routes };
       writeFileSync(join(base, "dist/client-meta.json"), JSON.stringify(meta, null, 2));
     },
   };

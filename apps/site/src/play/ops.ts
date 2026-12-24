@@ -2,7 +2,7 @@ import { operation } from "@tinkered/core";
 import { z } from "zod/mini";
 
 import { definition } from "./language";
-import { library } from "./sources";
+import { libraryNames } from "./sources";
 import { starters } from "./starters";
 import { dirty, files, nav, project, projectName, renaming, theme, view } from "./state";
 import type { Place } from "./state";
@@ -35,8 +35,8 @@ export const open = operation({
   input: place,
   depends: { nav: nav.controller, files: files.controller },
   run: ({ nav, files }, { input }) => {
-    const names = [...files.get(), ...library].map((s) => s.name);
-    if (!names.includes(input.file)) return false;
+    const names = files.get().map((f) => f.name);
+    if (![...names, ...libraryNames].includes(input.file)) return false;
 
     const was = nav.get();
     nav.set({ place: input, back: [...was.back, was.place], forward: [] });
@@ -148,7 +148,7 @@ export const renameFile = operation({
   run: ({ files, dirty, nav }, { input: { from, to } }) => {
     const names = files.get().map((f) => f.name);
     if (!names.includes(from) || names.includes(to)) return false;
-    if (library.some((f) => f.name === to)) return false;
+    if (libraryNames.some((name) => name === to)) return false;
 
     dirty.set(true);
     files.update((list) => list.map((f) => (f.name === from ? { ...f, name: to } : f)));

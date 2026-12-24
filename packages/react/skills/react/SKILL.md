@@ -15,7 +15,7 @@ metadata:
   type: framework
   framework: react
   library: '@tinkered/react'
-  library_version: '0.53.0'
+  library_version: '0.54.2'
 requires:
   - '@tinkered/core#core'
 sources:

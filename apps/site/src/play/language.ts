@@ -1,7 +1,8 @@
 import { operation, resource } from "@tinkered/core";
 import { z } from "zod/mini";
 
-import { entries, library } from "./sources";
+import { texts } from "./modules";
+import { entries } from "./sources";
 import { files } from "./state";
 import type { Place } from "./state";
 
@@ -24,12 +25,14 @@ export const typescript = resource({
  */
 export const language = resource({
   label: "play.language",
-  depends: { ts: typescript, files: files.controller },
-  factory: async ({ ts, files }, { defer }) => {
+  depends: { ts: typescript, texts, files: files.controller },
+  factory: async ({ ts, texts, files }, { defer }) => {
     let version = 0;
     defer(files.watch(() => void version++));
 
-    const text = new Map(library.map((s) => [`/${s.name}`, s.content]));
+    const text = new Map(
+      Object.entries(texts.library).map(([name, content]) => [`/${name}`, content]),
+    );
     const read = (path: string) =>
       files.get().find((f) => `/${f.name}` === path)?.content ?? text.get(path);
 

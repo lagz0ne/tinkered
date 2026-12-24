@@ -2,10 +2,11 @@ import { createScope } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { play } from "@/play";
+import { compile, loadCompiler } from "@/play/compile";
 import { addFile, choose, closeFile, editFile, renameFile, reset } from "@/play/ops";
 import { setTheme } from "@/play/ops";
-import { bundler, compile, persistence, preview } from "@/play/services";
-import { starter, welcomeStarter } from "@/play/starters";
+import { bundler, persistence, preview, warm } from "@/play/services";
+import { bundles, starter, starters, welcomeStarter } from "@/play/starters";
 import { bundle, dirty, entry, files, nav, project, status, theme } from "@/play/state";
 
 // The playground at its seam: real esbuild (Bun runs it with no wasm file), a Map as the storage,
@@ -23,11 +24,16 @@ const memory = (seed: Record<string, string> = {}) => {
 
 const start = async (store = memory(), debounce = 5) => {
   const inbox = new EventTarget();
-  const app = createScope({ capsules: [play({ storage: store, debounce, wasm: null, inbox })] });
+  const ran: string[] = [];
+  const app = createScope({
+    capsules: [play({ storage: store, debounce, wasm: null, inbox })],
+    observe: { export: (span) => void ran.push(span.name) },
+  });
   const scope = await app.ready;
+
   // As the page does first: it brings the kept session, or the starter.
   scope.resolve(persistence);
-  return { scope, store, inbox };
+  return { scope, store, inbox, ran };
 };
 
 /** What the preview frame posts to the page. */
@@ -50,6 +56,32 @@ test("the starter project compiles to one module, bare imports kept for the impo
   expect(out.code).toContain('from "@tinkered/core"');
   expect(out.code).toContain('from "react-dom/client"');
   expect(out.code).not.toContain('from "./engine"');
+});
+
+test("the build compiles each starter to what the page's compiler gives", async () => {
+  const { scope } = await start();
+
+  for (const name of ["ocean", "welcome"] as const) {
+    const out = await scope.run(compile, { input: [...starters[name]] });
+    expect(out).toEqual({ ok: true, code: bundles[name] });
+  }
+});
+
+test("a clean project runs with no compiler; the compiler loads after the preview runs", async () => {
+  const { scope, inbox, ran } = await start();
+  scope.resolve(preview);
+  expect(await compiled(scope)).toBe(bundles.ocean);
+  scope.run(choose, { input: "welcome" });
+  await expect.poll(() => scope.controller(bundle).get()).toBe(bundles.welcome);
+  expect(scope.controller(status).get()).toEqual({ kind: "info", text: "running…" });
+  expect(ran).toContain("play.rebuild");
+  expect(ran).not.toContain("play.compile");
+  expect(ran).not.toContain("play.compiler.load");
+
+  say(inbox, { tinkerPlay: "ok" });
+  await expect.poll(() => ran).toContain("play.compiler.load");
+  expect(await scope.run(warm)).toBe(true);
+  expect(await scope.run(loadCompiler)).toBe(true);
 });
 
 test("a broken tab is a value with esbuild's words, not a throw", async () => {
