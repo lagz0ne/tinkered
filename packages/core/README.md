@@ -920,6 +920,8 @@ A child also cannot release a resource owned by a closing parent.
 New calls are refused before run hooks start.
 New sessions are refused before session hooks start.
 The closing signal still fires before the drain; the work signal stays live during graceful drain.
+A `remoteData` reader ends its streams when closing begins, so an open board holds no drain.
+An answer that lands after that is dropped.
 State is sealed after running calls and their cleanup finish, before resource cleanup.
 A resource's `ctx.defer` write then becomes a `Disposed` teardown error.
 A forced parent close also seals a child that was already closing gracefully.

@@ -495,9 +495,10 @@ const steps = resource({
       for (const done of calls.splice(0)) done();
     };
 
-    /** A reading root's steps: they share its start's run, log and signal. */
+    /** A reading root's steps: they share its start's run and log, and end when closing begins
+     * (ADR 0104). */
     const reader = (def: Def, event: StartEvent) => {
-      const { run, clock, log, load, signal } = event;
+      const { run, clock, closing: signal, log, load } = event;
       const faults = load(def.faults, meta);
 
       /** A key's last fault, or none: a new object per change, never mutated. */
@@ -632,7 +633,7 @@ const steps = resource({
       states: States,
       given: readonly Seed[],
     ) => {
-      const { run, clock, signal, log, config } = event;
+      const { run, clock, closing: signal, log, config } = event;
       const every = (config.refetchInterval as { value?: Record<string, number> }).value?.[key];
       const cell = event.load(def.made[key]!, meta) as unknown as Keyed;
       const joined = new Map<string, Joined>();

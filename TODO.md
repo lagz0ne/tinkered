@@ -147,6 +147,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: land it as 0.54.3.
   Verify: `packages/cli/tests/serve-forms.test.ts`, six of the new forms red without the fix; mission 47 of 47 known; the graphs of Hedl, omarchy-mail, acountee and the template do not change.
 
+- **core/reader-ends-at-closing** — ADR 0104. A `remoteData` reader followed the work signal. So `close({ graceful: true })` never ended with an open board, and an answer in the one step between a forced close and its abort was an unhandled `Disposed` (CI run 51610074530, `apps/site/tests/sea-model.test.ts`). It follows `closing` now.
+  Owner: Claude (thread "Formally verify Core with tla-ts").
+  Next: land it in 0.54.3.
+  Verify: two tests in `packages/core/tests/remote-data-edges.test.ts`, both red without the fix; Core tests 1,810.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
