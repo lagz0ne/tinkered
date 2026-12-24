@@ -26,7 +26,7 @@ CREATE TABLE limits (id serial PRIMARY KEY, most int NOT NULL);
 INSERT INTO limits (most) VALUES (2);`);
   world = await pgWorld(query);
   empty = await world.read();
-});
+}, 60_000);
 
 beforeEach(async () => world.put(empty, await world.read()));
 afterAll(() => db.close());

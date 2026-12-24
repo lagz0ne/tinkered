@@ -20,7 +20,7 @@ CREATE TABLE lists (id serial PRIMARY KEY, name text NOT NULL, state text NOT NU
 CREATE TABLE items (id serial PRIMARY KEY, list_id int NOT NULL REFERENCES lists (id), done boolean NOT NULL DEFAULT false);`);
   world = await pgWorld(query);
   empty = await world.read();
-});
+}, 60_000);
 
 beforeEach(async () => world.put(empty, await world.read()));
 afterAll(() => db.close());
