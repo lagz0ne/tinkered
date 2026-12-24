@@ -39,7 +39,9 @@ echo "the old app stops"
 end=$((SECONDS + 45))
 answers=0
 while [ "$SECONDS" -lt "$end" ]; do
-  if curl -fsS -m 4 "https://$host/" 2>/dev/null | grep -q "<main"; then answers=$((answers + 1)); else answers=0; fi
+  # Not `curl | grep -q`: grep stops at the match, curl then fails, and pipefail counts a miss.
+  html="$(curl -fsS -m 4 "https://$host/" 2>/dev/null || true)"
+  if [[ "$html" == *"<main"* ]]; then answers=$((answers + 1)); else answers=0; fi
   if [ "$answers" -ge 10 ]; then
     echo "$host is on $name"
     exit 0
