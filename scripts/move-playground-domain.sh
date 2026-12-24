@@ -20,29 +20,32 @@ app="$(api "$DOKPLOY_URL/api/project.all" |
 
 if api "$DOKPLOY_URL/api/domain.byApplicationId?applicationId=$app" | jq -e --arg host "$host" 'any(.[]; .host == $host)' >/dev/null; then
   echo "$host is on $name already"
-  exit 0
+else
+  # The same address settings as the old app has.
+  domain="$(api "$DOKPLOY_URL/api/domain.byComposeId?composeId=$OLD_COMPOSE_ID" |
+    jq -c --arg host "$host" --arg app "$app" '.[] | select(.host == $host) |
+      {applicationId: $app, domainType: "application", host, path: (.path // "/"), port: 80, https, certificateType, customCertResolver}
+      | with_entries(select(.value != null))')"
+  [ -n "$domain" ] || { echo "the old app has no $host" >&2; exit 1; }
+  post domain.create "$domain"
+  echo "$host is on both apps"
+  sleep 20
 fi
 
-# The same address settings as the old app has.
-domain="$(api "$DOKPLOY_URL/api/domain.byComposeId?composeId=$OLD_COMPOSE_ID" |
-  jq -c --arg host "$host" --arg app "$app" '.[] | select(.host == $host) |
-    {applicationId: $app, domainType: "application", host, path: (.path // "/"), port: 80, https, certificateType, customCertResolver}
-    | with_entries(select(.value != null))')"
-[ -n "$domain" ] || { echo "the old app has no $host" >&2; exit 1; }
-post domain.create "$domain"
-echo "$host is on both apps"
-sleep 20
-
+# The old container needs about 10 s to stop, and until then the proxy still sends requests to it.
+# So the page has 45 s to answer 10 times in a row.
 old stop
 echo "the old app stops"
-missed=0
-for _ in $(seq 1 40); do
-  if curl -fsS -m 4 "https://$host/" 2>/dev/null | grep -q "<main"; then missed=0; else missed=$((missed + 1)); fi
-  if [ "$missed" -ge 3 ]; then
-    old start
-    echo "$host did not answer 3 times: the old app starts again" >&2
-    exit 1
+end=$((SECONDS + 45))
+answers=0
+while [ "$SECONDS" -lt "$end" ]; do
+  if curl -fsS -m 4 "https://$host/" 2>/dev/null | grep -q "<main"; then answers=$((answers + 1)); else answers=0; fi
+  if [ "$answers" -ge 10 ]; then
+    echo "$host is on $name"
+    exit 0
   fi
   sleep 1
 done
-echo "$host is on $name"
+old start
+echo "$host did not answer for 45 s: the old app starts again" >&2
+exit 1
