@@ -252,6 +252,11 @@ here can also read as `any`.
   `refine` of a schema changes, or that code
   changes behind a cast to a type that does not
   fit, still reads as the row.
+- **Mark:** a row that a method gives back and was
+  not given, when another object of the same type
+  has its own method of that name: the graph does
+  not see the code that then changes the row. Nor
+  does it see a setter that `Object.assign` runs.
 - **Mark:** `db.transaction` beside the `tx`
   resource reads as the same transaction.
 - `null` is no word: a row with no status shows

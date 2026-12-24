@@ -7,91 +7,12 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { main } from "@/index";
 
+import { shipped, units } from "./forms/works";
+
 /** This package's folder: an app links its `node_modules`, with Core and zod. */
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
 let app = "";
-
-/** The types of Bun's database, of drizzle and of a mail parser: only what the app below calls. */
-const shipped = {
-  "node_modules/bun-types/package.json": `{ "name": "bun-types", "types": "sqlite.d.ts" }`,
-  "node_modules/bun-types/sqlite.d.ts": [
-    `/// <reference path="./sql.d.ts" />`,
-    `declare module "bun:sqlite" {`,
-    `  export class Statement { all(values?: object): unknown[]; run(values?: object): void }`,
-    `  export class Database {`,
-    `    query(sql: string): Statement;`,
-    `    run(sql: string, values?: unknown[]): void;`,
-    `    transaction(run: () => void): () => void;`,
-    `  }`,
-    `}`,
-  ].join("\n"),
-  "node_modules/bun-types/sql.d.ts": [
-    `declare module "bun" {`,
-    `  export class SQL {`,
-    `    unsafe(text: string, values?: unknown[]): Promise<unknown[]>;`,
-    `    file(path: string): Promise<unknown[]>;`,
-    `    close(): Promise<void>;`,
-    `  }`,
-    `}`,
-  ].join("\n"),
-  "node_modules/drizzle-orm/package.json": `{ "name": "drizzle-orm", "types": "index.d.ts" }`,
-  "node_modules/drizzle-orm/index.d.ts": [
-    `export declare function sqliteTable(name: string, columns: object): { name: string };`,
-    `type Table = ReturnType<typeof sqliteTable>;`,
-    `interface Rows extends Promise<object[]> { where(on: object): Rows; as(name: string): Table }`,
-    `export declare function alias(table: Table, name: string): Table;`,
-    `interface View { existing(): Table; as(build: (from: Orm) => Rows): Table }`,
-    `export declare function pgView(name: string): View;`,
-    `interface Query { findMany(on?: object): Promise<object[]> }`,
-    `export declare class SQL { as(name: string): SQL }`,
-    `export declare function sql(text: TemplateStringsArray, ...values: unknown[]): SQL;`,
-    `interface Changes { set(values: object): Rows }`,
-    `export declare class Orm {`,
-    `  select(): { from(table: Table): Rows };`,
-    `  insert(table: Table): { values(row: object): Rows };`,
-    `  update(table: Table): Changes;`,
-    `  delete(table: Table): Rows;`,
-    `  execute(text: SQL | string): Promise<object[]>;`,
-    `  refresh(name: string): Promise<void>;`,
-    `  query: { task: Query };`,
-    `}`,
-    `export declare class OrmDatabase extends Orm {}`,
-  ].join("\n"),
-  "node_modules/mail-parse/package.json": `{ "name": "mail-parse", "types": "index.d.ts" }`,
-  "node_modules/mail-parse/index.d.ts": `export declare function parse(raw: string): string;`,
-};
-
-const units = [
-  `/// <reference types="bun-types" />`,
-  `import { Database } from "bun:sqlite";`,
-  `import { OrmDatabase, sqliteTable } from "drizzle-orm";`,
-  `import { capsule, resource } from "@tinkered/core";`,
-  ``,
-  `export const db = capsule({`,
-  `  label: "db",`,
-  `  hooks: {`,
-  `    async start({ next }) {`,
-  `      await next();`,
-  `      return new Database();`,
-  `    },`,
-  `  },`,
-  `});`,
-  `export const orm = capsule({`,
-  `  label: "orm",`,
-  `  hooks: {`,
-  `    async start({ next }) {`,
-  `      await next();`,
-  `      return new OrmDatabase();`,
-  `    },`,
-  `  },`,
-  `});`,
-  `export const task = sqliteTable("task", {});`,
-  `export const person = sqliteTable("Person", {});`,
-  `type Turn = { db(): Promise<OrmDatabase>; next(): number };`,
-  `declare const made: Turn;`,
-  `export const turn = resource({ label: "turn", factory: () => made });`,
-].join("\n");
 
 const needing = [
   `import { operation, tag } from "@tinkered/core";`,
