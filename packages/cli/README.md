@@ -1774,6 +1774,9 @@ expect(await found.atOnce()).toEqual([]);
 - `lane: [0, 4]` takes the first of four parts, so
   four jobs do it side by side.
 - `logs` names tables that only keep a history.
+- Postgres waits one second before it ends a
+  deadlock. `deadlock_timeout = '20ms'` on the
+  test database makes the run faster.
 - It is a large sample, not a proof.
 
 The skill `walk` says how to read each finding.

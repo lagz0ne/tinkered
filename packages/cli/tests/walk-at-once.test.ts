@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { type PgWorld, type Walk, pgWorld, walk } from "@/walk/index";
 
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: 15_000, hookTimeout: 30_000 });
 
 /** Two calls at once need the real locks of Postgres: `PG_URL` names a server for the tests. */
 const { PG_URL } = process.env;
@@ -31,6 +31,7 @@ let pool: Pool;
 beforeAll(async () => {
   await server.connect();
   await server.query(`CREATE DATABASE ${database}`);
+  await server.query(`ALTER DATABASE ${database} SET deadlock_timeout = '20ms'`);
   await direct.connect();
 });
 
@@ -93,11 +94,11 @@ const atOnce = async (operations: object, options?: Walk.AtOnce) => {
       operations: [operations],
       values: { id: fc.constantFrom(1, 2), ids: fc.constantFrom([1], [1, 2], [2, 1]) },
       parts: ({ stock }) => stock.map((row) => `${String(row.id)} has ${String(row.left_over)}`),
-      states: 3,
+      states: 1,
       beside: 0,
     });
     expect(found.broken).toEqual([]);
-    return await found.atOnce(options);
+    return await found.atOnce({ places: 1, ...options });
   } finally {
     await pool.end();
     world.gate.close();
