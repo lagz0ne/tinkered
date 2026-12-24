@@ -89,3 +89,29 @@ test("a state that cannot be put back says so, and leaves the database as it was
   await world.put(from, from);
   db.exec(`BEGIN; COMMIT;`);
 });
+
+test("a call that names one mail, and changes another, is told", async () => {
+  const { db, world } = boxes();
+  db.exec(ann);
+  const from = await world.read();
+  const after = async (sql: string) => {
+    db.exec(sql);
+    const to = await world.read();
+    await world.put(from, to);
+    return to;
+  };
+  const input = { account: "a", pid: "m1", rows: [{ pid: "m2" }] };
+
+  const right = await after(`UPDATE mails SET unread = 0 WHERE pid = 'm1'`);
+  expect(world.mistaken(from, right, input)).toEqual([]);
+
+  const lost = await after(`UPDATE mails SET unread = 7`);
+  expect(world.mistaken(from, lost, input)).toEqual([expect.stringContaining(`"pid":"m2"`)]);
+  expect(world.mistaken(from, lost, { account: "a", pid: ["m1", "m2"] })).toEqual([]);
+  expect(world.mistaken(from, lost, { account: "a" })).toEqual([]);
+
+  const more = await after(
+    `INSERT INTO mails (account, folder, pid, unread) VALUES ('b', 'x', 'm9', 1)`,
+  );
+  expect(world.mistaken(from, more, input)).toEqual([]);
+});

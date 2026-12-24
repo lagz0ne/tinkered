@@ -222,6 +222,37 @@ export function worldOf(
   };
 
   /**
+   * Rows a call changed or deleted under another key than the one it names: it says `pid: "m1"`,
+   * and the row of `m2` is not as it was. Only a field at the top of the input that has the name of
+   * a key column counts, and never `id`, which each table has. A new row is not a change.
+   */
+  const mistaken = (before: Shot, after: Shot, input: unknown) => {
+    const plainName = (each: string) => each.replaceAll("_", "").toLowerCase();
+    const said = new Map(
+      Object.entries(Object(input)).flatMap(([field, value]) => {
+        const all = (Array.isArray(value) ? value : [value]).filter(
+          (each) => typeof each === "string" || typeof each === "number",
+        );
+        return all.length ? [[plainName(field), new Set<unknown>(all)] as const] : [];
+      }),
+    );
+    return tables.flatMap((table) => {
+      if (before.tables[table] === after.tables[table]) return [];
+      const named = (keys.get(table) ?? []).flatMap((column) => {
+        const wants = column === "id" ? undefined : said.get(plainName(column));
+        return wants ? [[column, wants] as const] : [];
+      });
+      if (!named.length) return [];
+      const left = new Set(rows(after)[table]!.map(canonical));
+      return rows(before)[table]!.flatMap((row) => {
+        const wrong = named.find(([column, wants]) => !wants.has(row[column]));
+        if (!wrong || left.has(canonical(row))) return [];
+        return [`${table}.${wrong[0]}: ${JSON.stringify(row).slice(0, 160)}`];
+      });
+    });
+  };
+
+  /**
    * The same database with other people's rows beside it: those of `other`, a state of the same
    * app, under other ids and other names, with links only among themselves. These twins are stored first and the rest in turned order, so a read that forgot
    * its `where` or its `order by` meets the wrong row. `shared` names tables that rule everyone.
@@ -304,6 +335,7 @@ export function worldOf(
     unique,
     marksOf,
     strangers,
+    mistaken,
     read,
     put,
     rows,

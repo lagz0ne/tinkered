@@ -87,6 +87,8 @@ export function rulesOf({
     }
     const [odd] = changed.length ? world.strangers(from, to, [act.input, said]) : [];
     if (odd) found.push({ rule: `touches a row it does not name: ${act.op}`, what: odd });
+    const [other] = changed.length ? world.mistaken(from, to, act.input) : [];
+    if (other) found.push({ rule: `names one row and changes another: ${act.op}`, what: other });
 
     const after = world.rows(to);
     const wrong = tried(() => judge?.({ before: world.rows(from), act, said, after }));
