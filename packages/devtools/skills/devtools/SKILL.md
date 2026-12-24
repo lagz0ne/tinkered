@@ -11,7 +11,7 @@ metadata:
     snapshot, and listen for new records.
   type: sub-skill
   library: '@tinkered/devtools'
-  library_version: '0.54.3'
+  library_version: '0.55.0'
 requires:
   - '@tinkered/core#core'
 sources:

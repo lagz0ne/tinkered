@@ -1743,6 +1743,8 @@ The rules that need no line from you:
 
 Your own rules go in `always` (what must hold of
 the rows) and `judge` (a model of the app).
+A rule in `always` that does not hold before
+any call is told too, with no call under it.
 
 What it gives:
 

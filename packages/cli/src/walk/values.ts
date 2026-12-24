@@ -124,7 +124,7 @@ function numberOf(def: Def) {
   const range = rangeOf(checksOf(def));
   const min = range.minExcluded ? Math.floor(range.min) + 1 : Math.ceil(range.min);
   const max = range.maxExcluded ? Math.ceil(range.max) - 1 : Math.floor(range.max);
-  if (def.type === "int" || formatOf(def)) return fc.integer({ min, max });
+  if (formatOf(def)) return fc.integer({ min, max });
 
   const any = fc.double({ ...range, noNaN: true });
   return min > max ? any : fc.oneof(fc.integer({ min, max }), any);
@@ -137,14 +137,12 @@ const objectOf = ({ shape }: Def, at: At) =>
       Object.fromEntries(
         Object.entries(shape).map(([name, each]) => [name, valuesOf(each, inside(at, name))]),
       ),
-      { noNullPrototype: true },
     )
     .map((value) =>
       Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)),
     );
 
 const inside = (at: At, name: string): At => ({ ...at, path: [...at.path, name], whole: false });
-const within = (at: At): At => ({ ...at, whole: false });
 
 const same = ({ innerType }: Def, at: At) => valuesOf(innerType, at);
 
@@ -155,7 +153,6 @@ const absent = (freq: number, nil: null | undefined) => (def: Def, at: At) =>
 const kinds: Record<string, (def: Def, at: At) => fc.Arbitrary<unknown>> = {
   string: textOf,
   number: numberOf,
-  int: numberOf,
   boolean: () => fc.boolean(),
   null: () => fc.constant(null),
   undefined: () => fc.constant(undefined),
@@ -170,12 +167,12 @@ const kinds: Record<string, (def: Def, at: At) => fc.Arbitrary<unknown>> = {
   nonoptional: same,
   catch: same,
   pipe: (def, at) => valuesOf(def.in, at),
-  array: ({ element }, at) => fc.array(valuesOf(element, within(at)), { maxLength: 3 }),
-  tuple: ({ items }, at) => fc.tuple(...items.map((each) => valuesOf(each, within(at)))),
+  array: ({ element }, at) => fc.array(valuesOf(element, at), { maxLength: 3 }),
+  tuple: ({ items }, at) => fc.tuple(...items.map((each) => valuesOf(each, at))),
   union: ({ options }, at) => fc.oneof(...options.map((each) => valuesOf(each, at))),
   record: ({ keyType, valueType }, at) =>
     fc
-      .array(fc.tuple(valuesOf(keyType, within(at)), valuesOf(valueType, within(at))), {
+      .array(fc.tuple(valuesOf(keyType, at), valuesOf(valueType, at)), {
         maxLength: 3,
       })
       .map((all) => Object.fromEntries(all.map(([key, value]) => [String(key), value]))),

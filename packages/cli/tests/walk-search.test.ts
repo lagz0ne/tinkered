@@ -46,10 +46,10 @@ const grow = (box: DatabaseSync) =>
   });
 
 /** Every input that a walk of ten states makes from one schema. */
-async function inputsOf(input: z.ZodType, values: Walk.Fields = {}) {
+async function inputsOf(input: z.ZodType, values: Walk.Fields = {}, states = 10) {
   const probe = operation({ label: "probe", input, run: () => null });
   const { seen, broken } = await walkBox((box) => ({ probe, grow: grow(box) }), {
-    states: 10,
+    states,
     values,
   });
   expect(broken).toEqual([]);
@@ -298,4 +298,209 @@ test("as many calls as asked are made again beside others, each kind of answer i
 
   ran = [];
   expect((await walkBox(app, { states: 2, beside: 0, values })).calls).toBe(ran.length);
+});
+
+/** Calls that go from one place to another, in the order of `parts`, where `ways` has such a way. */
+async function placesOf(parts: string[][], ways: Record<number, number[]>) {
+  const app = (box: DatabaseSync) =>
+    Object.fromEntries(
+      parts.map((_, to) => {
+        const go = operation({
+          label: `go${to}`,
+          run: () => {
+            const from = Number(box.prepare(`SELECT n FROM box`).get()?.n);
+            if (ways[from]?.includes(to)) box.exec(`UPDATE box SET n = ${to}`);
+            return { kind: "done", id: 1 };
+          },
+        });
+        return [`go${to}`, go];
+      }),
+    );
+  const { seen } = await walkBox(app, { parts: ({ box }) => parts[Number(box[0].n)] });
+
+  const visited = seen.map(({ before }) => Number(before[0]));
+  return visited.filter((each, at) => each !== visited[at - 1]);
+}
+
+test("a place with a part that is seldom met goes before one with many new pairs", async () => {
+  const parts = [["a"], ["b"], ["c"], ["d"], ["b", "c", "d"], ["a", "z"]];
+  expect(await placesOf(parts, { 0: [1, 2, 3], 3: [4, 5] })).toEqual([0, 1, 2, 3, 5, 4]);
+});
+
+test("of two places as rare, the one with the most pairs not met yet goes first", async () => {
+  const parts = [
+    ["a"],
+    ["b"],
+    ["c"],
+    ["a", "b", "c"],
+    ["a", "b", "c", "c"],
+    ["a", "d"],
+    ["d", "b"],
+  ];
+  const ways = { 0: [1, 2], 2: [3], 3: [4, 5], 5: [6] };
+  expect(await placesOf(parts, ways)).toEqual([0, 1, 2, 3, 5, 6, 4]);
+});
+
+test("of two places alike, the one with the shorter way goes first", async () => {
+  const parts = [["a"], ["b"], ["a", "a"], ["c"], ["b", "b"], ["b", "b", "b"]];
+  const ways = { 0: [1, 2], 1: [3], 3: [4], 2: [5] };
+  expect(await placesOf(parts, ways)).toEqual([0, 1, 3, 2, 5, 4]);
+});
+
+test("an operation that changes something in half of the states or more gets few calls", async () => {
+  let called = 0;
+  const once = (box: DatabaseSync) =>
+    operation({
+      label: "once",
+      run: () => {
+        if (called++ === 0) box.exec(`UPDATE box SET n = n + 1`);
+        return { kind: "done", id: 1 };
+      },
+    });
+  const { seen } = await walkBox((box) => ({ once: once(box), grow: grow(box) }), { states: 3 });
+
+  const places = [...new Set(seen.map(({ before }) => before[0]))];
+  const calls = places.map(
+    (place) => seen.filter(({ before, act }) => act.op === "once" && before[0] === place).length,
+  );
+  expect(calls).toEqual([12, 3, 12]);
+});
+
+test("a call that names another person is made by that person right after", async () => {
+  const input = z.object({ who: z.enum(["ann", "bob", "nobody"]) });
+  const greet = operation({ label: "greet", input, run: () => null });
+  const { seen } = await walkBox(() => ({ greet }), {
+    people: { ann: scope, bob: scope },
+    seed: 2,
+  });
+
+  const callOf = ({ by, input }: Walk.Call) => `${by} ${String(Object(input).who)}`;
+  const calls = seen.map(({ act }) => callOf(act));
+  const crossed = calls.filter((each) => ["ann bob", "bob ann"].includes(each));
+  expect(crossed.length).toBeGreaterThan(0);
+  expect(calls.length).toBe(12 + crossed.length);
+  for (const each of new Set(crossed)) {
+    const [, who] = each.split(" ");
+    expect(calls[calls.indexOf(each) + 1]).toBe(`${who} ${who}`);
+  }
+});
+
+/** The rules that one call breaks when it gives this answer and writes to the row it names. */
+async function brokenBy(answer: () => unknown, sql = `UPDATE box SET n = n + 1`) {
+  const mark = (box: DatabaseSync) =>
+    operation({
+      label: "mark",
+      input: z.object({ id: z.literal(1) }),
+      run: () => {
+        box.exec(sql);
+        return answer();
+      },
+    });
+  const { broken } = await walkBox((box) => ({ mark: mark(box) }), { states: 1 });
+  return broken.map((each) => each.split("\n")[0]);
+}
+
+test("only an answer that says no in full must write nothing", async () => {
+  const no = ["says no but writes: mark"];
+  const fail = { success: false };
+  const refuse = () => {
+    throw Object.assign(new Error("sign in"), { fault: "refused" });
+  };
+
+  expect(await brokenBy(() => null)).toEqual([]);
+  expect(await brokenBy(() => "failed")).toEqual([]);
+  expect(await brokenBy(() => ({ empty: [], lines: [{ success: true }] }))).toEqual([]);
+  expect(await brokenBy(() => ({ empty: [] }))).toEqual([]);
+
+  expect(await brokenBy(() => ({ empty: [], lines: [fail, { kind: "failed" }] }))).toEqual(no);
+  expect(await brokenBy(() => ({ text: "abc", lines: [fail] }))).toEqual(no);
+  expect(await brokenBy(refuse)).toEqual(no);
+});
+
+test("a raw error that wrote breaks two rules, and a long one is cut short in the rule", async () => {
+  const fall = () => {
+    throw new Error("x".repeat(70));
+  };
+  expect(await brokenBy(fall)).toEqual([
+    `threw: mark ${"x".repeat(60)}`,
+    "says no but writes: mark",
+  ]);
+});
+
+test("a rule that is broken before any call is told with no call", async () => {
+  const { broken } = await walkBox((box) => ({ grow: grow(box) }), {
+    states: 2,
+    always: { "more than ten": ({ box }) => (Number(box[0].n) > 10 ? undefined : "too few") },
+  });
+  expect(broken).toEqual(["always: more than ten\n  too few"]);
+});
+
+test("a file in an input shows its size", async () => {
+  const input = z.object({ file: z.custom<Blob>() });
+  const read = operation({
+    label: "read",
+    input,
+    run: () => {
+      throw new Error("no");
+    },
+  });
+  const values = { file: fc.constant(new Blob(["abc"])) };
+  const { broken } = await walkBox(() => ({ read }), { values });
+  expect(broken).toEqual(['threw: read no\n  no\n  ann: read {"file":"3 bytes"}']);
+});
+
+test("a text has the odd ones that people type", async () => {
+  const texts = (await inputsOf(z.string(), {}, 40)).map(String);
+  const odd = ["Hóa đơn số 1", " a ", "O'Brien", "100%_", "<b>x</b>", "null", "0"];
+
+  expect(texts).toEqual(expect.arrayContaining(odd));
+  expect(texts.some((each) => /[^\p{Script=Latin}\p{Script=Common}]/u.test(each))).toBe(true);
+  expect(
+    (await inputsOf(z.string().min(2), {}, 40)).map((each) => String(each).trim().length),
+  ).toSatisfy((all: number[]) => all.every((length) => length > 1));
+});
+
+test("a text of a known form has each shape of it", async () => {
+  const mails = (await inputsOf(z.email(), {}, 20)).map(String);
+  const form = /^[a-z0-9]{1,8}([.+_-][a-z0-9]{1,5})?@[a-z0-9]{1,8}(\.[a-z]{2,4}){1,2}$/;
+  expect(mails.filter((each) => !form.test(each))).toEqual([]);
+  for (const shape of [/^[a-z0-9]{2,}@/, /[.+_-][a-z0-9]{2,}@/, /@[a-z0-9]{2,}\./, /\..+\./]) {
+    expect(mails.some((each) => shape.test(each.replace(/^.*(?=[.+_-].*@)/, "")))).toBe(true);
+  }
+
+  const guids = await inputsOf(z.guid());
+  expect(guids.every((each) => z.guid().safeParse(each).success)).toBe(true);
+  expect(await only(z.string().regex(/^ab$/))).toEqual(["ab"]);
+  await expect(only(z.base64())).rejects.toThrow(
+    'NoValues: probe: the walk makes no value for text of the format "base64"; name some in `values`',
+  );
+});
+
+test("a number with no form is whole at times, and at times not", async () => {
+  const whole = (await inputsOf(z.number().min(0).max(1000))).filter(Number.isInteger).length;
+  expect(whole).toBeGreaterThan(20);
+  expect(whole).toBeLessThan(100);
+});
+
+test("a field left out is not there, and a given value is for a field with a default", async () => {
+  const input = z.object({ id: z.number().default(3), at: z.number().prefault(3), to: z.void() });
+  const all = await inputsOf(input, { id: fc.constant(7), at: fc.constant(8) });
+  const texts = all.map((each) => Object.entries(Object(each)).join(" "));
+  expect(new Set(texts)).toEqual(new Set(["id,7 at,8", "id,7", "at,8", ""]));
+});
+
+test("a record has the keys and the values that its schema says", async () => {
+  const texts = (await inputsOf(z.record(z.literal("k"), z.literal(1)))).map((each) =>
+    JSON.stringify(each),
+  );
+  expect(new Set(texts)).toEqual(new Set(["{}", '{"k":1}']));
+});
+
+test("an object that is no operation is passed over", async () => {
+  const { never } = await walkBox((box) => ({
+    grow: grow(box),
+    runs: { run: () => null },
+    named: { label: "named" },
+  }));
+  expect(never).toEqual([]);
 });

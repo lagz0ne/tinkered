@@ -116,7 +116,9 @@ export async function explore(stage: Stage, first: Shot, options: Explore.Option
   const caller = createCaller(options);
   const states: Explore.State[] = [];
   const steps: Explore.Step[] = [];
-  const broken = new Map<string, Act.Broken>();
+  const broken = new Map<string, Act.Broken>(
+    rules.inFirst(first).map((found) => [found.rule, { ...found, path: [] }]),
+  );
   const placeOf = (shot: Shot, path: Act.Call[]): Explore.State => ({
     shot,
     path,
@@ -129,7 +131,7 @@ export async function explore(stage: Stage, first: Shot, options: Explore.Option
     const path = [...state.path, act];
     const changed = changedIn(world, done.from, done.to).length > 0;
     steps.push({ ...done, to: changed ? done.to : done.from, state });
-    for (const { rule, what } of rules(done)) {
+    for (const { rule, what } of rules.inCall(done)) {
       const known = broken.get(rule);
       if (!known || path.length < known.path.length) broken.set(rule, { rule, what, path });
     }

@@ -506,14 +506,14 @@ test("two operations of one name are refused, for one would never be called", as
   const other = { again: does("close", () => "SELECT 1") };
   const both = walkApp({}, { operations: [sound, other], states: 1 });
 
-  await expect(both).rejects.toMatchObject({ kind: "SameName" });
+  await expect(both).rejects.toThrow('SameName: two operations have the name "close"');
   expect((await walkApp({}, { operations: [sound, sound], states: 1 })).broken).toEqual([]);
 });
 
 test("two calls at once need a world that holds the statements", async () => {
   const { atOnce } = await walkApp({}, { states: 1 });
 
-  await expect(atOnce()).rejects.toMatchObject({ kind: "NoGate" });
+  await expect(atOnce()).rejects.toThrow("NoGate: two calls at once need `pgWorld` with a `url`");
 });
 
 /** A mail box in SQLite: its keys are texts, and it holds bytes and a search index. */

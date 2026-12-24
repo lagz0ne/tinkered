@@ -49,8 +49,10 @@ function sharedRules(world: World.Schema, { from, act, said, to }: Act.Done) {
   return found;
 }
 
-/** What is wrong with one call, by every rule there is: those of any app, then the app's own. */
+/** What is wrong, by every rule there is: those of any app, then the app's own. */
 export function rulesOf(world: World.Schema, { always = {}, judge }: Rules.Own) {
+  const told = (wrong: Iterable<[string, string]>) =>
+    [...wrong].map(([rule, what]): Rules.Found => ({ rule: `always: ${rule}`, what }));
   const wrongAt = new WeakMap<Shot, Map<string, string>>();
   const wrongIn = (shot: Shot) => {
     const known = wrongAt.get(shot);
@@ -66,7 +68,8 @@ export function rulesOf(world: World.Schema, { always = {}, judge }: Rules.Own) 
     return found;
   };
 
-  return (done: Act.Done): Rules.Found[] => {
+  /** What is wrong with one call. */
+  const inCall = (done: Act.Done): Rules.Found[] => {
     const { from, act, said, to } = done;
     const model = wrongBy(() =>
       judge?.({ before: rowsOf(world, from), act, said, after: rowsOf(world, to) }),
@@ -74,12 +77,14 @@ export function rulesOf(world: World.Schema, { always = {}, judge }: Rules.Own) 
     const changed = changedIn(world, from, to).length > 0;
     const before = changed ? wrongIn(from) : new Map<string, string>();
     const after = changed ? wrongIn(to) : before;
-    const broke = [...after].filter(([rule]) => !before.has(rule));
 
     return [
       ...sharedRules(world, done),
       ...(model ? [{ rule: `model: ${act.op}`, what: model }] : []),
-      ...broke.map(([rule, what]) => ({ rule: `always: ${rule}`, what })),
+      ...told([...after].filter(([rule]) => !before.has(rule))),
     ];
   };
+
+  /** What is wrong before any call: no call after it can be told to have broken that rule. */
+  return { inCall, inFirst: (first: Shot) => told(wrongIn(first)) };
 }

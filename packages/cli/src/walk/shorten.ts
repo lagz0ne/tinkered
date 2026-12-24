@@ -36,7 +36,7 @@ export async function shorten(
     for (const act of path) {
       const done = await stage.play(shots[shots.length - 1], act);
       shots.push(done.to);
-      last = rules(done).find(({ rule }) => rule === broken.rule)?.what;
+      last = rules.inCall(done).find(({ rule }) => rule === broken.rule)?.what;
     }
     return last === undefined ? undefined : { path, shots, what: last };
   };

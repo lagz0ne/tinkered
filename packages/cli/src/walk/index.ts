@@ -67,9 +67,7 @@ export declare namespace Walk {
 }
 
 const isOperation = (each: unknown): each is AnyOperation =>
-  typeof each === "object" || typeof each === "function"
-    ? typeof Object(each).run === "function" && typeof Object(each).label === "string"
-    : false;
+  typeof Object(each).run === "function" && typeof Object(each).label === "string";
 
 /** Every operation of an `rpc` definition by its address, or of a plain object by its label. */
 function operationsOf(from: object): [string, AnyOperation][] {
