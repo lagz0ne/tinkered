@@ -303,6 +303,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **site/fast-play** — ADR 0226 (Duke, 2026-12-24: the code part of the playground is slow). The first result needs no compiler, and the browser and Cloudflare keep the compiler and the preview's modules.
+  Verify: `tests/play.test.ts` and `tests/built.test.ts` in `apps/site`; on a simulated phone the first result shows at 0.7 s, was 3.6 s.
+
 - **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
   Owner: Claude (thread "Make Tinker's reactivity engine much faster").
   Done: 0.53.0 is on npm (2026-12-24). The pages of Hedl (8955174), acountee (63def92) and omarchy-mail (405e849) run on Preact with it.

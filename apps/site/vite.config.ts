@@ -8,10 +8,18 @@ import { playwright } from "vite-plus/test/browser-playwright";
 
 import { benchVersions } from "./scripts/bench-versions";
 import { clientMeta } from "./scripts/client-meta";
+import { starterBundle } from "./scripts/starter-bundle";
 import { textImport } from "./scripts/text-import";
+import { vendorUrls } from "./scripts/vendor-urls";
+import { compile } from "./src/play/compile";
+import { wasm } from "./src/play/state";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const define = { __BENCH_VERSIONS__: JSON.stringify(benchVersions) };
+
+const define = {
+  __BENCH_VERSIONS__: JSON.stringify(benchVersions),
+  __VENDOR_URLS__: JSON.stringify(vendorUrls),
+};
 
 /**
  * `@pkg` reaches the workspace packages' sources: the playground shows them read only.
@@ -47,10 +55,10 @@ const api = `http://127.0.0.1:${process.env.API_PORT ?? 3001}`;
 export default defineConfig({
   // The browser half: the page and its modules, with React Fast Refresh. Bun runs the server.
   root: at("cmds"),
-  plugins: [routes, react(), clientMeta(at(".")), textImport()],
+  plugins: [routes, react(), clientMeta(at(".")), textImport(), starterBundle({ compile, wasm })],
   define,
   resolve: { alias },
-  // public/ holds the play preview's modules and esbuild.wasm (scripts/vendor.ts writes them).
+  // public/ holds the play preview's modules and its compiler (scripts/vendor.ts writes them).
   publicDir: at("public"),
   build: {
     outDir: at("dist/client"),
@@ -68,7 +76,7 @@ export default defineConfig({
     projects: [
       {
         // The server half and the scripts, on the Bun runtime (`bun --bun vp test`).
-        plugins: [textImport()],
+        plugins: [textImport(), starterBundle({ compile, wasm })],
         define,
         resolve: { alias },
         test: {

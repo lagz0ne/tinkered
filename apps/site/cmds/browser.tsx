@@ -10,6 +10,7 @@ import { telemetry } from "~/components/telemetry";
 import { bench } from "@/bench";
 import { stackblitz } from "@/open";
 import { play } from "@/play";
+import { vendor } from "@/play/vendor";
 
 import { pageCapsules, pageRouter } from "./page";
 
@@ -23,7 +24,7 @@ const app = createScope({
     // The sea page opens its own socket, in its own scope.
     ...pageCapsules({ url: `${location.origin}/rpc` }),
     bench({ timer: performance }),
-    play({ storage: localStorage, debounce: 250, wasm: "/esbuild.wasm", inbox: window }),
+    play({ storage: localStorage, debounce: 250, wasm: vendor["esbuild"] ?? null, inbox: window }),
     stackblitz(),
   ],
 });

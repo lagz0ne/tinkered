@@ -22,9 +22,9 @@ bun run start  # the built server
 - `/`, `/guide/<slug>`: the guide, over rpc.
 - `/llms.txt`, `/llms/<slug>.md`: the guide
   for agents, as plain markdown.
-- `/play`: the playground. esbuild-wasm
-  compiles the tabs in the browser; a frame
-  runs them.
+- `/play`: the playground. A frame runs the
+  project. After an edit, esbuild-wasm
+  compiles the tabs in the browser.
 - `/live?room=<name>`: the playground's ocean,
   shared. Two frames of `/sea.html` (its own
   cmd, `cmds/sea.tsx`) on one room.
@@ -75,12 +75,30 @@ shared sea and of Play's tabs and history.
   (`bun run check:orders`). In the sea it tries
   each way that a message can be late.
 
-## Play's vendor files
+## How Play loads
 
-`bun run vendor` writes `public/vendor/*.mjs`
-and `public/esbuild.wasm`. The preview's
-import map loads one React, one Core and zod
-from there. Build and dev run it first.
+The compiler is 3.6 MB, so the first result does
+not wait for it (ADR 0226):
+
+```text
+/play       page code + preview modules
+   |        the starter, compiled by the build
+result
+   |
+editor, library texts, then the compiler
+   |
+an edit     compile, then the frame reloads
+```
+
+- `import code from "./main.tsx?bundle"` gives a
+  project compiled (`scripts/starter-bundle.ts`).
+  A test holds it equal to the page's compile.
+- `bun run vendor` writes `public/assets/vendor`:
+  the preview's one React, one Core, zod, and
+  the compiler. Build and dev run it first.
+- Each name there has a hash, so the browser and
+  the CDN keep the file. The compiler is `.bin`:
+  Cloudflare does not keep `.wasm` by default.
 
 ## Layout
 

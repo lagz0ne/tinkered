@@ -1,4 +1,5 @@
 import { useData, useResource, useRun } from "@tinkered/react";
+import { Suspense } from "react";
 
 import { editor } from "./editor";
 import {
@@ -15,8 +16,9 @@ import {
   setView,
 } from "./ops";
 import { bundler, persistence, preview } from "./services";
-import { library } from "./sources";
+import { libraryNames } from "./sources";
 import { bundle, dirty, files, nav, project, renaming, status, theme, view } from "./state";
+import { vendor } from "./vendor";
 
 // The play page: the preview runs the bundle in a frame; Code puts the editor beside it. The page
 // holds no state: the ops write the cells, the services compile and keep the session.
@@ -27,15 +29,15 @@ import { bundle, dirty, files, nav, project, renaming, status, theme, view } fro
  */
 const importMap = JSON.stringify({
   imports: {
-    "@tinkered/core": "/vendor/core.mjs",
-    "@tinkered/devtools": "/vendor/devtools.mjs",
-    "@tinkered/react": "/vendor/tinker-react.mjs",
-    react: "/vendor/react.mjs",
-    "react/jsx-runtime": "/vendor/react-jsx-runtime.mjs",
-    "react-dom": "/vendor/react-dom.mjs",
-    "react-dom/client": "/vendor/react-dom-client.mjs",
-    zod: "/vendor/zod.mjs",
-    "zod/mini": "/vendor/zod-mini.mjs",
+    "@tinkered/core": vendor["core"],
+    "@tinkered/devtools": vendor["devtools"],
+    "@tinkered/react": vendor["tinker-react"],
+    react: vendor["react"],
+    "react/jsx-runtime": vendor["react-jsx-runtime"],
+    "react-dom": vendor["react-dom"],
+    "react-dom/client": vendor["react-dom-client"],
+    zod: vendor["zod"],
+    "zod/mini": vendor["zod-mini"],
   },
 });
 
@@ -107,7 +109,7 @@ function Tools() {
   const stepBack = useRun(back);
   const stepForward = useRun(forward);
   const paint = useRun(setTheme);
-  const reading = library.some((s) => s.name === n.place.file);
+  const reading = libraryNames.some((name) => name === n.place.file);
 
   return (
     <div className="tools">
@@ -135,9 +137,9 @@ function Tools() {
         <option value="" disabled>
           Library source…
         </option>
-        {library.map((s) => (
-          <option key={s.name} value={s.name}>
-            {s.name}
+        {libraryNames.map((name) => (
+          <option key={name} value={name}>
+            {name}
           </option>
         ))}
       </select>
@@ -283,7 +285,9 @@ export function PlayPage() {
           <section className="code" aria-label="Code">
             <Tabs />
             <Tools />
-            <Editor />
+            <Suspense fallback={<div className="editor" />}>
+              <Editor />
+            </Suspense>
           </section>
         )}
         <Preview />

@@ -48,12 +48,13 @@ play.back exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{}
 play.choose exits{value} faults{} reads{} writes{play.project.set} calls{play.reset} uses{} needs{} tables{} tree{play.reset} own{0} depth{0} reach{1} weight{0}
 play.close exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.dirty.set,play.files.update,play.nav.set} calls{} uses{} needs{} tables{} tree{.map || if .filter .update(.filter) ?: ?: .filter .filter} own{4} depth{2} reach{0} weight{4}
 play.compile exits{value} faults{} reads{} writes{} calls{play.tabs} uses{play.esbuild,play.esbuild.started} needs{await,esbuild-wasm,given} tables{} tree{?? play.tabs ?: catch(?:)} own{4} depth{3} reach{1} weight{23}
+play.compiler.load exits{value} faults{} reads{} writes{} calls{} uses{play.esbuild.started} needs{await} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 play.definition exits{value} faults{} reads{} writes{} calls{} uses{play.language} needs{await,typescript} tables{} tree{.find ?:} own{1} depth{1} reach{0} weight{1}
 play.edit exits{value} faults{} reads{} writes{play.dirty.set,play.files.update} calls{} uses{} needs{} tables{} tree{.update(.map(?:))} own{3} depth{3} reach{0} weight{3}
 play.follow exits{value} faults{} reads{} writes{} calls{play.definition,play.open} uses{} needs{await} tables{} tree{play.definition if(play.open)} own{1} depth{2} reach{2} weight{5}
 play.forward exits{value} faults{} reads{play.nav.get} writes{play.nav.set} calls{} uses{} needs{} tables{} tree{if} own{1} depth{1} reach{0} weight{1}
 play.open exits{value} faults{} reads{play.files.get,play.nav.get} writes{play.nav.set} calls{} uses{} needs{} tables{} tree{.map if} own{1} depth{1} reach{0} weight{1}
-play.rebuild exits{value} faults{} reads{play.bundle.get,play.files.get} writes{play.bundle.set,play.status.set} calls{play.compile} uses{} needs{await,clock} tables{} tree{play.compile if if else else} own{4} depth{3} reach{2} weight{27}
+play.rebuild exits{value} faults{} reads{play.bundle.get,play.dirty.get,play.files.get,play.project.get} writes{play.bundle.set,play.status.set} calls{play.compile} uses{} needs{await,clock} tables{} tree{if(?:) play.compile if if else else} own{7} depth{3} reach{2} weight{30}
 play.rename exits{value} faults{} reads{play.files.get} writes{play.dirty.set,play.files.update,play.nav.update} calls{} uses{} needs{} tables{} tree{.map || if .some if .update(.map(?:)) .update(?: .map(?:) .map(?:))} own{14} depth{3} reach{0} weight{14}
 play.renaming.set exits{value} faults{} reads{} writes{play.renaming.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 play.reset exits{value} faults{} reads{play.project.get} writes{play.dirty.set,play.files.set,play.nav.set} calls{} uses{} needs{state} tables{} tree{} own{0} depth{0} reach{0} weight{0}
@@ -61,6 +62,7 @@ play.tabs exits{value} faults{} reads{} writes{} calls{} uses{} needs{esbuild-wa
 play.theme.set exits{value} faults{} reads{} writes{play.theme.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 play.track exits{value} faults{} reads{} writes{play.nav.update} calls{} uses{} needs{} tables{} tree{.update} own{0} depth{1} reach{0} weight{0}
 play.view.set exits{value} faults{} reads{} writes{play.view.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}
+play.warm exits{value} faults{} reads{} writes{} calls{play.compiler.load} uses{module:./codemirror,module:./texts} needs{} tables{} tree{play.compiler.load} own{0} depth{0} reach{1} weight{0}
 sea.clock.now.do exits{value} faults{} reads{} writes{} calls{} uses{} needs{clock} tables{} tree{} own{0} depth{0} reach{0} weight{0}
 sea.press.do exits{value} faults{} reads{sea.waves.get,sea.waves.where} writes{sea.waves.delete,sea.waves.set} calls{} uses{} needs{clock} tables{} tree{for(if) && if ??} own{5} depth{2} reach{0} weight{5}
 stackblitz.open exits{value} faults{} reads{} writes{} calls{stackblitz.project} uses{stackblitz.sdk} needs{await,given} tables{} tree{stackblitz.project} own{0} depth{1} reach{1} weight{0}
@@ -98,6 +100,6 @@ serve cmds/server.ts#guide.home runs{guide.home.do} onStart{} onSuccess{} onErro
 serve cmds/server.ts#guide.list runs{guide.list.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#guide.page runs{guide.page.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#wave.press runs{sea.press.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
-outside . files{1} lines{142}
-outside scripts files{9} lines{291}
-outside tests files{40} lines{5096}
+outside . files{1} lines{149}
+outside scripts files{11} lines{350}
+outside tests files{40} lines{5154}

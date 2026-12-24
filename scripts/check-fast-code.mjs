@@ -163,9 +163,11 @@ function clientCheck() {
   const dir = values["client-dir"] ?? "apps/site/dist/client";
   // The bundler writes these with no source, so they get no map: Rolldown's CJS interop runtime,
   // Vite's preload helper, and a chunk that only passes on names of chunks this check reads.
+  // `assets/vendor/` is not the page's code: it is what a project in Play may import, zod too.
   const chunks = filesIn(dir).filter(
     (file) =>
       file.endsWith(".js") &&
+      !file.includes("/assets/vendor/") &&
       !/^(?:rolldown-runtime|preload-helper)-/.test(basename(file)) &&
       !onlyReexports(read(file)),
   );

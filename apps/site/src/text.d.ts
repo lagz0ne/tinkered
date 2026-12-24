@@ -9,3 +9,9 @@ declare module "*?raw" {
   const text: string;
   export default text;
 }
+
+/** `scripts/starter-bundle.ts`: the project that starts at this file, compiled for the preview. */
+declare module "*?bundle" {
+  const code: string;
+  export default code;
+}

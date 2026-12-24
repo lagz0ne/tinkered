@@ -1,9 +1,12 @@
+import welcomeBundle from "@examples/welcome/cmds/page.ts?bundle";
+
 import { welcomeFiles } from "@/open/files";
 
 import app from "./starter/App.tsx?raw";
 import draw from "./starter/draw.ts?raw";
 import engine from "./starter/engine.ts?raw";
 import loop from "./starter/loop.ts?raw";
+import oceanBundle from "./starter/main.tsx?bundle";
 import main from "./starter/main.tsx?raw";
 import ocean from "./starter/ocean.ts?raw";
 import scene from "./starter/Scene.tsx?raw";
@@ -47,4 +50,10 @@ export const welcomeStarter: Starter = [
 export const starters: Readonly<Record<ProjectName, Starter>> = {
   ocean: starter,
   welcome: welcomeStarter,
+};
+
+/** Each starter compiled, as `play.compile` gives it: the build ran it (`?bundle`). */
+export const bundles: Readonly<Record<ProjectName, string>> = {
+  ocean: oceanBundle,
+  welcome: welcomeBundle,
 };
