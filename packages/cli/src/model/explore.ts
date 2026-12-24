@@ -27,6 +27,8 @@ export declare namespace Explore {
   type Judge = (step: { before: Rows; act: Act; said: unknown; after: Rows }) => string | undefined;
   type Broken = { rule: string; what: string; path: Act[] };
   type Options = {
+    /** What the rows and the inputs call the person `by`: their email, their id. */
+    who?: (by: string) => string;
     world: World;
     calls: Record<string, fc.Arbitrary<Calls.Call>>;
     people: string[];
@@ -119,6 +121,7 @@ export async function explore(options: Explore.Options) {
     states: most = 60,
     tries = 3,
     steps,
+    who = (by) => by,
   } = options;
   const rules = rulesOf(options);
   const broken = new Map<string, Explore.Broken>();
@@ -173,6 +176,13 @@ export async function explore(options: Explore.Options) {
       for (const [call, by] of await fc.sample(some, { numRuns, seed: at++ })) {
         acts.push({ ...call, by });
       }
+    }
+    // A call that names a person is also made by that person: an owner who takes away their own
+    // role is rare by chance, and a check of rights is easy to forget for just that case.
+    for (const act of [...acts]) {
+      const names = new Set(namesIn(act.input).map(([, text]) => text));
+      const self = people.find((by) => by !== act.by && names.has(who(by)));
+      if (self) acts.push({ ...act, by: self });
     }
     for (const act of acts) {
       await world.put(state.shot, now);
@@ -274,7 +284,7 @@ export declare namespace Orders {
  * what the right end is.
  */
 export async function everyOrder(
-  { world, send }: Pick<Explore.Options, "world" | "send">,
+  { world, send, who = (by) => by }: Pick<Explore.Options, "world" | "send" | "who">,
   states: Explore.State[],
   gate: { run: (works: (() => Promise<unknown>)[], cut: Gate.Cut) => Promise<Gate.Ran> },
   {
@@ -369,7 +379,7 @@ export async function everyOrder(
     counts.pairs++;
     let tried = 0;
     let looked = 0;
-    for (const { state, acts } of placesOf(all, 4 * places)) {
+    for (const { state, acts } of placesOf(all, 4 * places, who)) {
       if (tried >= places || looked++ >= 4 * places) break;
       const works = acts.map((act) => () => send(act));
       const alone = async (order: number[]) => {
@@ -533,13 +543,18 @@ function namesIn(value: unknown, field = ""): (readonly [string, string])[] {
  * The ways in which two calls of a place meet: a row that both write, a field of one that names
  * what the other writes over, a field with the same value in both.
  */
-function waysOf({ state, acts: [a, b] }: Place) {
-  const [one, two] = [namesIn(a.input), namesIn(b.input)];
+function waysOf({ state, acts: [a, b] }: Place, who: (by: string) => string) {
+  // A call hangs on the rights of the one who makes it as much as on what it names.
+  const namesOf = ({ by, input }: Explore.Act) => [...namesIn(input), ["by", who(by)] as const];
+  const [one, two] = [namesOf(a), namesOf(b)];
   const [mine, theirs] = [state.marks.get(a)!, state.marks.get(b)!];
   const rows = [...mine].filter((mark) => mark.includes("#") && theirs.has(mark));
   const named = (names: typeof one, marks: Set<string>, call: string) =>
     names.filter(([, text]) => marks.has(text)).map(([field]) => `${call}.${field}`);
-  const same = one.filter((each) => two.some((other) => each.join() === other.join()));
+  const same = one.filter(
+    ([field, text]) =>
+      field !== "by" && two.some(([other, its]) => other === field && its === text),
+  );
 
   return new Set([
     ...rows.map((mark) => mark.slice(0, mark.indexOf("#"))),
@@ -554,8 +569,8 @@ function waysOf({ state, acts: [a, b] }: Place) {
  * ways first, then a second of each. Two calls that meet in no way they show may still meet
  * through what the app counts (the last owner), so they are one group too.
  */
-function placesOf(all: Place[], most: number) {
-  const met = all.map((place) => ({ place, ways: waysOf(place) }));
+function placesOf(all: Place[], most: number, who: (by: string) => string) {
+  const met = all.map((place) => ({ place, ways: waysOf(place, who) }));
   const ranked = met.toSorted((one, two) => two.ways.size - one.ways.size);
   const none = ranked.filter(({ ways }) => !ways.size);
   const first = [...ranked.slice(0, 1), ...none.slice(0, 1), ...ranked];

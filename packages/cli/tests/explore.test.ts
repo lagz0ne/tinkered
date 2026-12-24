@@ -164,3 +164,23 @@ test("a call that seldom works gets more tries than one that always does", async
   expect(often).toBeGreaterThan(0);
   expect(seldom).toBeGreaterThan(2 * often);
 }, 60_000);
+
+test("a call that names a person is also made by that person", async () => {
+  const made: string[] = [];
+  await explore({
+    world,
+    calls: callsOf(api, { id: fc.constant(2) }),
+    people: ["ann", "bob"],
+    who: (by) => ({ ann: "1", bob: "2" })[by] ?? by,
+    send: appWith(),
+    parts: ({ lists = [] }) => [`${lists.length} lists`],
+    steps: ({ act }) => {
+      if (act.op === "list.close") made.push(act.by);
+    },
+    states: 1,
+  });
+
+  const byAnn = made.filter((by) => by === "ann").length;
+  expect(made.filter((by) => by === "bob").length).toBeGreaterThanOrEqual(byAnn);
+  expect(made).toContain("bob");
+});
