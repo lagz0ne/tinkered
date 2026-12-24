@@ -87,7 +87,7 @@ INSERT INTO stock VALUES (1, 2), (2, 5);`);
         world,
         people: { ann: scope },
         operations: [operations],
-        values: { id: fc.constantFrom(1, 2) },
+        values: { id: fc.constantFrom(1, 2), ids: fc.constantFrom([1], [1, 2], [2, 1]) },
         parts: ({ stock }) => stock.map((row) => `${String(row.id)} has ${String(row.left_over)}`),
         states: 3,
         beside: 0,
@@ -164,6 +164,33 @@ INSERT INTO stock VALUES (1, 2), (2, 5);`);
     });
 
     expect(await atOnce({ claim })).toEqual([]);
+  });
+
+  test("two calls that lock the same rows in opposite order are tried first", async () => {
+    const takeAll = operation({
+      label: "takeAll",
+      input: z.object({ ids: z.array(z.int()) }),
+      run: async (_deps, { input: { ids } }) => {
+        const db = await pool.connect();
+        try {
+          await db.query("BEGIN");
+          for (const id of ids) {
+            await db.query("UPDATE stock SET left_over = left_over + 1 WHERE id = $1", [id]);
+          }
+          await db.query("COMMIT");
+          return { kind: "taken" };
+        } catch (error) {
+          await db.query("ROLLBACK");
+          throw error;
+        } finally {
+          db.release();
+        }
+      },
+    });
+
+    const [found] = await atOnce({ takeAll }, { places: 1 });
+    expect(found).toMatch(/^threw: takeAll/);
+    expect(found).toMatch(/\[1,2\][^]*\[2,1\]|\[2,1\][^]*\[1,2\]/);
   });
 
   test("a call that waits for the other inside the app is let through", async () => {

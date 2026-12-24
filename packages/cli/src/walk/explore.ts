@@ -33,15 +33,16 @@ const withPairs = (parts: string[]) =>
   parts.flatMap((part, at) => [part, ...parts.slice(at + 1).map((other) => `${part} & ${other}`)]);
 
 /**
- * The places still to search. The one with the rarest part goes first, then the one with the
- * rarest two parts, so no part of the app takes all the time. A part never met wins over a new mix
- * of known ones.
+ * The places still to search. The one with the rarest part goes first, so no part of the app takes
+ * all the time; then the one with the most pairs of parts not met yet (greedy pairwise coverage),
+ * for almost every place has some new pair, and only their number tells two places apart.
  */
 function createQueue() {
   const met = new Map<string, number>();
   const signs = new Set<string>();
   const waiting: { state: Explore.State; pairs: string[] }[] = [];
   const rarest = (all: string[]) => Math.min(...all.map((part) => met.get(part) ?? 0));
+  const newIn = (all: string[]) => all.filter((part) => !met.has(part)).length;
 
   return {
     add: (state: Explore.State) => {
@@ -53,11 +54,13 @@ function createQueue() {
     take: () => {
       const ranked = waiting.map((each) => ({
         each,
-        one: rarest(each.state.parts),
-        two: rarest(each.pairs),
+        rare: rarest(each.state.parts),
+        fresh: newIn(each.pairs),
         far: each.state.path.length,
       }));
-      const [best] = ranked.toSorted((a, b) => a.one - b.one || a.two - b.two || a.far - b.far);
+      const [best] = ranked.toSorted(
+        (a, b) => a.rare - b.rare || b.fresh - a.fresh || a.far - b.far,
+      );
       if (!best) return undefined;
 
       waiting.splice(waiting.indexOf(best.each), 1);

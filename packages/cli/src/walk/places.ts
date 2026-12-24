@@ -19,10 +19,22 @@ export const pairsOf = (states: Explore.State[]) =>
     pairName,
   );
 
+type Name = { field: string; text: string };
+
+/** Whether two lists name the same two things in opposite order. */
+function crossed(one: Name[], two: Name[]) {
+  const places = one.map(({ field, text }) =>
+    two.findIndex((other) => other.field === field && other.text === text),
+  );
+  const found = places.filter((place) => place >= 0);
+  return found.some((place, at) => at > 0 && place < found[at - 1]);
+}
+
 /**
- * The ways in which two calls of a place meet: a row that both write, a field of one that names
- * what the other writes over, or a field with the same value in both. A call hangs on the rights
- * of the person who makes it, as much as on what it names, so that person counts as a field.
+ * The ways in which two calls of a place meet: a row that both write, two such rows that they
+ * take in opposite order (each may then wait for the other), a field of one that names what the
+ * other writes over, or a field with the same value in both. A call hangs on the rights of the
+ * person who makes it, as much as on what it names, so that person counts as a field.
  */
 function waysOf({ state, acts }: Place) {
   const [one, two] = acts.map((act) => ({
@@ -35,9 +47,12 @@ function waysOf({ state, acts }: Place) {
   const same = one.names.filter(({ field, text }) =>
     two.names.some((other) => field !== "by" && other.field === field && other.text === text),
   );
+  const tables = rows.map((mark) => mark.slice(0, mark.indexOf("#")));
+  const twice = tables.filter((table, at) => tables.indexOf(table) !== at);
 
   const ways = new Set([
-    ...rows.map((mark) => mark.slice(0, mark.indexOf("#"))),
+    ...tables,
+    ...(crossed(one.names, two.names) ? twice.map((table) => `${table} crossed`) : []),
     ...named(one, two, "1"),
     ...named(two, one, "2"),
     ...same.map(({ field }) => `= ${field}`),
