@@ -1774,6 +1774,8 @@ expect(await found.atOnce()).toEqual([]);
 - `lane: [0, 4]` takes the first of four parts, so
   four jobs do it side by side.
 - `logs` names tables that only keep a history.
+- `limit` is the most ms two calls may take
+  together (10,000). Then they count as stuck.
 - Postgres waits one second before it ends a
   deadlock. `deadlock_timeout = '20ms'` on the
   test database makes the run faster.

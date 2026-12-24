@@ -41,8 +41,7 @@ function factsOf(columns: Row[]) {
   const key = columns.filter((each) => each.key).map((each) => String(each.column));
   const facts = columns.map((each): [string, World.Fact] => {
     const id = each.key === true && key.length === 1 && each.whole === true;
-    const refers = each.refers_to === "id" ? { refers: String(each.refers) } : {};
-    return [String(each.column), { time: each.time === true, id, ...refers }];
+    return [String(each.column), { time: each.time === true, id }];
   });
   return { key, facts: Object.fromEntries(facts) };
 }

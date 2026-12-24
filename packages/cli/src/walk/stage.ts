@@ -30,19 +30,20 @@ export function createStage(world: World.Handle, send: Act.Send, now: Shot) {
       return { from, act, said, to: await settle() };
     },
     /** Two calls at once, under one cut. */
-    async race(gate: Gate.Handle, from: Shot, acts: Act.Call[], cut: Gate.Cut) {
+    async race(gate: Gate.Handle, from: Shot, acts: Act.Call[], cut: Gate.Cut, limit: number) {
       await this.put(from);
       const works = acts.map((act) => () => send(act));
-      const ran = await gate.run(works, cut);
+      const ran = await gate.run(works, cut, limit);
       return { ...ran, shot: await settle() };
     },
     /** The same calls one after the other, each to its end. */
-    async inOrder(gate: Gate.Handle, from: Shot, acts: Act.Call[], order: number[]) {
+    async inOrder(gate: Gate.Handle, from: Shot, acts: Act.Call[], order: number[], limit: number) {
       await this.put(from);
       const said: unknown[] = [];
       const steps: Gate.Step[] = [];
       for (const call of order) {
-        const ran = await gate.run([() => send(acts[call])], { first: 0, after: Infinity });
+        const cut = { first: 0, after: Infinity };
+        const ran = await gate.run([() => send(acts[call])], cut, limit);
         said[call] = ran.said[0];
         steps.push(...ran.steps.map(({ sql }) => ({ call, sql })));
       }

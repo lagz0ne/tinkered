@@ -42,7 +42,8 @@ export declare namespace Gate {
   type Handle = {
     /** The address the app connects to in place of the database's own. */
     url: string;
-    run: (works: (() => Promise<unknown>)[], cut: Cut) => Promise<Ran>;
+    /** `limit` is the most ms that the calls may take together. */
+    run: (works: (() => Promise<unknown>)[], cut: Cut, limit: number) => Promise<Ran>;
     close: () => void;
   };
 }
@@ -271,7 +272,12 @@ async function finish(run: Run, first: number, last: Turn) {
   return last === "stuck";
 }
 
-async function runCalls(hall: Hall, works: Run["works"], { first, after }: Gate.Cut) {
+async function runCalls(
+  hall: Hall,
+  works: Run["works"],
+  { first, after }: Gate.Cut,
+  limit: number,
+): Promise<Gate.Ran> {
   const run: Run = {
     hall,
     works,
@@ -279,7 +285,7 @@ async function runCalls(hall: Hall, works: Run["works"], { first, after }: Gate.
     steps: [],
     begun: new Map(),
     ended: new Set(),
-    until: performance.now() + 10_000,
+    until: performance.now() + limit,
     patience: works.length > 1 ? 20 : Infinity,
   };
   hall.armed = true;
@@ -314,7 +320,7 @@ export async function openGate(database: string, blocked: Hall["blocked"]): Prom
   url.host = `127.0.0.1:${port}`;
   return {
     url: url.href,
-    run: (works, cut) => runCalls(hall, works, cut),
+    run: (works, cut, limit) => runCalls(hall, works, cut, limit),
     close: () => {
       for (const { held } of hall.lines) held?.go();
       server.close();

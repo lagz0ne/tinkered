@@ -67,7 +67,7 @@ function readTables(db: SqliteWorld.Db, keep: string[]) {
     .map((table) => readTable(db, table));
 }
 
-function schemaOf(tables: Table[], more: World.Link[]): World.Schema {
+function schemaOf(tables: Table[]): World.Schema {
   const keys = Object.fromEntries(tables.map((each) => [each.table, keyOf(each)]));
   const names = Object.fromEntries(tables.map((each) => [each.table, namesOf(each)]));
   const links = tables.flatMap(({ table, links }) =>
@@ -76,17 +76,10 @@ function schemaOf(tables: Table[], more: World.Link[]): World.Schema {
       return { table, column: String(each.from), to, at: String(each.to ?? keys[to][0]) };
     }),
   );
-  const factOf = ({ table }: Table, { column, type }: Table["columns"][number]): World.Fact => {
-    const id = keys[table].join() === column && /^int/i.test(type);
-    const link = [...links, ...more].find(
-      (each) => each.table === table && each.column === column && each.at === "id",
-    );
-    return {
-      time: timeKey.test(column) && !isText(type),
-      id,
-      ...(link ? { refers: link.to } : {}),
-    };
-  };
+  const factOf = ({ table }: Table, { column, type }: Table["columns"][number]): World.Fact => ({
+    time: timeKey.test(column) && !isText(type),
+    id: keys[table].join() === column && /^int/i.test(type),
+  });
 
   return {
     tables: tables.map(({ table }) => table),
@@ -175,5 +168,5 @@ function createStore(db: SqliteWorld.Db, tables: Table[]): World.Store {
  */
 export function sqliteWorld(db: SqliteWorld.Db, options: World.Options = {}): World.Handle {
   const tables = readTables(db, options.keep ?? []);
-  return createWorld(schemaOf(tables, options.links ?? []), createStore(db, tables), options);
+  return createWorld(schemaOf(tables), createStore(db, tables), options);
 }

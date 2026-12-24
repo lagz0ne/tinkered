@@ -100,6 +100,14 @@ function failureOf(error: unknown) {
   return { kind, reason: String(deep.message ?? deep) };
 }
 
+const withDefaults = ({
+  places = 3,
+  logs = [],
+  limit = 10_000,
+  lane = [0, 1],
+  only = () => true,
+}: Walk.AtOnce): Required<Walk.AtOnce> => ({ places, logs, limit, lane, only });
+
 const brokenText = ({ rule, what, path }: Act.Broken) =>
   [rule, `  ${what}`, ...path.map((act) => `  ${actText(act)}`)].join("\n");
 
@@ -146,12 +154,14 @@ export async function walk(options: Walk.Options): Promise<Walk.Found> {
     ),
     states: found.states.length,
     calls: found.steps.length,
-    atOnce: async ({ places = 3, logs = [], lane: [at, of] = [0, 1], only = () => true } = {}) => {
+    atOnce: async (how = {}) => {
+      const { places, logs, limit, only, lane } = withDefaults(how);
+      const [at, of] = lane;
       if (!world.gate) {
         return raise("NoGate", { reason: "two calls at once need `pgWorld` with a `url`" });
       }
 
-      const race = createRaces(stage, world.gate, { places, logs });
+      const race = createRaces(stage, world.gate, { places, logs, limit });
       const pairs = [...pairsOf(found.states)].filter(([pair]) => only(pair));
       const bad: Orders.Bad[] = [];
       for (const [pair, all] of pairs.filter((_, nth) => nth % of === at)) {
@@ -159,8 +169,7 @@ export async function walk(options: Walk.Options): Promise<Walk.Found> {
       }
       await stage.put(first);
 
-      const honest = ["log", "refused"];
-      return causesOf(bad.filter(({ kind }) => !honest.includes(kind))).map(({ cause, pairs }) =>
+      return causesOf(bad).map(({ cause, pairs }) =>
         [`${cause}, in ${pairs.map(({ pair }) => pair).join(", ")}`, badText(pairs[0])].join("\n"),
       );
     },

@@ -8,10 +8,9 @@ import { opens } from "./wire";
 export declare namespace Orders {
   /**
    * `mixed`: an end that no order gives. `threw`: a call failed that fails in no order. `stuck`:
-   * the calls did not end. `log` and `refused` are honest: the end differs only in a history, or
-   * one call said no and wrote nothing.
+   * the calls did not end.
    */
-  type Kind = "mixed" | "threw" | "stuck" | "log" | "refused";
+  type Kind = "mixed" | "threw" | "stuck";
   type Bad = {
     pair: string;
     kind: Kind;
@@ -27,29 +26,24 @@ export declare namespace Orders {
     places: number;
     /** Tables that only keep a history. */
     logs: string[];
+    /** The most ms two calls may take together, before they count as stuck. */
+    limit: number;
   };
 }
 
 type Run = Shape.End & { steps: Gate.Step[] };
-type Look = { size: number; said: string[]; rows: Record<string, string[]>; text: string };
+type Look = { said: string[]; rows: Record<string, string[]>; text: string };
 
-/** Sees each run as its answers and rows with no noise, kept until more noise is known. */
+/** Sees each run as its answers and rows with no noise. */
 function createLooks({ world }: Stage) {
   const noise: Shape.Noise = { columns: new Set(), fields: new Set() };
-  const seen = new WeakMap<Run, Look>();
 
   return {
     learn: (one: Run, two: Run) => learn(world, noise, one, two),
-    of: (run: Run) => {
-      const size = noise.columns.size + noise.fields.size;
-      const known = seen.get(run);
-      if (known?.size === size) return known;
-
+    of: (run: Run): Look => {
       const said = run.ops.map((op, call) => answerText(op, run.said[call], noise));
       const rows = shapeOf(world, run.shot, noise);
-      const look = { size, said, rows, text: JSON.stringify([said, rows]) };
-      seen.set(run, look);
-      return look;
+      return { said, rows, text: JSON.stringify([said, rows]) };
     },
   };
 }
@@ -74,11 +68,15 @@ function apart(one: Look, two: Look) {
  * cuts the first call at each of its statements, and runs the second one there. The end is right
  * when it is the end of "A then B" or of "B then A", so nobody writes what the right end is.
  */
-export function createRaces(stage: Stage, gate: Gate.Handle, { places, logs }: Orders.Options) {
+export function createRaces(
+  stage: Stage,
+  gate: Gate.Handle,
+  { places, logs, limit }: Orders.Options,
+) {
   const { world } = stage;
   const looks = createLooks(stage);
   const inOrder = async ({ state }: Place, acts: Act.Call[], order: number[]): Promise<Run> => ({
-    ...(await stage.inOrder(gate, state.shot, acts, order)),
+    ...(await stage.inOrder(gate, state.shot, acts, order, limit)),
     ops: acts.map(({ op }) => op),
   });
   const bothOrders = async (place: Place) => [
@@ -86,15 +84,14 @@ export function createRaces(stage: Stage, gate: Gate.Handle, { places, logs }: O
     await inOrder(place, place.acts, [1, 0]),
   ];
 
-  const kindOf = async (place: Place, run: Run, differs: string[]) => {
-    if (run.said.some((each) => Object(each).kind === "threw")) return "threw";
-    if (differs.every((each) => logs.some((table) => each.startsWith(`${table}:`)))) return "log";
+  /** An end is honest too when it differs only in a history, or one call said no and wrote nothing. */
+  const isHonest = async (place: Place, run: Run, differs: string[]) => {
+    if (differs.every((each) => logs.some((table) => each.startsWith(`${table}:`)))) return true;
     const no = run.said.findIndex(saysNo);
-    if (no < 0) return "mixed";
+    if (no < 0) return false;
 
     const alone = await inOrder(place, [place.acts[1 - no]], [0]);
-    const same = JSON.stringify(looks.of(alone).rows) === JSON.stringify(looks.of(run).rows);
-    return same ? "refused" : "mixed";
+    return JSON.stringify(looks.of(alone).rows) === JSON.stringify(looks.of(run).rows);
   };
 
   return async (pair: string, all: Place[]) => {
@@ -128,7 +125,9 @@ export function createRaces(stage: Stage, gate: Gate.Handle, { places, logs }: O
         const [differs] = orders
           .map((order) => apart(looks.of(run), looks.of(order)))
           .toSorted((one, two) => one.length - two.length);
-        bad.push({ pair, kind: await kindOf(place, run, differs), place, cut, differs });
+        const threw = run.said.some((each) => Object(each).kind === "threw");
+        if (!threw && (await isHonest(place, run, differs))) return;
+        bad.push({ pair, kind: threw ? "threw" : "mixed", place, cut, differs });
       };
 
       await again();
@@ -140,7 +139,7 @@ export function createRaces(stage: Stage, gate: Gate.Handle, { places, logs }: O
         for (let after = 1, more = true; more; after++) {
           if (same(after)) continue;
           const cut = { first, after };
-          const ran = await stage.race(gate, place.state.shot, place.acts, cut);
+          const ran = await stage.race(gate, place.state.shot, place.acts, cut, limit);
           if (ran.stuck) bad.push({ pair, kind: "stuck", place, cut, differs: [] });
           else await judge(cut, { ...ran, ops: place.acts.map(({ op }) => op) });
           more = ran.cut && !ran.stuck;

@@ -23,11 +23,9 @@ type Name = { field: string; text: string };
 
 /** Whether two lists name the same two things in opposite order. */
 function crossed(one: Name[], two: Name[]) {
-  const places = one.map(({ field, text }) =>
-    two.findIndex((other) => other.field === field && other.text === text),
-  );
-  const found = places.filter((place) => place >= 0);
-  return found.some((place, at) => at > 0 && place < found[at - 1]);
+  const at = ({ field, text }: Name) =>
+    two.findIndex((other) => other.field === field && other.text === text);
+  return one.some((a, nth) => one.slice(nth + 1).some((b) => at(b) >= 0 && at(b) < at(a)));
 }
 
 /**
@@ -47,12 +45,10 @@ function waysOf({ state, acts }: Place) {
   const same = one.names.filter(({ field, text }) =>
     two.names.some((other) => field !== "by" && other.field === field && other.text === text),
   );
-  const tables = rows.map((mark) => mark.slice(0, mark.indexOf("#")));
-  const twice = tables.filter((table, at) => tables.indexOf(table) !== at);
 
   const ways = new Set([
-    ...tables,
-    ...(crossed(one.names, two.names) ? twice.map((table) => `${table} crossed`) : []),
+    ...rows.map((mark) => mark.slice(0, mark.indexOf("#"))),
+    ...(rows.length > 1 && crossed(one.names, two.names) ? ["crossed"] : []),
     ...named(one, two, "1"),
     ...named(two, one, "2"),
     ...same.map(({ field }) => `= ${field}`),

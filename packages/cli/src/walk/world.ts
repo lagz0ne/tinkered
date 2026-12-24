@@ -74,12 +74,19 @@ export function createWorld(
   { links = [], names = {}, shared, alike }: World.Options,
 ): World.Handle {
   const known = new Set(schema.tables);
+  const all = [...schema.links, ...links].filter(
+    ({ table, to }) => known.has(table) && known.has(to),
+  );
+  const facts = structuredClone(schema.facts);
+  for (const { table, column, to, at } of all) if (at === "id") facts[table][column].refers = to;
+
   return {
     ...schema,
     ...store,
+    facts,
     shared,
     alike,
-    links: [...schema.links, ...links].filter(({ table, to }) => known.has(table) && known.has(to)),
+    links: all,
     names: Object.fromEntries(
       schema.tables.map((table) => [
         table,
