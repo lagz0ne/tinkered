@@ -145,3 +145,22 @@ test(
     expect(threw.rules).toEqual(["threw: item.add null value"]);
   },
 );
+
+test("a call that seldom works gets more tries than one that always does", async () => {
+  const tried = new Map<string, number>();
+  await explore({
+    world,
+    calls: callsOf(api, { id: fc.integer({ min: 1, max: 3 }) }),
+    people: ["ann"],
+    send: async (act) => {
+      tried.set(act.op, (tried.get(act.op) ?? 0) + 1);
+      return act.op === "list.reopen" ? { kind: "failed" } : appWith()(act);
+    },
+    parts: ({ lists = [], items = [] }) => [`lists ${lists.length}`, `items ${items.length}`],
+    states: 12,
+  });
+
+  const [often = 0, seldom = 0] = [tried.get("list.create"), tried.get("list.reopen")];
+  expect(often).toBeGreaterThan(0);
+  expect(seldom).toBeGreaterThan(2 * often);
+}, 60_000);

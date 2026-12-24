@@ -131,11 +131,19 @@ export async function explore(options: Explore.Options) {
   const waiting = [first];
   /** How often each part was in a state that was searched. */
   const met = new Map<string, number>();
-  /** The next place to search: the one with the rarest part, so no part of the app takes all the time. */
+  /**
+   * The next place to search: the one with the rarest part, then the one with the rarest two
+   * parts, so no part of the app takes all the time. A part never met wins over any new mix of
+   * known ones: a PR that is approved for the first time leads to more than one more person.
+   */
   const take = () => {
-    const rare = ({ parts }: Explore.State) =>
-      Math.min(...both(parts).map((part) => met.get(part) ?? 0));
-    const [best] = waiting.toSorted((a, b) => rare(a) - rare(b) || a.path.length - b.path.length);
+    const least = (all: string[]) => Math.min(...all.map((part) => met.get(part) ?? 0));
+    const [best] = waiting
+      .map((state) => ({ state, one: least(state.parts), two: least(both(state.parts)) }))
+      .toSorted(
+        (a, b) => a.one - b.one || a.two - b.two || a.state.path.length - b.state.path.length,
+      )
+      .map(({ state }) => state);
     if (!best) return undefined;
     waiting.splice(waiting.indexOf(best), 1);
     for (const part of both(best.parts)) met.set(part, (met.get(part) ?? 0) + 1);
@@ -143,6 +151,12 @@ export async function explore(options: Explore.Options) {
   };
   /** Operations that changed nothing so far, with what they answered and how often. */
   const never = new Map(Object.keys(calls).map((op) => [op, new Map<string, number>()]));
+  /**
+   * How often each operation changed something. One that seldom does gets more tries, as a fuzzer
+   * gives more of its time to what few runs reach (the power schedule of AFLFast): two owners are
+   * rare, and only the call that names one of them shows how the last one is kept.
+   */
+  const wins = new Map<string, number>();
   let at = seed;
 
   const note = (rule: string, what: string, path: Explore.Act[]) => {
@@ -153,9 +167,10 @@ export async function explore(options: Explore.Options) {
   for (let state = take(); state && states.length < most; state = take()) {
     states.push(state);
     const acts: Explore.Act[] = [];
-    for (const arbitrary of Object.values(calls)) {
+    for (const [op, arbitrary] of Object.entries(calls)) {
       const some = fc.tuple(arbitrary, fc.constantFrom(...people));
-      for (const [call, by] of await fc.sample(some, { numRuns: tries, seed: at++ })) {
+      const numRuns = (wins.get(op) ?? 0) * 2 < states.length ? tries * 4 : tries;
+      for (const [call, by] of await fc.sample(some, { numRuns, seed: at++ })) {
         acts.push({ ...call, by });
       }
     }
@@ -180,6 +195,7 @@ export async function explore(options: Explore.Options) {
       }
       counts.changed++;
       never.delete(act.op);
+      wins.set(act.op, (wins.get(act.op) ?? 0) + 1);
       state.can.push(act);
       state.marks.set(act, world.marksOf(state.shot, now));
       const parts = partsOf(after).toSorted();
