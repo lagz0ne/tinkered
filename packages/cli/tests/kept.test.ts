@@ -227,18 +227,21 @@ const app = {
     export type Other = Hidden;
   `,
   "src/change.ts": `
-    import type { Note } from "@words/inner";
     import { box } from "./box";
     import type { Mine } from "./mine";
     import type { Other } from "./other";
     const each = (mine: Mine) => { mine.status = String(Date.now()); };
     const also = (other: Other) => { other.status = String(Date.now()); };
-    const noted = (note: Note) => { note.status = String(Date.now()); };
     export const change = (): void => {
       each(box.two);
       also(box.two);
-      noted(box.two);
     };
+  `,
+  "src/note.ts": `
+    import type { Note } from "@words/inner";
+    import { box } from "./box";
+    const each = (note: Note) => { note.status = String(Date.now()); };
+    export const note = (): void => each(box.two);
   `,
   "src/boxer.ts": `
     import { operation } from "@tinkered/core";

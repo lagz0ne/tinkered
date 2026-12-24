@@ -147,32 +147,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: it goes out with 0.53.0. acountee and the web page of omarchy-mail are on Preact; Hedl moves when 0.53.0 is on npm.
   Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
 
-- **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
-  Owner: Claude (thread "Formally verify Core with tla-ts").
-  Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
-  Next: the green `mutation` run on main, then Done. After that the lint is the longest part.
-  Verify: 0 lines differ in the graphs of the three apps; the sweep of ADR 0224, 1,536 edits, 0 facts differ; `tests/kept.test.ts` 27/27, each of its three bug tests red without its fix; 792 CLI tests.
-
-- **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more. Facts only, part of format 5.
-  Owner: Claude (thread "Formally verify Core with tla-ts").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `tests/state-line.test.ts`, and `tests/state-{forms,reads,changed,unknown,untold,moves,items}.test.ts` with 510 code forms, `tests/lock-line.test.ts`; in acountee 21 state lines and 13 lock lines, and a guard taken out of `approvals.transition` turns four `where` lines into `any`; in Hedl 33 state lines. Two reviews said NOT READY, and the reader was written again after each.
-
-- **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
-  Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `tests/work-facts.test.ts` 90/90; the cli tests green; in omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
-
-- **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)"). Bare `rpc` and `remoteData` consts by their place, a package's operation by its path there, both sides of a choice, a whole capsule in `uses{}`.
-  Owner: Claude (thread "Generate shortcut paths from the graph").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `tests/named-deps.test.ts` 5/5; cli tests 447/447; operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
-
-- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run. Format 5.
-  Owner: Claude (thread "Learn from HyperJS speed for Tinker").
-  Next: the green `mutation` run on main, then Done.
-  Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -297,6 +271,24 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/graph-read-speed** — ADR 0190 decision 8 and ADR 0224 (Duke, 2026-12-23: "it can go way faster than this", then "Keep facts per file first"). Types, lint and graph run side by side, and the graph keeps its facts per file.
+  The check after an edit, before the tests, 0.52.0 and 0.53.0: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s. The lint is the longest part now.
+  Proof: released in 0.53.0; `mutation` run 51526888059 green, 85.95 on the changed lines. 0 lines differ in the graphs of the three apps. A sweep of 426 more edits on the released code: 0 facts differ from a full read.
+
+- **cli/graph-state-lock-lines** — ADR 0219 (Duke, 2026-12-23, option "A: state and lock lines"). `tinker.graph` names each change of a status column with the operation that holds its guard, and each order in which a call locks two tables or more.
+  Proof: released in 0.53.0; `mutation` run 51526888059 green, 85.95 on the changed lines. In acountee 21 state lines and 13 lock lines, in Hedl 33 state lines. A guard taken out of `approvals.transition` turns four `where` lines into `any`.
+  The gate stopped the first landing at 82.3. About 850 more code forms, each with its answer written first, found six wrong claims. All are fixed.
+  The published check on a copy of Hedl's main, with its tests: OK.
+
+- **cli/graph-needs-tables-twice** — each operation's line has `needs{}` and `tables{}`, and a `twice` line names work one served call may do twice (Duke, 2026-12-23: "spot peformance, duplication better with tinker check").
+  Proof: released in 0.53.0; `mutation` run 51526888059 green, 85.95 on the changed lines. In omarchy-mail 2 operations with unknown SQL and 25 `twice` lines, in Hedl none of either.
+
+- **cli/graph-names-every-dep** — the graph names each dep that was `?` or had no mark (Duke, 2026-12-23: "less blindspot (best is no)").
+  Proof: released in 0.53.0; `mutation` run 51526888059 green, 85.95 on the changed lines. `tests/named-deps.test.ts`. Operations with a `?`: omarchy-mail 41 to 0, Hedl 41 to 2 (the faults of an operation a package ships).
+
+- **cli/linked-serve-lines** — ADR 0218 slice 1 (Duke, 2026-12-22, "Write a file at build"). `tinker.graph` gets one `serve` line per address an rpc capsule runs: its operation and its hooks, in the order they run.
+  Proof: released in 0.53.0; `mutation` run 51526888059 green, 85.95 on the changed lines. `tests/serve-line.test.ts`. Hedl 34, omarchy-mail 30 and the template 9 addresses, no `?`.
 
 - **cli/limits** — ADR 0223 (Duke, 2026-12-23). `tinker check` warns of complexity over 15 and of the same part in more than 2 operations. `limits` in `tinker.json` sets both. The check stays OK.
   Proof: `limits.test.ts`, 13 tests; planted faults in the new lines, 97% caught. On copies of the apps' main: Hedl 112 warnings (105 and 7) and OK, omarchy-mail 1.
