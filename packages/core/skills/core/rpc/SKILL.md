@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.54.1'
+  library_version: '0.54.2'
 requires:
   - core
   - capsule

@@ -1040,7 +1040,7 @@ items.delete({ project, id });
   `field: ""`.
 
 Members that arrive together go in one `setMany` (ADR 0211).
-It is one write: the cell is copied once, not once a member.
+It is one write: the list is made once, not once a member.
 
 ```ts
 items.setMany(page);
@@ -1065,7 +1065,8 @@ batch(() => {
 - A read inside the work sees each write made before it.
 - Each reader of a part hears once, and a keyed resource
   that reads it builds once.
-- Each `delete` still copies the cell once.
+- Each `set` and `delete` still copies the list of members
+  once (ADR 0227).
 
 On a `remoteData` board, a keyed cell is served by part: the first reader
 of a part asks for it, and the guard runs at each ask. `board.invalidate`

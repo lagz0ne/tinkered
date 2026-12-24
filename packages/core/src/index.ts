@@ -2120,9 +2120,7 @@ function writeCell(
   ensureOpen(layer);
   /** A forced close aborts the layers under it at once, and closes each one later. */
   if (layer.aborted) scopeClosed();
-  /** A call's signal only stops its work (ADR 0182): its writes land where its caller's do. */
-  let at = layer;
-  while (at.cells) at = at.cells;
+  const at = landing(layer);
   const value = admit(target.label, target.parse, next);
   const current = readCell(at, target, chain);
   if (target.eq(current, value)) return;
@@ -2304,7 +2302,9 @@ function dataController<T>(
         : addWatcherNs(layer, target, chain, listener as Watcher["fn"]),
   };
   const keyed = (target as Partial<KeyedField>).keyed;
-  return keyed === undefined ? control : (keyed.control(control, layer) as Scope.DataController<T>);
+  return keyed === undefined
+    ? control
+    : (keyed.control(control, layer, target, chain?.[0]) as Scope.DataController<T>);
 }
 
 /** The first watcher of a cell sets the shared `prev` to the value at its join. A later one can
@@ -8306,19 +8306,40 @@ type KeyWindow = Exclude<Data.Key, string>;
 /** One member under its key, kept so a read by part needs no call of `key`. */
 type KeyedSlot = { readonly key: Data.Key; readonly member: unknown };
 
-/** What Core knows of one value of a keyed cell. `base` and `changed` say that one write made
- * this value from the value with id `base`, at key `changed`; a watcher then visits only the
- * parts of that key. A `setMany` that changed more than one gives its keys in `many`: a list for
- * each `set` would make a write of a small cell about 10% slower. `base` is an id, not the value,
- * so a value never holds its past alive.
- * `where` keeps each part's answer: a value never changes, so neither does its answer, and a
- * reader gets the same list until its part changes. */
+/** What a write of one key did: the slot before it, `old`, and the slot after it, `now`. A new
+ * member has no `old`, a deleted one has no `now`. */
+type KeyedEdit = {
+  readonly old: KeyedSlot | undefined;
+  readonly now: KeyedSlot | undefined;
+};
+
+/** A list of members after an edit of one of them. A new member goes to the end, as in the map.
+ * One member is at one key, so it is in the list once. `indexOf` does not find `NaN`, and it takes
+ * `-0` for `0`; only a cell of plain numbers can hold these. */
+function edited(list: readonly unknown[], { old, now }: KeyedEdit): unknown[] {
+  const next = list.slice();
+  let at = old ? next.indexOf(old.member) : next.length;
+  if (at < 0) at = next.findIndex(Number.isNaN);
+
+  if (now) next[at] = now.member;
+  else next.splice(at, 1);
+  return next;
+}
+
+/** What Core knows of one value of a keyed cell. `base` and `keys` say that one write made this
+ * value from the value with id `base`, at these keys; a watcher then visits only the parts of a
+ * single key. `edit` is what `set` or `delete` did, so a `where` reader does the same to its last
+ * answer. `base` is an id, not the value: of its past a value holds one member at most.
+ * `where` keeps each part's answer: a value never changes, so neither does its answer, and
+ * each reader of one value gets the same list. */
 type KeyedIndex = {
   readonly id: number;
   readonly base: number;
-  readonly changed: Data.Key | undefined;
-  readonly many: readonly Data.Key[] | undefined;
-  readonly slots: Map<string, KeyedSlot>;
+  readonly keys: readonly Data.Key[];
+  readonly edit: KeyedEdit | undefined;
+  /** Undefined once a later value took the map over ({@link KeyedControl.take}). Read it with
+   * {@link KeyedSpec.slotsOf}. */
+  slots: Map<string, KeyedSlot> | undefined;
   where: Map<string, readonly unknown[]> | undefined;
 };
 
@@ -8361,7 +8382,7 @@ class KeyedSpec {
     this.key = key;
     this.parse = parser;
     this.eq = eq ?? Object.is;
-    this.empty = this.store(new Map(), 0, undefined);
+    this.empty = this.store(new Map());
   }
 
   /** The cell's own `parse`: a list that is not a value of this cell is read member by member.
@@ -8369,14 +8390,27 @@ class KeyedSpec {
   readonly admitAll = (raw: unknown): readonly unknown[] => {
     if (KeyedSpec.indexes.has(raw as object)) return raw as readonly unknown[];
 
+    return this.store(this.slotsFrom(raw as readonly unknown[], this.parse));
+  };
+
+  private slotsFrom(
+    items: readonly unknown[],
+    parser?: Data.Parse<unknown>,
+  ): Map<string, KeyedSlot> {
     const slots = new Map<string, KeyedSlot>();
-    for (const item of raw as readonly unknown[]) {
-      const member = this.parse === undefined ? item : parse(this.parse, item);
+    for (const item of items) {
+      const member = parser === undefined ? item : parse(parser, item);
       const key = this.key(member);
       slots.set(this.text(key), { key, member });
     }
-    return this.store(slots, 0, undefined);
-  };
+    return slots;
+  }
+
+  /** The members of a value by key text, in list order. A value whose map a later value took
+   * makes it again from its list, so a session, a namespace or a held list reads what it held. */
+  slotsOf(value: readonly unknown[]): Map<string, KeyedSlot> {
+    return (this.indexOf(value).slots ??= this.slotsFrom(value));
+  }
 
   read(cell: object, read: "of" | "where", part: Data.Key, window?: KeyWindow): Data.Read<unknown> {
     const c = cell as Data.Keyed<unknown, Data.Key>;
@@ -8390,8 +8424,13 @@ class KeyedSpec {
   /** Each root's listener, by its root layer: a cell is shared by every scope that uses it. */
   readonly listeners = new WeakMap<object, KeyedListener>();
 
-  control(inner: Scope.DataController<unknown>, layer: Layer): unknown {
-    return new KeyedControl(this, inner, layer);
+  control(
+    inner: Scope.DataController<unknown>,
+    layer: Layer,
+    target: object,
+    ns: Namespace | undefined,
+  ): unknown {
+    return new KeyedControl(this, inner, layer, target, ns);
   }
 
   text(key: Data.Key): string {
@@ -8402,25 +8441,32 @@ class KeyedSpec {
     return KeyedSpec.indexes.get(value) as KeyedIndex;
   }
 
-  /** A new value from its slots. Copies the list: the cost of a write is one pass over the
-   * members (ADR 0135, Consequences). */
+  /** A new value from its slots. Its list is one pass over the members, unless the caller made it
+   * with the `edit`. */
   store(
     slots: Map<string, KeyedSlot>,
-    base: number,
-    changed: Data.Key | undefined,
-    many?: readonly Data.Key[],
+    base = 0,
+    keys: readonly Data.Key[] = [],
+    edit?: KeyedEdit,
+    value = Array.from(slots.values(), (slot) => slot.member),
   ): unknown[] {
-    const value = Array.from(slots.values(), (slot) => slot.member);
     KeyedSpec.indexes.set(value, {
       id: ++KeyedSpec.last,
       base,
-      changed,
-      many,
+      keys,
+      edit,
       slots,
       where: undefined,
     });
     return value;
   }
+}
+
+/** The layer a write lands on. A call's signal only stops its work (ADR 0182): its writes land
+ * where its caller's do. */
+function landing(layer: Layer): Layer {
+  while (layer.cells) layer = layer.cells;
+  return layer;
 }
 
 /** A keyed cell's controller: the writes by key, and readers by key or part. It writes through
@@ -8448,7 +8494,18 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   /** The controller's own layer, for the open check in {@link KeyedControl.join}. The plain
    * controller's closure holds it already, so this pins nothing more after close. */
   declare private layer: Layer;
-  constructor(spec: KeyedSpec, inner: Scope.DataController<unknown>, layer: Layer) {
+  declare private target: object;
+  /** The namespace a write goes to; undefined for the plain cell. */
+  declare private ns: Namespace | undefined;
+  constructor(
+    spec: KeyedSpec,
+    inner: Scope.DataController<unknown>,
+    layer: Layer,
+    target: object,
+    ns: Namespace | undefined,
+  ) {
+    this.target = target;
+    this.ns = ns;
     this.spec = spec;
     this.inner = inner;
     this.root = rootOf(layer);
@@ -8480,19 +8537,19 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     });
 
     const index = this.spec.indexOf(this.get());
-    const slots = new Map(index.slots);
-    const many: Data.Key[] = [];
+    const slots = this.take();
+    const keys: Data.Key[] = [];
     for (const slot of given) {
       const text = this.spec.text(slot.key);
       const old = slots.get(text);
       if (old && this.spec.eq(old.member, slot.member)) continue;
 
       slots.set(text, slot);
-      many.push(slot.key);
+      keys.push(slot.key);
     }
 
-    if (!many.length) return;
-    this.inner.set(this.spec.store(slots, index.id, many[0], many.length > 1 ? many : undefined));
+    if (keys.length) this.inner.set(this.spec.store(slots, index.id, keys));
+    else index.slots = slots;
   }
 
   delete(key: Data.Key): void {
@@ -8506,43 +8563,50 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       key,
       undefined,
       `o${text}`,
-      (value) => this.spec.indexOf(value).slots.get(text)?.member,
+      (value) => this.spec.slotsOf(value).get(text)?.member,
     );
   }
 
   where(part: Data.Part<Data.Key>, window?: KeyWindow): Data.Reader<readonly unknown[]> {
     const key = part as Data.Key;
     const text = window ? this.windowText(key, window) : `w${this.spec.text(key)}`;
-    const find = (index: KeyedIndex) => {
+    const find = (slots: Map<string, KeyedSlot>) => {
       /** A window follows store order. A filter follows cell order. */
       const found: unknown[] = [];
       if (window) {
         for (const at of this.spec.windows.get(this.root)?.get(text) ?? []) {
-          const slot = index.slots.get(at);
+          const slot = slots.get(at);
           if (slot) found.push(slot.member);
         }
       } else {
-        for (const slot of index.slots.values()) {
+        for (const slot of slots.values()) {
           if (matches(slot.key, key)) found.push(slot.member);
         }
       }
       return found;
     };
-    let missed: number | undefined;
-    return this.reader("where", key, window, text, (value) => {
-      if (!value.length) return NO_ITEMS;
-      const index = this.spec.indexOf(value);
-      if (missed === index.id) return NO_ITEMS;
-      const kept = index.where?.get(text);
-      if (kept) return kept;
 
-      const found = find(index);
-      if (!found.length) {
-        if (!window) missed = index.id;
-        return NO_ITEMS;
+    /** This reader's last answer, and the id of the value it is for. The value one edit past it
+     * has the same answer, or the answer with that edit: no scan of the other members. A window
+     * has no id here: its rows also change with the server's answer. */
+    let last: readonly unknown[] = NO_ITEMS;
+    let lastId: number | undefined;
+    const answer = (value: readonly unknown[], { base, edit, keys }: KeyedIndex) => {
+      if (edit && base === lastId) {
+        return matches(keys[0]!, key) ? edited(last, edit) : last;
       }
-      (index.where ??= new Map()).set(text, found);
-      return found;
+      return find(this.spec.slotsOf(value));
+    };
+
+    return this.reader("where", key, window, text, (value) => {
+      const index = this.spec.indexOf(value);
+      if (lastId !== index.id) {
+        last = index.where?.get(text) ?? answer(value, index);
+        if (last.length) (index.where ??= new Map()).set(text, last);
+        else last = NO_ITEMS;
+        lastId = window ? undefined : index.id;
+      }
+      return last;
     }) as Data.Reader<readonly unknown[]>;
   }
 
@@ -8562,11 +8626,10 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     keep: (key: Data.Key) => boolean,
     window?: KeyWindow,
   ): void {
-    const index = this.spec.indexOf(this.get());
-    const slots = new Map(index.slots);
-    const given = this.spec.indexOf(
+    const given = this.spec.slotsOf(
       admit(this.spec.label, this.spec.admitAll, members ?? NO_ITEMS),
-    ).slots;
+    );
+    const slots = this.take();
     /** On a leave or a slide, other windows hold only their listed rows. A full server
      * answer can still delete a row from the store (ADR 0139 d2). */
     const held = this.heldKeys(part, window, members, given);
@@ -8584,7 +8647,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
       const old = slots.get(at);
       if (old === undefined || !this.spec.eq(old.member, slot.member)) slots.set(at, slot);
     }
-    this.inner.set(this.spec.store(slots, 0, undefined));
+    this.inner.set(this.spec.store(slots));
   }
 
   /** remoteData's: the keys that one write changed, when the value is one write past this
@@ -8592,7 +8655,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   step(value: readonly unknown[]): readonly Data.Key[] | undefined {
     const index = this.spec.indexOf(value);
     if (index.base !== this.spec.indexOf(this.get()).id) return undefined;
-    return index.many ?? [index.changed as Data.Key];
+    return index.keys;
   }
 
   /** remoteData's: write a value made under another layer as this controller's own (a request
@@ -8603,17 +8666,41 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     return changed;
   }
 
-  /** Set or delete one member. An unchanged slot keeps the old list. */
+  /** Set or delete one member. An unchanged slot keeps the old list. The new value names Core's
+   * own key: a caller can change the key it gave to `delete` before a reader looks. */
   private put(key: Data.Key, slot?: KeyedSlot): void {
     const text = this.spec.text(key);
-    const index = this.spec.indexOf(this.get());
-    const old = index.slots.get(text);
+    const value = this.get();
+    const old = this.spec.slotsOf(value).get(text);
     if (slot ? old && this.spec.eq(old.member, slot.member) : !old) return;
 
-    const slots = new Map(index.slots);
+    const slots = this.take(value);
     if (slot) slots.set(text, slot);
     else slots.delete(text);
-    this.inner.set(this.spec.store(slots, index.id, key));
+    const edit = { old, now: slot };
+    this.inner.set(
+      this.spec.store(
+        slots,
+        this.spec.indexOf(value).id,
+        [(slot ?? old!).key],
+        edit,
+        edited(value, edit),
+      ),
+    );
+  }
+
+  /** The map a new value starts from. The value in the entry this write replaces (found as in
+   * {@link writeCell}) is about to be the past, so the new one takes its map and no copy is made.
+   * A value from above, or from another namespace, lives on: its map is copied. The caller gives
+   * the value it read: an `eq` that writes the cell can put a newer one in place. */
+  private take(value = this.get()): Map<string, KeyedSlot> {
+    const slots = this.spec.slotsOf(value);
+    const rec = landing(this.layer).nodes.get(this.target);
+    const entry = this.ns ? rec?.cells?.get(this.ns) : rec?.cell;
+    if (entry?.value !== value) return new Map(slots);
+
+    this.spec.indexOf(value).slots = undefined;
+    return slots;
   }
 
   private heldKeys(
@@ -8762,12 +8849,12 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     const parts = this.parts as Map<string, KeyedRead>;
     const value = this.get();
     const index = this.spec.indexOf(value);
-    const step = index.base === this.seen && !index.many;
+    const step = index.base === this.seen && index.keys.length === 1;
     const last = lastWatcher;
 
     this.seen = index.id;
     if (step) {
-      for (const text of readTexts(this.spec.label, index.changed as Data.Key, parts)) {
+      for (const text of readTexts(this.spec.label, index.keys[0]!, parts)) {
         this.visit(parts.get(text), value, last);
       }
       return;

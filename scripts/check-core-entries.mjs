@@ -130,7 +130,10 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // (Duke 2026-12-22 12:08 UTC card: "Fix all 8, raise both caps", at most 25171).
 // `setMany` on a keyed cell (ADR 0211, decision 9: "the size caps of Core go up by what `setMany`
 // costs, and no more"; Duke 2026-12-15, option B): +106 B, so the cap goes 25168 to 25274.
-const coreCap = 25274;
+// A keyed cell has one map (ADR 0227): a write takes it over in place of a copy, and a `where`
+// reader does the one edit to its last answer: +201 B, so the cap goes 25274 to 25475 (Duke
+// 2026-12-24 10:54 UTC card: "Yes, raise both by 206 B").
+const coreCap = 25475;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -159,7 +162,9 @@ const coreCap = 25274;
 // The plain runs an rpc tells its server of, for a call in one run (ADR 0218, 0220): +101 B,
 // after the check of an answer once took 26 B (0.51.3). So the cap goes 36127 to 36254 (Duke
 // 2026-12-23 06:32 UTC card: "The server and the page", at most 130 B).
-const runtimeCap = 36254;
+// The one map of a keyed cell moved it by the same Core code: +201 B, 36254 to 36455 (ADR 0227,
+// the same card).
+const runtimeCap = 36455;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

@@ -9,6 +9,40 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.54.2
+
+A change of one row in a long keyed cell is much
+faster. No step is needed to upgrade.
+
+### Changed
+
+- **A `set` or `delete` on a keyed cell does not
+  copy the map of members when it writes over its
+  own value** (ADR 0227). One `set` in
+  1,000 rows took about 90 us on Node and takes 5.
+  In 10,000 rows it took 1,350 us and takes 35.
+  On Bun: 15 to 5 us, and 170 to 35. A shared
+  cloud machine, so read the ratio.
+- **A `where` reader that you read after each
+  `set` or `delete` does not look at every row.** It
+  changes that one row in its last list. When the
+  change was outside its part, it gives the same
+  list as before. After two or more writes, it looks
+  at every row once, as before.
+- You see it when many changes come one by one, or
+  in a very long list. Rows that arrive together
+  still go in one `setMany`.
+- **The first write in a session or a namespace is
+  as before**: it copies the map once, because the
+  list outside lives on.
+- **Two kinds of `write` hook make a write slower**:
+  with 1,000 rows, 0.5 to 1 ms in place of 0.1. One
+  refuses the write. The other reads the cell by key
+  or part before `next()`. In that hook, read after
+  `next()`, or read the list with `get()`.
+- **`key` can run again for a member.** It must give
+  the same key for the same member at any time.
+
 ## 0.54.1
 
 ### Fixed

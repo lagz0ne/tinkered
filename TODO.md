@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **core/keyed-one-map** — ADR 0227 (Duke, 2026-12-24: "How about the keyed data, can we make that way faster"). A write of a keyed cell takes the map of members from the value it replaces, in place of a copy; a held `where` reader does the one edit to its last answer.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: the release of 0.54.2. The review said READY for the code on the second look.
+  Verify: `keyed-one-map.test.ts` green; the old and the new Core give the same lines on random plays; one `set` in 1,000 and in 10,000 rows measured on Node and Bun; both caps at the measured size; `pnpm run check`, prose, skills and all tests green.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -219,6 +224,8 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 ## Blocked
 
 ## Parked
+
+- **core/keyed-list-of-other-cell** — found by the review of `core/keyed-one-map`. `preset(B, a.get())` gives a list of cell `A` to cell `B`. When the two cells have different `key` functions, `B` reads by the keys of `A` (old), and since ADR 0227 `A` can also read by the keys of `B`. The fix: admit a list as it is only when the same `key` function made it. It needs about 20 B more than the caps have, and no app does it. Restart: an app that presets one keyed cell from another, or room under the caps.
 
 - **core/keyed-look** — one write into a chain of n keyed resources makes n x n looks, because each `get` starts a new pass over all that is above it. A count of changes in place of the pass gives n looks, but the form that was tried gave an old value in three cases: a source dropped by its last watcher, a read while the source builds, and a nearer namespace bucket. The longest chain in our five apps is 3, where it saves about 0.01 ms a write. `resource-keyed-current.test.ts` holds the three cases. Numbers: [the learnings](research/learnings/2026-12-23-keyed-look.md).
   Restart when: an app has a chain of 10 or more keyed resources, or its profile shows `BuiltEntry.fresh`.
