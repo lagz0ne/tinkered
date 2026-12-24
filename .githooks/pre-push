@@ -5,6 +5,9 @@ PATH="$(git rev-parse --show-toplevel)/node_modules/.bin:$PATH"
 # Trunk-based: no PR gate, so this is the pre-integration check
 # (trunkbaseddevelopment.com). It runs the fast CI gates before a push.
 # CI runs them again on main. Skip only in an emergency: --no-verify.
+# In a linked worktree, git gives a hook GIT_DIR. A test's `git init` then changes this repo.
+# So clear git's own variables, as githooks(5) says.
+unset $(git rev-parse --local-env-vars)
 pnpm -r run build
 pnpm run check
 pnpm -r run test

@@ -45,16 +45,17 @@ type Answer = {
 /** One tool run: the app's folder, the folder the env names for its output, and its key. */
 type Action = { app: string; output?: string; before: Files; path: string };
 
-/** Lint and types only read; with a shell, it is the test command of `tinker.json`. The memo keeps
- * text, so a run that does not ask for text is not one of these. */
+/** Lint, types and a list of files only read; with a shell, it is the test command of `tinker.json`.
+ * The memo keeps text, so a run that does not ask for text is not one of these. */
 const known = (bin: string, args: readonly string[], { shell, encoding }: Options) =>
   encoding === "utf8" &&
   (shell === true ||
     ["tsc", "tsrs"].includes(basename(bin)) ||
+    (bin === "git" && args[0] === "ls-files") ||
     (basename(bin) === "vp" && args[0] === "lint"));
 
 /** The folder right under the temp folder that holds this path. */
-function tempOf(path: string) {
+export function tempOf(path: string) {
   const [name = ""] = relative(tmpdir(), path).split(sep);
   return name === ".." || name === "" ? undefined : join(tmpdir(), name);
 }
@@ -85,7 +86,7 @@ function textOf(path: string) {
 }
 
 /** Each file of these folders with its text; a link, such as `node_modules`, with its target. */
-const filesOf = (...folders: string[]): Files =>
+export const filesOf = (...folders: string[]): Files =>
   Object.fromEntries(
     folders
       .flatMap(pathsIn)
@@ -157,8 +158,8 @@ function packageFiles(text: string): Files {
 
 const real = childProcess.spawnSync;
 
-/** The run as an action; undefined for a run whose input is not all in the app's folder. Lint and
- * types read no `.tsv`, where a test run writes its ids. */
+/** The run as an action; undefined for a run whose input is not all in the app's folder, as is the
+ * index of a repo. Lint and types read no `.tsv`, where a test run writes its ids. */
 function actionOf(store: string, bin: string, args: readonly string[], options: Options) {
   const app = options.cwd === undefined ? undefined : tempOf(options.cwd);
   if (app === undefined || !known(bin, args, options)) return undefined;
@@ -166,6 +167,9 @@ function actionOf(store: string, bin: string, args: readonly string[], options: 
   const { env, ...rest } = options;
   const output = outputOf(env);
   const before = filesOf(app);
+  const ofRepo = bin === "git" && Object.keys(before).some((file) => file.includes("/.git/"));
+  if (ofRepo) return undefined;
+
   const read = Object.entries(before).filter(([file]) => options.shell || !file.endsWith(".tsv"));
   const own = packageFiles(JSON.stringify([bin, args, read]));
   const asked = JSON.stringify([bin, args, rest, changesOf(env), read, own]);

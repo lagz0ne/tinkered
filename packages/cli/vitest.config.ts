@@ -16,7 +16,10 @@ export default defineConfig({
      * the graph leaves no facts in the `node_modules` that the test apps share.
      */
     env: { NO_UPDATE_NOTIFIER: "1", CI: "1" },
-    /** The mutation lanes set `TOOL_MEMO`: they keep the answers of lint and tsc (ADR 0170 d22). */
-    setupFiles: process.env.TOOL_MEMO ? ["./tests/tool-memo.ts"] : [],
+    /**
+     * The mutation lanes set `TOOL_MEMO`: they keep the answers of lint, tsc and the TypeScript
+     * engine (ADR 0170 d22, d31).
+     */
+    setupFiles: process.env.TOOL_MEMO ? ["./tests/tool-memo.ts", "./tests/engine-memo.ts"] : [],
   },
 });
