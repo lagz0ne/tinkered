@@ -68,39 +68,43 @@ function closerOf(scope: Scope.Handle, closing: Promise<Scope.Result>[]): () => 
   };
 }
 
-test("useData releases the old value when a view unmounts during its first suspended render", async () => {
-  const scope = createScope();
-  const cell = data({ label: "row", initial: { id: 0 } });
-  const controller = scope.controller(cell);
-  controller.set({ id: 1 });
-  const gate = deferred<void>();
-  let old!: WeakRef<{ id: number }>;
-  function View(): null {
-    old = new WeakRef(useData(cell));
-    throw gate.promise;
-  }
-  const screen = await render(
-    <StrictMode>
-      <ScopeProvider scope={scope}>
-        <Suspense fallback="waiting">
-          <View />
-        </Suspense>
-      </ScopeProvider>
-    </StrictMode>,
-  );
+test(
+  "useData releases the old value when a view unmounts during its first suspended render",
+  { tags: "react" },
+  async () => {
+    const scope = createScope();
+    const cell = data({ label: "row", initial: { id: 0 } });
+    const controller = scope.controller(cell);
+    controller.set({ id: 1 });
+    const gate = deferred<void>();
+    let old!: WeakRef<{ id: number }>;
+    function View(): null {
+      old = new WeakRef(useData(cell));
+      throw gate.promise;
+    }
+    const screen = await render(
+      <StrictMode>
+        <ScopeProvider scope={scope}>
+          <Suspense fallback="waiting">
+            <View />
+          </Suspense>
+        </ScopeProvider>
+      </StrictMode>,
+    );
 
-  await expect.element(screen.getByText("waiting")).toBeVisible();
-  await screen.unmount();
-  controller.set({ id: 2 });
-  await cdp().send("HeapProfiler.collectGarbage");
+    await expect.element(screen.getByText("waiting")).toBeVisible();
+    await screen.unmount();
+    controller.set({ id: 2 });
+    await cdp().send("HeapProfiler.collectGarbage");
 
-  try {
-    expect(old.deref()).toBeUndefined();
-  } finally {
-    gate.resolve();
-    await scope.close();
-  }
-});
+    try {
+      expect(old.deref()).toBeUndefined();
+    } finally {
+      gate.resolve();
+      await scope.close();
+    }
+  },
+);
 
 test("a scope that closes before useData subscribes reports no error", async () => {
   const scope = createScope();

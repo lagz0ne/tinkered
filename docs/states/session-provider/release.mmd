@@ -6,9 +6,13 @@ stateDiagram-v2
   s1: shown
   s2: idle
   s3: released
+  s4: hidden, still open
   [*] --> s0
   s0 --> s1: Render
-  s0 --> s2: Close
+  s0 --> s2: Discard
   s1 --> s3: Cleanup
+  s1 --> s4: Hide
   s3 --> s1: Replay
-  s3 --> s2: Close
+  s3 --> s2: Flush
+  s4 --> s1: Replay
+  s4 --> s3: Leave
