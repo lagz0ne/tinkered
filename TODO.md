@@ -142,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **site/no-gap** — Duke, 2026-12-24: "Yes, start the new one first". The playground moves from a Dokploy Compose app to an Application, `tinkered-playground`. Docker Swarm starts the new container first.
-  Proved on a test address: old version to new one, 491 requests, none failed at the switch.
-  Next: point playground.tini.works at the new app, then stop the Compose app.
-  Verify: a deploy that changes the site, with a loop of requests on the live page: each one gets 200.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -271,6 +266,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **site/no-gap** — Duke, 2026-12-24: "Yes, start the new one first". The playground is a Dokploy Application, `tinkered-playground`, in place of a Compose app. Docker Swarm starts the new container, and the old one stops when the new one is healthy.
+  Proof: on a test address, an old version to a new one, 491 requests, none failed at the switch. On playground.tini.works, two loops of requests while the old app stopped (4c6ef516): each answer was 200.
+  The old Compose app is stopped, not deleted. The first two tries of the move started it again: `curl | grep -q` fails under `pipefail`, so the check missed each good answer. The first try gave 12 s of errors.
 
 - **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
   Owner: Claude (thread "Generate shortcut paths from the graph").

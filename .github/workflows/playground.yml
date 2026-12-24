@@ -108,14 +108,6 @@ jobs:
           test -x apps/site/dist/server
           command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
 
-      - name: Move the address, one time
-        if: steps.newest.outputs.skip != 'true'
-        env:
-          DOKPLOY_URL: http://dokploy:3000
-          DOKPLOY_TOKEN_FILE: /run/secrets/dokploy-token
-          OLD_COMPOSE_ID: vGQY1X2XEn7f7dyzt9LqP
-        run: scripts/move-playground-domain.sh
-
       - name: Roll and check
         if: steps.newest.outputs.skip != 'true'
         env:
