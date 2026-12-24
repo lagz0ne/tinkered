@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { main } from "@/index";
 
@@ -581,10 +581,6 @@ beforeAll(() => {
   for (const name of ["@tinkered", "zod"]) {
     symlinkSync(at(`node_modules/${name}`), join(app, "node_modules", name));
   }
-}, 60_000);
-
-/** One graph per test, so a planted bug runs only the tests that reach it. */
-beforeEach(() => {
   lines = main(["graph", app], "/").out.split("\n");
 }, 60_000);
 

@@ -382,6 +382,9 @@ jobs:
       CI: "true"
       BASE_PREFIX: mutation/${{ matrix.lane }}/
       BASE: reports/${{ matrix.lane }}.incremental.json
+      # The tests that killed each mutant in the base run first (ADR 0170 d27).
+      # They give the order only: each mutant still runs.
+      FIRST_KILL_REPORT: ${{ github.workspace }}/${{ matrix.dir }}/reports/${{ matrix.lane }}.incremental.json
       FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
       # The cli's tests keep the answers of lint, tsc and an app's tests by
       # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d22).
