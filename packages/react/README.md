@@ -31,6 +31,36 @@ Each release also attaches tarballs to its
 GitHub release; the
 [changelog](../../CHANGELOG.md) lists them.
 
+## Preact
+
+The hooks also run on Preact 11 in a page
+([ADR 0225](../../docs/decisions/0225-tinkered-react-runs-on-preact.md)).
+In our apps that makes the start code about 56 KB
+smaller (gzip). Most app code does not change.
+Add `preact` and set the alias in `vite.config.ts`:
+
+```ts
+resolve: {
+  alias: {
+    react: "preact/compat",
+    "react-dom": "preact/compat",
+  },
+},
+```
+
+- Put a `<Suspense>` above each view that waits,
+  also above a `ScopeProvider` whose scope still
+  starts. With none, Preact throws.
+- During a wait Preact shows the fallback, never
+  the old view.
+- Preact has no `Activity`.
+- A click in a portal does not reach the React
+  parent. A popover in a Radix dialog needs
+  `modal`, or a click in it closes the dialog.
+- `autoFocus` works once in the life of a page.
+  Focus the field from its `ref`.
+- Keep React for a native window.
+
 ## 60-second example
 
 `examples/react/basic.tsx` is a cast-free example. The shape:
@@ -225,6 +255,7 @@ This appendix states each behaviour the seam tests pin, one line per promise, gr
 - The subtree uses the exact app-owned scope, which the provider never closes.
 - Under StrictMode, create mode leaks no scope and never exposes a closed one.
 - Under StrictMode inside Suspense, create mode keeps one root and one session once the data loads.
+- A created scope stays open while its view waits, and closes when the view goes away.
 - A new scope on the provider mounts its subtree again.
 - A new starting root on the provider shows that root's values.
 - An Activity hide closes the created scope; a show renders only with a fresh one.

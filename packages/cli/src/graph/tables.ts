@@ -300,6 +300,25 @@ function chainSteps(checker: Typed.Checker, call: CallExpression): Tables.Step[]
   return name.text === "raw" ? textSteps(checker, call) : drizzleStep(checker, call, name.text);
 }
 
+/** The SQL that a node says: a text for a database, or a part of a query, as in `sql\`now()\``. */
+function textsAt(checker: Typed.Checker, node: Node) {
+  if (isTaggedTemplateExpression(node)) return tagOf(checker, node.tag) ? [textOf(node)] : [];
+  if (!isCallExpression(node)) return [];
+
+  const does = doesAt(checker, node);
+  const isText = does === "text" || does === "sent" || isRaw(checker, node);
+  return (isText && sqlTexts(checker, node.arguments[0])) || [];
+}
+
+const textOf = ({ template }: TaggedTemplateExpression) =>
+  isTemplateExpression(template) ? withHoles(template, () => ` ${unseen} `) : template.text;
+
+/** `sql.raw("now()")` of drizzle. */
+const isRaw = (checker: Typed.Checker, { expression }: CallExpression) =>
+  isPropertyAccessExpression(expression) &&
+  expression.name.text === "raw" &&
+  isSqlTag(ownSymbol(checker, expression.name)?.declarations[0]);
+
 /**
  * What `db.execute(…)` of drizzle does: its text, or a statement that is read where it is made.
  * One handed in is not known here.
@@ -322,51 +341,40 @@ function keptBy(checker: Typed.Checker, node: Node) {
 /** `sqliteTable("task", …)`: what its columns say is no statement. */
 const isTableMaker = (checker: Typed.Checker, node: Node) => {
   const made = makerOf(checker, node);
-  return made !== undefined && /Table$/.test(calleeName(made));
+  return made !== undefined && calleeName(made).endsWith("Table");
 };
 
 /**
  * What an operation's `run` does to tables, in source order, a callback's code too. Then what the
  * app's plain functions it calls do: `helpers` are their bodies (`needsOf`). A statement made
- * outside the `run` counts where the `run` names it.
+ * outside the `run` counts where the `run` names it. `needs` is what the SQL reads beside tables:
+ * `sql.now` for the clock, and `sql.random`.
  */
 export function tablesOf(
   checker: Typed.Checker,
   { run }: Exits.Operation,
-  helpers: Iterable<Node> = [],
-): Tables.Step[] {
+  helpers: Iterable<Node>,
+): { steps: Tables.Step[]; needs: string[] } {
   const body = functionOf(run)?.body;
-  if (!body) return unread(run);
+  if (!body) return { steps: unread(run), needs: [] };
 
   const seen = new Set<Node>();
   const steps: Tables.Step[] = [];
+  const needs = new Set<string>();
   const visit = (node: Node) => {
     if (seen.has(node) || isTypeNode(node)) return;
 
     seen.add(node);
     node.forEachChild(visit);
     steps.push(...stepsAt(checker, node));
+    for (const need of textsAt(checker, node).flatMap(changesIn)) needs.add(need);
     const kept = keptBy(checker, node);
     if (kept) visit(kept);
   };
 
   for (const code of [body, ...helpers]) visit(code);
-  return steps;
+  return { steps, needs: [...needs] };
 }
-
-/** What the SQL of these steps reads beside tables: `sql.now` for the clock, `sql.random`. */
-export const sqlNeeds = (checker: Typed.Checker, steps: readonly Tables.Step[]) =>
-  [...new Set(steps.map(({ at }) => at))].flatMap((at) => {
-    if (isTaggedTemplateExpression(at)) {
-      const { template } = at;
-      const sql = isTemplateExpression(template)
-        ? withHoles(template, () => ` ${unseen} `)
-        : template.text;
-      return changesIn(sql);
-    }
-    const texts = isCallExpression(at) ? sqlTexts(checker, at.arguments[0]) : undefined;
-    return texts?.flatMap(changesIn) ?? [];
-  });
 
 /**
  * The SQL an operation reads with, as one text; none when a read is not whole in the code, or

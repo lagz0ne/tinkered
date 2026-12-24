@@ -9,11 +9,10 @@ import {
 } from "typescript-api/ast/is";
 import { SymbolFlags } from "typescript-api/sync";
 
-import { constOf } from "@/core-code";
+import { constOf, ownSymbol } from "@/core-code";
 import type { Trace, Typed } from "@/typed";
 
 import { answersOf } from "./functions";
-import { symbolOf } from "./names";
 import { isCallback } from "./syntax";
 
 /**
@@ -95,7 +94,7 @@ export class PlainSchemas {
 
   /** `z`, or a schema in a `const`. A package's own schema, or a parameter, may do anything. */
   private isNamed(name: Identifier) {
-    const symbol = symbolOf(this.checker, name);
+    const symbol = ownSymbol(this.checker, name);
     if (!symbol) return false;
     if (symbol.flags & (SymbolFlags.Module | SymbolFlags.Enum)) return true;
     const made = constOf(this.checker, symbol.valueDeclaration)?.initializer;

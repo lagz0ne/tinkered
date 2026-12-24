@@ -1,5 +1,5 @@
 import { capsule, createScope, data, isError, operation } from "@tinkered/core";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
@@ -57,9 +57,11 @@ const talk = capsule({ label: "talk", exports: { said, say, Panel } });
 test("a component a capsule exports renders from the handle, bound to the capsule's own cells", async () => {
   const scope = createScope({ capsules: [talk] });
   const screen = await render(
-    <ScopeProvider scope={scope}>
-      <talk.Panel title="Talk" />
-    </ScopeProvider>,
+    <Suspense>
+      <ScopeProvider scope={scope}>
+        <talk.Panel title="Talk" />
+      </ScopeProvider>
+    </Suspense>,
   );
 
   await screen.getByLabelText("draft Talk").fill("hi");
@@ -74,14 +76,16 @@ test("a component a capsule exports renders from the handle, bound to the capsul
 test("the exported component keeps each session's data apart", async () => {
   const scope = createScope({ capsules: [talk] });
   const screen = await render(
-    <ScopeProvider scope={scope}>
-      <SessionProvider>
-        <talk.Panel title="A" />
-      </SessionProvider>
-      <SessionProvider>
-        <talk.Panel title="B" />
-      </SessionProvider>
-    </ScopeProvider>,
+    <Suspense>
+      <ScopeProvider scope={scope}>
+        <SessionProvider>
+          <talk.Panel title="A" />
+        </SessionProvider>
+        <SessionProvider>
+          <talk.Panel title="B" />
+        </SessionProvider>
+      </ScopeProvider>
+    </Suspense>,
   );
 
   await screen.getByLabelText("draft A").fill("only a");

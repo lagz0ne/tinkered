@@ -10,8 +10,10 @@ import type {
 } from "@tinkered/core";
 import type { ReactNode } from "react";
 import {
+  Component,
   createContext,
   createElement,
+  Fragment,
   use,
   useCallback,
   useContext,
@@ -101,6 +103,7 @@ function bump(n: number): number {
 }
 
 type Provider<T> = {
+  gone?: boolean | undefined;
   value?: T | undefined;
   rendered?: T | undefined;
   release?: (() => void) | undefined;
@@ -108,6 +111,21 @@ type Provider<T> = {
 };
 
 type Start<T, S> = (scope: S, publish: (value: T) => void, owner: Provider<T>) => void;
+
+/** Tells a hidden provider from an unmounted one. Preact cleans every effect when a `<Suspense>`
+ * hides a view, but it unmounts a class only when the view goes away. */
+class Presence extends Component<{ readonly owner: Provider<unknown> }> {
+  override componentDidMount(): void {
+    this.props.owner.gone = false;
+  }
+  override componentWillUnmount(): void {
+    this.props.owner.gone = true;
+    this.props.owner.release?.();
+  }
+  override render(): null {
+    return null;
+  }
+}
 
 /** Keep the cleanup outside the render so it cannot hold the first render's inputs. */
 function mountProvider<T, S extends Scope.Handle | Scope.Starting>(
@@ -141,7 +159,7 @@ function mountProvider<T, S extends Scope.Handle | Scope.Starting>(
     if (!owner.rendered) return close();
     owner.release = release;
     queueMicrotask(() => {
-      if (owner.release === release) close();
+      if (owner.release === release && owner.gone) close();
     });
   }
 
@@ -152,14 +170,14 @@ function mountProvider<T, S extends Scope.Handle | Scope.Starting>(
 function useOwned<T, S extends Scope.Handle | Scope.Starting>(
   create: () => S,
   start: Start<T, S>,
-): T | undefined {
+): [T | undefined, ReactNode] {
   const [, show] = useState(0);
   const [owner] = useState<Provider<T>>(() => ({}));
 
   useEffect(() => mountProvider(owner, show, create, start), [owner]);
 
   owner.rendered = owner.value;
-  return owner.value;
+  return [owner.value, createElement(Presence, { owner })];
 }
 
 type Owned = Bound | { error: unknown };
@@ -168,7 +186,7 @@ function OwnedScopeProvider(props: {
   readonly create: () => Scope.Handle | Scope.Starting;
   readonly children: ReactNode;
 }): ReactNode {
-  const value = useOwned<Owned, Scope.Handle | Scope.Starting>(
+  const [value, presence] = useOwned<Owned, Scope.Handle | Scope.Starting>(
     props.create,
     (scope, publish, owner) => {
       if (isStarting(scope)) {
@@ -186,9 +204,8 @@ function OwnedScopeProvider(props: {
     },
   );
 
-  if (!value) return null;
-  if ("error" in value) throw value.error;
-  return provide(value, props.children);
+  if (value && "error" in value) throw value.error;
+  return createElement(Fragment, null, presence, value && provide(value, props.children));
 }
 
 /** Put a `@tinkered/core` scope on React context for the subtree. Hooks resolve against the nearest
@@ -229,7 +246,7 @@ export function SessionProvider(props: {
 }): ReactNode {
   const parent = useBound("useScope");
   const { options } = props;
-  const value = useOwned<Bound, Scope.Handle>(
+  const [value, presence] = useOwned<Bound, Scope.Handle>(
     () => parent.scope.createSession(options),
     (session, publish) => {
       const ns = options?.ns;
@@ -243,7 +260,7 @@ export function SessionProvider(props: {
     },
   );
 
-  return value ? provide(value, props.children) : null;
+  return createElement(Fragment, null, presence, value && provide(value, props.children));
 }
 
 /** Read the nearest scope `Handle`. Raises `NoProvider` when used outside a {@link ScopeProvider}. */

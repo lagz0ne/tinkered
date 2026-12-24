@@ -64,54 +64,58 @@ test.each(["success", "error", "pending", "suspense"])(
   },
 );
 
-test("a suspended view that never subscribed can release its keyed build", async () => {
-  const scope = createScope();
-  const gate = deferred<number>();
-  const route = resource({ label: "route", factory: () => gate.promise });
-  const key = tag<number>({ label: "id" });
-  const ends: number[] = [];
+test(
+  "a suspended view that never subscribed can release its keyed build",
+  { tags: "react" },
+  async () => {
+    const scope = createScope();
+    const gate = deferred<number>();
+    const route = resource({ label: "route", factory: () => gate.promise });
+    const key = tag<number>({ label: "id" });
+    const ends: number[] = [];
 
-  const item = resource({
-    label: "row",
-    config: { id: key.required },
-    factory: (_, { config, defer }) => {
-      defer(() => void ends.push(config.id));
-      return config.id;
-    },
-  });
+    const item = resource({
+      label: "row",
+      config: { id: key.required },
+      factory: (_, { config, defer }) => {
+        defer(() => void ends.push(config.id));
+        return config.id;
+      },
+    });
 
-  function View({ id }: { id: number }) {
-    const value = useData(item({ id }));
-    if (id) useResource(route);
-    return <p>{value}</p>;
-  }
+    function View({ id }: { id: number }) {
+      const value = useData(item({ id }));
+      if (id) useResource(route);
+      return <p>{value}</p>;
+    }
 
-  const root = createRoot(document.createElement("div"));
-  const render = (id: number) =>
-    flushSync(() =>
-      root.render(
-        <ScopeProvider scope={scope}>
-          <View id={0} />
-          <Suspense fallback={null}>
-            <View key={id} id={id} />
-          </Suspense>
-        </ScopeProvider>,
-      ),
-    );
-  try {
-    render(1);
-    render(2);
-    await expect
-      .poll(async () => {
-        await cdp().send("HeapProfiler.collectGarbage");
-        return ends.includes(1);
-      })
-      .toBe(true);
-    expect(ends).not.toContain(0);
-  } finally {
-    root.unmount();
-    gate.resolve(1);
-    await scope.close();
-  }
-  expect(ends.toSorted((a, b) => a - b)).toEqual([0, 1, 2]);
-});
+    const root = createRoot(document.createElement("div"));
+    const render = (id: number) =>
+      flushSync(() =>
+        root.render(
+          <ScopeProvider scope={scope}>
+            <View id={0} />
+            <Suspense fallback={null}>
+              <View key={id} id={id} />
+            </Suspense>
+          </ScopeProvider>,
+        ),
+      );
+    try {
+      render(1);
+      render(2);
+      await expect
+        .poll(async () => {
+          await cdp().send("HeapProfiler.collectGarbage");
+          return ends.includes(1);
+        })
+        .toBe(true);
+      expect(ends).not.toContain(0);
+    } finally {
+      root.unmount();
+      gate.resolve(1);
+      await scope.close();
+    }
+    expect(ends.toSorted((a, b) => a - b)).toEqual([0, 1, 2]);
+  },
+);

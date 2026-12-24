@@ -23,7 +23,7 @@ import { needsOf } from "./needs";
 import { factsOf, faultsIn, functionOf } from "./reader";
 import { serveRowsIn } from "./serves";
 import { straysIn } from "./strays";
-import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./tables";
+import { hasKeys, readText, tableFacts, tablesOf } from "./tables";
 import type { Tables } from "./tables";
 import { tagNeeds, tagsMadeIn } from "./tag-needs";
 import { dependsOf, usesOf } from "./uses";
@@ -132,7 +132,7 @@ function operationOf(
   const { options, run, ...at } = operation;
   const { facts, tree, sites } = factsOf(checker, operation, depends);
   const { needs, helpers, holds } = needsOf(checker, operation);
-  const steps = tablesOf(checker, operation, helpers);
+  const { steps, needs: ofSql } = tablesOf(checker, operation, helpers);
   const tags = tagNeeds(checker, operation, depends);
 
   const placed = (some: Tables.Step[]) =>
@@ -147,7 +147,7 @@ function operationOf(
     writes: sorted(facts.writes),
     calls: sorted(facts.calls),
     uses: sorted(usesOf(checker, operation, depends)),
-    needs: [...needs, ...sqlNeeds(checker, steps), ...tags.sure],
+    needs: [...needs, ...ofSql, ...tags.sure],
     tables: sorted(tableFacts(steps)),
     holds: holds.map((node) => code.placeOf(node)),
     tags: tags.asked,

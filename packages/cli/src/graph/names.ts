@@ -95,13 +95,6 @@ export function asksSame({ operatorToken }: BinaryExpression) {
   return other.includes(operatorToken.kind) ? false : undefined;
 }
 
-/** The symbol a name stands for, through an import, and also of a shorthand property. */
-export function symbolOf(checker: Typed.Checker, name: Identifier) {
-  return isShorthandPropertyAssignment(name.parent)
-    ? checker.getShorthandAssignmentValueSymbol(name.parent)
-    : ownSymbol(checker, name);
-}
-
 export declare namespace Names {
   /** What the names of each run need to know of the whole app. */
   type App = {
@@ -250,13 +243,13 @@ export class Names {
   }
 
   private heldBy(name: Identifier) {
-    const symbol = symbolOf(this.checker, name);
+    const symbol = ownSymbol(this.checker, name);
     return symbol && this.held.get(symbol);
   }
 
   /** The code a local name was made with. */
   madeBy(name: Identifier) {
-    const symbol = symbolOf(this.checker, name);
+    const symbol = ownSymbol(this.checker, name);
     const { from, key } = (symbol && this.held.get(symbol)) ?? {};
     return symbol && from && key === undefined ? this.stillMade(symbol, from) : undefined;
   }
@@ -269,7 +262,7 @@ export class Names {
 
   /** The code a `const` of a module was made with, when nothing alters its value. */
   private madeInModule(name: Identifier) {
-    const symbol = symbolOf(this.checker, name);
+    const symbol = ownSymbol(this.checker, name);
     if (!symbol || this.held.has(symbol) || this.altered.has(symbol)) return undefined;
     const code = constOf(this.checker, symbol.valueDeclaration)?.initializer;
     return code && { code, symbol };
@@ -351,7 +344,7 @@ export class Names {
   /** Whether a name in an expression gets a later value, or one of the `fields` read from it. */
   private isMoved(node: Node, fields: PropertyAccessExpression[] = []): boolean {
     if (node.kind === SyntaxKind.ThisKeyword || this.copiedFrom(node)) return true;
-    if (isIdentifier(node)) return this.isMovedIn(symbolOf(this.checker, node), fields);
+    if (isIdentifier(node)) return this.isMovedIn(ownSymbol(this.checker, node), fields);
     if (isPropertyAccessExpression(node)) return this.isMoved(node.expression, [...fields, node]);
 
     let isMoved = false;
@@ -490,7 +483,7 @@ export class Names {
 
   /** What a name holds when a column has the word it is taken to have. */
   private pickedBySupposed(name: Identifier) {
-    const symbol = this.supposed && symbolOf(this.checker, name);
+    const symbol = this.supposed && ownSymbol(this.checker, name);
     const made = symbol && this.madeBy(name);
     return made && this.leftOf(symbol, this.value(made));
   }
