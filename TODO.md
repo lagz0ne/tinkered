@@ -173,6 +173,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: the green `mutation` run on main, then Done.
   Verify: `tests/serve-line.test.ts` 6/6; cli tests 442/442; Hedl 34, omarchy-mail 27 and the template 9 addresses, no `?`; `pnpm run check` and `pnpm run prose` green.
 
+- **bun/small-body-no-copy** — `serve` hands on a small body of a known length with no copy stream (Duke, 2026-12-23: "equal or higher speed than hyper", "low hanging fruit first").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: the green `mutation` run on main, then Done.
+  Verify: bun tests green, two new ones in `tests/serve.test.ts`; server CPU per small HTTP call 63 to 42 µs, middle of three turns in the cloud container (not `benchd`; Hyper 13 µs on the same run).
+
+- **cli/build-and-dev** — ADR 0218, 0220: `tinker build` makes the page and the server binary with the shortcuts the graph proves; `tinker dev` runs both in full; `tinker check` compares each kept answer in the tests (Duke, 2026-12-23: "a part of the cli (build and dev)", "The server and the page").
+  Owner: Claude (thread "Generate shortcut paths from the graph").
+  Next: the green `mutation` run on main, then Done. After the release, move the template and the apps.
+  Verify: `packages/cli/tests/build.test.ts`, `linked.test.ts`, `packages/core/tests/shortcuts.test.ts`, `packages/bun/tests/linked.test.ts`; copies of the template and omarchy-mail build and pass `tinker check`; wait per call in ADR 0220.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.

@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/entry",
-  "version": "0.53.0",
+  "version": "0.54.0",
   "description": "Tinker's backend entries: a command, a server, and the runtime under them.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

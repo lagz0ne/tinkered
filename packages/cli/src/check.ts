@@ -54,8 +54,12 @@ export declare namespace Check {
      * the check, and each exit an operation declares must be reached by a test (ADR 0159).
      */
     tests?: string;
-    /** The rules the `graph` stage tests the code's graph against (ADR 0167). */
-    graph?: { rules?: readonly GraphRule[] };
+    /**
+     * `rules` are what the `graph` stage tests the code's graph against (ADR 0167). `pure` names
+     * the packages whose calls only make a value, each with its reason: without it, an answer
+     * that ran a package is not kept (ADR 0218).
+     */
+    graph?: { rules?: readonly GraphRule[]; pure?: Readonly<Record<string, string>> };
     /**
      * The stages from outside (ADR 0179): each name is a command in `node_modules/.bin`. The
      * check starts them in this order, once each of its own stages is clean.
@@ -75,6 +79,12 @@ export declare namespace Check {
      */
     runExternalCode?: boolean;
     /**
+     * What `tinker build` makes (ADR 0220): `server` is the server's entry, then its workers;
+     * `page` is the page's `.html`, left out when there is no page; `plugins` are files with the
+     * app's own Bun plugins, each its default export.
+     */
+    build?: { server: readonly string[]; page?: string; plugins?: readonly string[] };
+    /**
      * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.
      */
@@ -84,11 +94,13 @@ export declare namespace Check {
   };
   /**
    * `complexity` is the most an operation's own complexity may be (default 15). `copies` is the
-   * most operations that may have the same part of a tree (default 2).
+   * most operations that may have the same part of a tree (default 2). `repeats` is the most
+   * operations that may ask for the same work in one call (default 2).
    */
   type Limits = {
     complexity?: { max: number };
     copies?: { max: number };
+    repeats?: { max: number };
   };
   /** The tool of the `types` stage (ADR 0190). */
   type Types = "tsc" | "tsrs";
@@ -181,7 +193,7 @@ export function readApp(app: Typed.App) {
  *
  * @throws `BadConfig` when that file is not the shape `Check.Config` names.
  * @throws `MissingTool` when that file names `tsrs` and the app has no `tsrs`.
- * @throws `NeedsNode` under Bun, before any work: TS 7's API runs only under Node (ADR 0190).
+ * @throws `NeedsNode` under Bun on Windows, before any work (ADR 0220).
  */
 export function check(root: string): Check.Report {
   const { sources, found, doc } = withTypes(root, readApp);

@@ -40,6 +40,7 @@ import type {
   Type,
 } from "typescript-api/sync";
 
+import { withPipes } from "./bun-pipes";
 import type { Check } from "./check";
 import { configOf } from "./config";
 import { raise } from "./errors";
@@ -169,16 +170,16 @@ function engineOf(root: string, types: Check.Types) {
  * With `runExternalCode` in `tinker.json`, the engine runs the app's content mappers, so a
  * mapped file, such as a `.sql` query, has its real type in the graph (ADR 0216).
  *
- * @throws `NeedsNode` under Bun, before any work: TS 7's sync API reads `stdout._handle.fd`,
- * which Bun does not have.
+ * @throws `NeedsNode` under Bun on Windows, before any work: see `withPipes`.
  * @throws `BadConfig` when `tinker.json` is not the shape `Check.Config` names.
  * @throws `MissingTool` when `types` names `tsrs` and the app has no `tsrs`.
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
-  if (process.versions.bun) raise("NeedsNode", { runtime: "Bun" });
   const config = configOf(root);
   const engine = engineOf(root, config.types ?? "tsc");
-  const api = new engine.API({ cwd: root, runExternalCode: config.runExternalCode ?? false });
+  const api = withPipes(
+    () => new engine.API({ cwd: root, runExternalCode: config.runExternalCode ?? false }),
+  );
   try {
     return read(openApp({ root, config, api, engine: engine.name }));
   } finally {

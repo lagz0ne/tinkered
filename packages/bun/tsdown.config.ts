@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     client: "src/client.ts",
+    pages: "src/pages.ts",
     sql: "src/sql.ts",
     sqlite: "src/sqlite.ts",
   },

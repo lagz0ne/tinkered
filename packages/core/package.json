@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/core",
-  "version": "0.53.0",
+  "version": "0.54.0",
   "description": "Tinkered core: a small, fast reactive/graph dependency engine.",
   "keywords": [
     "tanstack-intent"
@@ -26,6 +26,7 @@
   "types": "./src/main.ts",
   "exports": {
     ".": "./dist/index.mjs",
+    "./linked": "./dist/linked.mjs",
     "./testing": "./dist/testing.mjs",
     "./package.json": "./package.json"
   },

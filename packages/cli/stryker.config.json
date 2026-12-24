@@ -2,7 +2,13 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "first-kill",
   "plugins": ["../../scripts/first-kill/runner.mjs"],
-  "mutate": ["src/**/*.ts", "!src/cli.ts"],
+  "mutate": [
+    "src/**/*.ts",
+    "!src/cli.ts",
+    "!src/bundle.ts",
+    "!src/dev-page.ts",
+    "!src/bun-pipes.ts"
+  ],
   "ignorePatterns": ["/tsconfig.json", "dist"],
   "reporters": ["clear-text", "progress", "json"],
   "thresholds": {

@@ -572,6 +572,9 @@ importers:
       '@tinkered/react':
         specifier: workspace:*
         version: link:../react
+      '@types/bun':
+        specifier: ^1.5.0
+        version: 1.5.0
       '@types/node':
         specifier: ^26.1.1
         version: 26.5.1

@@ -368,21 +368,32 @@ test("a tsrs that is no release of the CLI's TypeScript line exits 2 and names t
   }
 });
 
-test(
-  "under Bun, the check stops at once: TS 7's API needs Node (ADR 0190)",
-  { timeout: 60_000 },
-  () => {
-    const folder = appOf({ "src/a.ts": `export {};\n` });
+test("under Bun, the graph is the one Node reads (ADR 0220)", { timeout: 60_000 }, () => {
+  const folder = appOf({
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      include: ["src"],
+    }),
+    "src/a.ts": [
+      `import { data, operation } from "@tinkered/core";`,
+      `export const total = data({ label: "total", initial: 0 });`,
+      `export const add = operation({`,
+      `  label: "add",`,
+      `  depends: { total: total.write },`,
+      `  run: ({ total }) => total.set(1),`,
+      `});`,
+      ``,
+    ].join("\n"),
+  });
+  mkdirSync(join(folder, "node_modules/@tinkered"), { recursive: true });
+  symlinkSync(core, join(folder, "node_modules/@tinkered/core"), "dir");
 
-    const run = spawnSync("bun", [cli, "check", folder], { encoding: "utf8" });
+  const bun = spawnSync("bun", [cli, "graph", folder], { encoding: "utf8" });
 
-    expect({ code: run.status, out: run.stdout, err: run.stderr }).toEqual({
-      code: 2,
-      out: "",
-      err: "tinker check needs Node: the TypeScript 7 API cannot run under Bun. Run `tinker check` without `--bun`.\n",
-    });
-  },
-);
+  expect({ code: bun.status, err: bun.stderr }).toEqual({ code: 0, err: "" });
+  expect(bun.stdout).toContain("add");
+  expect(bun.stdout).toBe(main(["graph", folder], "/").out);
+});
 
 /** The first page (ADR 0194 decision 1), word for word. */
 const firstPage = [
@@ -403,7 +414,9 @@ const firstPage = [
   "  tinker skill load <skill>",
   "",
   "Commands:",
+  "  tinker build [root]",
   "  tinker check [root] [--json] [--write] [--no-tests]",
+  "  tinker dev [root]",
   "  tinker graph [root] [--write]",
   "  tinker pins [root] [--since <ref>] [--json]",
   "  tinker skill list",
@@ -421,6 +434,8 @@ const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
 /** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
 const wrongCalls: [string[], string][] = [
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
+  [["build", "--json"], "tinker build: no flag --json.\nusage: tinker build [root]"],
+  [["dev", ".", "more"], "tinker dev: spare argument more.\nusage: tinker dev [root]"],
   [["check", ".", "--since"], `tinker check: no flag --since.\n${checkUsage}`],
   [["check", ".", "more"], `tinker check: spare argument more.\n${checkUsage}`],
   [["check", ".", "--json=yes"], `tinker check: --json takes no value.\n${checkUsage}`],
@@ -447,13 +462,12 @@ const wrongCalls: [string[], string][] = [
 
 /** The table's answers (ADR 0194 decision 6), each line under 50 characters. */
 const noServer = [
-  "tinker starts no server. To check a change,",
-  "run `tinker check`: it runs the tests that",
-  "tinker.json names.",
+  "To run the app, use `tinker dev`. To check a",
+  "change, use `tinker check`: it runs the tests",
+  "that tinker.json names, and starts no server.",
 ];
 
 const answers: [string, string[]][] = [
-  ["dev", noServer],
   ["serve", noServer],
   ["start", noServer],
   [
@@ -505,6 +519,8 @@ test("tinker graph --help prints its usage line, then its part of the old text",
 
 test.each([
   ["check", '"tinker check: OK" and exit 0 is the only sign that the work is done.'],
+  ["build", "It stops when the page holds server code"],
+  ["dev", "dev puts in no shortcut."],
   ["graph", "The lines are facts; the reader judges them."],
   ["pins", "A live mutant is a fact, never a failure"],
   ["skill", "A finding's\nmore: line names the skill to load."],
@@ -538,18 +554,17 @@ test.each(wrongCalls)(
   },
 );
 
-test.each([[["dev"]], [["help", "dev"]], [["dev", "--json"]]])(
+test.each([[["serve"]], [["help", "serve"]], [["serve", "--json"]]])(
   "the unknown command %j says what to run in its place, exit 2",
   (argv) => {
     expect(main(argv, "/")).toEqual({
       code: 2,
       out: "",
       err: [
-        "tinker dev: no such command.",
-        "tinker starts no server. To check a change,",
-        "run `tinker check`: it runs the tests that",
-        "tinker.json names.",
-        "Commands: check, graph, pins, skill, upgrade.",
+        "tinker serve: no such command.",
+        ...noServer,
+        "Commands: build, check, dev, graph,",
+        "pins, skill, upgrade.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -565,7 +580,8 @@ test.each([[["deploy"]], [["help", "deploy"]], [["deploy", "--help"]]])(
       out: "",
       err: [
         "tinker deploy: no such command.",
-        "Commands: check, graph, pins, skill, upgrade.",
+        "Commands: build, check, dev, graph,",
+        "pins, skill, upgrade.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -580,7 +596,8 @@ test.each(answers)("tinker %s, a word of the table, prints its answer", (word, a
     [
       `tinker ${word}: no such command.`,
       ...answer,
-      "Commands: check, graph, pins, skill, upgrade.",
+      "Commands: build, check, dev, graph,",
+      "pins, skill, upgrade.",
       "More: tinker --help",
       "",
     ].join("\n"),

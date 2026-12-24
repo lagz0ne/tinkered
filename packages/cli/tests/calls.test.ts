@@ -104,14 +104,15 @@ test("a tinker.json that is no JSON, and a file by the old name, stop the graph"
   );
 });
 
-test("under Bun, a command that reads the graph says that it needs Node", () => {
+test("under Bun on Windows, a command that reads the graph says that it needs Node", () => {
   const versions = { ...process.versions, bun: "1.5.0" };
-  vi.stubGlobal("process", Object.create(process, { versions: { value: versions } }));
+  const windows = { versions: { value: versions }, platform: { value: "win32" } };
+  vi.stubGlobal("process", Object.create(process, windows));
 
   expect(main(["graph", appOf({})], "/")).toEqual({
     code: 2,
     out: "",
-    err: "tinker graph needs Node: the TypeScript 7 API cannot run under Bun. Run `tinker graph` without `--bun`.\n",
+    err: "tinker graph needs Node: on Windows the TypeScript 7 API cannot run under Bun. Run `tinker graph` without `--bun`.\n",
   });
 });
 

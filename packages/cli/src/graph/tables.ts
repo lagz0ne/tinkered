@@ -376,6 +376,34 @@ export function tablesOf(
   return { steps, needs: [...needs] };
 }
 
+/**
+ * The SQL an operation reads with, as one text; none when a read is not whole in the code, or
+ * names no columns, as a drizzle query. A column no text names cannot change what it reads.
+ */
+export function readText(checker: Typed.Checker, steps: readonly Tables.Step[]) {
+  const texts = steps
+    .filter(({ verb }) => verb === "read")
+    .map(({ at }) => {
+      const isText = isCallExpression(at) && stepsAt(checker, at).length > 0;
+      return isText ? sqlTexts(checker, at.arguments[0])?.join("\n") : undefined;
+    });
+  const text = texts.join("\n");
+  return texts.includes(undefined) || text.includes(gap) ? undefined : text;
+}
+
+/**
+ * Whether a set names its columns by the keys of a drizzle table: SQL text may spell such a
+ * column another way (`usedAt` and `used_at`).
+ */
+export const hasKeys = (steps: readonly Tables.Step[]) =>
+  steps.some(
+    ({ at, columns }) =>
+      columns.length > 0 &&
+      isCallExpression(at) &&
+      isPropertyAccessExpression(at.expression) &&
+      at.expression.name.text === "update",
+  );
+
 /** The facts of `tables{}`: `read:messages`, `set:messages.unread`, one per column a set writes. */
 export const tableFacts = (steps: readonly Tables.Step[]) =>
   new Set(

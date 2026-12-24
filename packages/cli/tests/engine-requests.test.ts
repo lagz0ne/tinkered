@@ -93,5 +93,5 @@ function requestsOfGraph() {
 
 /** Each request is a round trip, so more of them make each `tinker graph` slower (ADR 0190). */
 test("the graph asks the engine for the names and types of files in batches", () => {
-  expect(requestsOfGraph()).toBe(49);
+  expect(requestsOfGraph()).toBe(46);
 });

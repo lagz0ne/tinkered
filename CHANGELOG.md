@@ -9,6 +9,71 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.54.0
+
+`tinker build` makes the page and the server in
+one command. It puts in the shortcuts that the
+app's graph proves.
+
+Upgrade:
+
+- Run `tinker check --write` once, read the diff
+  and commit it. The line of each rpc capsule
+  names one more export: `plainRuns`.
+- No other step is needed. To use the two new
+  commands, add `build` to `tinker.json`:
+
+```json
+{ "build": {
+  "page": "cmds/index.html",
+  "server": ["cmds/server.ts"]
+} }
+```
+
+Changes:
+
+- `tinker build` makes one server binary with the
+  page inside (ADR 0220). It puts in two kinds of
+  shortcut (ADR 0218):
+  - a call with no hook around it takes one run,
+    not three;
+  - an operation that only reads keeps its answer
+    until a table it reads is written.
+  - In our mail app, a mail with a file opens in
+    5.9 ms in place of 14.5. A write gains
+    nothing. In our largest app the shortcuts
+    gave nothing you can see.
+  - Use it only when one process writes the
+    database.
+- `tinker dev` runs the page and the server, with
+  each operation in full.
+- `tinker()` of `@tinkered/cli/vite` gives the
+  page's shared Vite settings, with the page
+  guard. `@tinkered/bun/pages` holds the page's
+  files in the binary.
+- `tinker check` has one more stage in an app
+  with a `build`: `kept`. It compares each answer
+  the build would keep with a new run in your
+  tests.
+- An answer that ran a package is kept only when
+  `graph.pure` in `tinker.json` names the package
+  with a reason.
+- `tinker check` warns of a third kind:
+  `tinker/repeat`, work that more than 2
+  operations of one call ask for. `"repeats"` in
+  `limits` sets the number (ADR 0223).
+- `serve` hands a handler Bun's own request when
+  the body is up to 64 KiB and its
+  `Content-Length` is within each handler's
+  `maxBody`: a small POST costs a third less
+  server CPU. Larger and chunked bodies are
+  counted as before.
+- Core starts in an engine that has no
+  `TextEncoder`, as the one Lynx draws its first
+  screen with. It stopped there as it loaded.
+- The CLI runs on Bun too, so a build machine
+  needs no Node. On Windows it still needs Node.
+
 ## 0.53.0
 
 `tinker.graph` shows how a status changes, which

@@ -255,18 +255,33 @@ Only the first stage that fails prints.
    declares (ADR 0159).
 7. **effects:** each exit's write set matches
    `tinker.effects` (ADR 0175).
-8. **outside:** each command that `stages` in
+8. **kept:** in an app with a `build`, each
+   answer the build would keep is the one a new
+   run gives in the tests (ADR 0220).
+9. **outside:** each command that `stages` in
    `tinker.json` names (ADR 0179).
 
 Only `tinker check: OK` says the work is done.
 Exit `0` is done, `1` has findings, `2` is a
 bad call, config or tool.
 
-**Run it on Node.** `tinker check` reads types
-through the TypeScript 7 API, which runs only
-on Node. Run `tinker check`, not
-`bun --bun tinker check`. Under Bun it stops
-with exit `2` (ADR 0190).
+**It runs on Node and on Bun.** On Windows it
+needs Node: the TypeScript 7 API cannot run
+under Bun there (ADR 0220).
+
+**Build and run the app.** `build` in
+`tinker.json` names the page and the server.
+
+```bash
+tinker dev    # the page and the server
+tinker build  # one binary: dist/server
+```
+
+`tinker build` reads the app's graph and puts in
+the shortcuts it proves: a call in one run, and
+an answer kept until its tables are written.
+`tinker dev` runs each operation in full. More:
+`packages/cli/README.md`.
 
 **Pick the types tool.** `"types"` in
 `tinker.json` picks the tool of the types

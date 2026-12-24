@@ -12,7 +12,7 @@ metadata:
     and join two scopes with the memory backend.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.53.0'
+  library_version: '0.54.0'
 requires:
   - core
 sources:
@@ -338,6 +338,47 @@ names one.
 
 ```text
 tinker check --write
+```
+
+### HIGH: a kept answer that a test sees change [tinker/kept]
+
+`tinker build` keeps the answer of an operation
+that only reads, until a table it reads is
+written. The graph says which ones.
+
+When `tinker.json` has a `build`, `tinker check`
+proves each one in your tests. The operation
+runs in full, and its answer is compared with
+the kept one. A difference is a finding:
+
+```text
+src/mail/store.server.ts:40 tinker/kept
+  store.list: its answer changed, and no
+  operation wrote what it reads
+  (tests/mail.test.ts:31)
+```
+
+Wrong: a test writes the table with its own SQL,
+after the first read. In production only an
+operation may write it, so the kept answer is
+old there:
+
+```ts no-check
+await app.run(list);
+db.run("insert into mail values ('hi')");
+expect(await app.run(list)).toEqual(["hi"]);
+```
+
+Right: write through the operation the app has,
+or put the rows in before the first read. If the
+test does no write of its own, the operation
+reads something the graph does not see, such as
+a file. Give that value to it as an input:
+
+```ts no-check
+await app.run(list);
+await app.run(add, { input: "hi" });
+expect(await app.run(list)).toEqual(["hi"]);
 ```
 
 ### MEDIUM: a held transaction waits on a second one

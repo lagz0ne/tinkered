@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Named } from "@tinkered/core/linked";
 import { getLeadingCommentRanges, getTrailingCommentRanges } from "typescript-api/ast";
 import type { CommentRange, Node, SourceFile, SwitchStatement } from "typescript-api/ast";
 import {
@@ -19,6 +20,7 @@ import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
 import { gates, taught } from "./rules";
+import type { Kept } from "./test";
 import { started } from "./thread";
 import type { Thread } from "./thread";
 import { inNodeModules, sourceOf, tsrsWhy } from "./typed";
@@ -30,7 +32,7 @@ export declare namespace Tools {
    * once the rules are, `exits` only once the app's tests pass, and `effects` once the exits are
    * clean. `budget` runs once the graph is clean, before the tests (ADR 0183).
    */
-  type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects";
+  type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects" | "kept";
   /**
    * The start size of one entry: `bytes` of its start code, and each package's raw bytes in
    * it, biggest first. The app's own files are `(app)`; `own` names those in the start code,
@@ -63,6 +65,7 @@ export declare namespace Tools {
     unreached: Found[];
     effects: string[];
     reads: string[];
+    kept: string[];
   };
   /**
    * One error from the app's own tools. `rule` is a Tinker rule id, a `TS` code, or a lint
@@ -474,13 +477,30 @@ const linesIn = (path: string) => (existsSync(path) ? readFileSync(path, "utf8")
  * `TINKER_READS` one for each test's call and its reads (ADR 0176). A
  * page test leaves its exits in `pageExits`, which is emptied first, so an old run says
  * nothing. A red run names no exit and no write set: its tests are the finding.
+ *
+ * With `named`, what a build keeps, `TINKER_KEPT` names a file with that list: the capsule then
+ * writes each answer that a new run did not give again (ADR 0220).
  */
-export function runTests(root: string, command: string, declared: Exits.Exit[]): Tools.Tested {
+export function runTests(
+  root: string,
+  command: string,
+  declared: Exits.Exit[],
+  named?: Named,
+): Tools.Tested {
   const folder = mkdtempSync(join(tmpdir(), "tinker-exits-"));
   const file = join(folder, "exits.tsv");
   const written = join(folder, "effects.tsv");
   const read = join(folder, "reads.tsv");
-  const env = { ...process.env, TINKER_EXITS: file, TINKER_EFFECTS: written, TINKER_READS: read };
+  const wrong = join(folder, "kept.tsv");
+  const list = join(folder, "kept.json");
+  if (named) writeFileSync(list, JSON.stringify({ ...named, to: wrong } satisfies Kept));
+  const env = {
+    ...process.env,
+    TINKER_EXITS: file,
+    TINKER_EFFECTS: written,
+    TINKER_READS: read,
+    TINKER_KEPT: named && list,
+  };
   rmSync(join(root, pageExits), { recursive: true, force: true });
 
   const done = spawnSync(command, {
@@ -493,11 +513,12 @@ export function runTests(root: string, command: string, declared: Exits.Exit[]):
   const output = `${done.error ? `${done.error.message}\n` : ""}${done.stdout ?? ""}${done.stderr ?? ""}`;
   const passed = done.status === 0;
   const missed = passed ? unreached(root, file, declared) : [];
-  const effects = passed ? linesIn(written) : [];
-  const reads = passed ? linesIn(read) : [];
+  const [effects, reads, kept] = [written, read, wrong].map((path) =>
+    passed ? linesIn(path) : [],
+  );
 
   rmSync(folder, { recursive: true, force: true });
-  return { status: done.status, output, unreached: missed, effects, reads };
+  return { status: done.status, output, unreached: missed, effects, reads, kept };
 }
 
 /** The build that sizes an entry: a plain module the package ships beside `dist`. */

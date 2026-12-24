@@ -72,6 +72,14 @@ The apps on their main, 2026-12-23:
 5. They come after a clean graph stage. A run
    that stops before it has none.
 
+6. Added with graph format 5 (ADR 0218's `twice`
+   lines): `tinker/repeat`, work that more
+   operations below one address ask for than the
+   limit. `"repeats": { "max": 2 }` is the
+   default. The place of the warning is that
+   work. The graph does not know if the inputs
+   are the same, so this one is only a hint.
+
 ## Not chosen
 
 - A list of old operations with a limit each,

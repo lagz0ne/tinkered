@@ -42,7 +42,7 @@ function isEntries(value: unknown) {
   return isRecord(value) && Object.values(value).every(isReasons);
 }
 
-function isGlobs(value: unknown) {
+function isGlobs(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((glob) => typeof glob === "string");
 }
 
@@ -94,7 +94,7 @@ function isLimits(value: unknown) {
     isRecord(value) &&
     Object.entries(value).every(
       ([name, limit]) =>
-        ["complexity", "copies"].includes(name) &&
+        ["complexity", "copies", "repeats"].includes(name) &&
         isRecord(limit) &&
         Object.keys(limit).join() === "max" &&
         Number.isInteger(limit.max) &&
@@ -119,6 +119,15 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     (value) => Array.isArray(value) && value.every(isRule),
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
+  [["graph", "pure"], isReasons, "`graph.pure` maps a package to a reason"],
+  [["build"], isRecord, "`build` is an object"],
+  [
+    ["build", "server"],
+    (value) => isGlobs(value) && value.length > 0,
+    "`build.server` lists the server's entry, then its workers",
+  ],
+  [["build", "page"], (value) => typeof value === "string", "`build.page` is the page's `.html`"],
+  [["build", "plugins"], isGlobs, "`build.plugins` lists files, each with a Bun plugin as default"],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
   [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
   [
@@ -134,7 +143,7 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
   [
     ["limits"],
     isLimits,
-    "`limits` holds `complexity` and `copies`, each { max: <a whole number> }",
+    "`limits` holds `complexity`, `copies` and `repeats`, each { max: <a whole number> }",
   ],
 ];
 
