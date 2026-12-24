@@ -12,5 +12,6 @@
   },
   "tempDirName": ".stryker-tmp",
   "timeoutMS": 60000,
+  "timeoutFactor": 6,
   "dryRunTimeoutMinutes": 15
 }
