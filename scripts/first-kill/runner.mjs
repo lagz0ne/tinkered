@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 
 import { Killers } from "./killers.mjs";
@@ -24,6 +24,12 @@ const hangOf = (ms) => 30_000 + 5 * ms;
 
 /** A hung thread ends only with its process. This file tells the next process why it started. */
 const hungFile = (mutant) => `first-kill-hung-${mutant}`;
+
+/**
+ * The cli's tests leave this file when a mutant asks the TypeScript engine something that it was
+ * not asked with no mutant (`packages/cli/tests/engine-memo.ts`). That run is no verdict.
+ */
+const missedFile = `.engine-memo/missed-${process.pid}`;
 
 const fileOf = (id) => id.slice(0, id.indexOf("#"));
 
@@ -93,6 +99,7 @@ export class FirstKill {
   }
 
   async dryRun(options) {
+    this.inner.ctx.provide("engineMemo", "keep");
     const result = await this.inner.dryRun(options);
     if (!result.tests) return result;
 
@@ -151,6 +158,17 @@ export class FirstKill {
     }, hangOf(this.files[file].ms));
   }
 
+  /** The run with the engine's kept answers, or with real engines when one was missing. */
+  async runOnce(options) {
+    this.inner.ctx.provide("engineMemo", "answer");
+    const ran = await this.inner.mutantRun(options);
+    if (!existsSync(missedFile)) return ran;
+
+    rmSync(missedFile);
+    this.inner.ctx.provide("engineMemo", "off");
+    return this.inner.mutantRun(options);
+  }
+
   /** One file's tests. A Node test keeps its own limit: it waits for no page. */
   async runTests(file, options) {
     for (const { config } of this.inner.ctx.projects) {
@@ -158,7 +176,7 @@ export class FirstKill {
     }
 
     const watch = this.watched(file, options);
-    const ran = await this.inner.mutantRun(options).catch((error) => ({ status: "error", error }));
+    const ran = await this.runOnce(options).catch((error) => ({ status: "error", error }));
     clearTimeout(watch);
 
     return ran.status === "survived" ? this.loaded(ran, options) : ran;
@@ -218,6 +236,15 @@ export class FirstKill {
     return broken ?? { status: "survived", nrOfTests };
   }
 
+  /** Stryker starts a new worker after a throw, as it does for its own runner. */
+  async firstKillOf(tests, options) {
+    const likely = await this.runLikely(tests, options);
+    const result = likely ?? (await this.runFiles(this.groups(tests), options));
+    if (result.error) throw result.error;
+
+    return result;
+  }
+
   async mutantRun(options) {
     this.files ??= existsSync(timesFile) ? JSON.parse(readFileSync(timesFile, "utf8")) : undefined;
     if (!this.files) return this.inner.mutantRun(options);
@@ -227,12 +254,7 @@ export class FirstKill {
       return { status: "timeout", reason: `${readFileSync(hungFile(id), "utf8")} did not end` };
     }
 
-    const tests = options.testFilter ?? this.reaching(id);
-    const result =
-      (await this.runLikely(tests, options)) ?? (await this.runFiles(this.groups(tests), options));
-    /** Stryker starts a new worker after a throw, as it does for its own runner. */
-    if (result.error) throw result.error;
-
+    const result = await this.firstKillOf(options.testFilter ?? this.reaching(id), options);
     if (result.status === "killed") this.killers.add(options, result.killedBy);
 
     return result;

@@ -471,3 +471,70 @@ their answers:
   the same.
 - The UI: 3.4 min, before 30. The score is
   the same.
+
+## Amended 2026-12-24: the last kill goes first
+
+The graph's state lines (ADR 0219) brought
+more than 5,700 new mutants and slow tests.
+The next night took 1,286 job minutes for
+the cli without its longest lane. It took
+404 before. Three causes, each read from
+that night's reports:
+
+- A mutant that no test kills runs every test
+  that covers it. That now takes longer than
+  the limit of d25, so it ended as a timeout:
+  a false kill, after 4 to 6 minutes. 562
+  mutants of the cli ended as a timeout.
+- A kill came late. In the slowest lane, 93
+  tests ran before the one that fails.
+- A mutant that code outside a test reaches
+  ran every file. So one test file built the
+  same graph for each of its 91 tests, to
+  keep the graph's code inside a test.
+
+Precedent: PIT keeps a history file. It runs
+the test that killed the mutant last time
+first.
+
+Decisions:
+
+27. A lane reads the kills of its base
+    report. The tests that killed the
+    nearest mutants run first, 4 at most,
+    then the files (d21). This is an order
+    only: each mutant runs, and each verdict
+    is new. Such a kill counts only when the
+    test passes alone with no mutant.
+28. `scripts/first-kill` keeps the coverage
+    of each test file. A file has its own
+    modules, so a mutant that it does not
+    reach cannot fail it. A mutant that a
+    file reaches at its load runs that whole
+    file, and not the others.
+29. So a test file builds a graph once, in
+    `beforeAll`, and not for each test.
+30. The time limit is per test file: 30 s and
+    5 times its own time in the dry run. A
+    file over it does not end: the process
+    stops, and the mutant is a timeout. The
+    limit of Stryker for a whole mutant is
+    now far over what all the tests take, so
+    a mutant that no test kills is not a
+    kill.
+31. The cli's lanes keep what the TypeScript
+    engine said. No mutant is in the engine.
+    With the same files and the same requests
+    so far, it gives the same answer. The run
+    with no mutant keeps the answers in the
+    sandbox, and a mutant's run gets them,
+    with no engine. A mutant that asks
+    something new ends that run: it is no
+    verdict. The file runs again with real
+    engines. The ids in an answer are new in
+    each engine, so a real one cannot go on
+    where the kept answers end.
+    Precedent: a recorded HTTP client (VCR).
+32. A real engine runs with no garbage
+    collection, up to 2 GiB. It lives for one
+    small app. esbuild does the same.

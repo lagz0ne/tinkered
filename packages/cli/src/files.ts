@@ -69,8 +69,14 @@ type Imports = ReadonlyMap<string, readonly string[]>;
 /** What a file adds types to when it is a script, or has a `declare global`. */
 const everywhere = "*";
 
-/** The package that a module's name starts with. */
-export const packageIn = (name: string) => /^(?:@[^/]+\/)?[^/]+/.exec(name)?.[0] ?? name;
+/**
+ * The package that a module's name starts with, as the code that imports it writes it: the types of
+ * `@words/inner` may be in `@types/words__inner`, and a full type names that one.
+ */
+function packageIn(name: string) {
+  const [folder = name] = /^(?:@[^/]+\/)?[^/]+/.exec(name) ?? [];
+  return folder.startsWith("@types/") ? folder.slice(7).replace(/^(.+)__/, "@$1/") : folder;
+}
 
 /** What a file adds types to: the packages of `declare module "x"`, or everywhere. */
 function addsOf(source: SourceFile, path: string) {
@@ -134,10 +140,6 @@ const modulesIn = (text: string) => [
 /** The ends of the file that a module's name may leave out. */
 const ends = ["", ".ts", ".tsx", ".d.ts", ".mts", ".cts", "/index.ts", "/index.tsx", "/index.d.ts"];
 
-/** The name of a package by the code that imports it: its types may be in one of their own. */
-const typedBy = (name: string) =>
-  name.startsWith("@types/") ? name.slice(7).replace(/^(.+)__/, "@$1/") : name;
-
 /** The packages that one says it uses. */
 function usedBy(folder: string) {
   const { dependencies, peerDependencies, optionalDependencies } = JSON.parse(
@@ -155,9 +157,9 @@ function packagesIn(held: ReadonlySet<string>) {
 
   const packages = new Map<string, Set<string>>();
   for (const [folder, name] of new Map(folders)) {
-    const uses = packages.get(typedBy(name)) ?? new Set();
-    for (const each of usedBy(folder)) uses.add(typedBy(each));
-    packages.set(typedBy(name), uses);
+    const uses = packages.get(packageIn(name)) ?? new Set();
+    for (const each of usedBy(folder)) uses.add(packageIn(each));
+    packages.set(packageIn(name), uses);
   }
   return packages;
 }

@@ -165,11 +165,53 @@ jobs:
               mutate: "src/graph/altered.ts,src/graph/altering.ts,src/graph/names.ts,src/graph/plain-schema.ts,src/graph/remains.ts,src/graph/words.ts",
             }
           - {
-              lane: cli-graph-facts,
+              lane: cli-graph-held,
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/graph/change.ts,src/graph/database.ts,src/graph/held-state.ts,src/graph/needs.ts,src/graph/serves.ts,src/graph/sql.ts,src/graph/tables.ts,src/graph/tag-needs.ts,src/graph/twice.ts",
+              mutate: "src/graph/held-state.ts",
+            }
+          - {
+              lane: cli-graph-needs,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/needs.ts",
+            }
+          - {
+              lane: cli-graph-tables,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/tables.ts",
+            }
+          - {
+              lane: cli-graph-sql,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/sql.ts",
+            }
+          - {
+              lane: cli-graph-database,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/database.ts",
+            }
+          - {
+              lane: cli-graph-serves,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/serves.ts,src/graph/tag-needs.ts",
+            }
+          - {
+              lane: cli-graph-twice,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/graph/change.ts,src/graph/twice.ts",
             }
           - {
               lane: cli-graph-flow,
@@ -389,6 +431,10 @@ jobs:
       # The cli's tests keep the answers of lint, tsc and an app's tests by
       # what those tools read (packages/cli/tests/tool-memo.ts, ADR 0170 d22).
       TOOL_MEMO: ${{ matrix.dir == 'packages/cli' && format('{0}/.tool-memo', github.workspace) || '' }}
+      # The TypeScript engine is a Go program that lives for one small app: it
+      # has no garbage worth a collection (ADR 0170 d32).
+      GOGC: "off"
+      GOMEMLIMIT: 2GiB
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -619,7 +665,7 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 43
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 49
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on

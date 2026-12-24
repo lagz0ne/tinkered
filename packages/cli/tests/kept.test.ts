@@ -22,7 +22,10 @@ const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url
 /** Two packages: a type of `@words/inner`, which has its types in a third, is in what `outer` says. */
 const packages = {
   "node_modules/@types/words__inner/package.json": JSON.stringify({ name: "@types/words__inner" }),
-  "node_modules/@types/words__inner/index.d.ts": `export interface Word { size: 1 }`,
+  "node_modules/@types/words__inner/index.d.ts": `
+    export interface Word { size: 1 }
+    export interface Note { status: string }
+  `,
   "node_modules/outer/package.json": JSON.stringify({
     name: "outer",
     types: "index.d.ts",
@@ -151,7 +154,10 @@ const app = {
   `,
   "src/more.ts": `
     import "@words/inner";
-    declare module "@words/inner" { interface Word { length: 1 } }
+    declare module "@words/inner" {
+      interface Word { length: 1 }
+      interface Note { size: number }
+    }
   `,
   "src/word.ts": `
     import { operation } from "@tinkered/core";
@@ -221,12 +227,18 @@ const app = {
     export type Other = Hidden;
   `,
   "src/change.ts": `
+    import type { Note } from "@words/inner";
     import { box } from "./box";
     import type { Mine } from "./mine";
     import type { Other } from "./other";
     const each = (mine: Mine) => { mine.status = String(Date.now()); };
     const also = (other: Other) => { other.status = String(Date.now()); };
-    export const change = (): void => { each(box.two); also(box.two); };
+    const noted = (note: Note) => { note.status = String(Date.now()); };
+    export const change = (): void => {
+      each(box.two);
+      also(box.two);
+      noted(box.two);
+    };
   `,
   "src/boxer.ts": `
     import { operation } from "@tinkered/core";
@@ -375,6 +387,13 @@ const edits: Record<string, Edit> = {
     line: "state pr.status#any>? by{boxer}",
     reads: [],
   },
+  "a type of a change that a file adds to a package": {
+    file: "src/more.ts",
+    from: "interface Note { size: number }",
+    to: "",
+    line: "state pr.status#any>? by{boxer}",
+    reads: ["said", "signed", "spelled"],
+  },
   "a type that a file between names by another path": {
     file: "src/rows/index.ts",
     from: "size: 1",
@@ -501,11 +520,11 @@ test("with no edit, each line comes from the last run", () => {
   ]);
 });
 
-test("a type that a file adds to another file of the app may be in each file", () => {
+test.each(["./kinds", "@/kinds"])("a type that a file adds to %s may be in each file", (kinds) => {
   const adds = (part: string) => ({
     "src/adds.ts": `
-      import "./kinds";
-      declare module "./kinds" { interface Kind { ${part} } }
+      import "${kinds}";
+      declare module "${kinds}" { interface Kind { ${part} } }
     `,
   });
   const folder = folderOf(adds("length: 1"));

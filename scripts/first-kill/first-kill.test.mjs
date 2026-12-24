@@ -1,6 +1,6 @@
 // node --test scripts/first-kill/first-kill.test.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -13,7 +13,10 @@ const { FirstKill } = await import("./runner.mjs");
 const { Killers } = await import("./killers.mjs");
 const folder = mkdtempSync(join(tmpdir(), "first-kill-"));
 
-before(() => process.chdir(folder));
+before(() => {
+  process.chdir(folder);
+  mkdirSync(".engine-memo");
+});
 
 after(() => {
   process.chdir(tmpdir());
@@ -59,7 +62,14 @@ async function setup(answers, unloaded = {}, { needy = [], kills = [] } = {}) {
 
   const runner = new FirstKill(
     {
-      ctx: { projects, state: { getFiles: () => files } },
+      ctx: {
+        projects,
+        state: { getFiles: () => files },
+        given: {},
+        provide(name, value) {
+          this.given[name] = value;
+        },
+      },
       dryRun: async () => ({ status: "complete", tests: TESTS }),
       async mutantRun({ testFilter, activeMutant }) {
         if (activeMutant.id === "none") {
@@ -229,4 +239,28 @@ void test("a browser test waits 3 s and 3 times its own time; a Node test keeps 
       [5700, 5000],
     ],
   );
+});
+
+void test("a file that asks the engine something new runs again with a real engine", async () => {
+  const { runner } = await setup({});
+  const { ctx } = runner.inner;
+  const modes = [];
+  runner.inner.mutantRun = async ({ testFilter }) => {
+    modes.push([testFilter[0].split(".")[0], ctx.given.engineMemo]);
+    if (testFilter[0] !== "middle.test.ts#d" || ctx.given.engineMemo === "off") {
+      return { status: "survived", nrOfTests: testFilter.length };
+    }
+    writeFileSync(`.engine-memo/missed-${process.pid}`, "");
+    return { status: "killed", killedBy: testFilter };
+  };
+
+  const { status } = await runner.mutantRun(all);
+
+  assert.equal(status, "survived");
+  assert.deepEqual(modes, [
+    ["quick", "answer"],
+    ["middle", "answer"],
+    ["middle", "off"],
+    ["slow", "answer"],
+  ]);
 });
