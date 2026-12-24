@@ -115,7 +115,8 @@ TypeScript 7 API cannot run under Bun there
   takes them; dev does not.
 
 Both commands need `bun`. The page needs
-`vite-plus`.
+`vite-plus`. On Windows, `tinker` itself must run
+on Node: do not start it with `bun --bun`.
 
 ### `tinker build`
 
