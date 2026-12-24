@@ -1,12 +1,12 @@
 import { useData, useRun } from "@tinkered/react";
 
 import { gapFloor, runBench, samples } from "./harness";
-import { run } from "./state";
+import { N, run } from "./state";
 import type { Gap, Measure, Report, Row } from "./state";
-import { N } from "./subjects";
 import { versions } from "./versions";
 
-// The benchmark page. It holds no state: the run op writes `bench.run`, the page draws it.
+// The benchmark, as its own page draws it (`cmds/bench.tsx`). It holds no state: the run op writes
+// `bench.run`, the page draws it.
 
 /** One measured column: the median, its spread, a bar on the column's scale, the comparison. */
 function Column({ label, m }: { label: string; m: Measure }) {
@@ -123,21 +123,14 @@ function Results({ report }: { report: Report }) {
   );
 }
 
-/** `/bench`: @tinkered/react against other stores, in this browser. */
+/** The run and its results: @tinkered/react against other stores, in this browser. */
 export function BenchPage() {
   const state = useData(run);
   const start = useRun(runBench);
   const busy = state.kind === "running";
 
   return (
-    <main className="bench">
-      <header className="head">
-        <p className="kicker">Bench</p>
-        <h1>The cost of a change</h1>
-        <p className="lede">
-          One slice. {N} components. How much work does one update take, in your browser?
-        </p>
-      </header>
+    <div className="bench">
       <section className="grid-row">
         <h2>
           <span>01</span> The run
@@ -202,6 +195,6 @@ export function BenchPage() {
         </div>
       </section>
       {state.kind === "done" && <Results report={state.report} />}
-    </main>
+    </div>
   );
 }

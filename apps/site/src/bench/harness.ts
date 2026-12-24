@@ -3,9 +3,9 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { run as runCell, timer } from "./state";
+import { N, run as runCell, timer } from "./state";
 import type { Gap, Measure, Report } from "./state";
-import { N, subjects } from "./subjects";
+import { subjects } from "./subjects";
 import type { Lib } from "./subjects";
 import { versions } from "./versions";
 

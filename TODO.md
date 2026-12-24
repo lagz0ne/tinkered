@@ -269,6 +269,9 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **site/preact** — ADR 0228 (Duke, 2026-12-24). The site draws with Preact, in the tab and on the server. The benchmark has a page of its own with React.
+  Verify: the site tests; the same walk of clicks on the React build and this one; start code 159 to 101 KB gzip.
+
 - **core/keyed-one-map** — done 2026-12-24. ADR 0227 (Duke: "How about the keyed data, can we make that way faster"). A write of a keyed cell takes the map of members from the value it replaces, in place of a copy; a held `where` reader does the one edit to its last answer. On main as `8674e7ba`, in 0.54.2.
   Proof: `pnpm validate` green; `ci` 51581741463 and `mutation` 51581741490 green; npm has 0.54.2. The review said READY for the code on the second look; its first look found a wrong list, now a test. Random plays give the same lines on 0.54.1 and on this Core. On the published package, 100 `set`s in 1,000 rows: Node 13 to 0.5 ms, Bun 2.2 to 0.2 (a shared cloud machine, not the box queue). Caps 25475 and 36455 B.
 

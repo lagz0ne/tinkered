@@ -7,7 +7,8 @@ import { Glob } from "bun";
  */
 const root = new URL("../dist/client/", import.meta.url);
 const exists = await Bun.file(new URL("index.html", root)).exists();
-const names = exists ? [...new Glob("**/*").scanSync(Bun.fileURLToPath(root))].sort() : [];
+const files = exists ? [...new Glob("**/*").scanSync(Bun.fileURLToPath(root))].sort() : [];
+const names = files.filter((name) => !name.endsWith(".map"));
 const meta = Bun.file(new URL("../client-meta.json", root));
 const { routes = {} } = exists ? await meta.json() : {};
 const lines = names.map((n, i) => `import f${i} from "../dist/client/${n}" with { type: "file" };`);
