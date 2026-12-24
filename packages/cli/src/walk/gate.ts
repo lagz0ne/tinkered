@@ -4,6 +4,14 @@ import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises"
 
 import { type Batch, createBatches, kindOf, opens, readStart, splitMessages } from "./wire";
 
+/**
+ * The walk's one clock read. The gate waits for a real database on the wire, and the walk has no
+ * scope, so no `ctx.clock` (ADR 0229).
+ *
+ * @ambientSource
+ */
+const systemNow = () => performance.now();
+
 /** One connection of the app. */
 type Line = {
   /** Its backend in Postgres; 0 until Postgres names it. */
@@ -56,7 +64,7 @@ function createLine(hall: Hall, write: (data: Buffer) => void) {
   const send = ({ data, runs }: Batch) => {
     hall.moves++;
     line.held = undefined;
-    if (runs) line.flies = performance.now();
+    if (runs) line.flies = systemNow();
     write(data);
   };
   const pump = () => {
@@ -149,7 +157,7 @@ const flying = ({ lines }: Hall) =>
 /** Whether each statement at Postgres waits on a lock there, and none has just been sent. */
 async function allBlocked(hall: Hall) {
   const all = flying(hall);
-  if (all.some(({ flies }) => performance.now() - flies < 4)) return false;
+  if (all.some(({ flies }) => systemNow() - flies < 4)) return false;
   const waits = new Set(await hall.blocked(all.map(({ pid }) => pid)));
   return all.every(({ pid }) => waits.has(pid));
 }
@@ -160,15 +168,15 @@ async function allBlocked(hall: Hall) {
  */
 async function still(hall: Hall, until: number) {
   let seen = hall.moves;
-  let since = performance.now();
-  for (let turns = 1; performance.now() < until; turns++) {
+  let since = systemNow();
+  for (let turns = 1; systemNow() < until; turns++) {
     await turn();
     if (hall.moves !== seen) {
       seen = hall.moves;
-      since = performance.now();
+      since = systemNow();
       turns = 0;
     }
-    if (turns < 12 || performance.now() - since < 1.5) continue;
+    if (turns < 12 || systemNow() - since < 1.5) continue;
     if (!flying(hall).length) return true;
     if ((await allBlocked(hall)) && hall.moves === seen) return true;
   }
@@ -285,7 +293,7 @@ async function runCalls(
     steps: [],
     begun: new Map(),
     ended: new Set(),
-    until: performance.now() + limit,
+    until: systemNow() + limit,
     patience: works.length > 1 ? 20 : Infinity,
   };
   hall.armed = true;

@@ -96,6 +96,9 @@ The faults that stay are of three kinds:
   that walks installs it.
 - It needs a database of its own. The walk writes
   over all rows in it.
+- The gate reads the real clock, for it waits for a
+  real database and the walk has no scope. That one
+  read is marked `@ambientSource`.
 
 ## Limits
 

@@ -144,9 +144,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/walk** — ADR 0229 (Duke, 2026-12-24: "Real app walk, plus two calls at once" goes to main first). `@tinkered/cli/walk`: `walk` calls every operation of the real app from its schemas, state by state, and holds each call to shared rules; `atOnce` runs each two calls at the same time through a gate on the Postgres wire.
   Owner: Claude (thread on what the CLI lacks).
-  Next: take acountee's 14 locks out one by one, mutation floor 85 on `src/walk`, every gate, then land as 0.55.0.
+  Next: land as 0.55.0, then read CI and the `mutation` run.
   Open: a command `tinker walk` (Duke has the card).
-  Verify: `packages/cli/tests/walk.test.ts` and `walk-at-once.test.ts` (needs `PG_URL`).
+  Verify: `packages/cli/tests/walk*.test.ts` (87 tests; two calls at once needs `PG_URL`).
+  Proof (2026-12-24): each of acountee's 14 locks taken out alone is found, and the unchanged app gives no report on its PR and invoice pairs; mail, 10 of 10 planted lost `where`s; faults planted in `src/walk`: two calls 86%, rows 88%, search 93% (floor 85); `pnpm validate` green on Node 26.13.1; cli 977/977, all other packages green.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").

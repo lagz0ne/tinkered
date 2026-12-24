@@ -54,7 +54,7 @@ onServer(
       onRow(label, async (db) => {
         await db.query("UPDATE stock SET left_over = left_over - 1 WHERE id = $1", [from]);
         await db.query("UPDATE stock SET left_over = left_over + 1 WHERE id = $1", [to]);
-        return { kind: "moved", rows: [from, to] };
+        return { kind: "shifted", rows: [from, to] };
       });
     const operations = { there: move("there", 1, 2), back: move("back", 2, 1) };
 

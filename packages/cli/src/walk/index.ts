@@ -1,4 +1,4 @@
-import type { Operation, Scope } from "@tinkered/core";
+import type { Operation } from "@tinkered/core";
 
 import { raise } from "@/errors";
 
@@ -19,6 +19,9 @@ export type { Rows, World } from "./world";
 
 type AnyOperation = Operation.Handle<unknown, unknown>;
 
+/** Who runs an operation for a person: their scope, or their session. */
+type Caller = { run: (operation: AnyOperation, call: { input: unknown }) => unknown };
+
 export declare namespace Walk {
   type Call = Act.Call;
   type Fields = Values.Fields;
@@ -28,7 +31,7 @@ export declare namespace Walk {
     /** The app's database, from `pgWorld` or `sqliteWorld`, with the rows the walk starts from. */
     world: World.Handle;
     /** Who makes the calls: what the rows call each person, and that person's scope. */
-    people: Record<string, Pick<Scope.Handle, "run">>;
+    people: Record<string, Caller>;
     /** What they call: an `rpc` definition, or any object that holds operations. */
     operations: readonly object[];
     /** The parts that tell one state from another, each a short text: a status, a count. */

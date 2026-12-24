@@ -39,11 +39,11 @@ const described = ({ tables, facts, keys, names, unique, links }: World.Handle) 
 });
 
 const more: World.Options = {
-  keep: ["moved"],
+  keep: ["trails"],
   links: [
     { table: "notes", column: "team", to: "teams", at: "id" },
-    { table: "notes", column: "score", to: "moved", at: "id" },
-    { table: "moved", column: "id", to: "teams", at: "id" },
+    { table: "notes", column: "score", to: "trails", at: "id" },
+    { table: "trails", column: "id", to: "teams", at: "id" },
   ],
   names: { notes: ["body"] },
 };
@@ -61,7 +61,7 @@ CREATE TABLE people (email TEXT PRIMARY KEY, team_id INTEGER REFERENCES teams (i
 CREATE TABLE seats (room INTEGER, nr INTEGER, held_by TEXT, PRIMARY KEY (room, nr));
 CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT, score REAL, team INTEGER);
 CREATE INDEX by_score ON notes (body);
-CREATE TABLE moved (id INTEGER PRIMARY KEY);`);
+CREATE TABLE trails (id INTEGER PRIMARY KEY);`);
 
   const world = sqliteWorld(
     { rows: (sql) => db.prepare(sql).all(), exec: (sql) => db.exec(sql) },
@@ -106,7 +106,7 @@ CREATE TABLE people (email text PRIMARY KEY, team_id int REFERENCES teams (id),
   boss text REFERENCES people (email), seen_at text);
 CREATE TABLE seats (room int, nr int, held_by text, PRIMARY KEY (room, nr));
 CREATE TABLE notes (id text PRIMARY KEY, body text, score real, team int);
-CREATE TABLE moved (id int PRIMARY KEY);`);
+CREATE TABLE trails (id int PRIMARY KEY);`);
 
   expect(described(await pgWorld(query, more))).toEqual({
     tables: ["notes", "people", "seats", "teams"],
