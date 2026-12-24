@@ -217,6 +217,8 @@ export async function weigh(
         now = await world.read();
         result.moved++;
         result.by.threw ??= `a list cannot be read: ${String(got)}`.slice(0, 200);
+        // A list that stays silent does so for every call, and each wait is long.
+        if (got === late) break;
         continue;
       }
       now = got.to;
