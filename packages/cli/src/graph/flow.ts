@@ -14,19 +14,24 @@ import {
   isBinaryExpression,
   isBindingElement,
   isCallExpression,
+  isClassDeclaration,
   isConditionalExpression,
   isForOfStatement,
+  isFunctionDeclaration,
   isIdentifier,
   isNewExpression,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isPrivateIdentifier,
   isPropertyAccessExpression,
+  isTaggedTemplateExpression,
   isTypeNode,
+  isVariableDeclaration,
 } from "typescript-api/ast/is";
 import { SymbolFlags } from "typescript-api/sync";
 import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
 
+import { ownSymbol } from "@/core-code";
 import type { Kept } from "@/kept";
 import { codeIn, once } from "@/typed";
 import type { Typed } from "@/typed";
@@ -53,7 +58,7 @@ import {
   useOf,
 } from "./functions";
 import type { Functions } from "./functions";
-import { bare, symbolOf } from "./names";
+import { bare } from "./names";
 import { isCallback } from "./syntax";
 import { typeKeysOf } from "./type-key";
 import type { TypeKey } from "./type-key";
@@ -181,7 +186,6 @@ const calledOn = (called: Expression) =>
 /** Whether an expression is a new value. What is in a new list or object is not new. */
 const isOnlyNew = (node: Node, isDeep: boolean) =>
   isTypeNode(node) ||
-  isCallback(node) ||
   (!isDeep && (isObjectLiteralExpression(node) || isArrayLiteralExpression(node)));
 
 /** Whether a node has the value of a part of it, and no part of that. */
@@ -331,9 +335,7 @@ export class Flow {
   }
 
   private standsFor(node: MemberName): readonly Named[] {
-    const symbol = isPrivateIdentifier(node)
-      ? this.checker.getSymbolAtLocation(node)
-      : symbolOf(this.checker, node);
+    const symbol = ownSymbol(this.checker, node);
     return symbol ? [this.named(symbol)] : [];
   }
 
@@ -343,7 +345,11 @@ export class Flow {
     const ran = nodes.filter(isCall).map((call) => ({ call, fn: this.ranBy(call.expression) }));
     const changes = nodes.flatMap(changesAt);
 
-    const untold = ran.flatMap(({ call, fn }) => (fn === undefined ? argumentsAt(call) : []));
+    const untold = [
+      ...ran.flatMap(({ call, fn }) => (fn === undefined ? argumentsAt(call) : [])),
+      ...nodes.filter(isTaggedTemplateExpression).filter(({ tag }) => this.ranBy(tag) !== false),
+      ...changes.flatMap(({ own, given }) => (this.namedAt(own).some(isSetter) ? given : [])),
+    ];
     const types = this.typesOf(changes);
     return {
       changes: changes.map((change) => this.alterOf(change, types)),
@@ -409,12 +415,16 @@ export class Flow {
     return handle && (isOfPackage(handle.path) ? false : this.heldFn(this.checker.nodeOf(handle)));
   }
 
-  /** The function that a declaration of the app holds, by its own code or by another name. */
+  /**
+   * The function that a declaration of the app surely holds, by its own code or by another name. A
+   * `let` or a member may hold another one: a later one, or that of an object of the same type.
+   */
   private heldFn(declared: Node | undefined): Functions.Fn | false | undefined {
     if (!declared) return undefined;
-    const fn = fnOf(declared) ?? makerOf(declared);
-    if (fn !== undefined || !isGiven(declared) || !isFixedName(declared)) return fn;
-    return declared.initializer && this.ranBy(declared.initializer);
+    if (isClassDeclaration(declared)) return makerOf(declared);
+    if (isFunctionDeclaration(declared)) return fnOf(declared);
+    if (!isVariableDeclaration(declared) || !isFixedName(declared)) return undefined;
+    return fnOf(declared) ?? (declared.initializer && this.ranBy(declared.initializer));
   }
 
   /** The names that the values of some code may come from, or that a part of them may. */
@@ -426,10 +436,12 @@ export class Flow {
     return eachOnce(nodes.flatMap((node) => this.originsIn(node, true)));
   }
 
-  /** The names that the value of an expression may come from. */
+  /** The names that the value of an expression may come from. A function counts by its answers. */
   private originsIn(node: Node, isDeep: boolean): Flow.Origin[] {
     if (isPropertyAccessExpression(node)) return this.originsOfMember(node, isDeep);
     if (isCall(node)) return this.originsOfCall(node, isDeep);
+    if (isCallback(node)) return answersOf(node).flatMap((each) => this.originsIn(each, isDeep));
+
     const [named] = this.namedAt(isThis(node) ? holderOf(node) : node);
     if (named) return [originOf(named.name, isDeep)];
     return isOnlyNew(node, isDeep) ? [] : this.originsInParts(node, isDeep || !isSame(node));
@@ -455,18 +467,16 @@ export class Flow {
     return on.some((each) => this.modules.has(nameOf(each))) ? own : on;
   }
 
-  /** What a function of the app answers. Any other one may give back what it is given. */
+  /** What a function of the app answers. Any other one may give back what it is given, or holds. */
   private originsOfCall(node: Call, isDeep: boolean): Flow.Origin[] {
     const { expression } = node;
     const { on, name } = calledOn(expression);
     const [callee] = this.namedAt(name);
     if (callee && isOfFn(callee)) return [originOf(callee.name, isDeep)];
+
     const isList = on.length > 0 && listing.has(name.getText());
     if (copying.has(expression.getText()) || (isList && !isDeep)) return [];
-
-    const args = argumentsAt(node);
-    const answered = args.filter(isCallback).flatMap(answersOf);
-    return [...on, ...args, ...answered].flatMap((each) => this.originsIn(each, true));
+    return this.insideOf([expression, ...argumentsAt(node)]);
   }
 
   private readFrom(origin: Flow.Origin): Flow.From {
@@ -549,6 +559,9 @@ export class Flow {
     return name ? { text: name.text, at: this.code.placeOf(name) } : { at: place };
   }
 }
+
+/** Whether a new value for a name runs a function. */
+const isSetter = ({ symbol }: Named) => (symbol.flags & SymbolFlags.SetAccessor) !== 0;
 
 /** Whether a name is a function of the app. */
 const isOfFn = ({ declared }: Named) => declared !== undefined && fnOf(declared) !== undefined;

@@ -360,11 +360,7 @@ export class HeldState {
 
   /** The app's declaration of a name. */
   private declaredAt(name: Node) {
-    const { parent } = name;
-    const symbol = isShorthandPropertyAssignment(parent)
-      ? this.checker.getShorthandAssignmentValueSymbol(parent)
-      : ownSymbol(this.checker, name);
-    const handle = symbol?.valueDeclaration;
+    const handle = ownSymbol(this.checker, name)?.valueDeclaration;
     return handle && isApp(handle.path) ? this.checker.nodeOf(handle) : undefined;
   }
 

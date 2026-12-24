@@ -3,6 +3,7 @@ import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import {
   isIdentifier,
   isPropertyAccessExpression,
+  isShorthandPropertyAssignment,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
 import { SymbolFlags } from "typescript-api/sync";
@@ -22,11 +23,14 @@ export const isCoreSymbol = (symbol: TsSymbol | undefined) =>
   symbol?.declarations.some(({ path }) => isCoreFile(path)) === true;
 
 /**
- * The symbol a name stands for, through an import. TS 7's process stops on `getAliasedSymbol`
- * of a symbol that is no alias, so the flag goes first.
+ * The symbol a name stands for, through an import: in `{ hits }` that of the value, not of the
+ * property. TS 7's process stops on `getAliasedSymbol` of a symbol that is no alias, so the flag
+ * goes first.
  */
 export function ownSymbol(checker: Typed.Checker, node: Node) {
-  const symbol = checker.getSymbolAtLocation(node);
+  const symbol = isShorthandPropertyAssignment(node.parent)
+    ? checker.getShorthandAssignmentValueSymbol(node.parent)
+    : checker.getSymbolAtLocation(node);
   return symbol && symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 }
 
