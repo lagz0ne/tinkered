@@ -1,4 +1,4 @@
-import type { Data, Operation } from "./index";
+import type { Operation } from "./index";
 import * as z from "./rpc-shape";
 
 // The SPI (ADR 0140, 0154): values only. Core keeps the meaning; each backend keeps its bytes.
@@ -117,15 +117,7 @@ export type Service = {
   readonly stream: Stream;
   /** The addresses that take bytes, with their limits: only these answer a POST. */
   readonly uploads?: Readonly<Record<string, BytesLimit>>;
-  /** The addresses a transport may answer with one run of the app's operation (ADR 0218). */
-  readonly plainRuns?: Data.Cell<Plain | null>;
-  readonly contracts?: Readonly<
-    Record<string, { input: Data.Schema<unknown>; output: Data.Schema<unknown> }>
-  >;
 };
-
-/** The operation of each address that nothing else runs around, once its service started. */
-export type Plain = ReadonlyMap<string, Operation.Handle<unknown, unknown>>;
 
 /** Server, given by rpc and remoteData: a reply, or null when the address is not theirs. */
 export type Answer = Operation.Handle<Promise<Reply | null>, z.infer<typeof callInput>>;

@@ -969,36 +969,6 @@ tinker.graph says writes{}
   with a CHANGELOG line that names the shape.
   An app that reads the file skips `#` lines.
 
-### The linked file
-
-`tinker.linked.ts` holds the shortcuts the graph
-can prove. An app asks for it: make the file
-empty, then run `tinker check --write`. From then
-on `tinker check` compares it, as it does
-`tinker.graph`.
-
-```ts
-export const linked: Linked = {
-  routes: ["mail.open"],
-  reads: [[mail.list, "messages"]],
-  writes: [[mail.mark, "messages.unread"]],
-};
-```
-
-- `routes`: addresses with no hook around their
-  run.
-- `reads`: operations that only read, with their
-  tables, and each column that a write sets alone
-  and their SQL may read.
-- `writes`: the operations that write them.
-
-The end of the file says what is left out, and
-why: `mail.drop writes messages: export it`.
-
-It cannot see a second process that writes the
-database: do not use it there. `@tinkered/bun`
-says how a server takes the file.
-
 ### Graph rules
 
 A graph rule says: each op that writes these
@@ -2095,11 +2065,6 @@ Each exception carries its reason as text.
   Default: `src/**`.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
-- `graph.pure`: the packages whose calls only
-  make a value, each with a reason:
-  `{ "postal-mime": "It reads mail text." }`.
-  `tinker.linked.ts` keeps an answer that ran a
-  package only when it is named here.
 - `budgets`: see The start budget above.
 - `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`

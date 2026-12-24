@@ -50,9 +50,9 @@ view src/view.tsx#Sheet reads{} runs{worklist.retry,worklist.send}
 view src/view.tsx#Unsure reads{} runs{worklist.retry}
 view src/view.tsx#Worklist reads{worklist.screen.get} runs{}
 capsule notes exports{api=notes.api,board=notes.board,browser,services} governs{} config{} hooks{}
-capsule notes.api exports{answer=rpc.answer,notes.add=notes.api/notes.add,notes.remove=notes.api/notes.remove,plainRuns=rpc.plainRuns,stream=rpc.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule notes.api exports{answer=rpc.answer,notes.add=notes.api/notes.add,notes.remove=notes.api/notes.remove,stream=rpc.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule notes.board exports{drop=remoteData.drop,faults=remoteData.faults,invalidate=remoteData.invalidate,list=notes.list,states=remoteData.states} governs{list} config{initial,load,read,refetchInterval,serve} hooks{session,start,write}
-capsule notes.board.wire exports{answer=remoteData.answer,list.ask=notes.board.wire/list.ask,list=notes.board.wire/list,plainRuns=remoteData.plainRuns,stream=remoteData.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
+capsule notes.board.wire exports{answer=remoteData.answer,list.ask=notes.board.wire/list.ask,list=notes.board.wire/list,stream=remoteData.stream} governs{} config{implement,onError,onFinish,onStart,onSuccess,remote,retry} hooks{run,start}
 capsule worklist exports{discard=worklist.discard,edit=worklist.edit,forms=worklist.forms,open=worklist.open,pick=worklist.pick,query=worklist.query,readFailed=worklist.readFailed,refresh=worklist.refresh,retry=worklist.retry,screen=worklist.screen,search=worklist.search,selected=worklist.selected,send=worklist.send} governs{} config{preview,read,submit} hooks{}
 serve src/notes.server.ts#notes.add runs{notes.add.do} onStart{?} onSuccess{} onError{} onFinish{} retry{}
 serve src/notes.server.ts#notes.remove runs{notes.remove.do} onStart{?} onSuccess{} onError{} onFinish{} retry{}

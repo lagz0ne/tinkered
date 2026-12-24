@@ -1,11 +1,9 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 
-import { coding, given, json, serveText } from "./codec";
+import { given, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
-import { directsOf, linked } from "./direct";
-import type { Direct, Linked } from "./direct";
-import { isWatch, overHttp } from "./over-http";
+import { overHttp } from "./over-http";
 import type { Handler } from "./serve";
 import { Tools } from "./tools";
 
@@ -30,19 +28,13 @@ type ServerConfig = {
   origin?: string | null;
   maxBody?: number;
   strict?: boolean;
-  /** The app's `tinker.linked.ts`: each address it lists is one run (ADR 0218). */
-  linked?: Linked | null;
 };
 
 /** What the server's start gives: a `serve` handler, and the table a socket attaches to. */
 export type HttpDoor = Handler;
 
 /** What a socket attached to this server reads: its path, route table, codec and origin. */
-export type HttpTable = Held & {
-  path: string;
-  origin: string;
-  directs: ReadonlyMap<string, Direct>;
-};
+export type HttpTable = Held & { path: string; origin: string };
 
 /** Makes one HTTP rpc server. */
 export function createHttp() {
@@ -78,7 +70,7 @@ export function createHttp() {
   const server = capsule({
     label: "http.server",
     govern: { serve, serveStream },
-    config: { path: path.required, origin, codec, services, strict, maxBody, linked },
+    config: { path: path.required, origin, codec, services, strict, maxBody },
     exports: { table },
     hooks: {
       async start({ config, load, next, raise, log }): Promise<HttpDoor> {
@@ -90,15 +82,8 @@ export function createHttp() {
         const routes = p.routesOf(config.services, raise as never, log, config.strict);
         const own = { side: { routes }, codec: config.codec, protocol: p };
         load(held, kept).set(own);
+        load(table, kept).set({ ...own, path: config.path, origin: allowed });
         await next();
-        const directs = directsOf(
-          config.linked,
-          routes,
-          coding(config.codec, "server", { log }),
-          log,
-          (one) => one.plainRuns && load(one.plainRuns, kept).get(),
-        );
-        load(table, kept).set({ ...own, path: config.path, origin: allowed, directs });
 
         /** Aborts at `serve`'s close: each watch ends, and its stream is cut (a `link` fault). */
         const going = new AbortController();
@@ -107,38 +92,22 @@ export function createHttp() {
           serveStream,
           going: going.signal,
           log,
+          maxBody: config.maxBody,
         });
         const under = `${config.path}/`;
-        const isOwn = (from: string, url: string) => from === new URL(allowed, url).origin;
-
-        /** How an address answers; `max` when no one held the body to it yet. */
-        const replyOf = (address: string) => {
-          const one = directs.get(address);
-          return (req: Request, scope: Scope.Handle, max?: number) => {
-            // Bytes go on the socket server's own POST: none is taken here.
-            if (req.headers.has("x-input")) return new Response(null, { status: 404 });
-            return one && !isWatch(req)
-              ? plain.direct(req, scope, one, isOwn, max)
-              : plain.full(req, scope, address, isOwn, max);
-          };
-        };
         const fetch = async (req: Request, scope: Scope.Handle) => {
           const url = new URL(req.url);
           if (req.method !== "POST" || !url.pathname.startsWith(under)) return;
+          // Bytes go on the socket server's own POST: none is taken here.
+          if (req.headers.has("x-input")) return new Response(null, { status: 404 });
+
           const address = decodeURIComponent(url.pathname.slice(under.length));
-          return replyOf(address)(req, scope, config.maxBody);
+          return plain(req, scope, address, new URL(allowed, url).origin);
         };
-        /** Each address with a plain name: Bun reads `:` and `*` in a route as a pattern. */
-        const posts = () =>
-          Object.fromEntries(
-            [...routes.keys()]
-              .filter((address) => /^[\w.~-]+$/.test(address))
-              .map((address) => [under + address, replyOf(address)]),
-          );
 
         /** Ends every watch at `serve`'s close; the calls in flight still answer. */
         const close = () => going.abort();
-        return { fetch, posts, close, maxBody: config.maxBody };
+        return { fetch, close, maxBody: config.maxBody };
       },
       /** Every run of the scope passes here: one that is not this transport's reads `target` only. */
       run(event): unknown {

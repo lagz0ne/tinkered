@@ -62,13 +62,12 @@ function rpcLabel(call: CallExpression) {
 
 /**
  * An rpc capsule's parts, as Core's `rpc` makes it: each contract key is an op, named as the
- * graph names a member (`sea.api/wave.press`); `answer` and `stream` are its own ops, and
- * `plainRuns` the cell of the addresses with nothing around their run. Its run
+ * graph names a member (`sea.api/wave.press`); `answer` and `stream` are its own ops. Its run
  * hook sees its own exports, so it governs nothing past them.
  */
 function rpcParts(name: string, label: string, keys: string[]) {
   const members = keys.map((key) => (key === unseen ? key : `${key}=${name}/${key}`));
-  const served = ["answer", "plainRuns", "stream"].map(
+  const served = ["answer", "stream"].map(
     (key) => `${key}=${label === unseen ? unseen : `${label}.${key}`}`,
   );
   return [

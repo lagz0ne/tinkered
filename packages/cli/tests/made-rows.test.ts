@@ -110,8 +110,7 @@ test.each([
 });
 
 /** What Core gives each rpc past its calls (`rpc.ts`), under the label it has. */
-const served = (label: string) =>
-  `answer=${label}answer,plainRuns=${label}plainRuns,stream=${label}stream`;
+const served = (label: string) => `answer=${label}answer,stream=${label}stream`;
 
 const rpcRest = {
   governs: "",
@@ -146,7 +145,7 @@ test.each([
 ])("an rpc exports its calls and its own ops, by its label: %s", (_name, key, calls, label) => {
   const { exports, ...rest } = made.get(`app.${key}`) ?? {};
 
-  const own = label === "?" ? "answer=?,plainRuns=?,stream=?" : served(label);
+  const own = label === "?" ? "answer=?,stream=?" : served(label);
   expect(listOf(exports)).toEqual(listOf(`${calls},${own}`));
   expect(rest).toEqual(rpcRest);
 });

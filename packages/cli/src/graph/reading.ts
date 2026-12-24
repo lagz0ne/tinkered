@@ -22,8 +22,7 @@ import { hookRowsIn } from "./hooks";
 import { needsOf } from "./needs";
 import { factsOf, faultsIn, functionOf } from "./reader";
 import { serveRowsIn } from "./serves";
-import { straysIn } from "./strays";
-import { hasKeys, readText, sqlNeeds, tableFacts, tablesOf } from "./tables";
+import { sqlNeeds, tableFacts, tablesOf } from "./tables";
 import type { Tables } from "./tables";
 import { tagNeeds, tagsMadeIn } from "./tag-needs";
 import { dependsOf, usesOf } from "./uses";
@@ -66,7 +65,6 @@ export declare namespace Reading {
     hooks: Graph.Row[];
     serves: Graph.Row[];
     marks: Graph.Row[];
-    strays: Graph.Row[];
     found: Tools.Found[];
     /** The names of the tags that the file makes. */
     tags: string[];
@@ -95,11 +93,6 @@ export function readFiles(app: Typed.App, project: Project, code: Code, kept: Ke
     const from = new Set([file.path]);
     const own = code.trace.of(from, () => ({
       ops: here.map((each) => operationOf(checker, code, each.operation, each.depends)),
-      strays: straysIn(
-        checker,
-        file,
-        here.map(({ operation }) => operation),
-      ),
       ...rowsOf(app, checker, file),
     }));
     kept.of(file.path).own = { of: own, files: from };
@@ -142,8 +135,6 @@ function operationOf(
     ...at,
     faults: faultsIn(facts),
     reads: sorted(facts.reads),
-    sql: readText(checker, steps),
-    keyed: hasKeys(steps),
     writes: sorted(facts.writes),
     calls: sorted(facts.calls),
     uses: sorted(usesOf(checker, operation, depends)),

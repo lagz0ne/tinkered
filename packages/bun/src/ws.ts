@@ -1,12 +1,10 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
-import type { Capsule, Data, Scope, Tag } from "@tinkered/core";
+import type { Capsule, Data, Scope } from "@tinkered/core";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 
 import { frameMax } from "./client";
-import { coding, given, idOff, json, serveText } from "./codec";
+import { given, idOff, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
-import { directsOf, idOf, linked, runDirect } from "./direct";
-import type { Direct, Linked } from "./direct";
 import type { HttpDoor, HttpTable } from "./http-server";
 import { Tools } from "./tools";
 
@@ -86,14 +84,7 @@ const compressFrom = 1024;
 
 /** Standalone: its own path and services. Attached: `server`, an `http.server` (ADR 0215). */
 type ServerConfig = (
-  | {
-      path: string;
-      services: readonly Service[];
-      codec?: Codec;
-      origin?: string | null;
-      /** The app's `tinker.linked.ts` (ADR 0218). Attached, the HTTP server's own is used. */
-      linked?: Linked | null;
-    }
+  | { path: string; services: readonly Service[]; codec?: Codec; origin?: string | null }
   | { server: Capsule.Binding<HttpDoor> }
 ) & {
   maxPayload?: number;
@@ -116,12 +107,6 @@ type Socket = {
   pusher: (ws: ServerWebSocket<Socket>, i: number) => (text: string) => void;
   one: (ws: ServerWebSocket<Socket>, m: Msg) => Promise<unknown>;
   run: (ws: ServerWebSocket<Socket>, m: Msg) => Promise<unknown>;
-  direct: (ws: ServerWebSocket<Socket>, m: Msg, one: Direct) => Promise<unknown>;
-  sessionOf: (
-    meta: TextIn["meta"],
-    stop: AbortSignal,
-    more?: Tag.Binding<unknown>[],
-  ) => Promise<Scope.Handle | null>;
   watch: (
     ws: ServerWebSocket<Socket>,
     m: Msg,
@@ -277,7 +262,6 @@ export function createWs() {
       maxWatches,
       maxUploads,
       uploadDeadline,
-      linked,
     },
     hooks: {
       async start({ config, load, next, raise, log }) {
@@ -291,7 +275,6 @@ export function createWs() {
             path: base.path,
             allowed: base.origin,
             routes,
-            directs: base.directs,
             /** The addresses that take bytes, with their limits, from the service that owns each. */
             uploadsAt: new Map(
               [...routes].flatMap(([address, one]) => {
@@ -307,21 +290,7 @@ export function createWs() {
             raise("MissingConfig", { label: "ws.server", key: "origin" });
           }
           const routes = p.routesOf(list, raise as never, log, config.strict);
-          return tableOf({
-            side: { routes },
-            codec: config.codec,
-            path: at,
-            origin: allowed,
-            directs: new Map(),
-          });
-        };
-
-        /** Alone: every service has started by now, so each says which addresses are one run. */
-        const withDirects = (all: ReturnType<typeof tableOf> | null) => {
-          if (!all) return null;
-          const code = coding(config.codec, "server", { log });
-          const plainOf = (one: Service) => one.plainRuns && load(one.plainRuns, kept).get();
-          return { ...all, directs: directsOf(config.linked, all.routes, code, log, plainOf) };
+          return tableOf({ side: { routes }, codec: config.codec, path: at, origin: allowed });
         };
 
         const { server: base, path: at, services: list } = config;
@@ -335,7 +304,6 @@ export function createWs() {
         const door = base.present ? load(base.value.table, attached) : null;
         const now = () => (table ??= tableOf(door!.get()!));
         await next();
-        table = withDirects(table);
 
         /** Aborts at `serve`'s close: each watch ends, and its socket's 1001 ends it as link. */
         const going = new AbortController();
@@ -384,9 +352,7 @@ export function createWs() {
               if (m.x) return own.watches.get(m.i)?.abort();
 
               const refused = refusalOf(own, m);
-              if (refused) return own.emit(ws, { i: m.i, e: refused });
-              const linkedTo = m.w ? undefined : now().directs.get(String(m.a));
-              return linkedTo ? own.direct(ws, m, linkedTo) : own.run(ws, m);
+              return refused ? own.emit(ws, { i: m.i, e: refused }) : own.run(ws, m);
             },
             /**
              * A call or a watch, in its own session of the scope. A watch's stop is kept before the
@@ -394,13 +360,17 @@ export function createWs() {
              */
             async run(ws, m) {
               const { meta, execution } = idOff(Object(m.m));
+              const trace = traceparentOf(meta.traceparent);
               // Only a watch has a stop of its own: a call ends with its answer, or with the socket.
               const stop = m.w ? new AbortController() : undefined;
               if (stop) own.watches.set(m.i, stop);
               const left = AbortSignal.any(
                 stop ? [stop.signal, own.gone.signal, going.signal] : [own.gone.signal],
               );
-              const session = await own.sessionOf(meta, left);
+              const tags = [request(req), requestStop(left)];
+              const session = await Promise.resolve()
+                .then(() => scope.createSession({ trace, tags }))
+                .catch(() => null);
               if (!session) return (own.watches.delete(m.i), own.emit(ws, { i: m.i, e: 503 }));
 
               const input = { address: String(m.a), text: String(m.t), meta, execution };
@@ -411,34 +381,6 @@ export function createWs() {
               const push = own.pusher(ws, m.i);
               const served = () => session.run(serveStream, { input: { ...input, left, push } });
               return own.watch(ws, m, left, served).finally(() => session.close());
-            },
-            /** A call as one run (ADR 0218), in a session of the socket's request. */
-            async direct(ws, m, one) {
-              const { meta, execution } = idOff(Object(m.m));
-              const asked = one.read(String(m.t), execution);
-              if ("reply" in asked) return own.emit(ws, { i: m.i, t: asked.reply });
-
-              const session = await own.sessionOf(meta, own.gone.signal, idOf(execution));
-              if (!session) return own.emit(ws, { i: m.i, e: 503 });
-              return own.emit(ws, {
-                i: m.i,
-                t: await runDirect(one, session, asked.input, execution),
-              });
-            },
-            /**
-             * A session of the socket's request, or none once the scope closes. Its caller goes on
-             * a turn later, so a stop in the same frame as its watch is read first.
-             */
-            async sessionOf(meta, stop, more = []) {
-              try {
-                const trace = traceparentOf(meta.traceparent);
-                return scope.createSession({
-                  trace,
-                  tags: [request(req), requestStop(stop), ...more],
-                });
-              } catch {
-                return null;
-              }
             },
             /**
              * A watch, until its key ends, its stop, or the socket's end. One stopped while its
@@ -535,20 +477,13 @@ export function createWs() {
           },
         };
         /** The largest body any key takes: `serve` caps the socket handler's body at it. */
-        let largest: number | undefined;
         const maxBodyOf = () =>
-          (largest ??= Math.max(
+          Math.max(
             0,
             ...[...now().routes.values()]
               .flatMap((one) => Object.values(one.uploads ?? {}))
               .map((l) => l.max),
-          ));
-        /** Its own path, and each address below it with a bytes key; alone, every address. */
-        const takes = (at: string) => {
-          const { path: where, uploadsAt } = now();
-          if (at === where || !at.startsWith(`${where}/`)) return at === where;
-          return !door || uploadsAt.has(decodeURIComponent(at.slice(where.length + 1)));
-        };
+          );
         /** The handler `serve` asks: the socket's path, then a bytes POST; else not ours. */
         const fetch = async (req: Request, scope: Scope.Handle, bun: Server<never>) => {
           const upgraded = upgrade(req, scope, bun as never);
@@ -560,7 +495,6 @@ export function createWs() {
           upgrade,
           post,
           fetch,
-          takes,
           websocket,
           close,
           get maxBody() {

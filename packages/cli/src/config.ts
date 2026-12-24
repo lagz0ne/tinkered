@@ -119,7 +119,6 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     (value) => Array.isArray(value) && value.every(isRule),
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
-  [["graph", "pure"], isReasons, "`graph.pure` maps a package to a reason"],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
   [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
   [

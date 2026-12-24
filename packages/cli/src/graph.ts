@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { configOf } from "./config";
 import { Changes } from "./graph/changes";
 import { Code } from "./graph/code";
 import {
@@ -20,8 +19,6 @@ import { HeldState } from "./graph/held-state";
 import { state } from "./graph/needs";
 import { readFiles } from "./graph/reading";
 import type { Reading } from "./graph/reading";
-import { schemaOf } from "./graph/schema";
-import type { Schema } from "./graph/schema";
 import { States } from "./graph/states";
 import { boundTags, tagNeed } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
@@ -52,10 +49,7 @@ export declare namespace Graph {
    */
   type Line = Row & {
     end: number;
-    name: string | undefined;
     reads: string[];
-    sql: string | undefined;
-    keyed: boolean;
     exits: string[];
     faults: string[];
     writes: string[];
@@ -75,9 +69,6 @@ export declare namespace Graph {
    * `retry{…}`. The hook lists keep the order they run.
    * `marks` are the mark lines (ADR 0178): a line per fact of a marker on a unit, with no parts
    * of its own, since the whole line is its name.
-   * `strays` are the writes to a table outside an operation, by place: they are in no file. Their
-   * `parts` are the tables.
-   * `schema` is what the database does by itself: it is in no file.
    * `found` are the findings read with the same types: `tinker/loose-watch` (#83) and
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
@@ -101,9 +92,6 @@ export declare namespace Graph {
     states: Row[];
     locks: Row[];
     outside: Row[];
-    strays: Row[];
-    schema: Schema.Own;
-    pure: ReadonlySet<string>;
     found: Tools.Found[];
   };
 }
@@ -138,9 +126,6 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
       states: [],
       locks: [],
       outside: [],
-      strays: [],
-      schema: { triggers: [], parents: new Map(), views: new Map() },
-      pure: new Set(),
       found: [],
     };
   }
@@ -178,9 +163,6 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     states: states.states().sort(byLabel),
     locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed, kept),
-    strays: files.flatMap((file) => file.strays),
-    schema: schemaOf(root),
-    pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
     found: files.flatMap((file) => file.found),
   };
   kept.save();

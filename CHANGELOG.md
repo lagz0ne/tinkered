@@ -9,24 +9,30 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## Unreleased
+## 0.53.0
 
-- `serve` hands a handler Bun's own request when
-  the body is up to 64 KiB and its
-  `Content-Length` is within each handler's
-  `maxBody`: a small POST costs a third less
-  server CPU. Larger and chunked bodies are
-  counted as before.
+`tinker.graph` shows how a status changes, which
+tables a call locks, and what each served address
+runs. `tinker check` is faster.
+
+Upgrade:
+
+- Run `bunx tinker check --write` once. Read the
+  diff of `tinker.graph`, and commit it: the
+  format goes from 4 to 5.
+- Read each `state` line with `any` in it. It is a
+  change of a status that no check guards.
+
+Changes:
+
 - `tinker.graph` is format 5. It has one new
   line per address an rpc capsule runs
   (ADR 0218):
   `serve cmds/server.ts#issue.move
   runs{issue.move.do} onStart{…} onSuccess{…}
   onError{…} onFinish{…} retry{…}`.
-  Run `tinker check --write` once, read the
-  diff, and commit it. The new lines take time:
-  a full read of an app of 383 operations goes
-  from 3.0 to 3.7 s.
+  The new lines take time: a full read of an app
+  of 383 operations goes from 3.0 to 3.7 s.
 - `tinker check` runs the types, the lint and the
   graph at the same time (ADR 0190). In CI, before
   the tests, an app of 383 operations takes 7.1 s,
@@ -80,23 +86,6 @@ They move to one version together.
 - `tables{}` names a table taken out of the
   schema by a pattern (`const { pr } = schema`).
   It was `?`.
-- `tinker.linked.ts`: shortcuts written from
-  `tinker.graph` (ADR 0218). Make the file empty
-  to ask for it; `tinker check --write` writes
-  it, and `tinker check` finds a stale one.
-  - `ws.server({ linked })` and
-    `http.server({ linked })`: an address with no
-    hook around it is one run, not three. Its
-    trace has no `ws.serve` and no `rpc.answer`.
-  - `shortcuts(linked)`, a capsule: an operation
-    that only reads keeps its answer until a
-    table it reads is written. Only for a
-    database that one process writes.
-  - An answer that ran a package is kept only
-    when `graph.pure` in `tinker.json` names the
-    package with a reason: a package may send or
-    write, and the graph does not read it.
-  - An app without the file runs as before.
 
 ## 0.52.0
 

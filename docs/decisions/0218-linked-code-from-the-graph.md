@@ -2,8 +2,8 @@
 
 Direction accepted by Duke on 2026-12-22
 (14:12 UTC, option "Write a file at build").
-The serve lines, the work facts and the file are
-built: see "As built, the file".
+The serve lines and the work facts are built. The
+file is built on a branch, not on main.
 Adds to: ADR 0161 (the graph file), ADR 0187
 (the capsule lines).
 
@@ -170,121 +170,6 @@ In omarchy-mail, with the pure operations taken
 from these facts alone and called with no run of
 their own, opening a newsletter takes 23% less
 CPU. Every answer was the same.
-
-## As built, the file
-
-An app asks for the file: it makes an empty
-`tinker.linked.ts`. From then on `tinker check
---write` writes it, and `tinker check` compares
-it (`tinker/linked`). It holds three lists:
-
-- `routes`: addresses with no hook around their
-  run. `http.server` and `ws.server` take them as
-  `linked`. The call is one run, not three. Its
-  trace has no `ws.serve` and no `rpc.answer`.
-- `reads`: operations that only read, with their
-  tables. Their answer is kept for an input until
-  one of those tables is written.
-- `writes`: the operations that write them.
-
-`shortcuts(linked)` from `@tinkered/bun` is the
-capsule that keeps the answers. It uses the `run`
-hook every capsule has. So decision 6 changed:
-the file goes to a capsule and to the server, not
-to `createScope`, and Core needs no new option.
-
-### When a read is not kept
-
-- What it reaches waits on time, randomness, a
-  cell, or a tag that two callers may bind to two
-  values (`needs{tag:viewer}`).
-- A writer of its table is not exported, so the
-  file cannot name it. The file says "export it".
-- Code outside an operation writes its table.
-- A package is handed the database and may write
-  by itself, such as a sign-in package.
-- It runs a package the app has not named in
-  `graph.pure` of `tinker.json`: the graph does
-  not read a package, and it may send or write.
-  The file says which package keeps what out.
-- Its SQL reads the clock or makes a random value.
-- A trigger or a cascade in the schema counts as
-  a write of any table. So does SQL with a part
-  the code does not have.
-- A view reads any table.
-
-One process must write the database. The graph
-cannot see a second one.
-
-### What a second reader found
-
-On 2026-12-23 a second reader broke the facts
-with small apps. Each case is now a test:
-
-- `needs{}` was empty for a map of the module, a
-  changed module object, a class with
-  `Date.now()` in a field, `Temporal.Now`,
-  `table[input]()`, and a tag under another name.
-- `tables{}` missed a write after `with`, a
-  second statement, a second table in `from`,
-  `truncate`, and a write in a plain function
-  the `run` calls. Now a small SQL reader takes
-  the text apart, not a list of patterns.
-
-A second round found more forms, such as a
-class's private counter, a value changed by a
-helper, and `db["run"](…)`. A list of forms does
-not end. So the two readers now work the other
-way round:
-
-- A value outside the `run` is `state` when a use
-  of it changes it, or goes where the reader has
-  no rule.
-- A use of a database with no rule gives
-  `read:?` and `put:?`.
-
-A form nobody thought of then keeps an answer
-out. It does not let a wrong one in. In
-omarchy-mail and Hedl the new rules changed 4 of
-1,101 operations, and omarchy-mail's file stayed
-the same.
-
-Still not seen: what a function handed in does
-(`given`), what a package does, and a cast that
-hides a type.
-
-### Not built
-
-Calling a pure operation with no run of its own
-needs a new place in Core. It would save part of
-the CPU of a call with many small operations.
-
-### Measured
-
-omarchy-mail with made-up mail, in the cloud
-container, not `benchd`. Wait per call, middle
-of five rounds, spans on:
-
-- open a mail with a file: 17.7 to 7.1 ms;
-- open a newsletter: 9.6 to 5.9 ms;
-- open a reply: 5.4 to 2.1 ms;
-- open a folder: 4.1 to 3.0 ms;
-- mark as read: 6.8 to 5.8 ms (seven rounds).
-
-All compared answers were the same, and the
-app's 120 server tests pass with the file on.
-The same small HTTP call, against Hyper on the
-same machine, telemetry off:
-
-- a greeting: 1.1 to 1.2 times Hyper's CPU;
-- 20 rows from SQLite, asked again with the same
-  input: about half of Hyper's CPU, since the
-  answer and its text are kept;
-- the same with a new input each time: 1.2 times.
-
-Hedl gains nothing yet: each of its 34 addresses
-has an `onError` hook, and its database is a
-resource of the session, not a capsule.
 
 ## Rejected
 

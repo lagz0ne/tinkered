@@ -123,13 +123,13 @@ test(
 
     expect(lines).toEqual([
       "capsule mail exports{api=mail.api,board=mail.board} governs{} config{} hooks{}",
-      "capsule mail.api exports{answer=todo.answer,plainRuns=todo.plainRuns,stream=todo.stream," +
+      "capsule mail.api exports{answer=todo.answer,stream=todo.stream," +
         `todo.add=mail.api/todo.add} ${rpcTail}`,
       "capsule mail.board exports{count=todo.count,drop=remoteData.drop,faults=remoteData.faults," +
         "invalidate=remoteData.invalidate,states=remoteData.states,todos=todo.list} " +
         "governs{count,todos} config{initial,load,read,refetchInterval,serve} hooks{session,start,write}",
       "capsule mail.board.wire exports{answer=remoteData.answer," +
-        "count=mail.board.wire/count,plainRuns=remoteData.plainRuns,stream=remoteData.stream," +
+        "count=mail.board.wire/count,stream=remoteData.stream," +
         `todos.ask=mail.board.wire/todos.ask,todos=mail.board.wire/todos} ${rpcTail}`,
     ]);
   },
@@ -143,7 +143,7 @@ test(
 
     expect(lines).toEqual([
       "capsule wide exports{far=wide.far,send=audit.send} governs{?} config{?} hooks{?}",
-      `capsule wide.far exports{answer=?,far.ask=wide.far/far.ask,plainRuns=?,stream=?} ${rpcTail}`,
+      `capsule wide.far exports{answer=?,far.ask=wide.far/far.ask,stream=?} ${rpcTail}`,
     ]);
   },
 );
@@ -157,7 +157,7 @@ test(
     expect(line).toBe(
       "capsule loose.board.wire exports{?,answer=remoteData.answer," +
         "count=loose.board.wire/count,odd=loose.board.wire/odd," +
-        `plainRuns=remoteData.plainRuns,stream=remoteData.stream} ${rpcTail}`,
+        `stream=remoteData.stream} ${rpcTail}`,
     );
   },
 );

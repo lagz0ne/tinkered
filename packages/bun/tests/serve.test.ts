@@ -1,6 +1,4 @@
-import { once } from "node:events";
 import { createServer, request } from "node:http";
-import { connect } from "node:net";
 
 import { bytes, capsule, channel, createScope, operation, rpc } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
@@ -576,46 +574,6 @@ test("a handler that answers after an await without reading its body gets its re
     }).then((reply) => reply.status);
 
   expect([await send(512), await send(1025), await send(4 << 20)]).toEqual([200, 413, 413]);
-});
-
-test("a handler whose maxBody is 0 can pass a small body on; when it reads one, it is a 413", async () => {
-  const reads = handler({ answer: size });
-  const none = capsule({
-    label: "none",
-    hooks: {
-      async start({ next }) {
-        await next();
-        const answer = (r: Request) => (r.url.endsWith("/read") ? size(r) : undefined);
-        return { fetch: answer, maxBody: 0 };
-      },
-    },
-  });
-  const app = await createScope({
-    capsules: [serve({ port: 0, handlers: [none, reads] }), none, reads],
-  }).ready;
-  closers.push(() => app.close());
-  const at = app.resolve(serve.url).get()!;
-
-  expect([await post(at, "/api/pass", "body"), await post(at, "/api/read", "body")]).toEqual([
-    "4",
-    "413",
-  ]);
-});
-
-test("a small body still on its way when the reply goes out: the connection takes the next request", async () => {
-  const app = await createScope({ capsules: [serve({ port: 0, handlers: [early] }), early] }).ready;
-  closers.push(() => app.close());
-  const socket = connect(Number(app.resolve(serve.url).get()!.port), "127.0.0.1");
-  closers.push(() => socket.destroy());
-  const head = "POST /api/early HTTP/1.1\r\nhost: app\r\ncontent-length: 8\r\n\r\n";
-  const reply = () => once(socket, "data").then(([chunk]) => String(chunk).split("\r\n")[0]);
-
-  socket.write(`${head}half`);
-  const first = await reply();
-  socket.write(`rest${head}complete`);
-  const second = await reply();
-
-  expect([first, second]).toEqual(["HTTP/1.1 200 OK", "HTTP/1.1 200 OK"]);
 });
 
 test("a handler that reads its body to the end keeps the connection open", async () => {

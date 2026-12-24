@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { SyntaxKind } from "typescript-api/ast";
 import type {
   ImportSpecifier,
   Node,
@@ -18,8 +17,6 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isStringLiteral,
-  isVariableDeclaration,
-  isVariableStatement,
 } from "typescript-api/ast/is";
 import { TypeFlags, all } from "typescript-api/sync";
 import type { APIRequestGenerator, Checker, Type } from "typescript-api/sync";
@@ -43,8 +40,6 @@ export declare namespace Exits {
     line: number;
     end: number;
     label: string;
-    /** The name another file imports it by; none when its file does not export it. */
-    name: string | undefined;
     options: ObjectLiteralExpression;
     run: ObjectLiteralElementLike;
     exits: string[];
@@ -164,16 +159,6 @@ export function labelOf(options: ObjectLiteralExpression) {
   return isStringLiteralLike(label.initializer) ? label.initializer.text : undefined;
 }
 
-/** The name of the `export const` a call is the value of. */
-function exportedAs({ parent }: Node) {
-  if (!isVariableDeclaration(parent) || !isIdentifier(parent.name)) return undefined;
-  const statement = parent.parent.parent;
-  const isExport =
-    isVariableStatement(statement) &&
-    statement.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword);
-  return isExport ? parent.name.text : undefined;
-}
-
 /** The operations a file writes, in the order they end; their exits are asked later. */
 function operationsIn(source: SourceFile, path: string) {
   const operation = coreOperation(source);
@@ -189,7 +174,7 @@ function operationsIn(source: SourceFile, path: string) {
 
     const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const end = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
-    found.push({ path, line, end, label, name: exportedAs(node), options, run });
+    found.push({ path, line, end, label, options, run });
   };
   visit(source);
   return found;

@@ -1,10 +1,8 @@
-import type { Observe, Scope, Tag } from "@tinkered/core";
+import type { Observe, Scope } from "@tinkered/core";
 import { transport } from "@tinkered/core";
 
 import { idOff } from "./codec";
 import type { TextIn, TextServe, TextStream } from "./codec";
-import { idOf, runDirect } from "./direct";
-import type { Direct } from "./direct";
 
 const { request, requestStop, traceparentOf } = transport;
 
@@ -29,22 +27,10 @@ const isTextRecord = (v: unknown): v is Record<string, string> =>
   !Array.isArray(v) &&
   Object.values(v).every((each) => typeof each === "string");
 
-/** The `x-meta` header's pairs, or none when it is not one JSON object of strings. */
-const metaOf = (text: string | null) => {
-  if (text === "{}") return {};
-  try {
-    const meta: unknown = JSON.parse(text ?? "");
-    return isTextRecord(meta) ? meta : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /** A refusal before the body is read closes the connection (RFC 9110 15.5.14). */
 const refused = { connection: "close" };
 
-/** Made once: a `Response` copies it, for half the cost of a plain object of headers. */
-const answered = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
+const answered = { "content-type": "application/json", "cache-control": "no-store" };
 
 const streaming = { "content-type": "text/event-stream", "cache-control": "no-store" };
 
@@ -53,21 +39,22 @@ const eventOf = (name: string, text: string) =>
   `${name ? `event: ${name}\n` : ""}data: ${text.split("\n").join("\ndata: ")}\n\n`;
 
 /** The guards, in the order of the comment at the top: the meta, or the refusal. */
-const admit = (req: Request, isOwn: IsOwn, max?: number) => {
+const admit = async (req: Request, origin: string, max: number) => {
   const h = req.headers;
-  const from = h.get("origin");
-  const text = h.get("x-meta");
-  const refuse = (status: number) => new Response(null, { status, headers: refused });
-  if (from !== null && !isOwn(from, req.url)) return refuse(403);
+  const meta: unknown = await Promise.resolve(h.get("x-meta") ?? "")
+    .then(JSON.parse)
+    .catch(() => null);
+  const guards: [boolean, number][] = [
+    [[null, origin].includes(h.get("origin")), 403],
+    [isTextRecord(meta), 400],
+    [String(h.get("x-meta")).length <= 2048, 431],
+    [!(Number(h.get("content-length")) > max), 413],
+  ];
 
-  const meta = metaOf(text);
-  if (!meta) return refuse(400);
-  if (String(text).length > 2048) return refuse(431);
-  return max !== undefined && Number(h.get("content-length")) > max ? refuse(413) : idOff(meta);
+  const status = guards.find(([ok]) => !ok)?.[1];
+  if (status) return new Response(null, { status, headers: refused });
+  return idOff(meta as Record<string, string>);
 };
-
-/** Whether an `Origin` header is this server's own, for one request's URL. */
-type IsOwn = (origin: string, url: string) => boolean;
 
 type Own = {
   serve: TextServe;
@@ -75,11 +62,8 @@ type Own = {
   /** Aborts at `serve`'s close: each watch ends, and its stream is cut (a `link` fault). */
   going: AbortSignal;
   log: Observe.Logger;
+  maxBody: number;
 };
-
-/** A request that asks for pushes, not for one reply. */
-export const isWatch = (req: Request) =>
-  String(req.headers.get("accept")).includes("text/event-stream");
 
 /** The HTTP side of one server: a call or a watch for `address`, as its reply. */
 export const overHttp = (own: Own) => {
@@ -112,59 +96,19 @@ export const overHttp = (own: Own) => {
     });
   };
 
-  /** The request's session, or none once the scope closes. */
-  const sessionOf = (
-    scope: Scope.Handle,
-    req: Request,
-    meta: TextIn["meta"],
-    stop: AbortSignal,
-    more: readonly Tag.Binding<unknown>[] = [],
-  ) => {
-    try {
-      const trace = traceparentOf(meta.traceparent);
-      return scope.createSession({ trace, tags: [request(req), requestStop(stop), ...more] });
-    } catch {
-      return null;
-    }
-  };
-
-  /** One run in place of three (ADR 0218), in the request's session. */
-  const direct = async (
-    req: Request,
-    scope: Scope.Handle,
-    one: Direct,
-    isOwn: IsOwn,
-    max?: number,
-  ) => {
-    const admitted = admit(req, isOwn, max);
-    if (admitted instanceof Response) return admitted;
-    const { meta, execution } = admitted;
-
-    const asked = one.read(await req.text(), execution);
-    if ("reply" in asked) return new Response(asked.reply, { headers: answered });
-    const session = sessionOf(scope, req, meta, req.signal, idOf(execution));
-    if (!session) return new Response(null, { status: 503 });
-
-    return new Response(await runDirect(one, session, asked.input, execution), {
-      headers: answered,
-    });
-  };
-
-  /** Three runs: the transport's, the service's with its hooks, and the operation's. */
-  const full = async (
-    req: Request,
-    scope: Scope.Handle,
-    address: string,
-    isOwn: IsOwn,
-    max?: number,
-  ) => {
-    const admitted = admit(req, isOwn, max);
+  return async (req: Request, scope: Scope.Handle, address: string, origin: string) => {
+    const admitted = await admit(req, origin, own.maxBody);
     if (admitted instanceof Response) return admitted;
 
     const text = await req.text();
-    const watching = isWatch(req);
-    const session = sessionOf(scope, req, admitted.meta, watching ? own.going : req.signal);
+    const watching = String(req.headers.get("accept")).includes("text/event-stream");
+    const trace = traceparentOf(admitted.meta.traceparent);
+    const tags = [request(req), requestStop(watching ? own.going : req.signal)];
+    const session = await Promise.resolve()
+      .then(() => scope.createSession({ trace, tags }))
+      .catch(() => null);
     if (!session) return new Response(null, { status: 503 });
+
     const input = { address, text, ...admitted };
     if (watching) return new Response(watchOf(session, input, req), { headers: streaming });
 
@@ -172,6 +116,4 @@ export const overHttp = (own: Own) => {
     if (reply === null) return new Response(null, { status: 404 });
     return new Response(reply, { headers: answered });
   };
-
-  return { direct, full };
 };

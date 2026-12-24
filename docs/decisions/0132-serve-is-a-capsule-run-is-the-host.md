@@ -60,13 +60,6 @@ A cmd that exited during start returned a fake
    `{ ready?, closed }`.
 7. `ws.server`'s start also returns `fetch`.
    `upgrade` and `post` stay.
-8. A body is counted through a copy stream, so a
-   read past `maxBody` fails (2026-12-23: this
-   costs about 20 µs of a small POST). A body up
-   to 64 KiB, with a `Content-Length` within each
-   handler's cap, needs no count: the handler
-   gets Bun's own request. A `maxBody` of 0 says
-   the handler reads no body; a read is a 413.
 
 ## Consequences
 
