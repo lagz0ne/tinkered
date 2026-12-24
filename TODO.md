@@ -142,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **core/keyed-one-map** — ADR 0227 (Duke, 2026-12-24: "How about the keyed data, can we make that way faster"). A write of a keyed cell takes the map of members from the value it replaces, in place of a copy; a held `where` reader does the one edit to its last answer.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: the release of 0.54.2. The review said READY for the code on the second look.
-  Verify: `keyed-one-map.test.ts` green; the old and the new Core give the same lines on random plays; one `set` in 1,000 and in 10,000 rows measured on Node and Bun; both caps at the measured size; `pnpm run check`, prose, skills and all tests green.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -273,6 +268,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/keyed-one-map** — done 2026-12-24. ADR 0227 (Duke: "How about the keyed data, can we make that way faster"). A write of a keyed cell takes the map of members from the value it replaces, in place of a copy; a held `where` reader does the one edit to its last answer. On main as `8674e7ba`, in 0.54.2.
+  Proof: `pnpm validate` green; `ci` 51581741463 and `mutation` 51581741490 green; npm has 0.54.2. The review said READY for the code on the second look; its first look found a wrong list, now a test. Random plays give the same lines on 0.54.1 and on this Core. On the published package, 100 `set`s in 1,000 rows: Node 13 to 0.5 ms, Bun 2.2 to 0.2 (a shared cloud machine, not the box queue). Caps 25475 and 36455 B.
 
 - **site/no-gap** — Duke, 2026-12-24: "Yes, start the new one first". The playground is a Dokploy Application, `tinkered-playground`, in place of a Compose app. Docker Swarm starts the new container, and the old one stops when the new one is healthy.
   Proof: on a test address, an old version to a new one, 491 requests, none failed at the switch. On playground.tini.works, two loops of requests while the old app stopped (4c6ef516): each answer was 200.
