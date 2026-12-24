@@ -36,7 +36,11 @@ export const preset: readonly Preset.Part[] = [
       "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }],
       "typescript/no-for-in-array": "error",
       "typescript/restrict-plus-operands": "error",
-      "eslint/no-unused-vars": "error",
+      // `_` says that a name is unused on purpose.
+      "eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
       "eslint/no-self-compare": "error",
       "eslint/no-constant-binary-expression": "error",
       "eslint/array-callback-return": "error",
@@ -61,8 +65,16 @@ export const preset: readonly Preset.Part[] = [
       "typescript/no-misused-promises": "error",
       "typescript/only-throw-error": [
         "error",
-        // TanStack Router's redirect is thrown by its design.
-        { allow: [{ from: "package", name: "Redirect", package: "@tanstack/router-core" }] },
+        // TanStack Router's redirect and not-found are thrown by its design.
+        {
+          allow: [
+            {
+              from: "package",
+              name: ["Redirect", "NotFoundError"],
+              package: "@tanstack/router-core",
+            },
+          ],
+        },
       ],
       "oxc/no-accumulating-spread": "error",
       "react/jsx-key": "error",
@@ -93,7 +105,8 @@ export const preset: readonly Preset.Part[] = [
   {
     files: ["tests/**/*.{ts,tsx}"],
     rules: {
-      "vitest/valid-expect": "error",
+      // The second argument is Vitest's message for a failure.
+      "vitest/valid-expect": ["error", { maxArgs: 2 }],
       "vitest/no-conditional-expect": "error",
       "vitest/no-focused-tests": "error",
       "vitest/no-disabled-tests": "error",

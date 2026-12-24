@@ -27,6 +27,16 @@
     }
   },
   "gaps": "gaps.md",
+  "lint": {
+    "src/bench/**": {
+      "typescript/consistent-type-assertions": "Not yet: the bench drives other libraries through their own types.",
+      "typescript/no-non-null-assertion": "Not yet: the bench drives other libraries through their own types."
+    },
+    "src/play/starter/**": {
+      "typescript/consistent-type-assertions": "Not yet: the starter still casts its inputs (TODO.md cli/apps, site starter).",
+      "typescript/no-non-null-assertion": "Not yet: the starter still casts its inputs (TODO.md cli/apps, site starter)."
+    }
+  },
   "page": {
     "skip": {
       "src/bench/**": "The bench subjects are other libraries' own code (React state, zustand), measured beside Tinker."
