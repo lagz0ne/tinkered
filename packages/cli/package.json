@@ -48,6 +48,7 @@
     "typescript-api": "npm:typescript@7.1.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:",
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",
     "@tinkered/core": "workspace:*",
@@ -56,6 +57,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19",
     "drizzle-orm": "catalog:",
+    "fast-check": "catalog:",
     "react": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",

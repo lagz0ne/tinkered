@@ -164,6 +164,9 @@ settings:
 
 catalogs:
   default:
+    '@electric-sql/pglite':
+      specifier: ^0.6.4
+      version: 0.6.4
     '@happy-dom/global-registrator':
       specifier: ^20.14.5
       version: 20.14.5
@@ -212,6 +215,9 @@ catalogs:
     effect:
       specifier: ^3.22.2
       version: 3.22.2
+    fast-check:
+      specifier: ^5.0.1
+      version: 5.0.1
     hono:
       specifier: 4.13.8
       version: 4.13.8
@@ -540,7 +546,7 @@ importers:
         version: 26.5.1
       drizzle-orm:
         specifier: 1.0.0-rc.4
-        version: 1.0.0-rc.4(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2)
+        version: 1.0.0-rc.4(@electric-sql/pglite@0.6.4)(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsrs@7.1.0)(typescript@7.1.2)
@@ -560,6 +566,9 @@ importers:
         specifier: npm:typescript@7.1.2
         version: typescript@7.1.2
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.6.4
       '@stryker-mutator/core':
         specifier: 'catalog:'
         version: 10.0.0(@types/node@26.5.1)
@@ -583,7 +592,10 @@ importers:
         version: 19.3.0
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-rc.4(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2)
+        version: 1.0.0-rc.4(@electric-sql/pglite@0.6.4)(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       react:
         specifier: 'catalog:'
         version: 19.3.0
@@ -1242,6 +1254,9 @@ packages:
 
   '@codemirror/view@6.43.12':
     resolution: {integrity: sha512-Nv0vxQ19NAqvB/c2pFzjIzFlzzJl7jmdtNkwOwGbn0Ks9mFAzibvumz7cQem5cRsFA2cEw2fg+uHZGbcHupLQQ==}
+
+  '@electric-sql/pglite@0.6.4':
+    resolution: {integrity: sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ==}
 
   '@emnapi/core@1.11.3':
     resolution: {integrity: sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg==}
@@ -4772,6 +4787,8 @@ snapshots:
       style-mod: 4.1.3
       w3c-keyname: 2.2.8
 
+  '@electric-sql/pglite@0.6.4': {}
+
   '@emnapi/core@1.11.3':
     dependencies:
       '@emnapi/wasi-threads': 1.2.3
@@ -6399,8 +6416,9 @@ snapshots:
 
   dom-accessibility-api@0.5.16: {}
 
-  drizzle-orm@1.0.0-rc.4(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2):
+  drizzle-orm@1.0.0-rc.4(@electric-sql/pglite@0.6.4)(bun-types@1.4.4)(effect@3.22.2)(zod@4.6.2):
     optionalDependencies:
+      '@electric-sql/pglite': 0.6.4
       bun-types: 1.4.4
       effect: 3.22.2
       zod: 4.6.2
