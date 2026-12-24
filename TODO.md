@@ -277,6 +277,10 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **site/no-needless-roll** — Duke, 2026-12-24: "the page is down". A deploy stops the one container before the new one is healthy, so the page answered 404 for up to 2 minutes. Of the last 11 deploys, 4 changed nothing in the site.
+  Now the deploy script does not roll when the new image is the live image.
+  Verify: the script with stand-ins for `docker` and `curl`: same image, no roll; new image, or no healthy container, a roll. After this push, `playground` says "already live as".
+
 - **site/fast-play** — ADR 0226 (Duke, 2026-12-24: the code part of the playground is slow). The first result needs no compiler, and the browser and Cloudflare keep the compiler and the preview's modules.
   Verify: `tests/play.test.ts` and `tests/built.test.ts` in `apps/site`; on a simulated phone the first result shows at 0.7 s, was 3.6 s.
 

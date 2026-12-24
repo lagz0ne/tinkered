@@ -33,6 +33,16 @@ if [ "$old" = "$sha" ]; then
   echo "already live: $sha"
   exit 0
 fi
+
+# The same image is live under another name: main changed something the site does not have in it.
+# A roll would stop the site for a minute and change nothing, so the new name goes away.
+id() { docker image inspect --format '{{.Id}}' "$name:$1" 2>/dev/null || true; }
+running="$(docker ps --filter "ancestor=$name:$old" --filter health=healthy --format '{{.ID}}' | head -1)"
+if [ -n "$running" ] && [ "$(id "$old")" = "$(id "$sha")" ]; then
+  docker rmi "$name:$sha" >/dev/null
+  echo "already live as $old: the site did not change in $sha"
+  exit 0
+fi
 next="$(sed -E "s#image: $name:[A-Za-z0-9._-]+#image: $name:$sha#" <<<"$compose")"
 
 echo "roll $name: $old -> $sha"
