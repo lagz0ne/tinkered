@@ -142,6 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **site/no-gap** — Duke, 2026-12-24: "Yes, start the new one first". The playground moves from a Dokploy Compose app to an Application, `tinkered-playground`. Docker Swarm starts the new container first.
+  Proved on a test address: old version to new one, 491 requests, none failed at the switch.
+  Next: point playground.tini.works at the new app, then stop the Compose app.
+  Verify: a deploy that changes the site, with a loop of requests on the live page: each one gets 200.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
