@@ -12,6 +12,7 @@ import {
   bytecodeLength,
   inlinedInto,
   clientLibraries,
+  onlyReexports,
   ratchet,
   rebaselineEngine,
 } from "./fast-code-parsers.mjs";
@@ -160,9 +161,13 @@ function clientCheck() {
   }
 
   const dir = values["client-dir"] ?? "apps/site/dist/client";
-  // Rolldown's CJS interop runtime is generated code with no source, so it gets no map.
+  // The bundler writes these with no source, so they get no map: Rolldown's CJS interop runtime,
+  // Vite's preload helper, and a chunk that only passes on names of chunks this check reads.
   const chunks = filesIn(dir).filter(
-    (file) => file.endsWith(".js") && !basename(file).startsWith("rolldown-runtime-"),
+    (file) =>
+      file.endsWith(".js") &&
+      !/^(?:rolldown-runtime|preload-helper)-/.test(basename(file)) &&
+      !onlyReexports(read(file)),
   );
   if (!chunks.length) throw new Error("F13 no built client chunks found");
 

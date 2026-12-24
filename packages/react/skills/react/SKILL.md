@@ -15,7 +15,7 @@ metadata:
   type: framework
   framework: react
   library: '@tinkered/react'
-  library_version: '0.51.2'
+  library_version: '0.53.0'
 requires:
   - '@tinkered/core#core'
 sources:
@@ -95,6 +95,12 @@ createRoot(document.body).render(
   returns. The provider waits for its start.
 - The hooks need no `document`, so a view in a
   native window draws again on a write.
+- The hooks also run on Preact 11 in a page: alias
+  `react` and `react-dom` to `preact/compat`. Then
+  put a `<Suspense>` above each view that waits,
+  and above a provider whose scope still starts.
+  A popover in a dialog needs `modal`: a click in
+  a portal does not reach the view's parent.
 - Outside the capsule's file, read through the
   install: `useData(tally.count)`,
   `useRun(tally.add)`.

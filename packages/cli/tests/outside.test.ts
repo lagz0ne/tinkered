@@ -134,7 +134,7 @@ type App = { files: Record<string, string>; bins?: Record<string, string> };
 function modulesOf(folder: string, bins: Record<string, string>) {
   mkdirSync(join(folder, "node_modules/.bin"), { recursive: true });
   for (const name of readdirSync(at("node_modules"))) {
-    if (name === ".bin") continue;
+    if (name === ".bin" || name === ".vite-temp") continue;
     symlinkSync(at(`node_modules/${name}`), join(folder, "node_modules", name));
   }
   for (const name of readdirSync(at("node_modules/.bin"))) {

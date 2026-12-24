@@ -153,32 +153,36 @@ test("a selector starts fresh after a raw read and follows later changes", async
   await scope.close();
 });
 
-test("a suspended raw read leaves the current selector's slice intact", async () => {
-  const scope = createScope();
-  const gate = deferred<void>();
-  function View({ raw }: { raw: boolean }): React.ReactElement {
-    const value = raw ? useData(box) : useData(box, pickA, alwaysTrue);
-    if (raw) throw gate.promise;
-    return <p>kept:{value.a}</p>;
-  }
-  const view = (raw: boolean) => (
-    <ScopeProvider scope={scope}>
-      <Suspense fallback="waiting">
-        <View raw={raw} />
-      </Suspense>
-    </ScopeProvider>
-  );
-  const screen = await render(view(false));
+test(
+  "a suspended raw read leaves the current selector's slice intact",
+  { tags: "react" },
+  async () => {
+    const scope = createScope();
+    const gate = deferred<void>();
+    function View({ raw }: { raw: boolean }): React.ReactElement {
+      const value = raw ? useData(box) : useData(box, pickA, alwaysTrue);
+      if (raw) throw gate.promise;
+      return <p>kept:{value.a}</p>;
+    }
+    const view = (raw: boolean) => (
+      <ScopeProvider scope={scope}>
+        <Suspense fallback="waiting">
+          <View raw={raw} />
+        </Suspense>
+      </ScopeProvider>
+    );
+    const screen = await render(view(false));
 
-  scope.controller(box).set({ a: 2, b: 1 });
-  await screen.rerender(view(true));
-  await expect.element(screen.getByText("waiting")).toBeVisible();
-  await screen.rerender(view(false));
+    scope.controller(box).set({ a: 2, b: 1 });
+    await screen.rerender(view(true));
+    await expect.element(screen.getByText("waiting")).toBeVisible();
+    await screen.rerender(view(false));
 
-  await expect.element(screen.getByText("kept:1")).toBeVisible();
-  gate.resolve();
-  await scope.close();
-});
+    await expect.element(screen.getByText("kept:1")).toBeVisible();
+    gate.resolve();
+    await scope.close();
+  },
+);
 
 test("re-renders only when the selected slice changes", async () => {
   const scope = createScope();
@@ -397,9 +401,11 @@ test("two views of the same keyed cell keep the selected slice", async () => {
     return null;
   }
   const view = (source: typeof list.rows) => (
-    <ScopeProvider scope={scope}>
-      <View source={source} />
-    </ScopeProvider>
+    <Suspense>
+      <ScopeProvider scope={scope}>
+        <View source={source} />
+      </ScopeProvider>
+    </Suspense>
   );
   const screen = await render(view(list.rows));
   const first = seen.at(-1);

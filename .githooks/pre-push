@@ -11,4 +11,8 @@ pnpm -r run test
 pnpm --filter site run typecheck
 pnpm --filter site run check:plain
 pnpm --filter site run check:style
+pnpm --filter site run check:orders
+# Two quick lanes of `pnpm validate` that a change of the site can break.
+scripts/two-hands.sh
+node scripts/check-fast-code.mjs --only client
 node --test packages/cli/tests/cell-write.node-test.mjs packages/entry/tests/page.node-test.mjs

@@ -2,11 +2,12 @@ import type { Project } from "@stackblitz/sdk";
 import { capsule, operation, resource } from "@tinkered/core";
 import { z } from "zod/mini";
 
-import { corePackage, welcomeFiles } from "./files";
-
 // StackBlitz runs a project in a browser tab on Node (WebContainers). It installs from npm and runs
 // JS and wasm only, so the project takes the published packages, vitest and tsx; vite-plus and
 // oxlint need native binaries, so `vp`, lint and `tinker check` stay on a real machine.
+
+/** The example's files as text, loaded on first open. */
+const example = resource({ label: "module:./files", factory: () => import("./files") });
 
 /** The StackBlitz SDK, loaded on first open: the site's first page does not carry it. */
 const stackblitzSdk = resource({
@@ -64,7 +65,8 @@ export default defineConfig({
  */
 export const project = operation({
   label: "stackblitz.project",
-  run: (): Project => {
+  depends: { example },
+  run: async ({ example: { corePackage, welcomeFiles } }): Promise<Project> => {
     const { version } = z.object({ version: z.string() }).parse(JSON.parse(corePackage));
     const range = `^${version.split(".").slice(0, 2).join(".")}.0`;
 

@@ -12,13 +12,16 @@ import {
   isArrowFunction,
   isBindingElement,
   isCallExpression,
+  isConditionalExpression,
   isFunctionExpression,
   isIdentifier,
   isMethodDeclaration,
   isObjectBindingPattern,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
+  isTypeNode,
   isVariableDeclaration,
 } from "typescript-api/ast/is";
 import type { Symbol as TsSymbol } from "typescript-api/sync";
@@ -45,13 +48,25 @@ function destructured(name: Identifier): name is Identifier & { parent: Variable
   return isVariableDeclaration(parent) && parent.initializer === name;
 }
 
-/** Call `see` on every name in the node's code, a callback's body too. */
+/** Call `see` on every name in the node's code, a callback's body too. A type runs nothing. */
 function eachName(node: Node, see: (name: Identifier) => void) {
   const visit = (child: Node) => {
+    if (isTypeNode(child)) return;
     if (isIdentifier(child)) see(child);
     child.forEachChild(visit);
   };
   visit(node);
+}
+
+/**
+ * What a use of `node` is a use of: `(chrome ? chromium : firefox).run(…)` calls `run` on each
+ * branch, so a branch stands for the whole choice.
+ */
+function chosenFrom(node: Expression): Expression {
+  const { parent } = node;
+  if (isParenthesizedExpression(parent)) return chosenFrom(parent);
+  const branch = isConditionalExpression(parent) && parent.condition !== node;
+  return branch ? chosenFrom(parent) : node;
 }
 
 /** The method a call names on `node`: `list.set(…)` gives `set`. */
@@ -142,7 +157,8 @@ class Reader {
 
   private useDep(node: Expression, dep: Dep | undefined) {
     if (!dep) return;
-    const kind = calledOn(node) ?? runHandedOn(node);
+    const from = chosenFrom(node);
+    const kind = calledOn(from) ?? runHandedOn(from);
     const touch = kind === undefined ? undefined : dep.touches.get(kind);
     if (!touch) return this.hideAt(node, dep, kind);
 
@@ -162,8 +178,12 @@ class Reader {
     this.hide(dep);
   }
 
-  /** The call of an op at a use of its dep: `list.run(…)`, or `flip.run` handed on. */
+  /**
+   * The call of an op at a use of its dep: `list.run(…)`, or `flip.run` handed on. For a branch
+   * of a choice it is the branch: the one call runs one op of the choice.
+   */
   private site(node: Expression, fact: string) {
+    if (chosenFrom(node) !== node) return void this.sites.set(node, fact);
     const member = node.parent;
     const call = isCallExpression(member.parent) ? member.parent : member;
     this.sites.set(call, fact);
@@ -220,14 +240,18 @@ export function functionOf(run: ObjectLiteralElementLike) {
  * What one operation's `run` touches, and its own tree (ADR 0186). A `run` written elsewhere
  * may touch any of its deps, and has no tree the graph can see.
  */
-export function factsOf(checker: Typed.Checker, { options, run }: Exits.Operation) {
+export function factsOf(
+  checker: Typed.Checker,
+  { run }: Exits.Operation,
+  depends: readonly TsSymbol[],
+) {
   const fn = functionOf(run);
   const [param] = fn?.parameters ?? [];
-  const reader = new Reader(checker, depsOf(checker, options, param), param);
-  if (!fn?.body) return { facts: reader.hideRun(), tree: undefined };
+  const reader = new Reader(checker, depsOf(checker, depends, param), param);
+  if (!fn?.body) return { facts: reader.hideRun(), tree: undefined, sites: reader.sites };
 
   const facts = reader.read(fn.body);
-  return { facts, tree: treeOf(fn.body, reader.sites) };
+  return { facts, tree: treeOf(fn.body, reader.sites), sites: reader.sites };
 }
 
 /** The faults of a line: a call the graph cannot see may be a call of a contract member. */

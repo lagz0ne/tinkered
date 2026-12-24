@@ -427,6 +427,8 @@ Decisions:
     run. So the lanes share their answers.
     A run that does not ask for text is not
     kept.
+    A tool that `tinker check` starts on a
+    thread (ADR 0190) has the memo there too.
 23. CI keeps the folder between runs, by the
     lockfile, our lint rules and the packages
     that a test's app links, less their

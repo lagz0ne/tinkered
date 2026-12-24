@@ -4,6 +4,7 @@ import { isCallExpression, isPropertyAccessExpression, isSourceFile } from "type
 import { coreName, valueOf } from "./core-code";
 import type { Exits } from "./exits";
 import type { Tools } from "./tools";
+import { callsIn } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls whose code may hold a watch: the unit owns it and ends it (#83). */
@@ -65,22 +66,14 @@ function whatOf(checker: Typed.Checker, receiver: Expression) {
  */
 export function findWatches(checker: Typed.Checker, files: readonly Exits.File[]) {
   return files.flatMap(({ path, source }) => {
-    const found: Tools.Found[] = [];
-    const visit = (node: Node) => {
-      if (
-        isCallExpression(node) &&
-        isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === "watch" &&
-        coreName(checker, node.expression) === "watch" &&
-        !inUnit(checker, node)
-      ) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-        const what = whatOf(checker, node.expression.expression);
-        found.push({ path, line, rule: "tinker/loose-watch", what });
-      }
-      node.forEachChild(visit);
-    };
-    visit(source);
-    return found;
+    return callsIn(source).flatMap((call): Tools.Found[] => {
+      const { expression: callee } = call;
+      const isWatch = isPropertyAccessExpression(callee) && callee.name.text === "watch";
+      if (!isWatch || coreName(checker, callee) !== "watch" || inUnit(checker, call)) return [];
+
+      const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+      const what = whatOf(checker, callee.expression);
+      return [{ path, line, rule: "tinker/loose-watch", what }];
+    });
   });
 }

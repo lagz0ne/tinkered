@@ -12,6 +12,15 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To the next version
+
+1. **Write the graph once.** `tinker.graph` is
+   format 5, with one `serve` line per address
+   (ADR 0218), and `state` and `lock` lines for
+   an app with drizzle tables (ADR 0219). Run
+   `tinker check --write`, read the diff, and
+   commit it.
+
 ## To 0.38.0
 
 `tinker upgrade` moves the versions. No

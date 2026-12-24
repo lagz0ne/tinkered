@@ -1,18 +1,6 @@
 import { data, tag } from "@tinkered/core";
 import { z } from "zod/mini";
 
-import { welcomeFiles } from "@/open/files";
-
-import app from "./starter/App.tsx?raw";
-import draw from "./starter/draw.ts?raw";
-import engine from "./starter/engine.ts?raw";
-import loop from "./starter/loop.ts?raw";
-import main from "./starter/main.tsx?raw";
-import ocean from "./starter/ocean.ts?raw";
-import scene from "./starter/Scene.tsx?raw";
-import state from "./starter/state.ts?raw";
-import style from "./starter/style.ts?raw";
-
 // The play page's state. Only the play ops and services write it; the page draws it.
 
 /** One editor tab: one file of the project the preview runs. */
@@ -23,38 +11,6 @@ export type Starter = readonly [PlayFile, ...PlayFile[]];
 
 /** The ocean's entry. The bundler starts at the first tab; others are reached by import. */
 export const entry = "main.tsx";
-
-/** The starter project: the tile ocean in starter/, real modules checked by the site's tsc. */
-export const starter: Starter = [
-  { name: "main.tsx", content: main },
-  { name: "ocean.ts", content: ocean },
-  { name: "state.ts", content: state },
-  { name: "engine.ts", content: engine },
-  { name: "draw.ts", content: draw },
-  { name: "loop.ts", content: loop },
-  { name: "App.tsx", content: app },
-  { name: "Scene.tsx", content: scene },
-  { name: "style.ts", content: style },
-];
-
-// The welcome mail's src/ files, as tabs named by their path under src/.
-const welcomeSources: PlayFile[] = [];
-
-for (const [path, content] of Object.entries(welcomeFiles)) {
-  if (path.startsWith("src/")) welcomeSources.push({ name: path.slice("src/".length), content });
-}
-
-/**
- * The welcome mail: examples/welcome as the repo has it, with its page cmd as the first tab. A tab
- * is named by its path under src/, so `@/mail` finds `mail/index.ts`.
- */
-export const welcomeStarter: Starter = [
-  { name: "page.ts", content: welcomeFiles["cmds/page.ts"] ?? "" },
-  ...welcomeSources,
-];
-
-/** The projects the page offers, each with its starter files; the first file is the entry. */
-export const starters = { ocean: starter, welcome: welcomeStarter };
 
 /** Which project is open. */
 export const projectName = z.enum(["ocean", "welcome"]);
@@ -81,8 +37,9 @@ export const saved = z.object({
 
 export type Saved = z.infer<typeof saved>;
 
-/** The open files, one per tab. */
-export const files = data<PlayFile[]>({ label: "play.files", initial: [...starter] });
+/** The open files, one per tab: none until the page brings a session or a starter. */
+export const files = data<PlayFile[]>({ label: "play.files", initial: [] });
+
 /** A spot in a file: the tab or library source, and the character offset in it. */
 export type Place = { file: string; offset: number };
 

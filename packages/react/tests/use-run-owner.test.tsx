@@ -224,28 +224,32 @@ function CountedView({ seen }: { seen: Counted }): React.ReactElement {
   return <p>counted:{run.status === "success" ? run.data : run.status}</p>;
 }
 
-test("a run that settles while an Activity hides the view does not render it; the show renders the latest state", async () => {
-  const gate = deferred<string>();
-  const scope = createScope({ tags: [answer(gate.promise)] });
-  const seen: Counted = { calls: [], renders: 0 };
-  const view = <CountedView seen={seen} />;
-  const shown = (mode: "visible" | "hidden") => (
-    <ScopeProvider scope={scope}>
-      <Activity mode={mode}>{view}</Activity>
-    </ScopeProvider>
-  );
-  const screen = await render(shown("visible"));
-  seen.run?.run();
-  await expect.element(screen.getByText("counted:pending")).toBeVisible();
-  await screen.rerender(shown("hidden"));
-  const hiddenRenders = seen.renders;
+test(
+  "a run that settles while an Activity hides the view does not render it; the show renders the latest state",
+  { tags: "react" },
+  async () => {
+    const gate = deferred<string>();
+    const scope = createScope({ tags: [answer(gate.promise)] });
+    const seen: Counted = { calls: [], renders: 0 };
+    const view = <CountedView seen={seen} />;
+    const shown = (mode: "visible" | "hidden") => (
+      <ScopeProvider scope={scope}>
+        <Activity mode={mode}>{view}</Activity>
+      </ScopeProvider>
+    );
+    const screen = await render(shown("visible"));
+    seen.run?.run();
+    await expect.element(screen.getByText("counted:pending")).toBeVisible();
+    await screen.rerender(shown("hidden"));
+    const hiddenRenders = seen.renders;
 
-  gate.resolve("late");
-  await expect.poll(() => seen.calls).toEqual(["late"]);
-  await screen.rerender(shown("hidden"));
+    gate.resolve("late");
+    await expect.poll(() => seen.calls).toEqual(["late"]);
+    await screen.rerender(shown("hidden"));
 
-  expect(seen.renders).toBe(hiddenRenders);
-  await screen.rerender(shown("visible"));
-  await expect.element(screen.getByText("counted:late")).toBeVisible();
-  await scope.close();
-});
+    expect(seen.renders).toBe(hiddenRenders);
+    await screen.rerender(shown("visible"));
+    await expect.element(screen.getByText("counted:late")).toBeVisible();
+    await scope.close();
+  },
+);

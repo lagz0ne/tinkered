@@ -32,26 +32,30 @@ function countingScope(
   });
 }
 
-test("under StrictMode, SessionProvider opens a fresh session per live mount and closes the discarded one", async () => {
-  const counts = { creates: 0, closes: 0 };
-  const scope = countingScope(createScope(), counts);
+test(
+  "under StrictMode, SessionProvider opens a fresh session per live mount and closes the discarded one",
+  { tags: "react" },
+  async () => {
+    const counts = { creates: 0, closes: 0 };
+    const scope = countingScope(createScope(), counts);
 
-  const screen = await render(
-    <StrictMode>
-      <ScopeProvider scope={scope}>
-        <SessionProvider>
-          <Alive />
-        </SessionProvider>
-      </ScopeProvider>
-    </StrictMode>,
-  );
+    const screen = await render(
+      <StrictMode>
+        <ScopeProvider scope={scope}>
+          <SessionProvider>
+            <Alive />
+          </SessionProvider>
+        </ScopeProvider>
+      </StrictMode>,
+    );
 
-  await expect.element(screen.getByText("alive:true")).toBeVisible();
-  await expect.poll(() => counts.creates).toBe(2);
-  await expect.poll(() => counts.creates - counts.closes).toBe(1);
+    await expect.element(screen.getByText("alive:true")).toBeVisible();
+    await expect.poll(() => counts.creates).toBe(2);
+    await expect.poll(() => counts.creates - counts.closes).toBe(1);
 
-  await screen.unmount();
-  await expect.poll(() => counts.creates - counts.closes).toBe(0);
+    await screen.unmount();
+    await expect.poll(() => counts.creates - counts.closes).toBe(0);
 
-  await scope.close();
-});
+    await scope.close();
+  },
+);

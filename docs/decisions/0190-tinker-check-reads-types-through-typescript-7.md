@@ -104,7 +104,13 @@ own code is 0.2 s of the 13.6 s.
    for the symbol of each name in each app
    file, one batch per file. The walk reads
    them from a map. Any other call stays one
-   by one.
+   by one. Since 2026-12-23 three more batches
+   go first: what each import stands for, what
+   each `{ name }` stands for, and the type of
+   each value in the `run` of an operation.
+   Questions that lead to a next question go in
+   rounds, one round trip for all operations
+   (ADR 0219).
 4. `tinker.graph` stays the same, byte for
    byte, on every app and fixture.
 5. `"types": "tsrs"` names the engine for all
@@ -154,6 +160,46 @@ own code is 0.2 s of the 13.6 s.
    tinker-app and acountee, Node prints the
    same output as Bun, byte for byte, exit 0.
    The 4 apps moved on 2026-12-01.
+
+8. `tsc`, the lint and the graph run at the same
+   time (Duke, 2026-12-23: "it can go way faster
+   than this. Use more advanced techniques").
+   - Each tool has its own thread, which waits
+     for it. The main thread reads the graph.
+   - The report keeps its order: types, rules,
+     graph. A graph is thrown away when a tool
+     has a finding.
+   - Nothing starts when a tool is missing, or
+     when `tinker.json` is not right.
+   - The graph now also reads code that does not
+     compile. 53 runs with 6 random cuts each,
+     on two apps, gave no error.
+   - The lint and `vp lint --print-config` stay one
+     after another. `vp` writes a file in
+     `node_modules/.vite-temp` for a moment. In a
+     `node_modules` that is a link, the other one
+     read it as a file of the app: 2 of 24 test
+     runs failed, and 0 of 54 since.
+   - Time before the tests, middle of 3 rounds,
+     turn by turn, 4 cores. First the CLI on
+     main with graph format 4, then this one with
+     format 5 (ADR 0219):
+     - acountee: 13.2 s, then 9.4 s;
+     - omarchy-mail: 15.0 s, then 10.5 s;
+     - Hedl: 22.8 s, then 18.6 s.
+   - With `incremental` in the app's tsconfig,
+     after an edit of one file: 7.9, 9.9 and
+     17.4 s. With no edit: 7.2, 7.6 and 15.4 s.
+     The CLI does not set it: it is the app's own
+     config.
+   - With `"types": "tsrs"`: 5.1, 6.2 and 12.9 s.
+     The graph is then the longest part.
+   - Since ADR 0224 the graph keeps what it read.
+     After an edit the lint is the longest part.
+   - Tried, with no gain: one program for `tsc`
+     and the graph (TypeScript shares no answer
+     between them), and a start of the tools
+     before Tinker's own rules.
 
 ## Consequences
 

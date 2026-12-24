@@ -7,7 +7,7 @@ export const graphFile = "tinker.graph";
  * The line shape `graphText` writes. A change to the shape raises it (as npm's
  * `lockfileVersion`), so a file an older CLI wrote is one finding, not one per line (#68).
  */
-export const graphFormat = 4;
+export const graphFormat = 5;
 
 /** The first line of `tinker.graph`. A file with none is format 1: before the line, 0.34.12. */
 const formatLine = `# ${graphFile} ${graphFormat}`;
@@ -40,11 +40,12 @@ export function formatOf(text: string) {
 }
 
 /**
- * A name of two words: a view's or a hook's, `view` or `hook` then a `<where>#<name>` word; an
+ * A name of two words: a view's, a hook's, an address's or a status change's, `view`, `hook`,
+ * `serve` or `state` then a `<where>#<name>` word; a lock line's, `lock` then its tables; an
  * outside line's, `outside` then a folder; or a capsule line's, `capsule` then its name. An op
- * may be labelled `view`, `hook`, `outside` or `capsule`: its second word is a part, with a `{`.
+ * may be labelled with one of these words: its second word is a part, with a `{`.
  */
-const twoWords = /^(?:(?:view|hook) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
+const twoWords = /^(?:(?:view|hook|serve|state) [^ ]*#|lock [^ {]+>|(?:outside|capsule) [^ {]+ )/;
 
 /**
  * A mark line: `mark`, a unit's label, then a `<where>#<name>` word (ADR 0178). The whole line
@@ -53,10 +54,11 @@ const twoWords = /^(?:(?:view|hook) [^ ]*#|(?:outside|capsule) [^ {]+ )/;
 const markLabel = /^mark [^ {]+ [^ {]*#/;
 
 /**
- * A copy line: `copy`, a tree shape, then ops (ADR 0186). The whole line is its label. An op
- * labelled `copy` has `exits{…}` as its second word.
+ * A copy line: `copy`, a tree shape, then ops (ADR 0186); a twice line: `twice`, an address, an
+ * op, then who calls it. The whole line is its label. An op labelled `copy` or `twice` has
+ * `exits{…}` as its second word.
  */
-const copyLabel = /^copy (?!exits\{)/;
+const copyLabel = /^(?:copy|twice) (?!exits\{)/;
 
 /** The words of a line: split at each space outside `{…}`, so `tree{if(a b)}` is one word. */
 function wordsOf(line: string) {
@@ -72,8 +74,8 @@ function wordsOf(line: string) {
 }
 
 /**
- * Each line of the committed file by its label, and its line number: a view's, a hook's, a
- * capsule's or an outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
+ * Each line of the committed file by its label, and its line number: a view's, a hook's, an
+ * address's, a capsule's or an outside line's label is its first two words; a mark's or a copy's is the whole line. A line may end in `\r`: a checkout on Windows can give the file those ends.
  */
 export function linesIn(text: string) {
   const rows = text.split("\n").flatMap((row, index) => {

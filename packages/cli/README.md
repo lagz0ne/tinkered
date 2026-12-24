@@ -97,6 +97,8 @@ which cannot run under Bun (ADR 0190).
 4. **budget:** the start code of the page, and
    of each listed cmd, must fit its limit.
 
+- The types, the lint and the graph run at the
+  same time. The report keeps the order above.
 - Only the first stage that fails prints.
 - At most 5 findings print.
 - One fault prints once.
@@ -121,6 +123,23 @@ Only this says the work is done:
 ran: tsc, lint, rules (66 files)
 tinker check: OK
 ```
+
+To make the check faster:
+
+- Let `tsc` keep what it knows of each file. Its
+  next run checks only what changed. Set this in
+  the app's `tsconfig.json`, as Vite's own
+  template does:
+
+  ```json
+  "incremental": true,
+  "tsBuildInfoFile":
+    "./node_modules/.tmp/app.tsbuildinfo"
+  ```
+
+- Use the Rust engine for the types, the lint and
+  the graph: add `tsrs`, and set
+  `"types": "tsrs"` in `tinker.json`.
 
 `--json` prints the same report as data:
 `kind` is `ok` or `failed`.
@@ -183,6 +202,10 @@ Capsule lines). It ends with the outside lines
 - `writes`: each cell write, and how;
 - `calls`: each operation it runs;
 - `uses`: each resource its `depends` names;
+- `needs`: what its `run` takes from outside its
+  deps and its input (see Needs and tables);
+- `tables`: the tables its `run` reads and
+  writes;
 - `tree`: its branches, callbacks and op calls
   (see Tree, depth and weight);
 - `own`: Sonar's Cognitive Complexity of its
@@ -196,12 +219,13 @@ Capsule lines). It ends with the outside lines
 ```text
 issue.move.do exits{gone,moved,stale} faults{}
   reads{issues.list.of} writes{issues.list.set}
-  calls{issues.inTeam} uses{}
-  tree{issues.inTeam ?: if if} own{3}
-  depth{1} reach{1} weight{3}
+  calls{issues.inTeam} uses{} needs{}
+  tables{} tree{issues.inTeam ?: if if}
+  own{3} depth{1} reach{1} weight{3}
 members.invite exits{already,invited} faults{}
   reads{} writes{} calls{} uses{drizzlePg.tx}
-  tree{} own{0} depth{0} reach{0} weight{0}
+  needs{await,drizzle-orm}
+  tables{put:invite,read:member} tree{} own{0} depth{0} reach{0} weight{0}
 ```
 
 - A name is the label, never a local name.
@@ -220,8 +244,21 @@ members.invite exits{already,invited} faults{}
   `access.user["users.me"]` gives
   `calls{access.user/users.me}`. The key may be
   a name too: `access.user.list`.
-- The `/` marks a contract member: the capsule
-  path, then the contract key.
+- The `/` marks a contract member: the
+  contract's name, then the contract key.
+- A bare `rpc` or `remoteData` const has no name
+  of its own, so its place names it, as a mark
+  line does: `api["todo.add"]` gives
+  `calls{src/contract.ts#api/todo.add}`.
+- A board's own operation is a member too:
+  `todo.board.invalidate` gives
+  `calls{todo.board/invalidate}`.
+- An operation a package ships has types only.
+  It is named by the package and its path there:
+  `calls{@tinkered/bun#ws.client.reset}`. It may
+  end with any fault, so `faults` gets `?`.
+- A `run` on a choice, `(a ? x : y).run()`, may
+  call each one, so `calls` has both.
 - An operation or a cell that a capsule exports
   is named as its import is: `mail.send` gives
   `calls{mail.send}` (#69). The capsule's
@@ -264,6 +301,9 @@ members.invite exits{already,invited} faults{}
   `resource(…)` call (`tx`), a keyed read of it
   (`row({ id })`), or a capsule's export of it
   (`db.pool`).
+- A whole capsule as a dep, `{ store }`, gives
+  `run` its start value: `uses{mail.store}` is
+  the capsule's label.
 - The graph reads `src` and `cmds` only.
 
 The graph is facts only. It never judges them.
@@ -283,8 +323,7 @@ way the graph cannot follow:
   the graph cannot read, such as `{ [key]: x }`;
 - a call on a dep the graph does not know, such
   as `list.watch(…)`;
-- a dep the graph cannot name: a member of a
-  bare `rpc` const (`seaApi["clock.now"]`), a
+- a dep the graph cannot name: a
   member through a capsule whose `label` or
   `exports` object is not written in the call,
   a member under a key not written in the code,
@@ -307,9 +346,9 @@ call of its op (#80):
 A remote board's member is named by the cell it
 holds, bare or through a capsule (#101):
 `todoBoard.todos.where({})` reads
-`todo.list.where`. An rpc member is named only
-through a capsule's export:
-`todo.api["todo.add"]` runs `todo.api/todo.add`.
+`todo.list.where`. An rpc member is named both
+ways too: `todo.api["todo.add"]` runs
+`todo.api/todo.add`.
 
 The `?` goes in each set that dep can touch: a
 cell in `reads` and `writes`, a read in `reads`,
@@ -503,9 +542,122 @@ The file holds each part, empty too:
   does a `hooks` object written elsewhere.
 - No graph rule reads a hook line.
 
+### Needs and tables
+
+`needs` answers one question: can this `run` give
+another answer for the same input? With empty
+`reads`, `writes`, `uses` and `needs`, and calls
+that are the same, it cannot (ADR 0218). The
+words:
+
+- `await`: it waits.
+- A tool from the second parameter: `clock`,
+  `raise`, `log`, `signal`, `random`.
+- `Date.now`, `Math.random`: the language's own.
+- `sql.now`, `sql.random`: SQL that reads the
+  clock (`unixepoch()`) or makes a random value.
+- `page`, `bun`, `node`: something of the host,
+  such as `fetch` or a file. Bun's database is
+  `bun:sqlite`: `tables` says what it does.
+- A package's name: `postal-mime`. The graph
+  does not read its code, so it may write.
+- `given`: a function handed in, by the input or
+  a tag, or one picked at run time
+  (`table[input]()`). The graph does not read it,
+  so it may write, and `tables` does not say so.
+- `state`: a value outside the `run` that a call
+  can change: a `let`, or a `const` that some
+  code of the app changes. The graph follows each
+  use of the name: a part of it, another name, a
+  function it is given to, a class's own fields.
+  A use it has no rule for counts as a change.
+- `?`: a `run` the graph cannot read.
+
+The app's own plain functions are read in place:
+a guard that calls `Date.now()` gives its caller
+`needs{Date.now}`. What only makes a value is no
+need: zod, `URL`, `Headers`, `Response`,
+`Bun.escapeHTML`.
+
+`tables` is a verb and a table for each
+statement: `read`, `put` (an insert), `set` (an
+update, one per column) and `drop` (a delete).
+
+```text
+store.message.flag needs{bun:sqlite}
+  tables{read:messages,set:folders.unread,
+  set:messages.unread}
+```
+
+- The SQL text is read where it goes to
+  `bun:sqlite`, to Bun's SQL client, or into
+  drizzle's `sql`: a string, or a template whose
+  holes are `const` strings or tables. A choice
+  of two texts gives both.
+- Each statement of a text counts, one after
+  `with` too. `public.teams` is `teams`.
+- An app function the `run` calls counts as its
+  own code: what it writes is in `tables`.
+- Text the code does not have gives `read:?`:
+  read it as "any table, any write".
+- So does each use of a database the reader has
+  no rule for: `db["run"](…)`, `db.query.bind`,
+  `sql.file(…)`, or a statement kept in a value
+  whose code does not say it.
+- A statement made outside the `run` counts where
+  the `run` names it: `stmts.byId.all()`.
+- A drizzle call names the table its `const` is
+  made with: `sqliteTable("task", …)`.
+- Another database gives its package in `needs`,
+  and no tables.
+- No graph rule reads the two parts yet.
+
+A method that hands on the database, such as a
+session's `transaction.db()`, is no need: what is
+done with it is in `tables`.
+
+A tag that a session or one call may bind is a
+need too, `tag:viewer`: two callers may get two
+answers. One that only the scope binds is none.
+
+### Serve lines
+
+After the hook lines comes one line per address
+an rpc capsule runs (ADR 0218). It says what the
+command connects.
+
+```text
+serve cmds/server.ts#issue.move
+  runs{issue.move.do}
+  onStart{issues.demoSignIn}
+```
+
+The file holds each part, empty too: `runs{}
+onStart{} onSuccess{} onError{} onFinish{}
+retry{}`.
+
+- The name is the file that calls
+  `issues.api({ implement })`, `#`, and the
+  address.
+- `runs`: the app's operation at that address.
+- The hook lists keep the order they run: the
+  capsule's hooks, then the entry's. They are
+  not sorted.
+- `inherit: false` on an entry drops the
+  capsule's hooks.
+- `retry{failed=2}`: at most 2 more runs after
+  a `failed` fault. An entry's `retry` takes
+  the place of the capsule's.
+- A value the graph cannot read is `?`: a hook
+  list in a `const`, or an operation a call
+  returns.
+- A capsule that sends its calls (`remote`)
+  gives no line. Nor does a remoteData board.
+- No graph rule reads a serve line.
+
 ### Mark lines
 
-After the hook lines comes one line per fact of a
+After the serve lines comes one line per fact of a
 marker on a unit (ADR 0178). A marker is a tag
 made with `on`. A tool outside Tinker reads these
 lines.
@@ -534,6 +686,118 @@ mark queue.requests src/marks.ts#state
 - A plain tag's fact gives no line. So does a
   fact made outside the unit's `tags`.
 - An app with no marker has no such line.
+
+### Twice lines
+
+One per operation that a served call may run
+twice (ADR 0218): two or more operations below
+the address call it.
+
+```text
+twice mail.open render.readMime
+  by{invite.of,render.brief,render.message}
+```
+
+It shows only work worth doing once: the
+operation, or one it calls, reads a table or runs
+a package. And only work that gives the same
+answer for the same input until a table is
+written: the graph sees no write, it reads no
+cell, and it needs no clock, no host and no
+state. A package it runs
+may still write: `needs` names the package. The
+line does not say that the inputs are the same.
+Look at the callers.
+
+### State lines
+
+One per change of a status column (ADR 0219). All
+of them together are the state chart of a table,
+read from the code.
+
+```text
+state pr.status#draft>requested
+  where{approvals.request}
+state pr.status#requested>approved
+  locked{approvals.approve}
+state task.status#started>done
+  check{hedl.task.finish}
+state invoices.status#any>imported
+  by{invoices.reimport}
+state pr.status#new>draft by{approvals.create}
+```
+
+- A status column is a column that the app writes
+  with two or more different words, where the
+  code of an update names one. You mark nothing.
+- After the `#` come the word before and the word
+  after. `new` is an insert. `any` means that the
+  graph sees no check of the word before.
+- The part says where the guard is:
+  - `where`: in the `where` of the write. The
+    database holds it.
+  - `locked`: in the code, on a row that was read
+    after a row lock on that table.
+  - `check`: in the code, with no lock before the
+    read. Safe with one writer (SQLite). With
+    Postgres, two calls at once can both pass it.
+  - `by`: no guard.
+- The operation is the lowest one that holds the
+  guard, or that inserts. For an update with no
+  guard it is each operation where a call can
+  start.
+- A check counts only where it must hold: not in
+  a `try`, and not in a branch that may not run.
+- A check counts only for a row that the code
+  read from that table: not for a word that the
+  caller sent. The graph follows the row through
+  names, calls and answers.
+- `any` can also mean a check that the graph
+  cannot follow: one in a plain function, in
+  `rows.filter(…)`, or in the `where` of the read.
+  Write it as an `if` in the `run`, or in the
+  `where` of the write.
+- What the graph has no rule for counts as
+  unknown. So a field that the code changes after
+  it made the value gives `any`, by any name and
+  in any file: `row.status = "a"`. So does a call
+  that may change it: `rules[0](row)`.
+- When the code picks the new word by the old one
+  (`row.status === "a" ? "b" : "c"`), the lines
+  are only the pairs it can write: `a>b`, `b>c`.
+- For two changes of one row in one call, both
+  lines have the word that the code checked: `a>b`
+  and `a>c`.
+- The limits are in ADR 0219.
+- A guard you remove changes these lines, so
+  `tinker check` fails until you read the diff.
+- `?` is a word the graph cannot read. An update
+  by SQL text gives `#?>?`, also in drizzle's
+  `sql` tag. So does one in a plain function that
+  the `run` calls, when the column is a status
+  column.
+
+### Lock lines
+
+One per order in which a call locks rows of two
+tables or more (ADR 0219).
+
+```text
+lock teams>users by{admin.updateTeam}
+lock users>teams by{admin.deleteTeam}
+```
+
+- A row lock is a `.for("update")`, an update or
+  a delete on a Postgres transaction. It holds
+  until the transaction ends.
+- Each way through the code gives an order of its
+  own: an `if` with two sides gives two.
+- Two lines with two tables in opposite order can
+  deadlock when two calls run at once, unless an
+  earlier table of both lines makes one wait.
+- SQLite has one writer, so it has no lock line.
+- No graph rule reads a state line or a lock
+  line.
 
 ### Tree, depth and weight
 
@@ -653,6 +917,24 @@ outside lib files{43} lines{1834}
   too. An app with all its code in `lib/` and
   no op needs a `tinker.graph`.
 
+### What it keeps for the next run
+
+A run keeps what it read of each file, in
+`node_modules/.cache/tinker/` (ADR 0224). The
+next run reads only the files that an edit can
+change, and prints the same graph.
+
+- A file is read again when its text changes, or
+  the type of something that it uses. A new body
+  of a function does not count for the files that
+  import it.
+- To delete the folder costs time only.
+- A run with `CI` set reads everything and keeps
+  nothing. So the gate never rests on a kept
+  fact.
+- Another CLI, engine, tsconfig or package makes
+  all of it old.
+
 ### The file
 
 `tinker graph --write` writes the graph to
@@ -678,7 +960,7 @@ tinker.graph says writes{}
   `vite.config.ts` gives an `outside .` line, so
   an app with no op needs the file too.
 - The file's first line names its format:
-  `# tinker.graph 4`.
+  `# tinker.graph 5`.
 - A file of an older format, such as 3, is one
   finding: run `--write` once, read the diff,
   and commit it. A file with no format line is
@@ -771,6 +1053,48 @@ issues.canWrite
 A write or a resource the graph marks `?` is not
 tested: it is not known. No rule, no finding: the
 check finds no copy by itself.
+
+## The limits
+
+The check warns of an operation that grows too
+big, and of a part that many operations repeat
+(ADR 0223). It reads both from the graph.
+
+```text
+warnings: 2 (they do not fail the check)
+src/cart/ops.ts:12 tinker/complexity
+  cart.fill has complexity 21, over 15
+  fix: move a part of the run to an operation
+  of its own
+src/cart/ops.ts:40 tinker/copy
+  3 operations have for(if(stock.save)), over 2:
+  cart.fill, order.place, order.retry
+  fix: move the shared part to one operation
+  that each of them calls
+tinker check: OK
+```
+
+- `tinker/complexity`: the op's `own{n}`. The
+  default limit is 15, SonarQube's bar for one
+  function.
+- `tinker/copy`: a copy line (see above). The
+  default limit is 2 operations. One operation
+  that has the part twice counts once.
+- A warning is no finding: the exit status and
+  `tinker check: OK` stay the same.
+- Each rule shows its 5 biggest. `--json` gives
+  every one, as `warnings`.
+- They print once the graph stage is clean.
+
+Set a number in `tinker.json`. One you do not
+name keeps its default:
+
+```json
+{ "limits": {
+  "complexity": { "max": 20 },
+  "copies": { "max": 3 }
+} }
+```
 
 ## A watch outside a unit
 
@@ -1742,6 +2066,7 @@ Each exception carries its reason as text.
 - `page.skip`: globs to leave out of the page.
 - `graph.rules`: see Graph rules above.
 - `budgets`: see The start budget above.
+- `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`
   (default) or `"tsrs"`. `tsrs` runs the types
   stage, lint (`tsrs-lint`) and the graph

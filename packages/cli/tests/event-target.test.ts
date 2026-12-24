@@ -98,6 +98,26 @@ const files: Record<string, { what: string; before: string[]; after?: string[] }
       `export const a = ${run} => isEventFor(event, pick(event.target)) && isEventFor(event, op) && event.target;`,
     ],
   },
+  "app/src/inside.ts": {
+    what: "an event inside another place changes, also where that place is left",
+    before: [
+      types,
+      `declare const near: (unit: unknown) => Capsule.Events["run"];`,
+      `export const a = ${run} => near(event.op).is(op);`,
+      `export const b = ${run} => [String(event.op).length, op];`,
+      `export const c = ${run} => [near(event.op)?.op, op];`,
+      `export const d = ${run} => [near(event.op).is, op];`,
+    ],
+    after: [
+      types,
+      added,
+      `declare const near: (unit: unknown) => Capsule.Events["run"];`,
+      `export const a = ${run} => isEventFor(near(event.target), op);`,
+      `export const b = ${run} => [String(event.target).length, op];`,
+      `export const c = ${run} => [near(event.target)?.op, op];`,
+      `export const d = ${run} => [near(event.target).is, op];`,
+    ],
+  },
   "app/src/other.ts": {
     what: "a member of the other event, and a look-alike of no event, stay",
     before: [
@@ -161,6 +181,8 @@ test.each(
 test("each place left to the writer is named, by file and line", () => {
   expect(result).toMatchObject({ code: 0, err: "" });
   expect(result.out.split("\n").filter((line) => line.startsWith("src/"))).toEqual(
-    [3, 4, 5, 6].map((line) => `src/hand.ts:${line} event-target: rewrite by hand`),
+    ["hand.ts:3", "hand.ts:4", "hand.ts:5", "hand.ts:6", "inside.ts:5", "inside.ts:6"].map(
+      (place) => `src/${place} event-target: rewrite by hand`,
+    ),
   );
 });

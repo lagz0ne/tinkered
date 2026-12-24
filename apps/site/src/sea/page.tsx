@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { ClientOnly, useNavigate } from "@tanstack/react-router";
 
 import tideSource from "./tide.ts?raw";
 
@@ -71,6 +71,18 @@ function Room({ room }: { room: string }) {
   );
 }
 
+/**
+ * A frame loads once the page itself runs. In the server's HTML it would load at the same time, and
+ * on a phone the sea would then show 1 s later. The empty frame keeps the room for it.
+ */
+function Frame({ src, title }: { src: string; title: string }) {
+  return (
+    <ClientOnly fallback={<iframe title={title} />}>
+      <iframe src={src} title={title} />
+    </ClientOnly>
+  );
+}
+
 /** `/live?room=…`: two tabs on one room, the cmd that made them, and the capsule that did it. */
 export function LivePage({ room }: { room: string }) {
   const src = `/sea.html?room=${room}`;
@@ -85,14 +97,12 @@ export function LivePage({ room }: { room: string }) {
         </p>
       </header>
       <div className="frames">
-        <figure>
-          <figcaption>Tab A</figcaption>
-          <iframe src={src} title="Tab A" />
-        </figure>
-        <figure>
-          <figcaption>Tab B</figcaption>
-          <iframe src={src} title="Tab B" />
-        </figure>
+        {["Tab A", "Tab B"].map((name) => (
+          <figure key={name}>
+            <figcaption>{name}</figcaption>
+            <Frame src={src} title={name} />
+          </figure>
+        ))}
       </div>
       <Room room={room} />
       <section className="grid-row">

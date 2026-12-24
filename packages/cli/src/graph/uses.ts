@@ -1,6 +1,6 @@
 import type { CallExpression, Declaration, ObjectLiteralExpression } from "typescript-api/ast";
 import { isPropertyAssignment, isShorthandPropertyAssignment } from "typescript-api/ast/is";
-import type { Symbol as TsSymbol, Type } from "typescript-api/sync";
+import type { APIRequestGenerator, Checker, Symbol as TsSymbol, Type } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
 import type { Typed } from "@/typed";
@@ -50,38 +50,52 @@ export function isResource(checker: Typed.Checker, type: Type | undefined) {
   return type.getCallSignatures().some((call) => isBuilt(checker, call.getReturnType()));
 }
 
-/** A dep on a cell, an operation, or a whole capsule: no resource, whatever keys its type has. */
-function isOtherUnit(unit: Unit | undefined) {
-  if (unit?.made === "capsule") return unit.bare === true;
-  return unit?.made === "data" || unit?.made === "operation";
+/** Each dep an operation's `depends` names, by key: written in place, in a `const`, or spread. */
+export function* dependsOf(
+  checker: Checker,
+  { options }: Pick<Exits.Operation, "options">,
+): APIRequestGenerator<readonly TsSymbol[]> {
+  const type = yield* checker.getTypeAtLocation.gen(options);
+  const depends = yield* type.getProperty.gen("depends");
+  if (!depends) return [];
+
+  const units = yield* checker.getTypeOfSymbolAtLocation.gen(depends, options);
+  return yield* units.getProperties.gen();
 }
 
-/** Each dep an operation's `depends` names, by key: written in place, in a `const`, or spread. */
-export function dependsOf(checker: Typed.Checker, options: ObjectLiteralExpression) {
-  const depends = checker.getTypeAtLocation(options).getProperty("depends");
-  return depends ? checker.getTypeOfSymbolAtLocation(depends, options).getProperties() : [];
+/** The type that says if a dep is a resource: a tag's by what it holds; a cell or an op has none. */
+function valueType(
+  checker: Typed.Checker,
+  unit: Unit | undefined,
+  key: TsSymbol,
+  options: ObjectLiteralExpression,
+) {
+  if (unit?.made === "data" || unit?.made === "operation") return undefined;
+  return unit?.made === "tag"
+    ? heldOf(checker, unit.call)
+    : checker.getTypeOfSymbolAtLocation(key, options);
 }
 
 /**
- * What one dep adds to `uses{}`: the label of the resource it names, or `?` for a resource the
- * graph cannot name (by its type, or by what its tag holds). A cell, an operation, a whole
- * capsule, or any other dep adds nothing.
+ * What one dep adds to `uses{}`: the label of the resource it names, or of the capsule whose
+ * start value it is, or `?` for a resource the graph cannot name (by its type, or by what its
+ * tag holds). A cell, an operation, or any other dep adds nothing.
  */
 function useOf(checker: Typed.Checker, key: TsSymbol, options: ObjectLiteralExpression) {
-  const declaration = key.valueDeclaration?.resolve();
+  const declaration = checker.nodeOf(key.valueDeclaration);
   const label = resourceLabel(checker, declaration);
   if (label) return [label];
 
   const unit = depUnit(checker, declaration);
-  if (isOtherUnit(unit)) return [];
-  const type =
-    unit?.made === "tag"
-      ? heldOf(checker, unit.call)
-      : checker.getTypeOfSymbolAtLocation(key, options);
-  return isResource(checker, type) ? [unseen] : [];
+  if (unit?.made === "capsule" && unit.bare) return [unit.label];
+  return isResource(checker, valueType(checker, unit, key, options)) ? [unseen] : [];
 }
 
 /** The resources an operation's `depends` names: a fact from `depends` alone, not from `run`. */
-export function usesOf(checker: Typed.Checker, { options }: Exits.Operation) {
-  return new Set(dependsOf(checker, options).flatMap((key) => useOf(checker, key, options)));
+export function usesOf(
+  checker: Typed.Checker,
+  { options }: Exits.Operation,
+  depends: readonly TsSymbol[],
+) {
+  return new Set(depends.flatMap((key) => useOf(checker, key, options)));
 }

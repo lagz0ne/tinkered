@@ -42,6 +42,7 @@ catalog:
   tsrs: 7.1.0
   "@types/react-reconciler": ^0.34.1
   react-reconciler: ^0.34.0
+  drizzle-orm: 1.0.0-rc.4
 overrides:
   rolldown@*: "catalog:"
   rolldown-plugin-dts@*: "catalog:"

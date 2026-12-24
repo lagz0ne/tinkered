@@ -5,14 +5,11 @@ import type {
   ObjectLiteralExpression,
   SourceFile,
 } from "typescript-api/ast";
-import {
-  isCallExpression,
-  isObjectLiteralExpression,
-  isPropertyAssignment,
-} from "typescript-api/ast/is";
+import { isObjectLiteralExpression, isPropertyAssignment } from "typescript-api/ast/is";
 
 import type { Exits } from "@/exits";
 import type { Graph } from "@/graph";
+import { callsIn } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { listed, sorted, unseen } from "./file";
@@ -22,17 +19,12 @@ import { coreName, exportCall, labelIn, unitIn } from "./units";
 
 /** Each `capsule(…)` call of a file, with a label written as a string and its options. */
 export function capsulesIn(source: SourceFile) {
-  const found: { label: string; options: ObjectLiteralExpression }[] = [];
-  const visit = (node: Node) => {
-    if (isCallExpression(node) && coreName(node) === "capsule") {
-      const [options] = node.arguments;
-      const label = labelIn(options);
-      if (label && options && isObjectLiteralExpression(options)) found.push({ label, options });
-    }
-    node.forEachChild(visit);
-  };
-  visit(source);
-  return found;
+  return callsIn(source).flatMap((call) => {
+    if (coreName(call) !== "capsule") return [];
+    const [options] = call.arguments;
+    const label = labelIn(options);
+    return label && options && isObjectLiteralExpression(options) ? [{ label, options }] : [];
+  });
 }
 
 /** The keys of a capsule's `exports`, `govern`, `config` or `hooks`: none when it has none. */

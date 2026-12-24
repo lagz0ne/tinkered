@@ -1,4 +1,5 @@
 import { capsule, createScope, data, operation } from "@tinkered/core";
+import { Suspense } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
@@ -32,11 +33,13 @@ test("useData reads a capsule's cell export and re-renders when the owner's op w
   }
 
   const screen = await render(
-    <ScopeProvider scope={scope}>
-      <Point />
-      <Upper />
-      <Bare />
-    </ScopeProvider>,
+    <Suspense>
+      <ScopeProvider scope={scope}>
+        <Point />
+        <Upper />
+        <Bare />
+      </ScopeProvider>
+    </Suspense>,
   );
 
   await expect.element(screen.getByText("point:a")).toBeVisible();

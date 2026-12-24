@@ -60,7 +60,8 @@ function symbolOf(checker: Typed.Checker, name: Node) {
 /** The property a name is: itself, or for a destructured name the property it takes. */
 function propertyOf(checker: Typed.Checker, symbol: TsSymbol | undefined) {
   const handle = symbol?.valueDeclaration;
-  const declaration = handle?.kind === SyntaxKind.BindingElement ? handle.resolve() : undefined;
+  const declaration =
+    handle?.kind === SyntaxKind.BindingElement ? checker.nodeOf(handle) : undefined;
   return declaration && isBindingElement(declaration)
     ? boundProperty(checker, declaration)
     : symbol;

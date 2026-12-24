@@ -115,6 +115,8 @@ type State = {
   tags: Tags;
   context: Context;
   output: unknown;
+  /** Whether `output` fits the shape and no hook had it since: a hook may change it in place. */
+  isChecked?: boolean;
 };
 
 /**
@@ -237,6 +239,7 @@ export const lifecycle = resource({
         // pushes carry their own shape). Outside the retry catch: a value that does not fit is
         // never sent again, but it is a throw of this step, so `onError` sees it.
         state.output = checkedOf(frame, output);
+        state.isChecked = true;
 
         return;
       }
@@ -245,6 +248,7 @@ export const lifecycle = resource({
     /** `onSuccess`, a reply only: its answer is the new output; undefined keeps it. */
     const successOf = async (frame: Frame, hooks: Hooks, state: State) => {
       for (const one of hooks.onSuccess ?? []) {
+        state.isChecked = false;
         const said = await hookOf(frame, one, state, { output: state.output });
 
         if (said !== undefined) state.output = said;
@@ -299,9 +303,9 @@ export const lifecycle = resource({
     const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
       try {
         const settled = await onceOf(frame, hooks, state);
-        return settled.kind === "output"
-          ? { kind: "output", output: checkedOf(frame, settled.output) }
-          : settled;
+        if (settled.kind !== "output" || state.isChecked) return settled;
+
+        return { ...settled, output: checkedOf(frame, settled.output) };
       } catch (error) {
         return { kind: "error", error };
       }
