@@ -13,10 +13,8 @@ import { createContext, createElement as h, useContext, useState } from "react";
 import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 import { createStore as createZustandStore, useStore } from "zustand";
 
+import { N } from "./state";
 import { versions } from "./versions";
-
-/** Components per tree. */
-export const N = 50;
 
 /** Each run starts with fresh stores. Only write while one tree is mounted. */
 export type Lib = {

@@ -1,5 +1,5 @@
 import { useData, useResource, useRun } from "@tinkered/react";
-import { Suspense } from "react";
+import { Suspense, useCallback } from "react";
 
 import { editor } from "./editor";
 import {
@@ -50,6 +50,7 @@ function Tabs() {
   const add = useRun(addFile);
   const rename = useRun(renameFile);
   const box = useRun(setRenaming);
+  const focused = useCallback((field: HTMLInputElement | null) => field?.focus(), []);
 
   return (
     <div className="tabs" role="tablist" aria-label="Files">
@@ -60,7 +61,8 @@ function Tabs() {
             className="tab rename"
             aria-label={`Rename ${f.name}`}
             defaultValue={f.name}
-            autoFocus
+            // Not `autoFocus`: Preact follows it once in the life of a page.
+            ref={focused}
             onBlur={() => box.run({ input: null })}
             onKeyDown={(e) => {
               if (e.key === "Escape") box.run({ input: null });
