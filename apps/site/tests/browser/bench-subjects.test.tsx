@@ -3,8 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, test } from "vite-plus/test";
 
-import { N } from "@/bench/state";
-import { subjects } from "@/bench/subjects";
+import { N, subjects } from "@/bench/subjects";
 import type { Lib } from "@/bench/subjects";
 
 function countWrite(lib: Lib, write: () => void) {

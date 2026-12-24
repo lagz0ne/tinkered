@@ -31,19 +31,7 @@ bun run start  # the built server
   `tide({ room })` sends each press to the
   server; every tab in the room lands it.
 - `/bench`: @tinkered/react against other
-  stores, in the visitor's browser. A frame of
-  `/bench.html` (`cmds/bench.tsx`).
-
-## Preact and React
-
-The page draws with Preact, in the tab and on the
-server (ADR 0228). The code imports `react`, and
-the build gives it `preact/compat`.
-
-- `/bench.html` has React itself: it compares
-  React stores. `scripts/bench.ts` builds it.
-- Play's preview has React itself: it runs the
-  code that a visitor writes.
+  stores, in the visitor's browser.
 
 ## Routes and the server draw
 
@@ -65,7 +53,7 @@ nothing again
 ```
 
 - `ssr: false` in a route: only a browser can run
-  the page (`/play`, `/open/welcome`).
+  the page (`/play`, `/bench`, `/open/welcome`).
   The server sends the shell.
 - `<route>.lazy.tsx`: the page's code, when it
   imports what the dev server cannot load, such

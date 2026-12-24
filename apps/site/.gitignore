@@ -9,4 +9,3 @@ tests/.gen-*/
 cmds/client-files.gen.ts
 .vitest/
 public/assets/
-public/bench.html

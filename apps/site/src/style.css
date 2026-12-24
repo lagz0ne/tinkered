@@ -355,14 +355,6 @@ li {
   cursor: progress;
 }
 
-/* The benchmark's page is a frame, as high as what it holds. */
-main.bench iframe {
-  display: block;
-  width: 100%;
-  height: 480px;
-  border: 0;
-}
-
 /* The benchmark: the protocol in three columns, then one tight row per library. */
 .protocol {
   list-style: none;

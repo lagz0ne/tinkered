@@ -100,6 +100,6 @@ serve cmds/server.ts#guide.home runs{guide.home.do} onStart{} onSuccess{} onErro
 serve cmds/server.ts#guide.list runs{guide.list.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#guide.page runs{guide.page.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
 serve cmds/server.ts#wave.press runs{sea.press.do} onStart{} onSuccess{} onError{} onFinish{} retry{}
-outside . files{1} lines{154}
-outside scripts files{12} lines{382}
-outside tests files{40} lines{5181}
+outside . files{1} lines{149}
+outside scripts files{11} lines{350}
+outside tests files{40} lines{5154}

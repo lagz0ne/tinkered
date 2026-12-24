@@ -114,27 +114,6 @@ test("a page that only a browser can run draws there: Play builds its project", 
   await page.close();
 });
 
-test("the benchmark runs on React in its frame, and the frame grows with the results", async () => {
-  const { page, errors } = await open("/bench");
-  const frame = page.locator("main.bench iframe");
-  const bench = frame.contentFrame();
-  await bench.getByRole("button", { name: "Run benchmark" }).waitFor();
-  const before = await frame.evaluate((el) => el.clientHeight);
-
-  await bench.getByRole("button", { name: "Run benchmark" }).click();
-  await bench.getByRole("button", { name: "Run again" }).waitFor({ timeout: 60_000 });
-  expect(await bench.locator(".result").count()).toBe(8);
-  await expect.poll(() => frame.evaluate((el) => el.clientHeight)).toBeGreaterThan(before + 300);
-  expect(
-    await frame.evaluate((el: HTMLIFrameElement) => {
-      const root = el.contentDocument?.documentElement;
-      return root ? root.scrollHeight - el.clientHeight : null;
-    }),
-  ).toBe(0);
-  expect(errors).toEqual([]);
-  await page.close();
-}, 90_000);
-
 test("the browser and the CDN may keep the preview's modules and the compiler", async () => {
   const { page, files } = await open("/play");
   await expect.poll(() => files.filter(isCompiler), { timeout: 15_000 }).toHaveLength(1);

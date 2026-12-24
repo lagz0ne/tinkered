@@ -7,8 +7,8 @@ import { expect, test } from "vite-plus/test";
 import { bench } from "@/bench";
 import { mountBatch, prepare, report, writeBatch } from "@/bench/harness";
 import { BenchPage } from "@/bench/page";
-import { N, run } from "@/bench/state";
-import { subjects } from "@/bench/subjects";
+import { run } from "@/bench/state";
+import { N, subjects } from "@/bench/subjects";
 import { versions } from "@/bench/versions";
 
 test("the page identifies each installed version before the run and after sorting", async () => {

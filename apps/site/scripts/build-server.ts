@@ -35,16 +35,6 @@ const tabOnly: BunPlugin = {
   },
 };
 
-/** The tab draws with Preact (`vite.config.ts`), so the server does too: both must draw the same. */
-const preact: BunPlugin = {
-  name: "tinker:preact",
-  setup(build) {
-    build.onResolve({ filter: /^react(-dom)?(\/|$)/ }, ({ path }) => ({
-      path: Bun.resolveSync(path.replace(/^react(-dom)?/, "preact/compat"), import.meta.dir),
-    }));
-  },
-};
-
 const result = await Bun.build({
   entrypoints: ["cmds/host.ts", "cmds/telemetry-worker.ts"],
   compile: { outfile: "dist/server", autoloadBunfig: false },
@@ -54,7 +44,7 @@ const result = await Bun.build({
   sourcemap: "linked",
   define: { "process.env.NODE_ENV": '"production"' },
   metafile: true,
-  plugins: [rawText, tabOnly, preact],
+  plugins: [rawText, tabOnly],
 });
 
 if (!result.success) throw new AggregateError(result.logs, "server build failed");

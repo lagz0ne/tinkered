@@ -4,9 +4,6 @@ import type { versions } from "./versions";
 
 // The bench page's state: what the run is doing, and what it found. Only the run writes them.
 
-/** Components per tree. */
-export const N = 50;
-
 /** One measured column for one library, ready to draw. */
 export type Measure = {
   /** Median, in µs, as shown. */

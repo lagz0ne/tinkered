@@ -21,7 +21,7 @@ const BenchRoute = BenchRouteImport.update({
   id: "/bench",
   path: "/bench",
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any).lazy(() => import("./routes/bench.lazy").then((d) => d.Route));
 const LiveRoute = LiveRouteImport.update({
   id: "/live",
   path: "/live",

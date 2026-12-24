@@ -1,7 +1,6 @@
 import { ws } from "@tinkered/bun/client";
 import { createScope } from "@tinkered/core";
 import { ScopeProvider } from "@tinkered/react";
-import { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod/mini";
 
@@ -35,10 +34,7 @@ window.addEventListener("pagehide", (event) => {
 });
 
 createRoot(document.getElementById("root")!).render(
-  // Preact throws at a wait with no `<Suspense>` above it: here, the start of the scope.
-  <Suspense>
-    <ScopeProvider scope={app}>
-      <water.View />
-    </ScopeProvider>
-  </Suspense>,
+  <ScopeProvider scope={app}>
+    <water.View />
+  </ScopeProvider>,
 );
