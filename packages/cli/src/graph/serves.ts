@@ -1,28 +1,34 @@
 import { SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
+  Expression,
+  Identifier,
   ObjectLiteralElementLike,
   ObjectLiteralExpression,
 } from "typescript-api/ast";
 import {
   isArrayLiteralExpression,
   isCallExpression,
+  isIdentifier,
   isNumericLiteral,
   isObjectLiteralExpression,
+  isPropertyAccessExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
+  isVariableDeclaration,
+  isVariableStatement,
 } from "typescript-api/ast/is";
 import type { Symbol as TsSymbol } from "typescript-api/sync";
 
 import type { Exits } from "@/exits";
 import type { Graph } from "@/graph";
-import { callsIn } from "@/typed";
+import { callsIn, codeIn } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { listed, sorted, unseen } from "./file";
 import { entriesOf, writtenAt } from "./made-rows";
 import { unitOf } from "./unit-of";
-import { unitIn } from "./units";
+import { keyText, unitIn } from "./units";
 import type { Unit } from "./units";
 import { depUnit } from "./uses";
 
@@ -39,9 +45,44 @@ function valueAt(options: ObjectLiteralExpression, key: string) {
   return isPropertyAssignment(property) ? property.initializer : unseen;
 }
 
+/** Whether a word names a key or a member, as `list` in `{ list: 1 }` or `user.list`: no variable. */
+const isKey = (word: Identifier) =>
+  (isPropertyAssignment(word.parent) || isPropertyAccessExpression(word.parent)) &&
+  word.parent.name === word;
+
+/** Whether a word gives a variable to a hook list: `onStart: guards`, or `{ onStart }`. */
+const isHook = ({ parent }: Identifier) =>
+  (isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent)) &&
+  hookLists.some((key) => key === keyText(parent.name));
+
+/**
+ * What a variable of the same file holds, when the file only gives it to hook lists. One that is
+ * exported, given to a call or changed (`guards.push(…)`) may hold another item by then.
+ */
+function heldBy(name: Identifier): Expression | undefined {
+  const words = codeIn(name.getSourceFile()).filter(isIdentifier);
+  const others = words.filter((word) => word.text === name.text && !isKey(word) && !isHook(word));
+  const [made, ...rest] = others;
+  if (!made || rest.length > 0 || !isVariableDeclaration(made.parent)) return undefined;
+
+  const { parent } = made.parent;
+  return isVariableStatement(parent.parent) && parent.parent.modifiers
+    ? undefined
+    : made.parent.initializer;
+}
+
+/** The list the options hold under `key`: written in place, or in a variable of the same file. */
+function listIn(options: ObjectLiteralExpression, key: string) {
+  const property = writtenAt(options, key);
+  if (property === undefined || property === unseen) return property;
+
+  const value = isPropertyAssignment(property) ? property.initializer : property.name;
+  return value && isIdentifier(value) ? (heldBy(value) ?? unseen) : (value ?? unseen);
+}
+
 /** The operations of a hook list, in the order they run: never sorted, since the order is a fact. */
 function listAt(checker: Typed.Checker, options: ObjectLiteralExpression, key: string) {
-  const list = valueAt(options, key);
+  const list = listIn(options, key);
   if (list === undefined) return [];
   if (list === unseen || !isArrayLiteralExpression(list)) return [unseen];
 

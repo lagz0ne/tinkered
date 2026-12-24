@@ -765,9 +765,15 @@ retry{}`.
 - `retry{failed=2}`: at most 2 more runs after
   a `failed` fault. An entry's `retry` takes
   the place of the capsule's.
+- An operation of a capsule is read through the
+  capsule, also when its config is filled:
+  `const store = ledgers({ dir })` and then
+  `"board.read": store.read`.
+- A hook list is read in place, or in a `const` of
+  the same file that only hook lists use.
 - A value the graph cannot read is `?`: a hook
-  list in a `const`, or an operation a call
-  returns.
+  list from another file or one that changes, or
+  an operation a call returns.
 - A capsule that sends its calls (`remote`)
   gives no line. Nor does a remoteData board.
 - No graph rule reads a serve line.

@@ -101,7 +101,8 @@ onSuccess{} onError{} onFinish{} retry{}` names
 the file that installs the capsule, the address,
 its operation, and its hooks in the order they
 run: the capsule's, then the entry's. A hook list
-held in a `const` is `?`. No graph rule reads it.
+in a `const` of the same file is read too; one
+from another file is `?`. No graph rule reads it.
 
 A mark line follows the serve lines: one per fact
 of a marker in a unit's `tags`.
