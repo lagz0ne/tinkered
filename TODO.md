@@ -142,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
-  Owner: Claude (thread "Make Tinker's reactivity engine much faster").
-  Next: it goes out with 0.53.0. acountee and the web page of omarchy-mail are on Preact; Hedl moves when 0.53.0 is on npm.
-  Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
-
 - **cli/graph-read-speed** — format 5 made `tinker graph` about twice as slow, and Duke said on 2026-12-23 "Make it faster first", then "it can go way faster than this. Use more advanced techniques", then picked "Keep facts per file first" (13:55 UTC).
   Owner: Claude (thread "Formally verify Core with tla-ts").
   Built: questions in rounds, the check side by side (ADR 0190 decision 8), and kept facts per file (ADR 0224). The check after an edit, before the tests, 0.52.0 and now: acountee 9.1 to 6.7 s, omarchy-mail 10.2 to 7.8 s, Hedl 18.9 to 12.8 s. With the Rust engine: 5.5 to 3.3, 5.3 to 2.9 and 10.4 to 4.8 s.
@@ -307,6 +302,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **react/preact** — ADR 0225 (Duke, 2026-12-23: "How about replace with preact"). `@tinkered/react` runs on Preact 11 with an alias in the app's bundler. A provider keeps its session open while a view in it waits; on Preact it closed and opened again without end.
+  Owner: Claude (thread "Make Tinker's reactivity engine much faster").
+  Done: 0.53.0 is on npm (2026-12-24). The pages of Hedl (8955174), acountee (63def92) and omarchy-mail (405e849) run on Preact with it.
+  Verify: 172 page tests on React and 156 on Preact (16 tagged `react`); the two loop tests red on Preact without the fix; the release model 5 states, 0 breaks.
 
 - **cli/limits** — ADR 0223 (Duke, 2026-12-23). `tinker check` warns of complexity over 15 and of the same part in more than 2 operations. `limits` in `tinker.json` sets both. The check stays OK.
   Proof: `limits.test.ts`, 13 tests; planted faults in the new lines, 97% caught. On copies of the apps' main: Hedl 112 warnings (105 and 7) and OK, omarchy-mail 1.
