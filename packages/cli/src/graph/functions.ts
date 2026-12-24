@@ -1,6 +1,7 @@
 import { NodeFlags, SyntaxKind } from "typescript-api/ast";
 import type {
   CallExpression,
+  ClassDeclaration,
   ConstructorDeclaration,
   Expression,
   FunctionDeclaration,
@@ -72,8 +73,7 @@ export function fnOf(node: Node): Functions.Fn | undefined {
  * The function that `new` runs for a class: `false` when it has none. A class that extends some
  * other one, with no `constructor` of its own, runs that one's.
  */
-export function makerOf(node: Node): Functions.Fn | false | undefined {
-  if (!isClassDeclaration(node)) return undefined;
+export function makerOf(node: ClassDeclaration): Functions.Fn | false | undefined {
   return node.members.find(isConstructorDeclaration) ?? (node.heritageClauses ? undefined : false);
 }
 
