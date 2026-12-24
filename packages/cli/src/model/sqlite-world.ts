@@ -19,10 +19,12 @@ function literal(cell: unknown) {
 }
 
 /**
- * The same as `pgWorld`, for SQLite: the database as a value. `keep` names tables that stay as
- * they are. A search index (`fts5`) counts as one table, with no look at its own parts.
+ * The same as `pgWorld`, for SQLite: the database as a value. A search index (`fts5`) counts as one table, with no look at its own parts.
  */
-export function sqliteWorld(db: SqliteWorld.Db, keep: string[] = []): World {
+export function sqliteWorld(
+  db: SqliteWorld.Db,
+  { keep = [], links: more = [] }: World.Options = {},
+): World {
   const kept = new Set(keep);
   const tables = db
     .rows(
@@ -52,7 +54,7 @@ export function sqliteWorld(db: SqliteWorld.Db, keep: string[] = []): World {
       .filter(({ pk }) => Number(pk) > 0)
       .map((each) => String(each.name));
   const isText = (type: unknown) => /char|text|clob/i.test(String(type));
-  const links = tables.flatMap((table) =>
+  const declared = tables.flatMap((table) =>
     db.rows(`PRAGMA foreign_key_list(${name(table)})`).map((each) => ({
       table,
       column: String(each.from),
@@ -60,6 +62,7 @@ export function sqliteWorld(db: SqliteWorld.Db, keep: string[] = []): World {
       at: String(each.to ?? keyOf(String(each.table))[0]),
     })),
   );
+  const links = [...declared, ...more];
   const facts = new Map(
     tables.map((table) => {
       const [key, more] = keyOf(table);

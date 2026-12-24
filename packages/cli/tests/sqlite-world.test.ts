@@ -115,3 +115,25 @@ test("a call that names one mail, and changes another, is told", async () => {
   );
   expect(world.mistaken(from, more, input)).toEqual([]);
 });
+
+test("a link with no foreign key is said by the app: then its rows are no strangers", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+CREATE TABLE prs (id integer PRIMARY KEY, name text);
+CREATE TABLE bills (id integer PRIMARY KEY, pr_id integer, state text);
+INSERT INTO prs VALUES (1, 'one'), (3, 'three');
+INSERT INTO bills VALUES (5, 1, 'open'), (6, 3, 'open');`);
+  const store = {
+    rows: (sql: string) => db.prepare(sql).all(),
+    exec: (sql: string) => db.exec(sql),
+  };
+  const link = { table: "bills", column: "pr_id", to: "prs", at: "id" };
+  const [blind, told] = [sqliteWorld(store), sqliteWorld(store, { links: [link] })];
+  const from = await told.read();
+  db.exec(`UPDATE bills SET state = 'paid' WHERE pr_id = 1`);
+  const to = await told.read();
+
+  expect(blind.strangers(from, to, [{ id: 1 }])).toHaveLength(1);
+  expect(told.strangers(from, to, [{ id: 1 }])).toEqual([]);
+  expect(told.strangers(from, to, [{ id: 3 }])).toHaveLength(1);
+});

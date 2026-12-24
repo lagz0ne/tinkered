@@ -39,7 +39,15 @@ export declare namespace World {
     names: (readonly [table: string, column: string])[];
     facts: Map<string, Map<string, { time: boolean; id: boolean; refers?: string }>>;
     /** How rows refer to each other: a column, and the table and column it names. */
-    links: { table: string; column: string; to: string; at: string }[];
+    links: Link[];
+  };
+  /** A column that names a row of another table by a column of that table. */
+  type Link = { table: string; column: string; to: string; at: string };
+  type Options = {
+    /** Tables that stay as they are, such as the list of migrations. */
+    keep?: string[];
+    /** Links the database has no foreign key for: without them, their rows look like strangers. */
+    links?: Link[];
   };
   /** Reads the database whole, and puts it back; `now` is what it holds, so only what differs is written. */
   type Store = { read: () => Promise<Shot>; put: (to: Shot, now: Shot) => Promise<void> };

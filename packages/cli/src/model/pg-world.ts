@@ -7,11 +7,8 @@ export type Query = (text: string) => Promise<Record<string, unknown>[]>;
 const name = (text: string) => `"${text.replaceAll('"', '""')}"`;
 const value = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
-/**
- * The database as a value: read it whole, put it back whole, compare two of them. `keep` names
- * tables that stay as they are, such as the list of migrations.
- */
-export async function pgWorld(query: Query, keep: string[] = []) {
+/** The database as a value: read it whole, put it back whole, compare two of them. */
+export async function pgWorld(query: Query, { keep = [], links: more = [] }: World.Options = {}) {
   const kept = new Set(keep);
   const tables = (
     await query(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)
@@ -97,7 +94,7 @@ WHERE i.indisunique AND c.relnamespace = 'public'::regnamespace AND a.atttypid I
   };
 
   /** How rows refer to each other: a column, and the table and column it names. */
-  const links = columns.flatMap((each) =>
+  const declared = columns.flatMap((each) =>
     each.refers
       ? [
           {
@@ -110,6 +107,7 @@ WHERE i.indisunique AND c.relnamespace = 'public'::regnamespace AND a.atttypid I
       : [],
   );
 
+  const links = [...declared, ...more];
   return worldOf({ tables, unique, keys, names, facts, links }, { read, put });
 }
 

@@ -265,6 +265,8 @@ export async function openGate(target: string, blocked: (pids: number[]) => Prom
       while (ended.size < works.length && last !== "stuck") {
         const before = steps.length;
         for (const call of [1 - first, first]) {
+          // One call alone may still wait in a slow Postgres: there is no other to let go.
+          if (!works[call]) continue;
           if (last !== "stuck" && !ended.has(call)) last = await go(call, Infinity);
         }
         // Neither may go: Postgres itself ends a deadlock, after its `deadlock_timeout`.
