@@ -68,6 +68,9 @@ Changes:
   `maxBody`: a small POST costs a third less
   server CPU. Larger and chunked bodies are
   counted as before.
+- Core starts in an engine that has no
+  `TextEncoder`, as the one Lynx draws its first
+  screen with. It stopped there as it loaded.
 - The CLI runs on Bun too, so a build machine
   needs no Node. On Windows it still needs Node.
 

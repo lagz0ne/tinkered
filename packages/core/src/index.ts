@@ -8900,8 +8900,9 @@ function hexOf(h: number, l: number): string {
   );
 }
 
-/** The char codes of the 16 hex digits. */
-const HEX_CODES = new TextEncoder().encode("0123456789abcdef");
+/** The char codes of the 16 hex digits: "0" is 48, "a" is 97. No `TextEncoder`: Lynx starts Core in
+ * an engine that has none. */
+const HEX_CODES = Uint8Array.from({ length: 16 }, (_, i) => (i < 10 ? 48 : 87) + i);
 
 /** A keyed resource as `resource()` keeps it on its unit. */
 type BuiltDef = {
