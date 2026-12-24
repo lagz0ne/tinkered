@@ -37,6 +37,9 @@ The faults that stay are of three kinds:
   answer to a small model.
 - **AFLFast**: a fuzzer gives more time to what
   few runs reach.
+- **Pairwise tests (AETG)**: most faults need two
+  things at once. So the next test is the one that
+  brings the most new pairs.
 - **Delta debugging (Zeller)**: a long way to a
   fault is made short by leaving out one step at
   a time.
@@ -58,6 +61,8 @@ The faults that stay are of three kinds:
 2. `parts` says what tells two states apart. The
    app writes it, because only the app knows that
    a status matters and a note does not.
+   The state with the rarest part goes next. Of
+   those, the one with the most new pairs of parts.
 3. These rules hold for any app, with no line
    from its writer:
    - no call ends in a raw error;
@@ -74,6 +79,9 @@ The faults that stay are of three kinds:
    The first call stops after each of its
    statements, and the second one runs there. The
    end must be the end of one of the two orders.
+   Each pair runs in a few states. Each way that
+   two calls can meet comes first: the same row,
+   or two rows in opposite order.
 6. The app is not changed. For two calls at once,
    its database address goes through a gate that
    reads the Postgres wire.

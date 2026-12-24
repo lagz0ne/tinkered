@@ -9,6 +9,42 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.55.0
+
+A new test tool finds what no one wrote a test for:
+it walks your real app. Nothing changes until you
+use it, and no step is needed to upgrade.
+
+### Added
+
+- **`walk` in `@tinkered/cli/walk`** (ADR 0229). It
+  calls every operation with inputs from its own
+  schema, state by state, on a test database. These
+  rules hold with no line from you: no raw error, a
+  "no" writes nothing, and a call leaves the rows
+  of others alone. You get the shortest way to each
+  broken rule.
+- **`found.atOnce()`** runs each two calls at the
+  same time on Postgres, and cuts the first one
+  after each statement. The end must be the end of
+  one after the other. The app does not change.
+- **`pgWorld` and `sqliteWorld`** save and put back
+  the rows between calls.
+- **The skill `walk`** says how to write the test
+  and how to read each finding.
+
+To start:
+
+```bash
+bun add -d fast-check
+bunx --package @tanstack/intent \
+  intent load @tinkered/cli#walk
+```
+
+It is a large sample, not a proof, and it adds to
+your tests. It writes over all rows of its
+database, so give it one of its own.
+
 ## 0.54.3
 
 `tinker.graph` knows more of what your command

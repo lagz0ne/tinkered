@@ -54,3 +54,31 @@ await client.run(sea.api["wave.press"], {
   input: { room: "a", x: 1, y: 2 },
 });
 ```
+
+## Walk the real app
+
+A test tries the calls its writer thought of.
+`walk` makes calls of every operation from their
+own schemas, state by state, on the real app and
+a test database:
+
+```ts
+const found = await walk({
+  world: await pgWorld(query, { url }),
+  people: { ann, bob },
+  operations: [notes],
+  parts: ({ notes }) =>
+    notes.map((note) => `done ${note.done}`),
+});
+expect(found.broken).toEqual([]);
+expect(await found.atOnce()).toEqual([]);
+```
+
+- `broken` names each rule that a call breaks: a
+  raw error, a "no" that writes, a row of someone
+  else that changes.
+- `atOnce` runs each two calls at the same time.
+  They must end as one after the other.
+
+It comes from `@tinkered/cli/walk`, and adds to
+your tests. It does not replace them.
