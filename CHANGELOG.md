@@ -9,6 +9,27 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.54.3
+
+`tinker.graph` knows more of what your command
+connects. Run `bunx tinker check --write` once and
+read the diff: only `serve` lines can change.
+
+### Fixed
+
+- **A `serve` line names the operation of a capsule
+  whose config is filled** (ADR 0218). After
+  `const store = ledgers({ dir })`, the entry
+  `"board.read": store.read` was `runs{?}`.
+- **A `serve` line names the hooks of a list in a
+  `const`**: `const onStart = [guard]`, then
+  `board.api({ implement, onStart })`. It was
+  `onStart{?}`. The list must be in the same file,
+  and only hook lists may use it.
+
+In the mission app all 47 addresses now say their
+operation and the guard that runs before it.
+
 ## 0.54.2
 
 A change of one row in a long keyed cell is much

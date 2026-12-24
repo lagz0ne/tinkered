@@ -116,9 +116,19 @@ export function exportCall(checker: Typed.Checker, exported: ObjectLiteralElemen
   return isIdentifier(value) ? callAt(checker, checker.getSymbolAtLocation(value)) : undefined;
 }
 
+/**
+ * The call that makes the capsule a name holds: its own, or for one with its config filled, as in
+ * `const store = ledgers({ dir })`, the call that makes `ledgers`. Both export the same units.
+ */
+function capsuleAt(checker: Typed.Checker, on: Identifier) {
+  const call = callAt(checker, checker.getSymbolAtLocation(on));
+  if (!call || coreName(call) || !isIdentifier(call.expression)) return call;
+  return callAt(checker, checker.getSymbolAtLocation(call.expression));
+}
+
 /** A capsule's export under `key`: the call it is, and the capsule's label when it is written. */
 export function exportOf(checker: Typed.Checker, on: Identifier, key: string) {
-  const capsule = callAt(checker, checker.getSymbolAtLocation(on));
+  const capsule = capsuleAt(checker, on);
   if (!capsule || coreName(capsule) !== "capsule") return undefined;
 
   const [options] = capsule.arguments;

@@ -58,6 +58,7 @@ const server = [
   `import { add, ann, api, apiOps, far, odd, oddOps, zed } from "../src/index";`,
   ``,
   `const hooks = [zed];`,
+  `hooks.push(ann);`,
   `export const app = createScope({`,
   `  capsules: [`,
   `    api({ implement: apiOps, onStart: [zed, ann], retry: { link: 1 } }),`,
@@ -140,7 +141,7 @@ test("an entry with inherit: false has only its own hooks", { timeout: 60_000 },
   expect(line).toContain(" retry{}");
 });
 
-test("a hook list the call does not write is `?`, never a guess", { timeout: 60_000 }, () => {
+test("a hook list the file changes is `?`, never a guess", { timeout: 60_000 }, () => {
   const line = lineOf("far.ask");
 
   expect(line).toContain(" runs{a.add.do} onStart{?} onSuccess{} ");

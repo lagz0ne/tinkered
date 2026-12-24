@@ -147,8 +147,16 @@ is open again: Duke picks.
 
 - An address is read by type, through a `const`,
   an import, a spread and `as const`.
-- All addresses are fully known in three apps:
-  Hedl 34, omarchy-mail 27, the template 9.
+- An operation is read through its capsule too,
+  also one with its config filled, as `store.read`
+  after `const store = ledgers({ dir })`.
+- A hook list is read in place, or in a variable of
+  the same file that only hook lists use. One that
+  is exported, changed or given to a call is `?`.
+- All addresses are fully known in four apps:
+  Hedl 34, omarchy-mail 27, the template 9, and
+  mission 47. In mission the last two forms were
+  `?` at first: 25 operations and 47 hook lists.
 - A remoteData board gives no serve line.
 
 ## As built, the work facts
