@@ -70,7 +70,47 @@ const bodySteps = {
   },
 };
 
+/**
+ * `expect(a ? b : c)` and `toBe(a ? b : c)` pass in two ways, so a red run says little and a wrong
+ * one can pass. A test sets up one case, and says its one outcome.
+ */
+const oneOutcome = {
+  meta: {
+    type: "problem",
+    messages: {
+      two: "This expect passes in two ways. Set up one case, and expect its one outcome.",
+    },
+  },
+  create(context) {
+    const splits = (node) =>
+      node !== undefined &&
+      (node.type === "ConditionalExpression" ||
+        (node.type === "LogicalExpression" && node.operator === "||"));
+    const isExpect = (node) => {
+      let at = node;
+      while (at?.type === "MemberExpression" || at?.type === "CallExpression") {
+        if (at.type === "CallExpression" && at.callee.type === "Identifier") {
+          return at.callee.name === "expect";
+        }
+        at = at.type === "MemberExpression" ? at.object : at.callee;
+      }
+      return false;
+    };
+    return {
+      CallExpression(node) {
+        if (!isExpect(node) || !splits(node.arguments[0])) return;
+        context.report({ node: node.arguments[0], messageId: "two" });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "tinker" },
-  rules: { "blank-lines": blankLines, "body-steps": bodySteps, "cell-write": cellWrite },
+  rules: {
+    "blank-lines": blankLines,
+    "body-steps": bodySteps,
+    "cell-write": cellWrite,
+    "one-outcome": oneOutcome,
+  },
 };

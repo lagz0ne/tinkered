@@ -123,7 +123,7 @@ const files = {
     `    api({ implement: ops }),`,
     `  ],`,
     `}).ready;`,
-    `console.log("at " + app.resolve(serve.url).get());`,
+    `console.log("at " + String(app.resolve(serve.url).get()));`,
   ].join("\n"),
 };
 

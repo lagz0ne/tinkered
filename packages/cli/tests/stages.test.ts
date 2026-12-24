@@ -397,33 +397,36 @@ test(
     const result = main(["check", folder], "/");
 
     expect(result.code).toBe(2);
-    expect(result.err).toMatch(/^tinker check: vp lint --print-config failed and named no file:\n/);
+    expect(result.err).toMatch(/^tinker check: vp lint failed and named no file:\n/);
   },
 );
 
-test("a lint config with no gates, or with no typeAware, is no OK", { timeout: 60_000 }, () => {
-  const bare = appOf({
-    "src/read.ts": [`export const text = JSON.parse("1") as string;`],
-  });
-  writeFileSync(
-    join(bare, "vite.config.ts"),
-    `export default { lint: { ignorePatterns: ["node_modules/**"] } };\n`,
-  );
-  writeFileSync(join(bare, "tinker.graph"), "# tinker.graph 5\noutside . files{1} lines{1}\n");
-  const blind = appOf({ "src/a.ts": [`export const one = 1;`] });
-  writeFileSync(
-    join(blind, "vite.config.ts"),
-    configs["vite.config.ts"].replace("    options: { typeAware: true },\n", ""),
-  );
-  writeFileSync(join(blind, "tinker.graph"), "# tinker.graph 5\noutside . files{1} lines{9}\n");
+test(
+  "a lint config with no gates, or with no typeAware, changes no gate",
+  { timeout: 60_000 },
+  () => {
+    const bare = appOf({
+      "src/read.ts": [`export const text = JSON.parse("1") as string;`],
+    });
+    writeFileSync(
+      join(bare, "vite.config.ts"),
+      `export default { lint: { ignorePatterns: ["node_modules/**"] } };\n`,
+    );
+    writeFileSync(join(bare, "tinker.graph"), "# tinker.graph 5\noutside . files{1} lines{1}\n");
+    const blind = appOf({ "src/a.ts": [`export const one = JSON.parse("1") as string;`] });
+    writeFileSync(
+      join(blind, "vite.config.ts"),
+      configs["vite.config.ts"].replace("    options: { typeAware: true },\n", ""),
+    );
+    writeFileSync(join(blind, "tinker.graph"), "# tinker.graph 5\noutside . files{1} lines{9}\n");
 
-  const off = main(["check", bare], "/");
-  expect(off.code).toBe(2);
-  expect(off.out).toContain(
-    "skipped: gates not at error in the lint config (options.typeAware, typescript/switch-exhaustiveness-check, typescript/consistent-type-assertions, typescript/no-non-null-assertion, typescript/no-explicit-any)\n",
-  );
-  expect(main(["check", blind], "/").out).toContain("(options.typeAware)\n");
-});
+    for (const folder of [bare, blind]) {
+      const { code, out } = main(["check", folder], "/");
+      expect(code).toBe(1);
+      expect(heads(out)).toEqual([expect.stringMatching(/^src\/(read|a)\.ts:1 tinker\/cast/)]);
+    }
+  },
+);
 
 test("a kind with no case under a return type prints once", { timeout: 60_000 }, () => {
   const folder = appOf({
@@ -480,6 +483,9 @@ const meets = (own: string, other: string) => [
 test("the types and the lint are checked at the same time", { timeout: 60_000 }, () => {
   const files = {
     "src/a.ts": [`export const one = 1;`],
+    // The bare folder has no packages, so its config imports none.
+    "vite.config.ts": [`export default {};`],
+    "tinker.graph": ["# tinker.graph 5", "outside . files{1} lines{1}", ""],
     "node_modules/.bin/tsc": meets("types.started", "lint.started"),
     "node_modules/.bin/vp": meets("lint.started", "types.started"),
   };
@@ -579,6 +585,31 @@ test(
     });
   },
 );
+
+test("a rule of the check's own set goes off with a reason, and never in silence", () => {
+  const folder = appOf({
+    "src/a.ts": [
+      `// oxlint-disable-next-line typescript/no-floating-promises -- the page is closing`,
+      `void 0;`,
+      `// oxlint-disable-next-line typescript/no-floating-promises`,
+      `export const a = 1;`,
+    ],
+  });
+
+  const { code, out } = main(["check", folder, "--json"], "/");
+
+  expect(code).toBe(1);
+  expect(JSON.parse(out)).toMatchObject({
+    total: 1,
+    findings: [
+      {
+        line: 3,
+        rule: "tinker/gap",
+        what: "a `lint-disable` comment turns off no-floating-promises with no reason after `--`",
+      },
+    ],
+  });
+});
 
 test("a gap marker never allows a type error", { timeout: 60_000 }, () => {
   const folder = appOf({

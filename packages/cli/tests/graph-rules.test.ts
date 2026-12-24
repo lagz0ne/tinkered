@@ -123,11 +123,17 @@ const ops = {
   hidden: op("doc.hidden.do", "{ ok: canEdit, db: tx }", "[deps.ok].pop(); return deps.db;"),
 };
 
-const imports = [
-  `import { operation } from "@tinkered/core";`,
-  ``,
-  `import { box, canEdit, count, gate, locked, shelf, titles, tx } from "./units";`,
-].join("\n");
+const units = ["box", "canEdit", "count", "gate", "locked", "shelf", "titles", "tx"];
+
+/** The import lines of a file with this code: the units it names, and no other. */
+const imports = (code: string) => {
+  const used = units.filter((unit) => new RegExp(`\\b${unit}\\b`).test(code));
+  return [
+    `import { operation } from "@tinkered/core";`,
+    ``,
+    `import { ${used.join(", ")} } from "./units";`,
+  ].join("\n");
+};
 
 /**
  * An app with these operations, in this order, and these graph rules, its `tinker.graph`
@@ -139,9 +145,10 @@ function appOf(names: (keyof typeof ops)[], rules: unknown[]) {
   symlinkSync(at("node_modules"), join(folder, "node_modules"));
 
   mkdirSync(join(folder, "src"));
+  const code = names.map((name) => ops[name]).join("\n\n");
   const files = {
     ...configs,
-    "src/docs.ts": [imports, ...names.map((name) => ops[name])].join("\n\n"),
+    "src/docs.ts": [imports(code), code].join("\n\n"),
     "tinker.json": JSON.stringify({ graph: { rules } }),
   };
   for (const [path, text] of Object.entries(files)) writeFileSync(join(folder, path), text);

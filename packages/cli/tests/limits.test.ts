@@ -50,7 +50,7 @@ const plain = (label: string, ifs: number) =>
   ].join("\n");
 
 /** An op that calls `stock.save` in an `if` in a loop, this many times. */
-const saver = (label: string, times = 1, loop = "for (const x of [1, 2])") =>
+const saver = (label: string, times = 1, loop = "for (const _x of [1, 2])") =>
   [
     `export const ${label.replace(".", "_")} = operation({`,
     `  label: "${label}",`,
@@ -64,7 +64,7 @@ const saver = (label: string, times = 1, loop = "for (const x of [1, 2])") =>
 const head = [
   `import { operation } from "@tinkered/core";`,
   ``,
-  `const save = operation({ label: "stock.save", run: () => 1 });`,
+  `export const save = operation({ label: "stock.save", run: () => 1 });`,
 ].join("\n");
 
 /** An app with these ops, its `tinker.graph` written as the code is, and this `tinker.json`. */

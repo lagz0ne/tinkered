@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Named } from "@tinkered/core/linked";
@@ -19,6 +19,8 @@ import type { Check } from "./check";
 import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
+import type { Preset } from "./preset";
+import { preset, presetOverrides } from "./preset";
 import { gates, taught } from "./rules";
 import type { Kept } from "./test";
 import { started } from "./thread";
@@ -80,7 +82,14 @@ export declare namespace Tools {
 type Span = { offset: number; length: number; line: number };
 
 /** One lint error, as `vp lint --format json` prints it. A file-wide one has no span. */
-type Diagnostic = { code: string; message: string; help?: string; filename: string; span?: Span };
+type Diagnostic = {
+  warns: boolean;
+  code: string;
+  message: string;
+  help?: string;
+  filename: string;
+  span?: Span;
+};
 
 const tscLine = /^(?:(.+)\((\d+),\d+\): )?error (TS\d+): (.*)$/;
 
@@ -151,12 +160,13 @@ function spanOf(labels: unknown): Span | undefined {
 
 /** An error diagnostic; a field it lacks reads as unknown, so no error is lost. */
 function diagnosticOf(value: unknown): Diagnostic[] {
-  if (!isRecord(value) || value.severity !== "error") return [];
+  if (!isRecord(value)) return [];
   const { code, message, help, filename } = value;
   const span = spanOf(value.labels);
 
   return [
     {
+      warns: value.severity !== "error",
       code: typeof code === "string" ? code : "lint(unknown)",
       message: typeof message === "string" ? message : "a lint error",
       filename: typeof filename === "string" ? filename : ".",
@@ -184,7 +194,9 @@ function lintReport({ status, stdout, output }: Thread.Ran) {
     isRecord(report) && Array.isArray(report.diagnostics)
       ? report.diagnostics.flatMap(diagnosticOf)
       : undefined;
-  if (!errors || (status !== 0 && !errors.length)) raise("ToolFailed", { tool: "vp lint", output });
+  if (!errors || (status !== 0 && !errors.some(({ warns }) => !warns))) {
+    raise("ToolFailed", { tool: "vp lint", output });
+  }
   return errors ?? [];
 }
 
@@ -206,26 +218,6 @@ function gateWhat(root: string, rule: string, diagnostic: Diagnostic) {
     : diagnostic.message;
 }
 
-const isOn = (level: unknown): boolean =>
-  level === "deny" || level === "error" || (Array.isArray(level) && isOn(level[0]));
-
-/**
- * The gates the app's lint config does not run: a gate rule that is at error nowhere, in its
- * rules or in an override, and `typeAware`, which the kind gate needs.
- */
-function offGates({ stdout, output }: Thread.Ran) {
-  const config = parsed(stdout.slice(Math.max(0, stdout.search(/^\{\s*$/m))));
-  if (!isRecord(config)) return raise("ToolFailed", { tool: "vp lint --print-config", output });
-
-  const overrides = Array.isArray(config.overrides) ? config.overrides : [];
-  const sets: unknown[] = [config.rules, ...overrides.map((item) => isRecord(item) && item.rules)];
-  const off = Object.keys(gates)
-    .map((code) => code.replace(/^(.+)\((.+)\)$/, "$1/$2"))
-    .filter((name) => !sets.some((set) => isRecord(set) && isOn(set[name])));
-  const aware = isRecord(config.options) && config.options.typeAware === true;
-  return aware ? off : ["options.typeAware", ...off];
-}
-
 /**
  * The env of the lint run. With `types: "tsrs"`, oxlint's type-aware rules run on the app's
  * `tsrs-lint` in place of `tsgolint`: `OXLINT_TSGOLINT_PATH` is oxlint's own switch for it
@@ -236,25 +228,47 @@ function lintEnv(root: string, tool: Check.Types) {
   return { ...process.env, OXLINT_TSGOLINT_PATH: needed(root, "tsrs-lint", tsrsWhy) };
 }
 
-/**
- * The config `vp lint` runs with, then the lint. They never run at the same time: `vp` writes a
- * file beside its config for a moment, and the other one may see it as a file of the app.
- */
-function lintRuns(root: string, tool: Check.Types) {
+/** The lint, with the preset over the app's own config (`lint-run.ts`). */
+function lintRuns(root: string, tool: Check.Types, except: Preset.Except) {
   const bin = needed(root, "vp", "the app has a vite.config; add vite-plus");
   const env = lintEnv(root, tool);
-  return {
-    config: { root, bin, args: ["lint", "--print-config"] },
-    lint: { root, bin, args: ["lint", "--format", "json"], ...(env ? { env } : {}) },
-  };
+  const args = [
+    fileURLToPath(new URL(`lint-run${extname(import.meta.url)}`, import.meta.url)),
+    bin,
+    JSON.stringify(presetOverrides(except)),
+  ];
+  return { lint: { root, bin: process.execPath, args, ...(env ? { env } : {}) } };
 }
 
+/** An exception that hides nothing is out of date: the code it was for is gone. */
+function unneeded(except: Preset.Except, warned: readonly Diagnostic[]): Tools.Found[] {
+  return Object.entries(except).flatMap(([glob, rules]) =>
+    Object.keys(rules).flatMap((rule) => {
+      const hides = ({ code, filename }: Diagnostic) =>
+        ruleId(code) === rule && matchesGlob(filename, glob);
+      if (warned.some(hides)) return [];
+      const what = `\`lint\` leaves out ${rule} in ${glob}, and nothing there breaks it`;
+      return [{ path: "tinker.json", line: 1, rule: "tinker/gap", what }];
+    }),
+  );
+}
+
+/** A rule's id as a config writes it: `eslint(complexity)` is `eslint/complexity`. */
+const ruleId = (code: string) => code.replace(/^(.+)\((.+)\)$/, "$1/$2");
+
 /** A gate's error goes to `types`, every other error to `rules`. */
-function lintIn(root: string, ran: Thread.Ran) {
+function lintIn(root: string, ran: Thread.Ran, except: Preset.Except) {
   const types: Tools.Found[] = [];
   const rules: Tools.Found[] = [];
 
-  for (const diagnostic of lintReport(ran)) {
+  const all = lintReport(ran);
+  rules.push(
+    ...unneeded(
+      except,
+      all.filter(({ warns }) => warns),
+    ),
+  );
+  for (const diagnostic of all.filter(({ warns }) => !warns)) {
     const { code, message, help, filename: path, span } = diagnostic;
     const line = span?.line ?? 1;
 
@@ -263,7 +277,7 @@ function lintIn(root: string, ran: Thread.Ran) {
       types.push({ path, line, rule: gate, what: gateWhat(root, gate, diagnostic) });
       continue;
     }
-    const rule = taught[code] ?? code.replace(/^(.+)\((.+)\)$/, "$1/$2");
+    const rule = taught[code] ?? ruleId(code);
     rules.push({ path, line, rule, what: message, ...(help ? { help } : {}) });
   }
   return { types, rules };
@@ -271,6 +285,11 @@ function lintIn(root: string, ran: Thread.Ran) {
 
 /** A lint comment that turns rules off, and the rules it names (none names every rule). */
 const disable = /^(?:\/\/|\/\*)\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?![\w-])([\s\S]*)$/;
+
+/** The preset's rules with no plugin: a comment may turn one off with its reason, after `--`. */
+const presetNames = new Set(
+  preset.flatMap(({ rules }) => Object.keys(rules).map((rule) => rule.replace(/^.+\//, ""))),
+);
 
 /** A gate's rule name with no plugin: oxlint takes `typescript/x`, `@typescript-eslint/x`, `x`. */
 const gateNames = Object.keys(gates).map((code) => code.replace(/^.+\((.+)\)$/, "$1"));
@@ -297,6 +316,29 @@ function commentsOf(app: Typed.App, { path, text }: Check.Source) {
   }));
 }
 
+/** The rules a comment names, with no plugin before them. */
+const rulesIn = (list: string) =>
+  list
+    .split(",")
+    .flatMap((name) => name.trim().split("/").slice(-1))
+    .filter((name) => name !== "");
+
+/** A rule of the check's own preset that is no gate: an app may turn it off, with a reason. */
+const isKept = (name: string) => presetNames.has(name) && !gateNames.includes(name);
+
+/** What is wrong with a comment that turns off `rules`; none means every rule. */
+function offWords(rules: string[], reasoned: boolean) {
+  const silent = reasoned ? [] : rules.filter(isKept);
+  if (silent.length) {
+    return `a \`lint-disable\` comment turns off ${silent.join(", ")} with no reason after \`--\``;
+  }
+  const off = gateNames.filter((gate) => !rules.length || rules.includes(gate));
+  if (!off.length) return undefined;
+
+  const gate = rules.length ? `the gate ${off.join(", ")}` : "every gate";
+  return `a \`lint-disable\` comment turns off ${gate}`;
+}
+
 /**
  * A comment in the app's code that turns a gate off. The lint then reports nothing there, so
  * the check reports the comment, once: an exception to a gate is a gap row (ADR 0156).
@@ -306,15 +348,11 @@ function turnedOff(app: Typed.App, source: Check.Source): Tools.Found[] {
   return commentsOf(app, source).flatMap(({ line, text }) => {
     const match = disable.exec(text);
     if (!match) return [];
-    const [list = ""] = (match[1] ?? "").replace(/\*\/$/, "").split("--");
-    const named = list.split(",").flatMap((name) => name.trim().split("/").slice(-1));
-    const rules = named.filter((name) => name !== "");
-    const off = gateNames.filter((gate) => !rules.length || rules.includes(gate));
-    if (!off.length) return [];
+    const [list = "", why = ""] = (match[1] ?? "").replace(/\*\/$/, "").split("--");
+    const rules = rulesIn(list);
 
-    const gate = rules.length ? `the gate ${off.join(", ")}` : "every gate";
-    const what = `a \`lint-disable\` comment turns off ${gate}`;
-    return [{ path: source.path, line, rule: "tinker/gap", what }];
+    const what = offWords(rules, why.trim() !== "");
+    return what ? [{ path: source.path, line, rule: "tinker/gap", what }] : [];
   });
 }
 
@@ -381,7 +419,7 @@ function once(app: Typed.App, found: readonly Tools.Found[]) {
 type Started = {
   tool: Check.Types;
   types: (() => Record<"types", Thread.Ran>) | undefined;
-  lint: (() => Record<"config" | "lint", Thread.Ran>) | undefined;
+  lint: (() => Record<"lint", Thread.Ran>) | undefined;
 };
 
 function reportOf(
@@ -400,14 +438,12 @@ function reportOf(
   } else skipped.push(`${tool} (no tsconfig.json)`);
 
   if (linted) {
-    const { config, lint } = linted();
-    const off = offGates(config);
-    const found = lintIn(app.root, lint);
+    const { lint } = linted();
+    const found = lintIn(app.root, lint, app.config.lint ?? {});
 
     types.push(...found.types, ...sources.flatMap((source) => turnedOff(app, source)));
     rules.push(...found.rules);
     ran.push("lint");
-    if (off.length) skipped.push(`gates not at error in the lint config (${off.join(", ")})`);
   } else skipped.push("lint (no vite.config)");
 
   return { types: once(app, types), rules, ran, skipped };
@@ -434,7 +470,9 @@ export function startTools(
   const typed = existsSync(join(root, "tsconfig.json"))
     ? typesRun(root, tool, config.runExternalCode ?? false)
     : undefined;
-  const linted = globSync(viteConfig, { cwd: root }).length ? lintRuns(root, tool) : undefined;
+  const linted = globSync(viteConfig, { cwd: root }).length
+    ? lintRuns(root, tool, config.lint ?? {})
+    : undefined;
 
   const types = typed && started({ types: typed });
   const lint = linted && started(linted);

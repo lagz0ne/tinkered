@@ -39,6 +39,8 @@ export declare namespace Check {
   /** The app's `tinker.json`. Every key may be absent. */
   type Config = {
     plain?: { entries?: Entries };
+    /** Rules of the preset an app leaves out: by glob, then by rule, each with its reason. */
+    lint?: Readonly<Record<string, Readonly<Record<string, string>>>>;
     /**
      * `files` are the globs of the page's files (default: all of `src/`, less `.server.`
      * files). `skip` takes files out again: a glob, and the reason as its value.

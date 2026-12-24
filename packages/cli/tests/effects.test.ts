@@ -569,7 +569,7 @@ test(
         `  input: z.boolean(),`,
         `  depends: { doors: doors.controller, tick },`,
         `  run: async ({ doors, tick }, { input }) => {`,
-        `    await tick.run();`,
+        `    await Promise.resolve(tick.run());`,
         `    if (!input) return { kind: "locked" as const };`,
         `    doors.set(["open"]);`,
         `    return { kind: "opened" as const };`,

@@ -203,21 +203,6 @@ test("a report after other lines, on many lines, is read", () => {
   expect(code).toBe(0);
 });
 
-test("a gate below error, and no typeAware, are named", () => {
-  const rules = {
-    "typescript/switch-exhaustiveness-check": ["warn", {}],
-    "typescript/consistent-type-assertions": "error",
-    "typescript/no-non-null-assertion": "off",
-  };
-  const overrides = [{ rules: { "typescript/no-explicit-any": "deny" } }, null];
-  const config = { rules, overrides, options: { typeAware: "yes" } };
-  const { out } = check({ config: { lines: [JSON.stringify(config, null, 2)] } });
-
-  expect(out).toContain(
-    "gates not at error in the lint config (options.typeAware, typescript/switch-exhaustiveness-check, typescript/no-non-null-assertion)",
-  );
-});
-
 test("a comment that turns a gate off is a finding; one that names another rule is not", () => {
   const comments = [
     "// eslint-disable-next-line @typescript-eslint/no-explicit-any",

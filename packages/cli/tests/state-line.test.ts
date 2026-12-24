@@ -432,6 +432,18 @@ const app = {
   "src/store.ts": store,
   "src/ops.ts": ops,
   "src/traps.ts": traps,
+  "tinker.json": JSON.stringify({
+    lint: {
+      "src/ops.ts": {
+        "typescript/await-thenable": "The ops await what is no promise, as an app may.",
+        "eslint/no-unused-vars": "A test takes the one use of an import away.",
+      },
+      "src/traps.ts": {
+        "typescript/switch-exhaustiveness-check": "The traps hold a switch with a case left out.",
+        "typescript/await-thenable": "The traps await what is no promise, as an app may.",
+      },
+    },
+  }),
 };
 
 /**
