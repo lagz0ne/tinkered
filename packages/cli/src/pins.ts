@@ -312,9 +312,10 @@ function liveOf(
 ): Pins.Live | undefined {
   const reached = [...traces].filter(([, { facts }]) => facts.has(traced));
   const near = reached.toSorted(([, a], [, b]) => a.facts.size - b.facts.size);
-  const [first = "", ...rest] = near.map(([file]) => file);
+  const files = near.map(([file]) => file);
 
-  if (!passes([first], fault) || (rest.length && !passes(rest, fault))) return undefined;
+  const runs = [files.slice(0, 1), files.slice(1)].filter((some) => some.length > 0);
+  if (!runs.every((some) => passes(some, fault))) return undefined;
   return { path: op.path, line: op.line, fault, fact, reachedBy: reached.map(([file]) => file) };
 }
 
@@ -355,6 +356,6 @@ export function readPins(root: string, { since, tell }: Pins.Options = {}): Pins
     tell?.({ kind: "mutant", done: index + 1, mutants, ms: now() - start, live: found });
     return found ?? [];
   });
-  const untraced = files.filter((file) => !traces.get(file)?.facts.size);
+  const untraced = [...traces].flatMap(([file, { facts }]) => (facts.size ? [] : [file]));
   return { kind: "ran", mutants, files: files.length, untraced, live };
 }

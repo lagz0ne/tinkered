@@ -43,7 +43,7 @@ export function treeOf(root: string) {
   if (status !== 0) return undefined;
 
   const paths = [...new Set(stdout.split("\0"))].filter((path) => path && !written.includes(path));
-  const stamps = paths.sort().map((path) => {
+  const stamps = paths.map((path) => {
     const stat = statSync(join(root, path), { throwIfNoEntry: false });
     return `${path} ${stat?.size} ${stat?.mtimeMs}`;
   });
@@ -82,7 +82,7 @@ export function keptTrace(root: string, tree: string | undefined): TestTrace.Run
 export function traceIn(root: string, lines: readonly string[]) {
   const files = new Map<string, TestTrace.File>();
   const real = realpathSync(root);
-  for (const line of lines.filter(Boolean)) {
+  for (const line of lines) {
     const [file = "", kind, op, exit, json] = line.split("\t");
     const path = relative(file.startsWith(real) ? real : root, file).replaceAll("\\", "/");
     const trace = files.get(path) ?? emptyTrace();

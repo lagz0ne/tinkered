@@ -140,11 +140,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/failed-report** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). This card is #164 and #167: a failed check names what ran and what did not, and one test run shows every exit. ADR 0234.
-  Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: land 0.58.3, then #165 and #166 (`tinker pins`), #168 (unused code, options in code first), #169 (`--aot`).
-  Verify: 15 tests in `packages/cli/tests` that fail on 0.58.2; `pnpm run check`, `pnpm -r run test`.
-
 - **cli/pins-one-run** — the same ask of Duke, #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Next: land 0.59.0.
@@ -283,6 +278,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/failed-report** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). #164 and #167: a failed check names what ran and what did not, and one test run shows every exit. ADR 0234.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: 15 tests in `packages/cli/tests` that fail on 0.58.2. The published 0.58.3 shows all 7 missing exits of a small app in one run.
+  Landed: 0.58.3, 2026-12-25 (c5777fce). ci 51802989170, `mutation` 51802989208 and release 51803673399 green.
 
 - **cli/check-scale** — Duke, 2026-12-25: "The walk and build cli actually made the build and check worse". On an app of 212,000 lines `tinker check` ran out of memory and its graph did not end. ADR 0233, with #149 and #150.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").

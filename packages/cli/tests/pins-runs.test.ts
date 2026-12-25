@@ -498,7 +498,7 @@ const wholeRuns = (folder: string) => runsIn(folder).filter(({ files }) => !file
 
 test("the next run of the same code takes the trace of the last one, and an edit asks for a new one", () => {
   vi.stubEnv("CI", "");
-  const folder = appOf({ "tests/a.test.ts": { trace: reached } });
+  const folder = appOf({ "tests/a.test.ts": { trace: reached } }, { "src/old.ts": "export {};\n" });
   commit(folder);
 
   const first = liveIn(folder);
@@ -508,6 +508,20 @@ test("the next run of the same code takes the trace of the last one, and an edit
 
   writeFileSync(join(folder, "src/more.ts"), "export {};\n");
   liveIn(folder);
+  expect(wholeRuns(folder)).toBe(2);
+
+  rmSync(join(folder, "src/old.ts"));
+  expect(liveIn(folder)).toEqual(first);
+  expect(wholeRuns(folder)).toBe(3);
+});
+
+test("outside a repo no trace is kept: nothing says that the code is the same", () => {
+  vi.stubEnv("CI", "");
+  const folder = appOf({ "tests/a.test.ts": { trace: reached } });
+
+  liveIn(folder);
+  liveIn(folder);
+
   expect(wholeRuns(folder)).toBe(2);
 });
 
@@ -544,20 +558,19 @@ function toldBy(folder: string, ...flags: string[]) {
 }
 
 test("a run says at once how many mutants it has, each live one, and how far it is (#165)", () => {
-  const folder = appOf({ "tests/a.test.ts": { trace: done } });
+  const folder = appOf({ "tests/a.test.ts": { trace: done, kills: [`"total"`] } });
   const lives = (fact: string) =>
     `src/work.ts:7 work ${fact} lives\n  reached by: tests/a.test.ts\n`;
 
   expect(toldBy(folder)).toEqual({
-    out: "pins: 4 mutants, 4 live, 1 test file, 0 not traced\n",
+    out: "pins: 4 mutants, 3 live, 1 test file, 0 not traced\n",
     told: [
       "err: pins: one run of all the tests\n",
       "err: pins: 4 mutants to try, in 3 operations\n",
       `out: ${lives("empty done")}`,
       `out: ${lives("drop log")}`,
       "err: pins: 2 of 4, 2 live, 12 s, about 12 s left\n",
-      `out: ${lives("drop total")}`,
-      "err: pins: 3 of 4, 3 live, 36 s, about 12 s left\n",
+      "err: pins: 3 of 4, 2 live, 36 s, about 12 s left\n",
       `out: ${lives("fail note")}`,
     ],
   });

@@ -556,19 +556,32 @@ test("a join is noted, greeted and kept", async () => {
 
 test("after a check with green tests, no test runs but those with a fault in", slow, () => {
   vi.stubEnv("CI", "");
-  const folder = appOf({ ...counted, "vite.config.ts": gated ?? "" });
-  const told: string[] = [];
-  const self = { version: "0.0.0", env: { CI: "1" }, registry: "", now: 0 };
-  const tell = (_: string, text: string) => void told.push(text);
+  const folder = appOf({
+    ...counted,
+    "vite.config.ts": gated ?? "",
+    "tinker.json": JSON.stringify({
+      tests: `test -z "$RED" && ${at("node_modules/.bin/vp")} test run`,
+    }),
+  });
+  const pins = () => {
+    const told: string[] = [];
+    const tell = (_: string, text: string) => void told.push(text);
+    const self = { version: "0.0.0", env: { CI: "1" }, registry: "", now: 0, tell };
+    return { out: main(["pins", folder], "/", self).out, told };
+  };
 
-  const fresh = main(["pins", folder], "/").out;
-  writeFileSync(join(folder, "tests/count.test.ts"), `${counted["tests/count.test.ts"]}\n`);
   main(["check", folder, "--write"], "/");
-  main(["pins", folder], "/", { ...self, tell });
+  const checked = pins();
+  writeFileSync(join(folder, "tests/count.test.ts"), `${counted["tests/count.test.ts"]}\n`);
+  vi.stubEnv("RED", "1");
+  main(["check", folder], "/");
+  vi.stubEnv("RED", "");
+  const afterRed = pins();
 
-  expect(told[0]).toBe("pins: 1 mutant to try, in 1 operation\n");
-  expect(told.length).toBeGreaterThan(1);
-  expect(main(["pins", folder], "/").out).toBe(fresh);
+  expect(checked.told[0]).toBe("pins: 1 mutant to try, in 1 operation\n");
+  expect(checked.told.length).toBeGreaterThan(1);
+  expect(afterRed.told[0]).toBe("pins: one run of all the tests\n");
+  expect(afterRed.out).toBe(checked.out);
 });
 
 test("`bun test` runs all files in one process, and each fact has its own file", slow, () => {
