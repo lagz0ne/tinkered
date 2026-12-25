@@ -32,7 +32,7 @@ async function main() {
     if (word.kind === "try") return { kind: "tried", bad: (await race?.(word.pair)) ?? [] };
     await putBack();
     await close?.();
-    return { kind: "ended" };
+    return { kind: "stopped" };
   };
   process.on("message", (word: Lanes.ToLane) => void answer(word).then(tell, fail));
   tell({ kind: "walked", found, pairs: race ? pairs.filter(only) : [] });

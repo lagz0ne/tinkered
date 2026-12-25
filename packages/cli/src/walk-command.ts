@@ -14,7 +14,7 @@ export declare namespace Lanes {
   type FromLane =
     | { kind: "walked"; found: WalkText.Found; pairs: string[] }
     | { kind: "tried"; bad: Orders.Told[] }
-    | { kind: "ended" }
+    | { kind: "stopped" }
     | { kind: "failed"; reason: string };
   type ToLane = { kind: "try"; pair: string } | { kind: "end" };
   type Result = { code: number; out: string; err: string };
