@@ -9,6 +9,34 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.60.0
+
+`tinker check` can name code that only tests use.
+No step is needed to upgrade: it says nothing of this
+until your `tinker.json` has `entries`.
+
+### Added
+
+- **`tinker/unused`** (#168), a warning for an
+  operation, a resource, a cell, a tag or a capsule
+  that no entry of the app reaches, and for a cell
+  that is written and never read. List the files that
+  start the app in `tinker.json`:
+
+  ```json
+  { "entries": ["cmds/*.{ts,tsx}"] }
+  ```
+
+  ```text
+  src/doors.ts:17 tinker/unused
+    door.count: only tests/doors.test.ts uses it
+  ```
+
+  The check follows each name from those files, as
+  Go's `deadcode` does. So two operations that only
+  call each other are found too. The check stays
+  green.
+
 ## 0.59.0
 
 `tinker build` can make the server as machine code,

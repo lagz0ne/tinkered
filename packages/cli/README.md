@@ -1289,6 +1289,50 @@ name keeps its default:
 } }
 ```
 
+## Code that nothing uses
+
+Name the files that start the app in
+`tinker.json`: its commands, and its page and
+workers when no command imports them.
+
+```json
+{ "entries": ["cmds/*.{ts,tsx}"] }
+```
+
+The check then follows each name from there, and
+warns of what it does not reach (ADR 0237):
+
+```text
+warnings: 2 (they do not fail the check)
+src/doors.ts:17 tinker/unused
+  door.count: only tests/doors.test.ts uses it
+src/doors.ts:4 tinker/unused
+  doors.seen: written, and nothing reads it
+  fix: delete it, or name the file that starts
+  it in `entries`
+tinker check: OK
+```
+
+- It names an operation, a resource, a cell, a tag
+  or a capsule of `src/` and `cmds/`.
+- A test is no use, and a script is none either.
+  The line names them, so you see who would miss
+  the code.
+- An import alone is no use. Two operations that
+  only call each other are both unused.
+- To list a unit in the `exports` of a capsule is no
+  use. To take it from there is one.
+- A cell that is written and never read is named too.
+- `import()` and `new URL("./worker.ts",
+  import.meta.url)` are followed. When a file is only
+  found by a pattern, or by a name made in code, name
+  it in `entries`.
+- A call from another program is not seen: an address
+  that you serve counts as used. A file that
+  `tsconfig.json` does not include is not seen either.
+- Without `entries` the check says nothing of this.
+  An entry that names no file stops the run.
+
 ## A watch outside a unit
 
 The graph stage also finds each `watch` of a Core

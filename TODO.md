@@ -140,15 +140,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/pins-one-run** — the same ask of Duke, #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
+- **cli/unused** — the same ask of Duke, #168, and his pick "A warning in tinker check": `entries` in `tinker.json`, and `tinker/unused` for a unit that no entry reaches or a cell that nothing reads. ADR 0237.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: land 0.59.0.
-  Verify: `packages/cli/tests/pins-runs.test.ts` and `pins.test.ts`; the app of #165 in 2.4 s after a check, 14.4 s on 0.58.2.
-
-- **cli/build-aot** — the same ask of Duke, #169: `"aot": true` in the `build` of `tinker.json`. ADR 0236.
-  Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: land 0.59.0.
-  Verify: `packages/cli/tests/build.test.ts` and `content-mapper.test.ts` for both kinds of binary; the template's server: first answer 32 ms, not 68.
+  Next: land 0.60.0.
+  Verify: `packages/cli/tests/unused.test.ts`; each warning on Hedl and mission checked by hand; none on acountee and omarchy-mail.
 
 ## Review
 
@@ -278,6 +273,16 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/pins-one-run** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: `packages/cli/tests/pins-runs.test.ts` and `pins.test.ts`; the app of #165 in 2.4 s after a check, 14.4 s on 0.58.2. The published 0.59.0 passes over a Playwright file.
+  Landed: 0.59.0, 2026-12-25 (9b833e4b). ci 51809312018, `mutation` 51809311836 and release 51810728805 green.
+
+- **cli/build-aot** — the same ask of Duke, #169: `"aot": true` in the `build` of `tinker.json`. ADR 0236.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: `packages/cli/tests/build.test.ts` and `content-mapper.test.ts` for both kinds of binary; the template's server: first answer 32 ms, not 68. The published 0.59.0 builds the app of #169.
+  Landed: 0.59.0, 2026-12-25 (d56d0e0b), with the runs above.
 
 - **cli/failed-report** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). #164 and #167: a failed check names what ran and what did not, and one test run shows every exit. ADR 0234.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").

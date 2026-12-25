@@ -12,7 +12,7 @@ metadata:
     and join two scopes with the memory backend.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.59.0'
+  library_version: '0.60.0'
 requires:
   - core
 sources:
@@ -341,6 +341,28 @@ names one.
 
 ```text
 tinker check --write
+```
+
+### MEDIUM: code that only tests use [tinker/unused]
+
+A test keeps an operation alive that no user can
+reach. With `entries` in `tinker.json`, the files
+that start the app, `tinker check` warns of it:
+
+```text
+src/doors.ts:17 tinker/unused
+  door.count: only tests/doors.test.ts uses it
+```
+
+Wrong: write one more test for an exit of such an
+operation. The check is green, and nobody uses it.
+
+Right: delete the operation with its tests. If
+another file starts it, such as a preview page,
+add that file to `entries`:
+
+```json
+{ "entries": ["cmds/*.{ts,tsx}"] }
 ```
 
 ### HIGH: a kept answer that a test sees change [tinker/kept]

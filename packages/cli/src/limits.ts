@@ -1,15 +1,17 @@
 import type { Check } from "./check";
 import type { Graph } from "./graph";
+import type { Unused } from "./graph/unused";
 
 export declare namespace Limits {
   /**
    * A number of the graph over the app's limit (ADR 0223), at its operation: for a copy, the
-   * first operation that has it. It is no finding, so it changes no exit status.
+   * first operation that has it. Or a unit that no entry reaches (ADR 0237). It is no finding, so
+   * it changes no exit status.
    */
   type Warning = {
     path: string;
     line: number;
-    rule: "tinker/complexity" | "tinker/copy" | "tinker/repeat";
+    rule: "tinker/complexity" | "tinker/copy" | "tinker/repeat" | "tinker/unused";
     what: string;
   };
 }
@@ -33,6 +35,10 @@ const rules: readonly { rule: Limits.Warning["rule"]; fix: string }[] = [
   { rule: "tinker/complexity", fix: "move a part of the run to an operation of its own" },
   { rule: "tinker/copy", fix: "move the shared part to one operation that each of them calls" },
   { rule: "tinker/repeat", fix: "run it once in the call, and pass its answer on" },
+  {
+    rule: "tinker/unused",
+    fix: "delete it, or name the file that starts it in `entries`",
+  },
 ];
 
 /** An op's own complexity: none when the graph cannot see its `run`. */
@@ -115,15 +121,28 @@ function repeatsOver(
     );
 }
 
+/** Who uses a unit that no entry reaches: `nothing`, or `only tests/doors.test.ts`. */
+function unusedText({ label, by, isWritten }: Unused.Row) {
+  const who = by.length ? `only ${namesText(by)}` : "nothing";
+  const verb = isWritten ? "read" : "use";
+  return `${label}: ${isWritten ? "written, and " : ""}${who} ${verb}${by.length > 1 ? "" : "s"} it`;
+}
+
 /** What the graph holds over the app's limits, each rule's biggest first (ADR 0223). */
 export function warningsOf(
-  graph: Pick<Graph.Of, "ops" | "copies" | "twice">,
+  graph: Pick<Graph.Of, "ops" | "copies" | "twice" | "unused">,
   { complexity, copies, repeats }: Check.Limits = {},
 ): Limits.Warning[] {
   return [
     ...complexityOver(graph.ops, complexity?.max ?? complexityMax),
     ...copiesOver(graph, copies?.max ?? copiesMax),
     ...repeatsOver(graph, repeats?.max ?? repeatsMax),
+    ...graph.unused.map((row) => ({
+      path: row.path,
+      line: row.line,
+      rule: "tinker/unused" as const,
+      what: unusedText(row),
+    })),
   ];
 }
 

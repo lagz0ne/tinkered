@@ -6,8 +6,9 @@ import { version, versionMajorMinor } from "typescript-api";
 import type {
   CallExpression,
   Expression,
-  Node,
+  Identifier,
   NoSubstitutionTemplateLiteral,
+  Node,
   ObjectLiteralElementLike,
   PropertyName,
   ScriptKind,
@@ -82,6 +83,11 @@ export declare namespace Typed {
     askTypes(code: readonly Node[]): void;
     /** Asks the types of these expressions in one batch. */
     askTypesOf(nodes: readonly Node[]): void;
+    /**
+     * Asks what some names of each file stand for, one batch per file. For a reader that needs few
+     * of the names in a file that no other reader asks about.
+     */
+    askNames(files: readonly (readonly Identifier[])[]): void;
     /**
      * Answers one question for each thing, where an answer may lead to a next question: the
      * first ones of all things go in one round trip, then the next ones.
@@ -241,7 +247,7 @@ export const callsIn = once(
  * The name of an import, of an export list, or at the end of a tag: no line of the graph starts
  * from it. A reader that does want one asks for it alone.
  */
-const isSeldomAsked = ({ parent }: Node) =>
+export const isSeldomAsked = ({ parent }: Node) =>
   isImportSpecifier(parent) ||
   isImportClause(parent) ||
   isExportSpecifier(parent) ||
@@ -286,7 +292,8 @@ export function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
 /** The files that a reader takes code from. What it says holds while those stay the same. */
 export class Trace {
   private open: Set<string>[] = [];
-  private pathOf: (file: string) => string;
+  /** The path of a file from the root, as it is written. */
+  readonly pathOf: (file: string) => string;
 
   /**
    * On a disk that ignores case, as a Mac's does, the engine names the file of a declaration in
@@ -369,7 +376,18 @@ class Asked {
 
   /** One batch per file for its names, then one for what each import and `{ name }` stands for. */
   ask(files: readonly SourceFile[]) {
-    const names = files.flatMap((file) => this.namesOf(file));
+    for (const file of files) this.files.add(file);
+    this.askNames(
+      files.map((file) =>
+        codeIn(file)
+          .filter(isIdentifier)
+          .filter((name) => !isSeldomAsked(name)),
+      ),
+    );
+  }
+
+  askNames(files: readonly (readonly Identifier[])[]) {
+    const names = files.flatMap((all) => this.symbolsOf(all));
     const symbols = names.flatMap((name) => this.symbols.get(name)?.answer ?? []);
     const shorthands = names.map(({ parent }) => parent).filter(isShorthandPropertyAssignment);
 
@@ -380,11 +398,8 @@ class Asked {
     );
   }
 
-  private namesOf(file: SourceFile) {
-    this.files.add(file);
-    const names = codeIn(file)
-      .filter(isIdentifier)
-      .filter((name) => !isSeldomAsked(name));
+  private symbolsOf(all: readonly Identifier[]) {
+    const names = all.filter((name) => !this.symbols.has(name));
     const found = names.length ? this.checker.getSymbolAtLocation(names) : [];
     names.forEach((name, at) => this.symbols.set(name, { answer: found[at] }));
     return names;
@@ -434,6 +449,7 @@ export function checkerOf(
     root,
     askTypes: (code) => askTypesOf(code.flatMap(valuesIn)),
     askTypesOf,
+    askNames: (names) => asked.askNames(names),
     inRounds: (all, ask) => (all.length ? api.batch(...all.map((of) => ask(checker, of))) : []),
     nodeOf(handle) {
       if (handle) trace.addFile(handle.path);
@@ -441,7 +457,8 @@ export function checkerOf(
     },
     getSymbolAtLocation(node) {
       const file = node.getSourceFile();
-      if (isIdentifier(node) && !asked.has(file) && isOwn(root, file)) asked.ask([file]);
+      const isKnown = asked.symbols.has(node) || asked.has(file);
+      if (isIdentifier(node) && !isKnown && isOwn(root, file)) asked.ask([file]);
       return symbolAt(node);
     },
     getAliasedSymbol: once((symbol: TsSymbol) => checker.getAliasedSymbol(symbol), asked.targets),

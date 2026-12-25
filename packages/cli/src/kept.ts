@@ -13,6 +13,7 @@ import type { Code } from "./graph/code";
 import { factsFrom, storedFrom } from "./graph/flow";
 import type { Flow } from "./graph/flow";
 import type { HeldState } from "./graph/held-state";
+import type { Parts } from "./graph/parts";
 import type { Reading } from "./graph/reading";
 import type { TypeKey } from "./graph/type-key";
 import { hashOf } from "./hash";
@@ -24,11 +25,15 @@ export declare namespace Kept {
   type Answers<Answer> = Map<string, Answer>;
 
   /**
-   * The facts of one file. Those of `own` and of `flow` hang on the file itself, also when they
+   * The facts of one file. Those of `own`, of `parts` and of `flow` hang on the file itself, also when they
    * say that there is nothing in it, and on the others they took code from. An answer of `held` or
    * `alone` hangs on more, and says on what.
    */
-  type Facts = Whole & { own?: Group<Reading.Own>; flow: Group<Flow.Facts> };
+  type Facts = Whole & {
+    own?: Group<Reading.Own>;
+    parts?: Group<Parts.Own>;
+    flow: Group<Flow.Facts>;
+  };
 
   type Whole = { held: Answers<HeldState.Answer>; alone: Answers<Changes.Answer> };
 
@@ -41,6 +46,7 @@ export declare namespace Kept {
   /** A file of the last run, with its facts. */
   type File = Files.File & {
     own?: Stored<Reading.Own>;
+    parts?: Stored<Parts.Own>;
     flow: Stored<Flow.Stored>;
     held: [string, HeldState.Answer][];
     alone: [string, Alone][];
@@ -175,6 +181,7 @@ export class Kept {
     const flow = this.stillOf(last?.flow);
     const facts = {
       own: this.stillOf(last?.own),
+      parts: this.stillOf(last?.parts),
       flow: { of: factsFrom(flow?.of), files: flow?.files ?? new Set([path]) },
       held: new Map(),
       alone: new Map(),
@@ -256,6 +263,11 @@ export class Kept {
     [text, this.all.typesFrom(start), this.stateOf(holds)].join("\n"),
   );
 
+  /** The names in the code of a file, as the last run or this one read them. */
+  namesOf(path: string) {
+    return this.all.files.get(path)?.card.names;
+  }
+
   /** The files that declare a type with one of these names. */
   filesWithType(names: Iterable<string>) {
     return new Set([...names].flatMap((name) => this.index.byType.get(name) ?? []));
@@ -289,12 +301,13 @@ export class Kept {
     const { numbers, numbered } = numbering();
 
     const files = [...this.all.files].map(([path, file]): [string, Kept.File] => {
-      const { own, flow, held, alone } = this.of(path);
+      const { own, parts, flow, held, alone } = this.of(path);
       return [
         path,
         {
           ...file,
           own: own && { of: own.of, ...on(own) },
+          parts: parts && { of: parts.of, ...on(parts) },
           flow: { of: storedFrom(flow.of), ...on(flow) },
           held: [...held],
           alone: [...alone].map(([asked, answer]) => [asked, numbered(answer)]),

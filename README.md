@@ -261,6 +261,15 @@ Only the first stage that fails prints.
 9. **outside:** each command that `stages` in
    `tinker.json` names (ADR 0179).
 
+It also warns, and stays green: of an operation
+that grows too big, of a part that repeats, and of
+code that only tests use. For the last one, name
+the files that start your app:
+
+```json
+{ "entries": ["cmds/*.{ts,tsx}"] }
+```
+
 Only `tinker check: OK` says the work is done.
 Exit `0` is done, `1` has findings, `2` is a
 bad call, config or tool.

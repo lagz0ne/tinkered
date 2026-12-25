@@ -97,9 +97,14 @@ const renamedAt = (node: Node) =>
 export const isOwn = (root: string, file: string) =>
   file.startsWith(`${root}/`) && !file.includes("/node_modules/");
 
+/** The modules that a file names, each once. */
+export const importsIn = (source: SourceFile) => [
+  ...new Set(source.imports.filter(isStringLiteral).map((each) => each.text)),
+];
+
 const cardOf = (source: SourceFile, path: string, text: string): Files.Card => ({
   text,
-  imports: [...new Set(source.imports.filter(isStringLiteral).map((each) => each.text))],
+  imports: importsIn(source),
   adds: addsOf(source, path),
   isCode: !source.isDeclarationFile,
   names: textsIn(source),
@@ -110,18 +115,29 @@ const cardOf = (source: SourceFile, path: string, text: string): Files.Card => (
 /** The ways a module is looked for: by an `import`, and by a `require`. */
 const modes = [ModuleKind.ESNext, ModuleKind.CommonJS];
 
-/** The file that each import of the app's files names. */
-function importsOf({ api, root }: Typed.App, { program }: Project, code: Code, cards: Cards) {
-  const asked = [...cards].flatMap(([path, card]) => card.imports.map((name) => ({ path, name })));
+/** The file that each of some imports names, by its full path. */
+export function resolvedFrom(
+  { api, root }: Typed.App,
+  { program }: Project,
+  asked: readonly { path: string; name: string }[],
+) {
+  if (!asked.length) return [];
   const found = modes.map((mode) =>
     api.batch(
       ...asked.map(({ path, name }) => program.getResolvedModule.gen(join(root, path), name, mode)),
     ),
   );
+  return asked.map((_, at) => found.flatMap((each) => each[at]?.resolvedFileName ?? [])[0]);
+}
+
+/** The file that each import of the app's files names. */
+function importsOf(app: Typed.App, project: Project, code: Code, cards: Cards) {
+  const asked = [...cards].flatMap(([path, card]) => card.imports.map((name) => ({ path, name })));
+  const found = resolvedFrom(app, project, asked);
 
   const files = new Map([...cards.keys()].map((path) => [path, new Array<string>()]));
   asked.forEach(({ path }, at) => {
-    const [file] = found.flatMap((each) => each[at]?.resolvedFileName ?? []);
+    const file = found[at];
     const from = file && code.pathFrom(file);
     files.get(path)?.push(from && cards.has(from) ? from : "");
   });

@@ -89,6 +89,11 @@ export declare namespace Check {
       plugins?: readonly string[];
       aot?: boolean;
     };
+    /**
+     * The files that start the app, as globs from the root: its commands, its page and its workers.
+     * With them, the check warns about a unit that none of them reaches (ADR 0237).
+     */
+    entries?: readonly string[];
     /** The file that opens the app for `tinker walk` (ADR 0231). */
     walk?: string;
     /**

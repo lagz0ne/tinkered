@@ -27,6 +27,8 @@ import type { Schema } from "./graph/schema";
 import { States } from "./graph/states";
 import { boundTags, tagNeed } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
+import { unusedOf } from "./graph/unused";
+import type { Unused } from "./graph/unused";
 import { Kept } from "./kept";
 import { outsideCounts } from "./outside";
 import type { Tools } from "./tools";
@@ -88,6 +90,7 @@ export declare namespace Graph {
    * `states` are the state lines (ADR 0219): one per change of a status column, `where{…}`,
    * `locked{…}`, `check{…}` and `by{…}` for the operations that make it, by where their guard is.
    * `locks` are the lock lines: one per order in which a call locks two tables or more.
+   * `unused` are the units that no entry of the app reaches (ADR 0237): they are in no file.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
    * its code in `lib/` needs a `tinker.graph`. A finding on one points at `tinker.graph`.
@@ -108,6 +111,7 @@ export declare namespace Graph {
     schema: Schema.Own;
     pure: ReadonlySet<string>;
     found: Tools.Found[];
+    unused: Unused.Row[];
   };
   /** The part of the graph that a build puts in a server. */
   type Units = Pick<Of, "ops" | "capsules" | "serves" | "twice" | "strays" | "schema" | "pure">;
@@ -192,6 +196,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
       schema: { triggers: [], parents: new Map(), views: new Map() },
       pure: new Set(),
       found: [],
+      unused: [],
     };
   }
 
@@ -214,6 +219,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed, kept),
     found: files.flatMap((file) => file.found),
+    unused: unusedOf(typed, project, { code, kept, checker }, units.ops),
   };
   kept.save();
   return graph;
