@@ -697,7 +697,7 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 49
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 52
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on
