@@ -11,7 +11,7 @@ metadata:
     and how to fix what the walk finds.
   type: core
   library: '@tinkered/cli'
-  library_version: '0.57.0'
+  library_version: '0.57.1'
 requires:
   - '@tinkered/core#core/testing'
 sources:

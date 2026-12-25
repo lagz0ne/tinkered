@@ -9,6 +9,19 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.57.1
+
+One fix in the walk. No step is needed to upgrade.
+
+### Fixed
+
+- **`walk` sends no input that the schema refuses.**
+  A `refine` over a whole input, as "no two steps
+  have one number", was not kept: the walk sent
+  such an input and told a raw error of your app.
+  When a schema takes none of 100 values, the walk
+  stops and asks for some in `values`.
+
 ## 0.57.0
 
 `tinker walk` runs the walk of your app from the
