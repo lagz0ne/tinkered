@@ -133,7 +133,7 @@ const noUnits = { ops: [], capsules: [], serves: [], twice: [], strays: [] };
 
 /** The operations of the app, each with its line, and what its files hold beside them. */
 function readUnits(typed: Typed.App, project: Project, isKept: boolean) {
-  const code = new Code(typed, project, new Trace(typed.root));
+  const code = new Code(typed, project, new Trace(typed));
   const kept = new Kept(typed, project, code, isKept);
   const checker = readFiles(typed, project, code, kept);
   const files = kept.paths.flatMap((path) => kept.of(path).own?.of ?? []);

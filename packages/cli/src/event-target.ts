@@ -217,7 +217,7 @@ export function eventTarget(app: Typed.App): Codemod.Result {
   const checker = checkerOf(
     app,
     project,
-    new Trace(root),
+    new Trace(app),
     files.map(({ source }) => source),
   );
 

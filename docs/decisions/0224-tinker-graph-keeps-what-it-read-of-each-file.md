@@ -181,6 +181,17 @@ of its main of that day.
   old. It was 170 when a change had its place in
   the kept text (decision 5).
 
+## Amended 2026-12-25: names on a disk that ignores case
+
+- On a Mac and on Windows the types engine names
+  the file of a declaration in lower case.
+- A fact then hung on a path that no file has, so
+  an edit of that file did not make it old.
+- `Trace` now turns such a name into the one that
+  the program has.
+- The test starts the engine as it is on a Mac
+  (`tests/kept.test.ts`).
+
 ## Rejected
 
 - **A process that stays** (a daemon, as `tsc

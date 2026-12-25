@@ -288,8 +288,16 @@ export class Trace {
   private open: Set<string>[] = [];
   private pathOf: (file: string) => string;
 
-  constructor(root: string) {
-    this.pathOf = once((file) => relative(root, file).replaceAll("\\", "/"));
+  /**
+   * On a disk that ignores case, as a Mac's does, the engine names the file of a declaration in
+   * lower case. `held` has each name as it is written.
+   */
+  constructor({ root, held }: Pick<Typed.App, "root" | "held">) {
+    const written = new Map([...held].map((file) => [file.toLowerCase(), file]));
+    this.pathOf = once((file) => {
+      const own = held.has(file) ? file : (written.get(file) ?? file);
+      return relative(root, own).replaceAll("\\", "/");
+    });
   }
 
   /** Notes that the reader that runs now has code of a file, by its path from the root. */

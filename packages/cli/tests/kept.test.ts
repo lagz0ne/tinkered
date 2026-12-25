@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { version } from "typescript-api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { writeCache } from "@/cache";
@@ -291,6 +292,15 @@ const every = [
   "spelled",
 ];
 
+/** An edit that no type shows: the file of the operation imports the edited one. */
+const inHelper: Edit = {
+  file: "src/helpers.ts",
+  from: `db.update(pr).set({ status: "marked" })`,
+  to: `db.insert(pr).values({ id: 3, status: "marked" })`,
+  line: "state pr.status#new>? by{first}",
+  reads: ["first"],
+};
+
 const edits: Record<string, Edit> = {
   "a word that an operation writes": {
     file: "src/first.ts",
@@ -306,13 +316,7 @@ const edits: Record<string, Edit> = {
     line: "state pr.status#any>closed by{last,second}",
     reads: [],
   },
-  "the body of a function that an operation calls": {
-    file: "src/helpers.ts",
-    from: `db.update(pr).set({ status: "marked" })`,
-    to: `db.insert(pr).values({ id: 3, status: "marked" })`,
-    line: "state pr.status#new>? by{first}",
-    reads: ["first"],
-  },
+  "the body of a function that an operation calls": inHelper,
   "a change of an object that another file made": {
     file: "src/third.ts",
     from: "export const third = (): void => {};",
@@ -456,7 +460,7 @@ function write(folder: string, texts: Record<string, string>) {
 
 /** An app with a `node_modules` of its own: there the graph leaves its facts. */
 function folderOf(edited: Record<string, string> = {}) {
-  const folder = mkdtempSync(join(tmpdir(), "tinker-kept-"));
+  const folder = mkdtempSync(join(tmpdir(), "Tinker-kept-"));
   folders.push(folder);
   write(folder, { ...files, ...edited });
 
@@ -564,6 +568,35 @@ test("a new file that an import now names is read", () => {
   });
 
   expect(graphOf(folder)).toContain("made exits{new}");
+});
+
+/** The types engine as it is on a disk that ignores case: a Mac's, or one of Windows. */
+const ignoresCase = {
+  "tinker.json": JSON.stringify({ types: "tsrs" }),
+  "node_modules/tsrs/package.json": JSON.stringify({
+    name: "tsrs",
+    version,
+    type: "module",
+    exports: { "./sync": "./sync.js" },
+  }),
+  "node_modules/tsrs/sync.js": `
+    import { API as Own } from ${JSON.stringify(import.meta.resolve("typescript-api/sync"))};
+    export class API extends Own {
+      constructor(options) {
+        super({ ...options, useCaseSensitiveFileNames: false });
+      }
+    }
+  `,
+};
+
+test("on a disk that ignores case, a fact hangs on the code of other files too", () => {
+  const { file, from, to, line } = inHelper;
+  const folder = folderOf(ignoresCase);
+  graphOf(folder);
+
+  write(folder, { [file]: files[file].replace(from, to) });
+
+  expect(graphOf(folder)).toContain(line);
 });
 
 test("a file of facts that is cut off counts as none", () => {

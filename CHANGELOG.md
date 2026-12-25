@@ -42,6 +42,14 @@ No step is needed to upgrade.
   the rpc stopped the server that `tinker build`
   made**, with a `TypeError`. It is Core's own again:
   ready at once, as in dev.
+- **On a Mac or on Windows, `tinker check` could keep
+  an old fact of the graph.** File names there ignore
+  upper and lower case, and the types engine gives
+  them in lower case. So a fact did not know the other
+  files that it came from. With a capital letter in
+  the path of the app, an edit in one file left the
+  lines of an operation in another file as they were.
+  A run with `CI` set was always right.
 
 ### Changed
 
