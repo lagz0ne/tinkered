@@ -380,4 +380,9 @@ const slack = slackPost({
 Not yet: [#73](https://github.com/lagz0ne/tinkered/issues/73).
 Today a second install raises `DuplicateCapsule`.
 
-Load the rules: `bunx tinker skill load @tinkered/core#core/capsule`.
+Load the rules:
+
+```bash
+bunx --no-install tinker skill load \
+  @tinkered/core#core/capsule
+```

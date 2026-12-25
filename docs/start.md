@@ -40,10 +40,14 @@ bun run dev
 Before you call a change done:
 
 ```bash
-bunx tinker check    # types, then rules
+bunx --no-install tinker check  # types, then rules
 bun run check:style  # format and lint
 bun run check        # types, tests, build
 ```
+
+Keep `--no-install`. Without it, in a folder that
+does not have `@tinkered/cli`, `bunx` downloads and
+runs another package that is named `tinker`.
 
 ## Add Tinker to an app you have
 
@@ -81,7 +85,7 @@ For Claude Code, put `@AGENTS.md` in `CLAUDE.md`.
 See what you got:
 
 ```bash
-bunx tinker skill list
+bunx --no-install tinker skill list
 ```
 
 ### 3. Turn on the check
@@ -217,9 +221,9 @@ outside the Intent block:
 ```md
 ## After you edit: run the check
 
-Run `bunx tinker check`. Fix each finding, then
-run it again. Only `tinker check: OK` says the
-code is done.
+Run `bunx --no-install tinker check`.
+Fix each finding, then run it again.
+Only `tinker check: OK` says the code is done.
 Do not start a dev server to check a change:
 run the tests.
 ```

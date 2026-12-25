@@ -12,6 +12,11 @@ The fix text comes from the skill.
 bun add -d @tinkered/cli
 ```
 
+Run it with `bunx --no-install tinker check`. Without
+`--no-install`, in a folder that does not have this
+package, `bunx` downloads and runs another package
+that is named `tinker`.
+
 Each release also attaches tarballs to its
 GitHub release; the
 [changelog](../../CHANGELOG.md) lists them.
@@ -1835,7 +1840,7 @@ no one wrote a test for.
 
 ```bash
 bun add -d fast-check
-bunx tinker walk
+bunx --no-install tinker walk
 ```
 
 `walk` in `tinker.json` names the file that opens
@@ -1932,7 +1937,7 @@ see:
 The findings are the same for any number.
 
 ```bash
-bunx tinker walk --lanes 4
+bunx --no-install tinker walk --lanes 4
 ```
 
 - Your file runs once in each process, with its own
@@ -1952,7 +1957,7 @@ statements, and the second one runs there. The end
 must be the end of one of the two orders.
 
 ```bash
-bunx tinker walk --at-once --lanes 4
+bunx --no-install tinker walk --at-once --lanes 4
 ```
 
 ```ts

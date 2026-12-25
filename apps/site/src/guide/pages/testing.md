@@ -79,8 +79,8 @@ export default async ({ lane }: Walk.Lane) => {
 ```
 
 ```bash
-bunx tinker walk --lanes 4
-bunx tinker walk --at-once --lanes 4
+bunx --no-install tinker walk --lanes 4
+bunx --no-install tinker walk --at-once --lanes 4
 ```
 
 - It prints each rule that a call breaks, the

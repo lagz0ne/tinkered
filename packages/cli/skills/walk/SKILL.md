@@ -89,17 +89,17 @@ Then run it:
 
 ```bash
 bun add -d fast-check
-bunx tinker walk
+bunx --no-install tinker walk
 ```
 
 Exit 0 is no finding, 1 is a finding, and 2 is an
 app that did not start. `tinker check` does not
 run it: put it in the CI.
 
-`bunx tinker walk --lanes 4` shares it out over four
-processes, with the same findings. The file then
-runs once in each: open another database by `lane`,
-and give each the same people and first rows.
+`bunx --no-install tinker walk --lanes 4` shares it
+out over four processes, with the same findings. The
+file then runs once in each: open another database by
+`lane`, and give each the same people and first rows.
 
 - `operations`: an `rpc` definition, or an object
   or a module that holds operations. With an
@@ -129,7 +129,7 @@ export default async function open({ lane }: Walk.Lane) {
 ```
 
 ```bash
-bunx tinker walk --at-once --lanes 4
+bunx --no-install tinker walk --at-once --lanes 4
 ```
 
 - `query` must go straight to the database, not
