@@ -96,6 +96,33 @@ export const notes = (db, drop) => ({
       return { kind: "done" };
     },
   }),
+  crash: operation({ label: "note.crash", run: () => { throw new Error("no such page"); } }),
+  refuse: operation({
+    label: "note.refuse",
+    run: () => {
+      db.query("INSERT INTO notes (text) VALUES ('b')").run();
+      return { kind: "failed" };
+    },
+  }),
+  swap: operation({
+    label: "note.swap",
+    input: z.object({ id: z.int().min(1).max(2) }),
+    run: (_deps, { input }) => {
+      db.query("UPDATE notes SET text = text || 'x' WHERE id = 3 - ?").run(input.id);
+      return { kind: "done" };
+    },
+  }),
+  total: operation({
+    label: "note.total",
+    run: () => ({ kind: "done", all: db.query("SELECT count(*) AS n FROM notes").get().n }),
+  }),
+  clear: operation({
+    label: "note.clear",
+    run: () => {
+      db.query("DELETE FROM notes WHERE (SELECT count(*) FROM notes) > 1").run();
+      return { kind: "done" };
+    },
+  }),
   count: operation({ label: "note.count", run: () => db.query("SELECT 1 AS n").get().n }),
 });
 `;
@@ -117,11 +144,14 @@ export default async ({ lane }) => {
     operations: [notes(db, ${JSON.stringify(drop)})],
     parts: ({ notes }) => [String(notes.length)],
     states: 3,
+    ${leave}
     ${more}
   };
 };
 `;
 
+const faulty = ["note.crash", "note.refuse", "note.swap", "note.total", "note.clear"];
+const leave = `leave: ${JSON.stringify(Object.fromEntries(faulty.map((op) => [op, "wrong"])))},`;
 const sound = "DELETE FROM notes WHERE id = $id";
 const lost = "DELETE FROM notes WHERE $id > 0";
 
@@ -155,9 +185,10 @@ test("a broken rule prints with its way and its fix, and the exit is 1", async (
 });
 
 test("one finding is told as one, and a full walk names nothing it did not see", async () => {
-  const always = `always: { "no tag": () => "none" }, leave: { "note.count": "a read" },`;
+  const always = `always: { "no tag": () => "none" },`;
   const setup = `parts: ({ notes }) => [String(notes.length)],`;
   const text = walkOf(sound, always)
+    .replace("leave: {", `leave: { "note.count": "a read", `)
     .replace("; CREATE TABLE tags (id INTEGER PRIMARY KEY)", "")
     .replace(setup, `${setup} beside: 0,`);
   const { out } = await run(appOf(text));
@@ -165,6 +196,24 @@ test("one finding is told as one, and a full walk names nothing it did not see",
   expect(out).toMatch(
     /^always: no tag\n {2}none\n {2}fix: fix the last call: after it, the rule does not hold\n\ntinker walk: 1 finding, 3 states/,
   );
+});
+
+test("each kind of finding has its own fix", async () => {
+  const judge = `judge: ({ act }) => act.op === "note.add" ? "the model says no" : undefined,`;
+  const text = walkOf(sound, judge).replace(leave, "").replace("states: 3", "states: 6");
+  const { out } = await run(appOf(text));
+  const told = out.split("\n\n").map((each) => each.split("\n"));
+
+  expect(told.map((lines) => `${lines[0]} ${lines.at(-1)?.trim()}`).slice(0, -1)).toEqual([
+    "model: note.add fix: fix the operation, or the model when the model is wrong",
+    "threw: note.crash no such page fix: refuse that input in the schema, or answer with a `kind`",
+    "says no but writes: note.refuse fix: put the check and the write in one transaction",
+    "touches a row it does not name: note.swap fix: look for a lost `where`, or name the link in `links`",
+    "touches a row it does not name: note.clear fix: look for a lost `where`, or name the link in `links`",
+    "answers another thing beside others: note.total fix: look for a read with no `where`, or with no `order by`",
+    "changes a row of others: note.clear fix: look for a lost `where`",
+    "changed nothing: note.crash, note.total, note.count no row in any state: tags",
+  ]);
 });
 
 test("tinker.json names the file that opens the app", async () => {
@@ -209,6 +258,34 @@ test("a file that cannot open the app stops the walk, with the reason", async ()
   expect(await errOf(walkOf(sound, `close: () => { throw new Error("busy"); },`))).toBe(
     "tinker walk: lane 1 failed: busy\n",
   );
+});
+
+const isAlive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test("when one lane fails, no other one stays", async () => {
+  const root = appOf(`
+import { existsSync, writeFileSync } from "node:fs";
+
+export default async ({ lane }) => {
+  if (lane) {
+    writeFileSync("pid", String(process.pid));
+    return new Promise(() => setInterval(() => {}, 1000));
+  }
+  while (!existsSync("pid")) await new Promise((next) => setTimeout(next, 5));
+  throw new Error("no database");
+};
+`);
+  const { code, err } = await run(root, "--at-once", "--lanes", "2");
+  const pid = Number(readFileSync(join(root, "pid"), "utf8"));
+
+  expect([code, err]).toEqual([2, "tinker walk: lane 1 failed: no database\n"]);
+  await vi.waitFor(() => expect(isAlive(pid)).toBe(false));
 });
 
 test("a machine with no Bun is told", async () => {
@@ -297,9 +374,11 @@ test.skipIf(!PG_URL)("two lanes share the pairs, and the findings are put togeth
 });
 
 test.skipIf(!PG_URL)("a read with a lock ends in OK, and `only` picks the pairs", async () => {
+  const told = vi.spyOn(console, "error").mockImplementation(() => {});
   const root = appOf(boxes(" FOR UPDATE", `pair === "add | put"`));
   const { code, out } = await run(root, "--at-once");
 
   expect(out).toMatch(/^tinker walk: OK, 1 state, \d\d calls, 1 pair\n$/);
   expect(code).toBe(0);
+  expect(told.mock.calls).toEqual([["tinker walk: pair 1 of 1"]]);
 });

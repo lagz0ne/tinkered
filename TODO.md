@@ -145,7 +145,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **cli/walk-command** — ADR 0231 (Duke, 2026-12-25: "Try B"). `tinker walk [root] [--at-once [--lanes <n>]]`: `walk` in `tinker.json` names the file that opens the app, Bun loads it in a process of its own, and the lanes share the pairs of calls.
   Owner: Claude (thread on what the CLI lacks).
   Next: land, then read CI and the `mutation` run.
-  Verify: `packages/cli/tests/walk-command.test.ts` (8 tests; two of them need `PG_URL`), `tests/walk-world.test.ts`.
+  Verify: `packages/cli/tests/walk-command.test.ts` (10 tests; two of them need `PG_URL`), `tests/walk-world.test.ts`.
   Proof (2026-12-25): the same findings as the test file on mail and acountee; acountee, 34 pairs: 217 s with one lane, 125 s with four, the same nine findings; a killed lane, a killed command and Ctrl-C leave no process. Fixed on the way, each red first: `pgWorld` could not put back a table with the name of a Postgres type, nor one with a generated column.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
