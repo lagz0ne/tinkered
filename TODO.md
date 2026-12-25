@@ -142,11 +142,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **perf/core-react-0581** — Duke, 2026-12-25: "optimize the hell out of the core and react code. Speed speed speed, then size size size". Work in flight is a count, a signalled call ends in place, each layer has its own closing signal, an rpc call has one record, and `useData` shares a store that holds no value. No API change.
-  Owner: Claude (thread "Make Core and React faster").
-  Proof: [the learnings](research/learnings/2026-12-25-core-react-speed.md) have the numbers. Two reviews; each fault they found has a test that is red without its fix. Seven code models and two random plays on the new Core: no new break.
-  Next: on npm as 0.58.1, with `ci` and `mutation` green on that commit.
-
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.
@@ -273,6 +268,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **perf/core-react-0581** — Duke, 2026-12-25: "optimize the hell out of the core and react code. Speed speed speed, then size size size". Work in flight is a count, a signalled call ends in place, each layer has its own closing signal, an rpc call has one record, and `useData` shares a store that holds no value. No API change.
+  Owner: Claude (thread "Make Core and React faster").
+  Proof: [the learnings](research/learnings/2026-12-25-core-react-speed.md) have the numbers. Two reviews; each fault they found has a test that is red without its fix. Seven code models and two random plays on the new Core: no new break.
+  Landed: 0.58.1, 2026-12-25 (9bb48a1c). ci 51735390060, `mutation` 51735390069 and release 51736274203 green.
+  After: the list of private names is written again, Core 25,469 to 25,397 B (72 B less), no code changed. It ships with the next release.
 
 - **cli/walk-lanes** — ADR 0232 (Duke, 2026-12-25: "how long is the walk, and how might we speed it up"). `--lanes` shares the walk itself, a call is made once in a state, and `pgWorld` reads the rows with a function of the database.
   Owner: Claude (thread on what the CLI lacks).

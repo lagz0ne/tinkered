@@ -16,8 +16,9 @@ changes, and no step is needed to upgrade.
 
 The numbers are from a shared cloud machine, so read
 the ratio. One call saves about a microsecond or
-less. You see it when a server runs many calls, or
-when a page mounts many rows at one time.
+less, and one rpc call about 7. You see it when a
+server runs many calls, or when a page mounts many
+rows at one time.
 
 ### Changed
 

@@ -66,9 +66,27 @@ In us for 500 components, Chromium:
 Size, gzip: Core 25,475 to 25,469 B. With rpc 36,451
 to 36,448 B. React about 10 B more.
 
+## Smaller after the release
+
+`pnpm run fields` in `packages/core` wrote the list of
+private names again. It had missed 19 names that came
+after the last list. Core: 25,469 to 25,397 B. With
+rpc: 36,448 to 36,376 B. No code changed.
+
+The tool also listed `discard`. React calls it on an
+object of Core through a type of its own, so the tool
+does not see the read. Two React tests went red. The
+name is now on a short list in
+`build/private-fields.ts`, and the build fails when a
+person lists it.
+
+Other long names cost 1 to 14 B each, and most are in
+the public types. So this list is as far as names go.
+
 ## What it means in an app
 
-One call saves 0.01 to 0.6 us. A page of 500 rows
+One call saves 0.01 to 0.6 us, and one rpc call on
+memory about 7 us. A page of 500 rows
 mounts 0.3 ms sooner on this machine. So nobody sees
 one call. A server with many calls uses less of its
 processor.
