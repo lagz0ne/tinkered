@@ -477,6 +477,18 @@ test("a tool that cannot start stops the run with exit 2 and the reason", () => 
   expect(result.err).toMatch(/^tinker check: tsc failed and named no file:\n.*EACCES/);
 });
 
+/**
+ * A check whose tools look at the other programs, so each one has to run: a mutation lane gives no
+ * answer that it kept of an earlier run (ADR 0170 d22).
+ */
+function liveCheck(folder: string) {
+  const { TOOL_MEMO } = process.env;
+  delete process.env.TOOL_MEMO;
+  const report = main(["check", folder], "/");
+  if (TOOL_MEMO !== undefined) process.env.TOOL_MEMO = TOOL_MEMO;
+  return report;
+}
+
 /** A tool that ends only once the other one has started, and then says it found nothing. */
 const meets = (own: string, other: string) => [
   `#!/bin/sh`,
@@ -495,7 +507,7 @@ test("the types and the lint are checked at the same time", { timeout: 60_000 },
   const folder = appOf(files, false);
   for (const tool of ["tsc", "vp"]) chmodSync(join(folder, "node_modules/.bin", tool), 0o755);
 
-  const { out, err } = main(["check", folder], "/");
+  const { out, err } = liveCheck(folder);
 
   expect(err).toBe("");
   expect(out).toContain("ran: tsc, lint, rules (1 files)");
@@ -536,7 +548,7 @@ function besideOf(code: number, turns: number, types = "tsc") {
   }
   delete process.env.CI;
 
-  const { out, err } = main(["check", folder], "/");
+  const { out, err } = liveCheck(folder);
 
   process.env.CI = "1";
   expect(err).toBe("");
@@ -566,7 +578,7 @@ test("the type engine has ended when the tests start", { timeout: 60_000 }, () =
     "tinker.json": [JSON.stringify({ tests: "ps -A -o ppid= -o args= > programs" })],
   });
 
-  main(["check", folder], "/");
+  liveCheck(folder);
 
   const programs = readFileSync(join(folder, "programs"), "utf8").split("\n");
   const own = programs.filter((line) => Number.parseInt(line, 10) === process.pid);

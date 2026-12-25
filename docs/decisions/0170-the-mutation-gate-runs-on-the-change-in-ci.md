@@ -429,6 +429,9 @@ Decisions:
     kept.
     A tool that `tinker check` starts on a
     thread (ADR 0190) has the memo there too.
+    A test whose programs look at each other
+    takes `TOOL_MEMO` out of the env for its
+    run: a kept answer has no other program.
 23. CI keeps the folder between runs, by the
     lockfile, our lint rules and the packages
     that a test's app links, less their

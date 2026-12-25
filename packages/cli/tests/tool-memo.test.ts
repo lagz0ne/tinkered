@@ -147,3 +147,16 @@ test("git lists the files of a repo each time, as its index is no text of the ap
   git("add", "a.txt");
   expect(git("ls-files", "--cached")).toBe("a.txt\n");
 });
+
+test("a run while the memo is off is a real one, and leaves the kept answer as it is", () => {
+  let isOn = true;
+  const spawnSync = toolMemo(folder(), () => isOn);
+  const cwd = folder({ "a.txt": "1" });
+  const run = () => spawnSync("echo $$", { cwd, encoding: "utf8", shell: true }).stdout;
+
+  const kept = run();
+  isOn = false;
+  expect(run()).not.toBe(kept);
+  isOn = true;
+  expect(run()).toBe(kept);
+});

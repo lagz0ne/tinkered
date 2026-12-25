@@ -204,12 +204,12 @@ function keep(action: Action, { stdout, stderr }: SpawnSyncReturns<string>, stat
   renameSync(own, path);
 }
 
-/** `spawnSync` that keeps the answers of our tools in the folder `store`. */
-export function toolMemo(store: string) {
+/** `spawnSync` that keeps the answers of our tools in the folder `store`, while it is on. */
+export function toolMemo(store: string, isOn = () => true) {
   mkdirSync(store, { recursive: true });
   return (bin: string, ...rest: [readonly string[], Options] | [Options]) => {
     const [args, options] = rest.length === 2 ? rest : [[], rest[0]];
-    const action = actionOf(store, bin, args, options);
+    const action = isOn() ? actionOf(store, bin, args, options) : undefined;
     if (action === undefined) return real(bin, args, options);
 
     const answer = replay(action);
@@ -229,7 +229,8 @@ class MemoWorker extends Worker {
 }
 
 if (process.env.TOOL_MEMO) {
-  Object.assign(childProcess, { spawnSync: toolMemo(process.env.TOOL_MEMO) });
+  const isOn = () => process.env.TOOL_MEMO !== undefined;
+  Object.assign(childProcess, { spawnSync: toolMemo(process.env.TOOL_MEMO, isOn) });
   Object.assign(workerThreads, { Worker: MemoWorker });
   syncBuiltinESMExports();
 }
