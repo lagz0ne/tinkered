@@ -9,6 +9,39 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.58.1
+
+Core and React do the same work in less time. No API
+changes, and no step is needed to upgrade.
+
+The numbers are from a shared cloud machine, so read
+the ratio. One call saves about a microsecond or
+less. You see it when a server runs many calls, or
+when a page mounts many rows at one time.
+
+### Changed
+
+- **An async operation costs about 40% less** in Core
+  (Node: 0.21 to 0.13 us). Under a `run` hook of a
+  capsule it costs about 70% less (0.90 to 0.26 us).
+- **A call with a `signal` costs 15 to 55% less**, and
+  it takes its listener off the signal at its end.
+- **An rpc call costs about 30% less** in Core on
+  Node, and 17% less on Bun (memory transport).
+- **An async call in a session costs about 40% less.**
+- **`useData` mounts faster.** 500 components in a new
+  scope: 1.6 to 1.25 ms. 500 rows of a keyed cell:
+  1.85 to 1.55 ms. A second draw takes the same time
+  as before.
+- **A call with a `signal` whose body ends at once
+  gives its value at once**, not a promise (ADR 0072).
+  The types said so already. `await` works for both.
+  When you call `.then` on it with a cast, use
+  `await`.
+- **In one close, a parent's `closing` listeners run
+  before its child's signal aborts** (ADR 0104).
+  Before, the child's signal was already aborted.
+
 ## 0.58.0
 
 `tinker walk` is faster, and lanes make it faster

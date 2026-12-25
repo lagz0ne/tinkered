@@ -68,3 +68,8 @@ replace its outcome, and a hook's throw becomes a teardown error that
   signal before. So a graceful close with an open board never ended, and an
   answer in the one step between a forced close and its abort was a
   rejection that nobody could catch.
+- 2026-12-25: each layer has its own controller, and a close walks its
+  children, as Go's `context` does. Before, a child's signal was joined to
+  each parent's with `AbortSignal.any`. The answers are the same. Only the
+  order in one close changes: a parent's listeners run before its child's
+  signal aborts.

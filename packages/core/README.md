@@ -840,6 +840,7 @@ const ended = await result;
 - Run and session hooks share the call's lifetime.
   Abort blocks a late body start.
   Graceful close keeps active run-hook access alive until the hook ends.
+- A call whose body ends at once gives its value at once, as a tagged call does (ADR 0072).
 - Finishing the call removes its abort listener.
   Calls without a signal keep their existing return shape and lifetime.
 
@@ -869,7 +870,7 @@ A parent's closing also fires in its child sessions.
 Closing one session leaves its parent and siblings live.
 Each owner keeps the same signal, created on first read.
 A first read after closing began returns an aborted signal.
-Reading a child also links its parents' controllers.
+A read makes one signal, for that owner only: a close walks its children.
 A tree with no reads creates no signal or controller.
 
 A resource can end a wait it owns without blocking graceful close:

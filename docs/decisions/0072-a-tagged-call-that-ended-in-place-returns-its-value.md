@@ -57,3 +57,7 @@ promise, as `fn` gave it.
 - A tagged subflow called before the first `await` in a running body always returns a
   promise; after an `await` it can return its value.
 - Promises per tagged call made by core: 17 → 0 when it ends in place.
+
+2026-12-25: a call with a `signal` follows the same rule. When its body ends
+at once and nothing must wait, the call gives its value at once. The types
+said so already. An abort after that changes nothing: the call has ended.
