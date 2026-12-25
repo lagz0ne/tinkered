@@ -342,6 +342,25 @@ test("two runs of `--write` write the same file, in any order of runs", { timeou
   expect(read(folder, "tinker.effects")).toBe(first);
 });
 
+test("a `kind` of two words has its own write sets", { timeout: 60_000 }, () => {
+  const testsWith = (cells: string) =>
+    testsOf([`door.open\tlet go\t${cells}`, "door.open\topened\tdoors.list"], 0).replace(
+      "locked",
+      "let go",
+    );
+  const ops = configs["src/ops.ts"].replace("locked", "let go");
+  const folder = appOf({ ...configs, "src/ops.ts": ops, "tests.mjs": testsWith("") });
+  main(["check", folder, "--write"], "/");
+  writeFileSync(join(folder, "tests.mjs"), testsWith("doors.list"));
+
+  const { code, out } = main(["check", folder], "/");
+
+  expect(findings(out)).toEqual([
+    "src/ops.ts:5 tinker/effect door.open let go: writes{doors.list}, file says writes{}",
+  ]);
+  expect(code).toBe(1);
+});
+
 test("a new write set is one finding, at the op, with its fix", { timeout: 60_000 }, () => {
   const folder = appOf({
     ...configs,

@@ -85,12 +85,14 @@ export function effectsFileText(lines: readonly string[]) {
 /** The write sets of one op and exit, and the line of the file they first show on. */
 type Sets = { line: number; sets: string[] };
 
+/** A line of the file: the op and its exit, which may have a space in it, and then the cells. */
+const setLine = /^(.*?) (writes\{.*)$/;
+
 /** The write sets of each op and exit, by `label exit`, and the line each first shows on. */
 function setsBy(lines: readonly { text: string; line: number }[]) {
   const sets = new Map<string, Sets>();
   for (const { text, line } of lines) {
-    const [label = "", exit = "", set = ""] = text.split(" ");
-    const key = `${label} ${exit}`;
+    const [, key = text, set = ""] = setLine.exec(text) ?? [];
     const at = sets.get(key) ?? { line, sets: [] };
     sets.set(key, { line: at.line, sets: [...at.sets, set] });
   }
