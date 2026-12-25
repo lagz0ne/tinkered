@@ -411,7 +411,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/walk-command.ts,src/walk-text.ts,src/walk/index.ts,src/walk/run.ts,src/walk/explore.ts,src/walk/rules.ts,src/walk/shorten.ts,src/walk/stage.ts,src/walk/spread.ts,src/walk/values.ts",
+              mutate: "src/walk/index.ts,src/walk/run.ts,src/walk/explore.ts,src/walk/rules.ts,src/walk/shorten.ts,src/walk/stage.ts,src/walk/spread.ts,src/walk/values.ts",
             }
           - {
               lane: cli-walk-rows,
@@ -426,6 +426,15 @@ jobs:
               config: stryker.config.json,
               shard: cli,
               mutate: "src/walk/orders.ts,src/walk/places.ts,src/walk/touches.ts,src/walk/gate.ts,src/walk/wire.ts",
+            }
+          # `tinker walk` (ADR 0231). `main.ts` reads these files, so nearly every
+          # test runs for them: they stay out of the three lanes above.
+          - {
+              lane: cli-walk-command,
+              dir: packages/cli,
+              config: stryker.config.json,
+              shard: cli,
+              mutate: "src/walk-command.ts,src/walk-text.ts,src/walk/causes.ts",
             }
           # Was cli-7. The new name gives a fresh cache: the old cli-7 base
           # holds results for the files cli-13..25 took, and Stryker would
@@ -697,7 +706,7 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 52
+        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 53
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on

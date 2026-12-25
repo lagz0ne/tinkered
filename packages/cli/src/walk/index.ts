@@ -1,4 +1,5 @@
-import { type Orders, causesOf } from "./orders";
+import { causesOf } from "./causes";
+import type { Orders } from "./orders";
 import { type Walk, runWalk } from "./run";
 
 export { pgWorld } from "./pg-world";

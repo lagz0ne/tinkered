@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { configName, configOf } from "./config";
 import { isError, raise } from "./errors";
 import { type WalkText, walkText } from "./walk-text";
-import { type Orders, causesOf } from "./walk/orders";
+import { causesOf } from "./walk/causes";
+import type { Orders } from "./walk/orders";
 
 export declare namespace Lanes {
   type Options = { atOnce: boolean; lanes: number };
