@@ -97,9 +97,10 @@ export type RunOptions = {
   readonly kind?: Fault | ((error: unknown) => Fault | undefined);
 };
 
-/** One call's fixed parts, as its steps read them. */
-type Frame = {
+/** One call, as its steps read it: its fixed parts, then what a hook may add for the later ones. */
+type Call = {
   readonly run: Run;
+  readonly hooks: Hooks;
   readonly key: string;
   readonly input: unknown;
   readonly reply: boolean;
@@ -107,16 +108,12 @@ type Frame = {
   readonly shape?: RunOptions["shape"];
   readonly kind?: RunOptions["kind"];
   readonly last: (meta: Meta, tags: Tags) => Promise<unknown>;
-};
-
-/** One call's moving parts: what a hook may add, and what the later ones read. */
-type State = {
   meta: Meta;
   tags: Tags;
   context: Context;
   output: unknown;
   /** Whether `output` fits the shape and no hook had it since: a hook may change it in place. */
-  isChecked?: boolean;
+  isChecked: boolean;
 };
 
 /**
@@ -160,73 +157,51 @@ export const lifecycle = resource({
      * what this kind adds (`refuse`, `output`, `error`, `outcome`), and the tags bound so far.
      * The schema's fields are the operation's input, so they go inside `input`.
      */
-    const hookOf = (
-      frame: Frame,
-      one: OnStart | OnSuccess | OnError | OnFinish,
-      state: State,
-      extra: object,
-    ) =>
+    const hookOf = (call: Call, one: OnStart | OnSuccess | OnError | OnFinish, extra: object) =>
       Promise.resolve(
-        frame.run(
+        call.run(
           one,
           {
             input: {
-              key: frame.key,
-              input: frame.input,
-              meta: state.meta,
-              context: state.context,
+              key: call.key,
+              input: call.input,
+              meta: call.meta,
+              context: call.context,
               ...extra,
             },
-            ...(state.tags.length ? { tags: state.tags } : {}),
+            ...(call.tags.length ? { tags: call.tags } : {}),
           },
           why,
         ),
       );
 
     /** The meta, tags and context an `onStart` answer adds, for the hooks and work after it. */
-    const moreOf = (state: State, said: unknown) => {
+    const moreOf = (call: Call, said: unknown) => {
       const more = said as { meta?: Meta; tags?: Tags; context?: Context };
-      state.meta = { ...state.meta, ...more.meta };
-      state.context = { ...state.context, ...more.context };
-      state.tags = [...state.tags, ...(more.tags ?? [])];
-    };
-
-    /** `onStart`: each may refuse (stop here), or add to the state for the rest of the call. */
-    const startOf = async (
-      frame: Frame,
-      hooks: Hooks,
-      state: State,
-    ): Promise<Refused | undefined> => {
-      for (const one of hooks.onStart ?? []) {
-        const said = await hookOf(frame, one, state, { refuse });
-
-        if (said === undefined) continue;
-        if (isRefused(said)) return said;
-        moreOf(state, said);
-      }
-
-      return undefined;
+      call.meta = { ...call.meta, ...more.meta };
+      call.context = { ...call.context, ...more.context };
+      call.tags = [...call.tags, ...(more.tags ?? [])];
     };
 
     /** The work's value, as the output shape says it: parsed for a reply, as it is for a stream. */
-    const checkedOf = (frame: Frame, output: unknown) =>
-      frame.reply && frame.shape ? parse(frame.shape, output) : output;
+    const checkedOf = (call: Call, output: unknown) =>
+      call.reply && call.shape ? parse(call.shape, output) : output;
 
-    const retryKind = (frame: Frame, fault: unknown) => {
-      if (!frame.reply || frame.signal?.aborted) return;
-      return typeof frame.kind === "function" ? frame.kind(fault) : frame.kind;
+    const retryKind = (call: Call, fault: unknown) => {
+      if (!call.reply || call.signal?.aborted) return;
+      return typeof call.kind === "function" ? call.kind(fault) : call.kind;
     };
 
     /** The work, and only the work, runs again: at most `retry[kind]` more runs after a fault. */
-    const workOf = async (frame: Frame, hooks: Hooks, state: State) => {
-      const left: Partial<Record<Fault, number>> = { ...hooks.retry };
+    const workOf = async (call: Call) => {
+      const left: Partial<Record<Fault, number>> = { ...call.hooks.retry };
 
       for (;;) {
         let output: unknown;
         try {
-          output = await frame.last(state.meta, state.tags);
+          output = await call.last(call.meta, call.tags);
         } catch (fault) {
-          const kind = retryKind(frame, fault);
+          const kind = retryKind(call, fault);
           if (!kind) throw fault;
 
           const runs = left[kind] ?? 0;
@@ -238,36 +213,31 @@ export const lifecycle = resource({
         // The output shape checks the work's value here, before `onSuccess` reads it (a stream's
         // pushes carry their own shape). Outside the retry catch: a value that does not fit is
         // never sent again, but it is a throw of this step, so `onError` sees it.
-        state.output = checkedOf(frame, output);
-        state.isChecked = true;
+        call.output = checkedOf(call, output);
+        call.isChecked = true;
 
         return;
       }
     };
 
     /** `onSuccess`, a reply only: its answer is the new output; undefined keeps it. */
-    const successOf = async (frame: Frame, hooks: Hooks, state: State) => {
-      for (const one of hooks.onSuccess ?? []) {
-        state.isChecked = false;
-        const said = await hookOf(frame, one, state, { output: state.output });
+    const successOf = async (call: Call) => {
+      for (const one of call.hooks.onSuccess ?? []) {
+        call.isChecked = false;
+        const said = await hookOf(call, one, { output: call.output });
 
-        if (said !== undefined) state.output = said;
+        if (said !== undefined) call.output = said;
       }
     };
 
     /** `onError`: each gets the error so far; a value recovers, a throw is the next one's error. */
-    const errorsOf = async (
-      frame: Frame,
-      hooks: Hooks,
-      state: State,
-      first: unknown,
-    ): Promise<Outcome> => {
+    const errorsOf = async (call: Call, first: unknown): Promise<Outcome> => {
       let error = first;
 
-      for (const one of hooks.onError ?? []) {
+      for (const one of call.hooks.onError ?? []) {
         let said: unknown;
         try {
-          said = await hookOf(frame, one, state, { error, refuse });
+          said = await hookOf(call, one, { error, refuse });
         } catch (thrown) {
           error = thrown;
           continue;
@@ -276,7 +246,7 @@ export const lifecycle = resource({
         if (said === undefined) continue;
         if (isRefused(said)) return { kind: "refused", payload: said.payload };
         // A stream has no one value to answer: recovery there is a bug, and says so.
-        if (!frame.reply) throw new TypeError("onError cannot recover a stream");
+        if (!call.reply) throw new TypeError("onError cannot recover a stream");
 
         return { kind: "output", output: said };
       }
@@ -284,28 +254,29 @@ export const lifecycle = resource({
       return { kind: "error", error };
     };
 
-    /** Steps 1 to 3: the hooks before the work, the work, then the success hooks. */
-    const onceOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
-      try {
-        const refused = await startOf(frame, hooks, state);
-        if (refused) return { kind: "refused", payload: refused.payload };
+    /** `onStart`, where each hook may refuse (stop here) or add to the call; the work; `onSuccess`. */
+    const onceOf = async (call: Call): Promise<Outcome> => {
+      for (const one of call.hooks.onStart ?? []) {
+        const said = await hookOf(call, one, { refuse });
 
-        await workOf(frame, hooks, state);
-        if (frame.reply) await successOf(frame, hooks, state);
-
-        return { kind: "output", output: state.output };
-      } catch (error) {
-        return errorsOf(frame, hooks, state, error);
+        if (said === undefined) continue;
+        if (isRefused(said)) return { kind: "refused", payload: said.payload };
+        moreOf(call, said);
       }
+
+      await workOf(call);
+      if (call.reply) await successOf(call);
+
+      return { kind: "output", output: call.output };
     };
 
     /** Check a hook's final output too. `onFinish` sees the outcome even if the check throws. */
-    const settleOf = async (frame: Frame, hooks: Hooks, state: State): Promise<Outcome> => {
+    const settleOf = async (call: Call): Promise<Outcome> => {
       try {
-        const settled = await onceOf(frame, hooks, state);
-        if (settled.kind !== "output" || state.isChecked) return settled;
+        const settled = await onceOf(call).catch((error: unknown) => errorsOf(call, error));
+        if (settled.kind !== "output" || call.isChecked) return settled;
 
-        return { ...settled, output: checkedOf(frame, settled.output) };
+        return { ...settled, output: checkedOf(call, settled.output) };
       } catch (error) {
         return { kind: "error", error };
       }
@@ -333,23 +304,36 @@ export const lifecycle = resource({
       last: (meta: Meta, tags: Tags) => Promise<unknown>,
       options: RunOptions = {},
     ): Promise<unknown> => {
-      const frame: Frame = {
+      const { reply = true, tags = [], signal, shape, kind } = options;
+      const call: Call = {
         run,
+        hooks,
         key,
         input,
-        reply: options.reply ?? true,
-        signal: options.signal,
-        shape: options.shape,
-        kind: options.kind,
+        reply,
+        signal,
+        shape,
+        kind,
         last,
+        meta,
+        tags,
+        context: {},
+        output: undefined,
+        isChecked: false,
       };
-      const state: State = { meta, tags: options.tags ?? [], context: {}, output: undefined };
 
-      const settled = await settleOf(frame, hooks, state);
+      /** With no hook, a call is its work: it skips the steps around it, and their waits. */
+      const { onStart, onSuccess, onError, onFinish } = hooks;
+      if (![onStart, onSuccess, onError, onFinish].some((list) => list?.length)) {
+        await workOf(call);
+        return call.output;
+      }
+
+      const settled = await settleOf(call);
       const outcome = { ...settled };
       // Always, with the outcome: its answer is ignored and its throw is thrown, as `finally`.
-      for (const one of hooks.onFinish ?? []) {
-        await hookOf(frame, one, state, { outcome });
+      for (const one of onFinish ?? []) {
+        await hookOf(call, one, { outcome });
       }
 
       return endOf(settled);

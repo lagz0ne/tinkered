@@ -396,6 +396,34 @@ test("N2 a close hook loads a built resource, calls next, then load raises Dispo
   expect(steps).toEqual([built, "success", "Disposed"]);
 });
 
+test("a tagged call on a unit with no capsule opens no session", async () => {
+  const mark = tag<string>({ label: "mark" });
+  const absent = capsule({
+    label: "absent",
+    exports: { op: operation({ label: "op", run: () => 1 }) },
+  });
+  const seen: string[] = [];
+  const audit = capsule({
+    label: "audit",
+    governance: true,
+    hooks: {
+      run: (event) => event.next(),
+      session: (event) => {
+        seen.push("session");
+        return event.next();
+      },
+    },
+  });
+  const scope = createScope({ capsules: [audit] });
+  await scope.ready;
+
+  const result = await scope.settle(absent.op, { tags: [mark("a")] });
+
+  if (result.status !== "failed" || !isError(result.error, "CapsuleMissing")) throw result;
+  expect(seen).toEqual([]);
+  await scope.close({ graceful: true });
+});
+
 test("N3 two runs first-touch an export with no capsule at one tick: both CapsuleMissing, no work", async () => {
   const work: string[] = [];
   const job = operation({

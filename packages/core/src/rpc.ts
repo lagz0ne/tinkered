@@ -369,7 +369,7 @@ const steps = resource({
       const contract = def.contracts[key]!;
       const input = inputOf(def, event, key);
       let leave: AbortController | undefined;
-      const reply = (contract.mode ?? "reply") === "reply";
+      const reply = contract.mode !== "stream";
       const faulted = (r: Failed, execution?: string) => {
         if (log && r.kind !== "refused") {
           log.warn(`${def.name} fault`, { address: key, fault: r.kind, execution });
@@ -509,12 +509,12 @@ const steps = resource({
       input: unknown,
       entry: unknown,
     ) => {
-      // A key answers only in its own mode: a stream key never runs from a call.
-      if (def.contracts[address]!.mode === "stream") return Promise.resolve(null);
-
       const { run, config } = event;
-      const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       const contract = def.contracts[address]!;
+      // A key answers only in its own mode: a stream key never runs from a call.
+      if (contract.mode === "stream") return Promise.resolve(null);
+
+      const implementation = flow.runOf(entry) as Operation.Handle<unknown, unknown>;
       // A bad output throws out of `runHooks`: catch it too, so it is `failed` and not a crash.
       return flow
         .runHooks(
@@ -682,13 +682,6 @@ export function rpc<const C extends Contracts>(
   const keyOf = new Map<unknown, string>(keys.map((key) => [ops[key], key]));
   for (const key of keys) if (contracts[key]!.mode === "stream") streamKeys.add(ops[key]);
 
-  const retryKey = tag<Partial<Record<Fault, number>>>({ label: `${name}.retry`, default: {} });
-  const onStartKey = tag<readonly OnStart[]>({ label: `${name}.onStart`, default: [] });
-  const onSuccessKey = tag<readonly OnSuccess[]>({ label: `${name}.onSuccess`, default: [] });
-  const onErrorKey = tag<readonly OnError[]>({ label: `${name}.onError`, default: [] });
-  const onFinishKey = tag<readonly OnFinish[]>({ label: `${name}.onFinish`, default: [] });
-  const remoteKey = tag<Remote>({ label: `${name}.remote` });
-  const implementKey = tag<Implement<C>>({ label: `${name}.implement` });
   const answer = operation({
     label: `${name}.answer`,
     input: callInput,
@@ -730,13 +723,13 @@ export function rpc<const C extends Contracts>(
   });
 
   const configShape = {
-    remote: remoteKey.optional,
-    implement: implementKey.optional,
-    retry: retryKey,
-    onStart: onStartKey,
-    onSuccess: onSuccessKey,
-    onError: onErrorKey,
-    onFinish: onFinishKey,
+    remote: tag<Remote>({ label: `${name}.remote` }).optional,
+    implement: tag<Implement<C>>({ label: `${name}.implement` }).optional,
+    retry: tag<Partial<Record<Fault, number>>>({ label: `${name}.retry`, default: {} }),
+    onStart: tag<readonly OnStart[]>({ label: `${name}.onStart`, default: [] }),
+    onSuccess: tag<readonly OnSuccess[]>({ label: `${name}.onSuccess`, default: [] }),
+    onError: tag<readonly OnError[]>({ label: `${name}.onError`, default: [] }),
+    onFinish: tag<readonly OnFinish[]>({ label: `${name}.onFinish`, default: [] }),
   };
   const base = capsule({
     label: name,

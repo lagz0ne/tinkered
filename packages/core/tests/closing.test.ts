@@ -6,7 +6,9 @@ import {
   capsule,
   operation,
   resource,
+  tag,
   type Capsule,
+  type Operation,
   type Resource,
   type Scope,
 } from "@/index";
@@ -48,6 +50,35 @@ const sessionClosing = resource({
   target: "session",
   factory: (_deps, ctx) => ctx.closing,
 });
+
+const mark = tag<string>({ label: "mark" });
+
+const inner = operation({
+  label: "inner",
+  run: (_deps, { input }: Operation.Ctx<Promise<void>>) => input,
+});
+
+const outer = operation({
+  label: "outer",
+  depends: { inner: inner.controller },
+  run: ({ inner }, { input }: Operation.Ctx<Promise<void>>) =>
+    inner.run({ input, tags: [mark("inner")] }),
+});
+
+/** A capsule that keeps the event of the last session, and reads nothing from it. */
+function sessionEvents() {
+  let event: Capsule.Events["session"] | undefined;
+  const piece = capsule({
+    label: "session-events",
+    hooks: {
+      session: (opened) => {
+        event = opened;
+        return opened.next();
+      },
+    },
+  });
+  return { piece, last: () => event };
+}
 
 test("an idle session close aborts its resource and session hook closing signals", async () => {
   let hookClosing: AbortSignal | undefined;
@@ -292,6 +323,92 @@ test("the first closing read after a parent starts closing is already aborted", 
 
   resume.release();
   expect((await closing).teardownErrors).toBeUndefined();
+});
+
+test("the first closing read in a session under a stopped call is already aborted", async () => {
+  const resume = gate();
+  const stop = new AbortController();
+  const { piece, last } = sessionEvents();
+  const scope = createScope({ capsules: [piece] });
+  await scope.ready;
+
+  const result = scope.settle(outer, { input: resume.promise, signal: stop.signal });
+  stop.abort("stop");
+  expect(last()?.closing.aborted).toBe(true);
+
+  resume.release();
+  expect(await result).toEqual({ status: "cancelled", reason: "stop" });
+  await scope.close();
+});
+
+test("a session that running work opens under a closing root reads an aborted closing", async () => {
+  const resume = gate();
+  const { piece, last } = sessionEvents();
+  const scope = createScope({ capsules: [piece] });
+  await scope.ready;
+
+  const work = scope.run({
+    depends: { inner: inner.controller },
+    run: async ({ inner }) => {
+      await resume.promise;
+      await inner.run({ input: Promise.resolve(), tags: [mark("late")] });
+    },
+  });
+  const closing = scope.close({ graceful: true });
+  resume.release();
+  await work;
+
+  expect(last()?.closing.aborted).toBe(true);
+  expect((await closing).status).toBe("success");
+});
+
+test("a tagged call that ends at once aborts the closing signal its hook read", async () => {
+  let closing: AbortSignal | undefined;
+  const piece = capsule({
+    label: "run-closing",
+    governance: true,
+    hooks: {
+      run: (event) => {
+        closing = event.closing;
+        return event.next();
+      },
+    },
+  });
+  const scope = createScope({ capsules: [piece] });
+  await scope.ready;
+
+  scope.run(operation({ label: "quick", run: () => 1 }), { tags: [mark("quick")] });
+
+  expect(closing?.aborted).toBe(true);
+  await scope.close();
+});
+
+test("a write hook that refuses in a tagged call reads a closing signal that ends with the call", async () => {
+  const count = data({ label: "count", initial: 0 });
+  let closing: AbortSignal | undefined;
+  const guard = capsule({
+    label: "guard",
+    governance: true,
+    hooks: {
+      write: (event) => {
+        closing = event.closing;
+      },
+    },
+  });
+  const scope = createScope({ capsules: [guard] });
+  await scope.ready;
+
+  scope.run(
+    operation({
+      label: "write",
+      depends: { count: count.controller },
+      run: ({ count }) => count.set(1),
+    }),
+    { tags: [mark("write")] },
+  );
+
+  expect(closing?.aborted).toBe(true);
+  await scope.close();
 });
 
 test("closing one session leaves its parent and sibling closing signals live", async () => {

@@ -1410,6 +1410,27 @@ test("a factory context is dead after a synchronous throw: a late onOutcome fail
   }
 });
 
+test("idle() joins a run that a chain of two thens on the last run starts", async () => {
+  const events: string[] = [];
+  const step = operation({
+    label: "step",
+    run: async (_deps, { input }: Operation.Ctx<string>) => {
+      await Promise.resolve();
+      events.push(input);
+    },
+  });
+  const scope = createScope();
+
+  void scope
+    .run(step, { input: "first" })
+    .then(() => undefined)
+    .then(() => scope.run(step, { input: "second" }));
+  await scope.idle();
+
+  expect(events).toEqual(["first", "second"]);
+  await scope.close();
+});
+
 test("idle() inside session(fn) drains owned work without waiting on the body itself", async () => {
   const gate = deferred();
   const slow = operation({

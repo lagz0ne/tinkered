@@ -761,6 +761,46 @@ test("an unreturned body keeps its span open and records its failure", async () 
   expect(originOf(cause)?.path).toEqual(["task"]);
 });
 
+test("a next called while the run's defer still works runs that defer one time", async () => {
+  const gate = deferred();
+  const started = deferred();
+  let defers = 0;
+  let again: () => unknown = () => undefined;
+  const scope = await createScope({
+    capsules: [
+      capsule({
+        label: "late next",
+        governance: true,
+        hooks: {
+          run: (event) => {
+            again = event.next;
+            event.next();
+            return "early";
+          },
+        },
+      }),
+    ],
+  }).ready;
+  const task = operation({
+    label: "task",
+    run: async (_deps, ctx) => {
+      ctx.defer(() => {
+        defers++;
+        started.resolve();
+        return gate.promise;
+      });
+    },
+  });
+
+  expect(scope.run(task)).toBe("early");
+  await started.promise;
+  await again();
+  gate.resolve();
+
+  await scope.close();
+  expect(defers).toBe(1);
+});
+
 test("a saved event raise keeps one run in the failure path after next", async () => {
   const scope = await createScope({
     capsules: [

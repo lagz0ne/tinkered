@@ -1,3 +1,5 @@
+import { getEventListeners } from "node:events";
+
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
@@ -284,6 +286,21 @@ test("a signalled call keeps input parsing, tags, and its namespace", async () =
   await scope.close();
 });
 
+test("a signalled call that ends at once gives its value and leaves the signal", async () => {
+  const stop = new AbortController();
+  const scope = createScope();
+  const add = operation({ label: "add", input: Number, run: (_deps, { input }) => input + 1 });
+
+  expect(scope.run(add, { input: 1, signal: stop.signal })).toBe(2);
+  expect(scope.settle(add, { input: 2, signal: stop.signal })).toEqual({
+    status: "success",
+    value: 3,
+  });
+  expect(getEventListeners(stop.signal, "abort")).toEqual([]);
+
+  await scope.close();
+});
+
 test("a synchronous body sees call cancellation with the exact reason", async () => {
   const stop = new AbortController();
   const reason = { instruction: "stop" };
@@ -342,6 +359,24 @@ test("graceful owner close still permits cancellation of an active call", async 
 
   expect(await running).toEqual({ status: "cancelled", reason });
   expect(await closing).toMatchObject({ status: "success" });
+});
+
+test("a body that stops its own call, then returns a value, ends cancelled", async () => {
+  const stop = new AbortController();
+  const scope = createScope();
+  const work = operation({
+    label: "work",
+    run: () => {
+      stop.abort("own stop");
+      return 1;
+    },
+  });
+
+  expect(await scope.settle(work, { signal: stop.signal })).toEqual({
+    status: "cancelled",
+    reason: "own stop",
+  });
+  await scope.close();
 });
 
 test("forced owner close cancels a call even when its supplied signal stays live", async () => {

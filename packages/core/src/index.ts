@@ -1718,16 +1718,16 @@ type ResourceInstance = {
   /** Runs that borrow this instance now (ADR 0026 Q2). */
   borrows: number;
   /** Made only when a release must wait for the borrows to end. */
-  idle: { done: Promise<void>; wake: () => void } | undefined;
+  idle: Quiet | undefined;
   users: number;
   busy: boolean;
   end: Scope.End | undefined;
   /** The first hooks, from failed builds, already end `failed` ({@link keepFailedEnds}). */
   failedHooks: number;
-  ending: boolean;
-  left: number | undefined;
-  done: Promise<void> | undefined;
-  finish: (() => void) | undefined;
+  /** The hooks that still have to end: -1 until the first one starts, 0 once one drain has all. */
+  left: number;
+  /** Made only when the instance ends while something holds it. */
+  finish: Quiet | undefined;
   /** A close or a release still has to reach its hooks. It ends in that turn, or, when something
    * holds it then, with its last holder. */
   waits: boolean;
@@ -1861,7 +1861,11 @@ type Layer = {
   /** Lazily allocated: empty unless the scope was seeded with presets/tags. */
   presets: Map<unknown, unknown> | undefined;
   tags: LayerTags | undefined;
-  pending: Set<Promise<unknown>>;
+  /** Owned work in flight, as a count: Go's `sync.WaitGroup`. {@link addWork} and {@link endWork}
+   * are its only writers. */
+  pending: number;
+  /** Made by the first waiter ({@link joinPending}); woken when `pending` gets back to zero. */
+  quiet: Quiet | undefined;
   hooks: DeferEntry[];
   /** Live dependency holds owned by resource instances on this layer. */
   holds: number;
@@ -1888,11 +1892,12 @@ type Layer = {
   /** Where a write lands: the caller's layer for a session that only a call's signal opened
    * (ADR 0182), so the session owns the work but not the data. Undefined = this layer. */
   cells: Layer | undefined;
+  /** Drops the listener on the signal of the call that opened this session (ADR 0090). */
+  leave: (() => void) | undefined;
   errors: unknown[];
   closed: boolean;
-  /** Created only by the first closing read, including the parent's linked signal. */
+  /** Created only by the first closing read. A close aborts those of its whole subtree. */
   closeAbort?: AbortController;
-  stop?: AbortSignal;
   closing: Promise<Scope.Result> | undefined;
   /** The last node a handle's `controller` read on this layer, and its controller: a repeat read
    * skips the node lookup while the layer is open. Every close path clears this memo so it
@@ -2772,8 +2777,8 @@ const RECOVERED: unique symbol = Symbol();
 /** Who receives a subflow's failure: the calling run's ctx, or `settle`. */
 type RunState = OperationCtx<unknown> | typeof RECOVERED;
 
-/** Callers may destructure the own `run` field. The settle closure and twin controller are
- * made on the first `settle` read and kept. */
+/** Callers may destructure the own `run` field. The settle closure is made on the first `settle`
+ * read and kept. */
 class OperationControl<T, I> {
   /** The layer of a live run whose `settle` call is entering (#81). A settle hands its failure
    * to the caller as a value, but its call is still that run's work: it passes
@@ -2786,56 +2791,38 @@ class OperationControl<T, I> {
   declare private target: Operation.Handle<T, I>;
   declare private parent: SpanImpl | undefined;
   declare private chain: readonly Namespace[] | undefined;
-  declare private twin: OperationControl<T, I> | undefined;
   declare private settler: ((call?: Scope.Invocation<I>) => unknown) | undefined;
   declare private owner: RunState | undefined;
   constructor(
-    run: (call?: Scope.Invocation<I>) => unknown,
     layer: Layer,
     target: Operation.Handle<T, I>,
     parent: SpanImpl | undefined,
     chain: readonly Namespace[] | undefined,
     owner: RunState | undefined,
   ) {
-    this.run = run;
+    this.run = (call) => startRun(layer, target, parent, chain, owner, target, call);
     this.layer = layer;
     this.target = target;
     this.parent = parent;
     this.chain = chain;
     this.owner = owner;
 
-    this.twin = undefined;
     this.settler = undefined;
   }
   get settle(): (call?: Scope.Invocation<I>) => unknown {
-    if (this.settler === undefined) {
-      const layer = this.layer;
-      const twin = OperationControl.recover(this);
-      const owner = this.owner;
-      this.settler = (call) => {
-        const signal = call?.signal;
-        OperationControl.settling = owner !== RECOVERED && owner?.live ? layer : undefined;
-        try {
-          return settledValue(layer, twin.run(call), signal);
-        } catch (error) {
-          return failedRun(layer, error, signal);
-        } finally {
-          OperationControl.settling = undefined;
-        }
-      };
-    }
-    return this.settler;
-  }
-  /** The same controller with `settle`'s caller, built on first use and kept, so `run` itself
-   * carries no receiver. */
-  static recover<U, J>(control: OperationControl<U, J>): OperationControl<U, J> {
-    return (control.twin ??= operationController(
-      control.layer,
-      control.target,
-      control.parent,
-      control.chain,
-      RECOVERED,
-    ) as OperationControl<U, J>);
+    return (this.settler ??= (call) => {
+      const { layer, target, parent, chain, owner } = this;
+      const signal = call?.signal;
+      OperationControl.settling = owner !== RECOVERED && owner?.live ? layer : undefined;
+      try {
+        const out = startRun(layer, target, parent, chain, RECOVERED, target, call);
+        return settledValue(layer, out, signal);
+      } catch (error) {
+        return failedRun(layer, error, signal);
+      } finally {
+        OperationControl.settling = undefined;
+      }
+    });
   }
 }
 
@@ -2846,16 +2833,13 @@ class OperationControl<T, I> {
 function runFailure(
   layer: Layer,
   caller: RunState | undefined,
-  own?: AbortSignal,
-): (error: unknown) => void {
+  own: AbortSignal | undefined,
+): (status: "ok" | "failed", error: unknown) => void {
   if (caller === RECOVERED) return noop;
-  if (own !== undefined) {
-    return (error) => {
-      if (own.aborted && error === own.reason) return;
-      stick(layer, error);
-    };
-  }
-  return (error) => stick(layer, error);
+  return (status, error) => {
+    if (status === "ok" || (own?.aborted && error === own.reason)) return;
+    stick(layer, error);
+  };
 }
 
 /** A panic sticks to the layer its run ran in, the moment the run fails (ADR 0067): a later
@@ -2878,38 +2862,39 @@ function failureOf(layer: Layer): { cause: unknown } | undefined {
   return panics === undefined ? layer.failed : { cause: panics[0] };
 }
 
-/** Track owned async work so `idle()`/`close` join it. `onReject` decides where a rejection
+/** Track owned async work so `idle()`/`close` join it. `onEnd` decides where a rejection
  * goes: the owner's primary failure (operations, current-generation builds) or the secondary
  * bucket (release/abandoned cleanups) which never changes the outcome (ADR 0017). */
 function track(
   layer: Layer,
   result: unknown,
-  onReject: (error: unknown) => void,
-  onSettle?: (status: "ok" | "failed", out?: unknown) => void,
+  onEnd: (status: "ok" | "failed", out: unknown) => void,
 ): void {
-  if (!isThenable(result)) {
-    onSettle?.("ok");
-    return;
-  }
-  const tracked: Promise<unknown> = Promise.resolve(result).then(
+  if (!isThenable(result)) return;
+  addWork(layer);
+  void Promise.resolve(result).then(
     (value) => {
-      layer.pending.delete(tracked);
-      onSettle?.("ok", value);
+      endWork(layer);
+      onEnd("ok", value);
     },
     (error: unknown) => {
-      layer.pending.delete(tracked);
-      onReject(error);
-      onSettle?.("failed", error);
+      endWork(layer);
+      onEnd("failed", error);
     },
   );
-  addWork(layer, tracked);
 }
 
-/** Add owned work to a layer, giving it its own set on the first add ({@link NO_CHILDREN}). */
-function addWork(layer: Layer, work: Promise<unknown>): void {
+function addWork(layer: Layer): void {
   materialize(layer);
-  if (layer.pending === NO_CHILDREN) layer.pending = new Set();
-  layer.pending.add(work);
+  layer.pending++;
+}
+
+/** The waiter runs one tick later, so work that this same job adds is joined too. */
+function endWork(layer: Layer): void {
+  if (--layer.pending === 0 && layer.quiet !== undefined) {
+    layer.quiet.wake();
+    layer.quiet = undefined;
+  }
 }
 
 /** Resource builds already own node state; scope and capsule handles already have full layers. */
@@ -3013,19 +2998,18 @@ function runDefers(
     if (!isThenable(pending)) continue;
 
     const rest = i - 1;
-    const cont: Promise<void> = Promise.resolve(pending).then(
+    addWork(layer);
+    return Promise.resolve(pending).then(
       () => {
-        layer.pending.delete(cont);
+        endWork(layer);
         return runDefers(layer, fns, end, rest);
       },
       (error: unknown) => {
-        layer.pending.delete(cont);
+        endWork(layer);
         addError(layer, error);
         return runDefers(layer, fns, end, rest);
       },
     );
-    addWork(layer, cont);
-    return cont;
   }
   return undefined;
 }
@@ -3209,6 +3193,7 @@ class TaggedFrame {
   declare ns: readonly Namespace[] | undefined;
   declare caller: RunState | undefined;
   declare cells: Layer | undefined;
+  declare leave: undefined;
   declare obs: Obs;
   declare trace: Observe.Trace | undefined;
   declare clock: Clock.Handle;
@@ -3220,7 +3205,8 @@ class TaggedFrame {
   declare children: Set<Layer>;
   declare nodes: Map<object, NodeState>;
   declare presets: Map<unknown, unknown> | undefined;
-  declare pending: Set<Promise<unknown>>;
+  declare pending: number;
+  declare quiet: Quiet | undefined;
   declare hooks: DeferEntry[];
   declare holds: number;
   declare aborted: boolean;
@@ -3414,28 +3400,33 @@ function finishAsyncRun<T>(
   ctx: OperationCtx<unknown> | undefined,
   held: HeldBorrows | undefined,
 ): unknown {
-  const onSettle = (status: "ok" | "failed", out?: unknown): void => {
-    if (status === "failed") stampRunOrigin(out, label, span, ctx, caller, replay);
+  const ready = Promise.resolve(result);
+  track(layer, ready, (status, out) => {
+    if (status === "failed") {
+      if (caller !== RECOVERED) stick(layer, out);
+      stampRunOrigin(out, label, span, ctx, caller, replay);
+    }
     if (span) closeSpan(obs, span, status, out);
     finishRun(layer, ctx, held, status, out);
-  };
-  const ready = Promise.resolve(result);
-  track(layer, ready, runFailure(layer, caller), onSettle);
+  });
   return ready;
 }
 
-/** A controller's `run`: one small closure over the run's fixed facts that calls {@link runOnce}.
- * The closure is made once per controller; a replay ({@link runUntagged}) calls `runOnce` itself
- * and makes none. */
-function executorFor<T, I>(
+/** Start one run: through the run hooks that govern it, else straight into {@link runOnce}. Hooks
+ * are found by `seen`: the operation, or an inline's own config. */
+function startRun<T, I>(
   layer: Layer,
   target: Operation.Handle<T, I>,
   up: SpanImpl | undefined,
   chain: readonly Namespace[] | undefined,
   caller: RunState | undefined,
-): (call?: Scope.Invocation<I>) => unknown {
-  return (call?: Scope.Invocation<I>): unknown =>
-    runOnce(layer, target, up, chain, caller, false, call);
+  seen: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
+  call: Scope.Invocation<I> | undefined,
+): unknown {
+  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", seen);
+  return runs === null
+    ? runOnce(layer, target, up, chain, caller, false, call)
+    : runHookCall(layer, target, up, chain, caller, seen, runs, call);
 }
 
 /** The single entry every run takes — declared, subflow, and inline alike. A call carrying
@@ -3518,16 +3509,7 @@ function operationController<T, I>(
   chain: readonly Namespace[] | undefined = layer.ns,
   caller?: RunState,
 ): Scope.OperationController<T, I> {
-  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", target);
-  const run =
-    runs === null
-      ? executorFor(layer, target, up, chain, caller)
-      : (call?: Scope.Invocation<I>) =>
-          runHookCall(layer, target, up, chain, caller, target, runs, call);
-  return new OperationControl(run, layer, target, up, chain, caller) as Scope.OperationController<
-    T,
-    I
-  >;
+  return new OperationControl(layer, target, up, chain, caller) as Scope.OperationController<T, I>;
 }
 
 /** Run `target` on the tagged call's session layer with the tag-stripped call (ADR 0038), through
@@ -3848,9 +3830,7 @@ function instanceOf(
       busy: state.busy,
       end: undefined,
       failedHooks: 0,
-      ending: false,
-      left: undefined,
-      done: undefined,
+      left: -1,
       finish: undefined,
       waits: false,
     };
@@ -3889,8 +3869,8 @@ function unlinkInstance(owned: ResourceInstance, end: Scope.End): void {
   if (owned.end) return;
   owned.end = end;
   if (isHeld(owned)) {
-    owned.done = new Promise<void>((resolve) => (owned.finish = resolve));
-    addWork(owned.layer, owned.done);
+    owned.finish = createQuiet();
+    addWork(owned.layer);
   }
 }
 
@@ -3921,8 +3901,10 @@ function completeInstance(owned: ResourceInstance): void {
     }
   }
   owned.needs = undefined;
-  if (owned.done) owned.layer.pending.delete(owned.done);
-  owned.finish?.();
+  if (owned.finish) {
+    endWork(owned.layer);
+    owned.finish.wake();
+  }
   drainReady();
 }
 
@@ -3932,21 +3914,20 @@ function holdCount(owned: ResourceInstance | undefined): number {
 }
 
 function finishHook(owned: ResourceInstance, fn: DeferEntry["fn"]): Promise<void> | undefined {
-  if (owned.ending && owned.left === undefined) return owned.done;
-  if (!owned.ending) {
-    owned.ending = true;
-    owned.left = owned.hooks.length;
-  }
+  if (owned.left === 0) return owned.finish?.done;
+  if (owned.left < 0) owned.left = owned.hooks.length;
+
   return thenDone(runDefers(owned.layer, [fn], owned.end as Scope.End), (): void => {
-    owned.left = (owned.left as number) - 1;
-    if (owned.left === 0) completeInstance(owned);
+    if (--owned.left === 0) completeInstance(owned);
   });
 }
 
 /** Release extracts defers first; close owns its drain snapshot, so finish need not filter again. */
 function finishInstance(owned: ResourceInstance): Promise<void> | undefined {
-  if (!owned.end || owned.ending || owned.waits || isHeld(owned)) return owned.done;
-  owned.ending = true;
+  if (!owned.end || owned.left >= 0 || owned.waits || isHeld(owned)) {
+    return owned.finish?.done;
+  }
+  owned.left = 0;
 
   return thenDone(
     runDefers(
@@ -4235,8 +4216,10 @@ function finishAsyncBuild(
     },
   );
   if (rec.gen === gen) rec.build = build;
-  track(owner, build, (error) => {
-    if (rec.gen === gen && !isCancel(owner, error)) owner.failed ??= { cause: error };
+  track(owner, build, (status, error) => {
+    if (status === "failed" && rec.gen === gen && !isCancel(owner, error)) {
+      owner.failed ??= { cause: error };
+    }
   });
   return build;
 }
@@ -4532,7 +4515,8 @@ function layerRecord(
     nodes: seeded.nodes,
     presets: seeded.presets,
     tags,
-    pending: NO_CHILDREN,
+    pending: 0,
+    quiet: undefined,
     hooks: NO_DEFERS,
     holds: 0,
     aborted: false,
@@ -4546,6 +4530,7 @@ function layerRecord(
     childError: undefined,
     caller: undefined,
     cells: undefined,
+    leave: undefined,
     errors: NO_DEFERS,
     closed: false,
     closing: undefined,
@@ -4578,10 +4563,17 @@ function traceFor(
  * root, so sessions born before structural close inherit the collection. An independent session's
  * own close does not mark itself, so its failure does not propagate. */
 function markSwept(root: Layer): void {
-  const stack: Layer[] = [...root.children];
+  visitTree(root, (layer) => {
+    if (layer !== root) layer.swept = true;
+  });
+}
+
+/** Visit a layer, then its whole subtree, without recursion. */
+function visitTree(root: Layer, visit: (layer: Layer) => void): void {
+  const stack = [root];
   while (stack.length) {
     const layer = stack.pop() as Layer;
-    layer.swept = true;
+    visit(layer);
     for (const child of layer.children) stack.push(child);
   }
 }
@@ -4600,13 +4592,7 @@ function markAborted(layer: Layer, reason: unknown): void {
 }
 
 function abortSubtree(root: Layer, reason = root.reason ?? new CancelReason()): void {
-  markAborted(root, reason);
-  const stack: Layer[] = [...root.children];
-  while (stack.length) {
-    const layer = stack.pop() as Layer;
-    markAborted(layer, reason);
-    for (const child of layer.children) stack.push(child);
-  }
+  visitTree(root, (layer) => markAborted(layer, reason));
 }
 
 const SUCCESS: Scope.Outcome = { status: "success" };
@@ -4651,7 +4637,7 @@ function isIdle(layer: Layer): boolean {
   return (
     buildDepth === 0 &&
     layer.children.size === 0 &&
-    layer.pending.size + layer.holds === 0 &&
+    layer.pending + layer.holds === 0 &&
     layer.hooks.length + layer.errors.length === 0 &&
     failureOf(layer) === undefined &&
     layer.childError === undefined &&
@@ -4695,7 +4681,7 @@ function fastClose(
     layer.closing = Promise.resolve(ended);
   }
 
-  beginClosing(layer);
+  layer.closeAbort?.abort(CLOSING_REASON);
   return layer.closing;
 }
 
@@ -4713,6 +4699,7 @@ function canEndIdle(layer: Layer): boolean {
   return (
     layer.closing === undefined &&
     !layer.swept &&
+    (layer.leave === undefined || !layer.aborted) &&
     layer.abort === undefined &&
     isIdle(layer) &&
     ownsNothing(layer)
@@ -4754,7 +4741,7 @@ function closeLayer(layer: Layer, force: boolean, withData: boolean): Promise<Sc
     /** Graceful drain retains state; call entry checks `closing` instead. */
     layer.closed = force || layer.aborted;
     layer.closing = startClose(layer, force, hooks, withData);
-    layer.closeAbort?.abort(CLOSING_REASON);
+    beginClosing(layer);
   }
   /** A `close()` re-entered from within this layer's (or an ancestor's) own teardown is a request-only
    * acknowledgement: return an already-resolved best-effort `Result` so it never waits on itself (no
@@ -4836,7 +4823,7 @@ function startClose(
     if (
       (layer.bodyEnd !== undefined && known === undefined) ||
       layer.children.size !== 0 ||
-      layer.pending.size !== 0
+      layer.pending !== 0
     ) {
       return run();
     }
@@ -4866,7 +4853,7 @@ function startClose(
 
     /** An empty child list still yields here, keeping the close phase order. */
     await (layer.children.size === 0 ? READY : closeEach(layer, rollback));
-    while (layer.pending.size) await Promise.all(layer.pending);
+    if (layer.pending) await joinPending(layer);
 
     await closeInstances(layer, body);
     return tail();
@@ -4886,7 +4873,7 @@ function closeInstances(layer: Layer, body: Scope.Outcome | undefined): Promise<
   for (const owned of built) unlinkInstance(owned, settled);
   const wait = drainInstances(layer, built, [...layer.hooks], settled);
   if (wait) return wait.then(() => joinPending(layer));
-  return layer.pending.size ? joinPending(layer) : undefined;
+  return layer.pending ? joinPending(layer) : undefined;
 }
 
 /** The one drain of a close and of a release (ADR 0063): each instance ends in its turn, last
@@ -4903,8 +4890,10 @@ function drainInstances(
   return drainDefersSync(layer, entries, end);
 }
 
+/** Two ticks after the last work ends, so work that a chain of two `then`s on it starts is joined
+ * too: that is how long `Promise.all` over the work itself takes. */
 async function joinPending(layer: Layer): Promise<void> {
-  while (layer.pending.size) await Promise.all(layer.pending);
+  while (layer.pending) await Promise.all([(layer.quiet ??= createQuiet()).done]);
 }
 
 /** Drain a layer's `defer`s in reverse registration order (LIFO, ADR 0026), awaiting each before the
@@ -4973,8 +4962,8 @@ function finishLayer(layer: Layer, keeps: boolean): unknown[] | undefined {
   const up = detachLayer(layer);
   if (up && layer.swept) propagateSweptOutcome(layer, up);
 
-  /** Back to the shared empties: every add checks for them first ({@link addWork}). */
-  layer.pending = layer.children = NO_CHILDREN;
+  /** Back to the shared empties: every add checks for them first ({@link addDefer}). */
+  layer.children = NO_CHILDREN;
   layer.hooks = layer.errors = NO_DEFERS;
   layer.lastTarget = undefined;
   layer.lastController = undefined;
@@ -5028,11 +5017,8 @@ function runSessionWith<R>(
         beginClosing(child);
         abortSubtree(child, signal.reason);
       };
-      signal.addEventListener("abort", abort, { once: true });
-      addDefer(child, {
-        fn: () => signal.removeEventListener("abort", abort),
-        owned: undefined,
-      });
+      signal.addEventListener("abort", abort);
+      child.leave = () => signal.removeEventListener("abort", abort);
       if (signal.aborted) abort();
     }
 
@@ -5077,16 +5063,17 @@ function endInPlace(layer: Layer): void {
 }
 
 /** Watch a session's body. One reaction classifies its end the moment it settles, and keeps the
- * end on the layer. The answer is the body's value, or `undefined` for a body that threw. */
-function bodyValue<R>(child: Layer, started: Promise<R>): Promise<R | undefined> {
+ * end on the layer and the value in the answer, for a reader that awaited `bodyEnd`. */
+function watchBody<R>(child: Layer, started: Promise<R>): { value: R | undefined } {
+  const body: { value: R | undefined } = { value: undefined };
   child.bodyEnd = started.then(
-    () => (child.bodyDone = endFor(child, "ok", undefined)),
+    (value) => {
+      body.value = value;
+      return (child.bodyDone = endFor(child, "ok", undefined));
+    },
     (cause: unknown) => (child.bodyDone = endFor(child, "failed", cause)),
   );
-  return started.then(
-    (value) => value,
-    () => undefined,
-  );
+  return body;
 }
 
 /** The waiting half of a session's life: the body is a promise, or the session has something to
@@ -5094,11 +5081,12 @@ function bodyValue<R>(child: Layer, started: Promise<R>): Promise<R | undefined>
  * (an abort after that does not flip it, Q5). A body that ended clean on a session with nothing
  * left to tear down ends in place; anything else force-closes through the protocol. */
 async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<R> {
-  const result = await bodyValue(child, started);
+  const body = watchBody(child, started);
+  await child.bodyEnd;
 
   if (child.bodyDone === SUCCESS && canEndIdle(child)) {
     endInPlace(child);
-    return result as R;
+    return body.value as R;
   }
 
   /** `close()` never throws (ADR 0027/0028); it resolves to the actual settled `Result`. A session is
@@ -5108,7 +5096,7 @@ async function settleSessionWith<R>(child: Layer, started: Promise<R>): Promise<
    * owned work is aborted rather than awaited; the body's own outcome decides success/cancelled. */
   settleSessionEnded(await closeLayer(child, true, false));
 
-  return result as R;
+  return body.value as R;
 }
 
 /** Map a session's close `Result` back to promise semantics: a real failure or cancellation rejects
@@ -5209,8 +5197,7 @@ function runInline<R, I>(
   call: Scope.Invocation<I> | undefined,
   receiver?: RunState,
 ): R | Promise<Awaited<R>> {
-  const chain = layer.ns;
-  /** A throwaway target straight into {@link runOnce}: no handle edge, no controller, nothing
+  /** A throwaway target straight into {@link startRun}: no handle edge, no controller, nothing
    * cached in the layer (no `nodeState`/`controllerOf` residue). The body's `input` is replayed
    * as the invocation's `input`, landing on `ctx.input`/`ctx.rawInput` unchanged (no parse — ADR
    * 0037); `tags` open the run's child session exactly as for a declared operation (ADR 0038).
@@ -5229,13 +5216,7 @@ function runInline<R, I>(
     passed: Capsules.inline(layer, inline.depends),
   } as unknown as Operation.Handle<R, I>;
 
-  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", inline);
-  if (runs === null) {
-    return runOnce(layer, target, undefined, chain, receiver, false, call) as
-      | R
-      | Promise<Awaited<R>>;
-  }
-  return runHookCall(layer, target, undefined, chain, receiver, inline, runs, call) as
+  return startRun(layer, target, undefined, layer.ns, receiver, inline, call) as
     | R
     | Promise<Awaited<R>>;
 }
@@ -5338,14 +5319,21 @@ class ScopeHandle implements Scope.Handle {
     ...call: Scope.InlineCall<I>
   ): R;
   run(op: unknown, call?: Scope.Invocation<unknown>): unknown {
+    return this.start(op, undefined, call);
+  }
+  /** No controller and no record: a run on a session leaves nothing on its layer. */
+  private start(
+    op: unknown,
+    caller: RunState | undefined,
+    call: Scope.Invocation<unknown> | undefined,
+  ): unknown {
     const layer = this.layer;
     ensureRunning(layer);
-    if (!isOperation(op)) {
-      return runInline(layer, op as Scope.Inline<Scope.Depends, unknown, unknown>, call);
-    }
-    return (this.controllerOf(op) as { run(call?: Scope.Invocation<unknown>): unknown }).run(call);
+    return isOperation(op)
+      ? startRun(layer, op, undefined, layer.ns, caller, op, call)
+      : runInline(layer, op as Scope.Inline<Scope.Depends, unknown, unknown>, call, caller);
   }
-  /** `settle` uses a twin controller whose caller is RECOVERED. */
+  /** `settle` runs with the caller RECOVERED. */
   settle<T, I>(
     op: Operation.Handle<T, I>,
     ...call: Scope.OwnedCall<I>
@@ -5363,16 +5351,7 @@ class ScopeHandle implements Scope.Handle {
     const layer = this.layer;
     const signal = call?.signal;
     try {
-      ensureRunning(layer);
-      return settledValue(
-        layer,
-        isOperation(op)
-          ? OperationControl.recover(
-              this.controllerOf(op) as OperationControl<unknown, unknown>,
-            ).run(call)
-          : runInline(layer, op as Scope.Inline<Scope.Depends, unknown, unknown>, call, RECOVERED),
-        signal,
-      );
+      return settledValue(layer, this.start(op, RECOVERED, call), signal);
     } catch (error) {
       return failedRun(layer, error, signal);
     }
@@ -5517,13 +5496,14 @@ function detachLayer(layer: Layer): Layer | undefined {
   }
 
   if (layer.links) detachNsLinked(layer, layer.links);
+  layer.leave?.();
   const up = layer.up;
   up?.children.delete(layer);
   return up;
 }
 
-function beginClosing(layer: Layer): void {
-  layer.closeAbort?.abort(CLOSING_REASON);
+function beginClosing(root: Layer): void {
+  visitTree(root, (layer) => layer.closeAbort?.abort(CLOSING_REASON));
 }
 
 /** Hand a closed layer's data on (ADR 0069). `withData` moves the store itself into the `Result`
@@ -5693,10 +5673,7 @@ function extendHandle(
   const { close: closing = [], resolve: resolvers } = routes;
   const closers = closing.toReversed();
 
-  let report!: (outcome: Scope.StartOutcome) => void;
-  const settled = new Promise<Scope.StartOutcome>((resolve) => {
-    report = resolve;
-  });
+  const { done: settled, wake: report } = createQuiet<Scope.StartOutcome>();
   /** `ready` is the twin of `settled` (ADR 0165): it rejects with what `settled` names. */
   const ready = settled.then((outcome) => {
     if (outcome.status === "failed") throw outcome.error;
@@ -5710,13 +5687,10 @@ function extendHandle(
 
   /** The root's one close promise: every `close()` answers it, and a root given a `signal`
    * shows it as `closed`. */
-  let finish!: (ended: Scope.Result) => void;
-  const closed = new Promise<Scope.Result>((resolveClosed) => {
-    finish = resolveClosed;
-  });
-  if (signal) extended.closed = closed;
+  const closed = createQuiet<Scope.Result>();
+  if (signal) extended.closed = closed.done;
 
-  extended.close = watchRootClose(layer, closed, finish, closers, lifetime);
+  extended.close = watchRootClose(layer, closed, closers, lifetime);
   if (resolvers) extended.resolve = resolveThrough(layer, resolvers);
   if (signal) listenForStop(extended, signal, lifetime);
 
@@ -5739,6 +5713,7 @@ function runHookCall<T, I>(
   call: Scope.Invocation<I> | undefined,
 ): unknown {
   ensureRunning(layer, caller);
+  Capsules.check(layer, target);
   const chain = call?.ns === undefined ? inherited : nsChainOf(call.ns);
   const hooks = Capsules.inNs(layer, runs, chain);
   if (!hasCallSession(call) || streamKeys.has(target)) {
@@ -6001,11 +5976,16 @@ function giveBackHolds(owned: ResourceInstance | undefined, kept: number | undef
 
 /** The promise a release waits on: settles when the last borrow of `owned` ends. */
 function idleOf(owned: ResourceInstance): Promise<void> {
-  if (owned.idle) return owned.idle.done;
-  let wake: () => void = noop;
-  const done = new Promise<void>((resolve) => (wake = resolve));
-  owned.idle = { done, wake };
-  return done;
+  return (owned.idle ??= createQuiet()).done;
+}
+
+/** One promise that several waiters share, with the call that ends their wait. */
+type Quiet<T = void> = { done: Promise<T>; wake: (value: T) => void };
+
+function createQuiet<T = void>(): Quiet<T> {
+  let wake: (value: T) => void = noop;
+  const done = new Promise<T>((resolve) => (wake = resolve));
+  return { done, wake };
 }
 
 /** Drain what a release unlinked on one layer, once the borrowers of those instances and the
@@ -6262,18 +6242,18 @@ function recover(layer: Layer, error: unknown): void {
   layer.panics = left.length === 0 ? undefined : left;
 }
 
-/** Compose ancestor controllers without recursion. Unread layers keep no signal state. */
+/** A layer's own closing signal, as Go's context keeps one per child: the parent's close walks its
+ * children ({@link beginClosing}), so no signal follows another. A first read under a close that
+ * already began is aborted at once. Unread layers keep no signal state. */
 function closingOf(layer: Layer): AbortSignal {
   materialize(layer);
-  if (layer.stop) return layer.stop;
+  if (layer.closeAbort) return layer.closeAbort.signal;
 
-  const signals: AbortSignal[] = [];
-  for (let owner: Layer | undefined = layer; owner !== undefined; owner = owner.up) {
-    signals.push((owner.closeAbort ??= new AbortController()).signal);
+  const stop = (layer.closeAbort = new AbortController());
+  for (let owner: Layer | undefined = layer; owner; owner = owner.up) {
+    if (owner.closed || owner.closing || owner.swept) stop.abort(CLOSING_REASON);
   }
-
-  if (layer.closed || layer.closing || layer.swept) layer.closeAbort!.abort(CLOSING_REASON);
-  return (layer.stop = AbortSignal.any(signals));
+  return stop.signal;
 }
 
 /** Run the capsules' `start` onion (ADR 0050): registration order, first is outermost. Each
@@ -6868,16 +6848,13 @@ function wrapSession(
 ): Scope.Handle {
   ensureAccepting(up);
   const child = makeLayer(up, options);
-  let settleNext: (ended: Scope.Result) => void = noop as (ended: Scope.Result) => void;
-  const nextPromise = new Promise<Scope.Result>((resolveNext) => {
-    settleNext = resolveNext;
-  });
-  const hooks: SessionHooks = { settle: settleNext, state: 0, moved: false };
+  const next = createQuiet<Scope.Result>();
+  const hooks: SessionHooks = { settle: next.wake, state: 0, moved: false };
   SESSION_HOOKS.set(child, hooks);
 
   const base = new ScopeHandle(child);
   const outcome = sessionThrough(session, base, child, () =>
-    nextPromise.then((ended) => ({ result: undefined, ended })),
+    next.done.then((ended) => ({ result: undefined, ended })),
   ).finally(() => freeAfterHooks(child, hooks));
   ignoreRejection(outcome);
 
@@ -6987,8 +6964,7 @@ type RootLifetime = {
  * call gets {@link ackClose}, while the hooks' `next()` gets Core's real close. */
 function watchRootClose(
   layer: Layer,
-  closed: Promise<Scope.Result>,
-  finish: (ended: Scope.Result) => void,
+  closed: Quiet<Scope.Result>,
   closers: readonly Capsule.Binding[],
   lifetime: RootLifetime,
 ): Scope.Handle["close"] {
@@ -6996,7 +6972,7 @@ function watchRootClose(
     if (lifetime.stopStart?.()) options = { ...options, graceful: false };
     lifetime.detach?.();
     if (!lifetime.closing) {
-      lifetime.closing = closed;
+      lifetime.closing = closed.done;
 
       layer.swept = true;
       markSwept(layer);
@@ -7030,7 +7006,7 @@ function watchRootClose(
 
       ignoreRejection(
         at(0).then((ended) => {
-          finish(
+          closed.wake(
             layer.errors.length
               ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
               : ended,
@@ -7113,12 +7089,13 @@ async function runSessionWrapped<R>(
   let wrapped: { result: unknown; ended: Scope.Result };
   try {
     wrapped = await sessionThrough(session, handle, child, async () => {
-      const result = await bodyValue(child, Promise.resolve(runBodyWith(child, body, handle)));
+      const ran = watchBody(child, Promise.resolve(runBodyWith(child, body, handle)));
+      await child.bodyEnd;
 
       /** The body is done, so force-close any owned work. Its own outcome decides cancellation;
        * the close Result decides resolve/reject in {@link settleSessionEnded} (ADR 0027/0028). */
       const ended = await closeLayer(child, true, false);
-      return { result, ended };
+      return { result: ran.value, ended };
     });
   } finally {
     freeAfterHooks(child, hooks);
@@ -7183,7 +7160,8 @@ const FRAME_STATE = {
   children: NO_CHILDREN,
   nodes: NO_NODES,
   presets: undefined,
-  pending: NO_CHILDREN,
+  pending: 0,
+  quiet: undefined,
   hooks: NO_DEFERS,
   holds: 0,
   aborted: false,
@@ -7196,6 +7174,7 @@ const FRAME_STATE = {
   failed: undefined,
   childError: undefined,
   cells: undefined,
+  leave: undefined,
   errors: NO_DEFERS,
   closed: false,
   closing: undefined,
@@ -7229,7 +7208,10 @@ type HookRun = {
   held: HeldBorrows | undefined;
   live: boolean;
   caller: RunState | undefined;
-  work?: Promise<unknown>[];
+  /** Bodies that still run: each holds the run open. */
+  holds: number;
+  /** The end of a run whose hooks were done first; its last body makes this call. */
+  ending?: () => void;
   failed?: { error: unknown };
   /** The run hooks that govern this op, outer first (ADR 0187). */
   runs: readonly Capsule.Binding[];
@@ -7297,7 +7279,8 @@ function openHookRun(
     live: true,
     caller,
     ctx: undefined,
-    work: undefined,
+    holds: 0,
+    ending: undefined,
     failed: undefined,
     runs,
     reached: 0,
@@ -7391,18 +7374,14 @@ function failHookRun(run: HookRun, error: unknown): void {
 }
 
 /** A hook may start `next()` then return a substitute. That body still owns its cleanup and
- * resource holds. Its tracked promise prevents close from dropping the unreturned work. */
+ * resource holds, so the run finishes with its last body. The layer tracks each body, so a close
+ * does not drop the unreturned work. */
 function finishHookRun(run: HookRun, status: "ok" | "failed", out?: unknown): void {
-  if (run.work !== undefined) {
-    const pending = run.work;
-    run.work = undefined;
-    track(
-      run.layer,
-      Promise.allSettled(pending).then(() => finishHookRun(run, status, out)),
-      noop,
-    );
+  if (run.holds !== 0) {
+    run.ending = () => finishHookRun(run, status, out);
     return;
   }
+  run.ending = undefined;
 
   if (run.failed !== undefined) {
     status = "failed";
@@ -7425,13 +7404,12 @@ function trackHookRun(
   finish = false,
 ): Promise<unknown> {
   const ready = Promise.resolve(result);
-  if (!finish) (run.work ??= []).push(ready);
-  track(
-    run.layer,
-    ready,
-    (error) => failHookRun(run, error),
-    finish ? (status, error) => finishHookRun(run, status, error) : undefined,
-  );
+  if (!finish) run.holds++;
+  track(run.layer, ready, (status, out) => {
+    if (status === "failed") failHookRun(run, out);
+    if (finish) finishHookRun(run, status, out);
+    else if (--run.holds === 0) run.ending?.();
+  });
   return ready;
 }
 
@@ -8557,19 +8535,20 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   }
 
   of(key: Data.Key): Data.Reader<unknown> {
-    const text = this.spec.text(key);
-    return this.reader(
-      "of",
-      key,
-      undefined,
-      `o${text}`,
-      (value) => this.spec.slotsOf(value).get(text)?.member,
+    const at = this.spec.text(key);
+    const text = `o${at}`;
+    return (
+      this.joined(text) ??
+      this.reader("of", key, undefined, text, (value) => this.spec.slotsOf(value).get(at)?.member)
     );
   }
 
   where(part: Data.Part<Data.Key>, window?: KeyWindow): Data.Reader<readonly unknown[]> {
     const key = part as Data.Key;
     const text = window ? this.windowText(key, window) : `w${this.spec.text(key)}`;
+    const joined = this.joined(text);
+    if (joined) return joined as Data.Reader<readonly unknown[]>;
+
     const find = (slots: Map<string, KeyedSlot>) => {
       /** A window follows store order. A filter follows cell order. */
       const found: unknown[] = [];
@@ -8728,6 +8707,10 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
 
   /** A part in use hands back the reader that joined it, so a reader is as stable as its part:
    * a hook that reads the same part at each render gets the same reader. */
+  private joined(text: string): Data.Reader<unknown> | undefined {
+    return this.parts?.get(text)?.reader;
+  }
+
   private reader(
     read: "of" | "where",
     part: Data.Key,
@@ -8735,9 +8718,6 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
     text: string,
     at: (value: readonly unknown[]) => unknown,
   ): Data.Reader<unknown> {
-    const joined = this.parts?.get(text);
-    if (joined) return joined.reader;
-
     const reader: Data.Reader<unknown> = {
       get: () => at(this.get()),
       watch: (fn) => this.join(read, part, window, text, at, fn, reader),
