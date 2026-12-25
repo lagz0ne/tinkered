@@ -140,6 +140,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
+- **bun/keep-alive** — ADR 0230 (Duke, 2026-12-25: "keepAlive in ws.client"). The page pings a silent link and drops it with no answer.
+  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
+  Next: review, then land as 0.56.0.
+  Verify: `packages/bun/tests/keep-alive.test.ts`, four tests red without it; a real cut of 10 and 25 s; `pnpm run check`, the bun and site tests green; ci and mutation green on main.
+
 ## Review
 
 - **cli/walk** — ADR 0229 (Duke, 2026-12-24: "Real app walk, plus two calls at once" goes to main first). `@tinkered/cli/walk`: `walk` calls every operation of the real app from its schemas, state by state, and holds each call to shared rules; `atOnce` runs each two calls at the same time through a gate on the Postgres wire.

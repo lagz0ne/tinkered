@@ -186,7 +186,8 @@ const tab = await createScope({
 ```
 
 The socket opens at the first call.
-Two options change how it opens:
+Two options change how it opens, and a third
+[finds a dead link](#a-link-that-goes-silent):
 
 - `connect: "eager"` opens it at the
   scope's start.
@@ -218,6 +219,42 @@ ws.client({ url: "wss://host/rpc", socket });
   `socket` once more.
 - After `reset`, the client asks `socket`
   for a new one.
+
+### A link that goes silent
+
+A phone in a lift loses its network, and no socket
+closes. The page waits for TCP, and that takes about
+as long again as the silence. With `keepAlive`, the
+page asks the server and drops a dead link:
+
+```ts
+ws.client({
+  url: "wss://host/rpc",
+  keepAlive: { every: 5000, wait: 1000 },
+});
+```
+
+- `every`: after this many ms with nothing from the
+  server, the client sends a ping.
+- `wait`: with still nothing after this many ms, it
+  drops the socket.
+- Any frame counts, so a busy link sends no ping.
+- Its calls and watches then fail as `link`. Remote
+  data opens again by itself.
+- A socket that does not open in 10 s is dropped too.
+- It is off when not given. The server needs no
+  change.
+
+How to choose the times:
+
+- A game: `{ every: 1000, wait: 1000 }`.
+- A page that is often silent: a longer `every`, such
+  as 25,000. Each ping costs a phone some battery.
+- One frame must arrive within the two together.
+  Give more time when a frame is large and the
+  network is slow.
+
+### The state of the link
 
 The client has no cell for the state of its
 link. A page that reads remote data sees a lost

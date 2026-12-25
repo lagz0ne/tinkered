@@ -22,7 +22,10 @@ const water = ocean({ cols: 20, rows: 20, frames: window, still });
 const app = createScope({
   signal: stop.signal,
   capsules: [
-    ws.client({ url: `${location.origin.replace(/^http/, "ws")}/rpc` }),
+    ws.client({
+      url: `${location.origin.replace(/^http/, "ws")}/rpc`,
+      keepAlive: { every: 2000, wait: 2000 },
+    }),
     sea.board({ read: ws.client }),
     sea.api({ remote: ws.client }),
     water,

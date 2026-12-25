@@ -139,6 +139,17 @@ test("a frame of more than 32 messages closes the socket", async () => {
   expect(await closed).toBe(1008);
 });
 
+test("the server answers a message with no address: the client's ping (ADR 0230)", async () => {
+  const { url } = await serverOf([api as never], [api({ implement: { greet: greetHere } })]);
+  const socket = new WebSocket(url);
+  await new Promise((r) => (socket.onopen = r));
+
+  const back = new Promise<string>((r) => (socket.onmessage = (e) => r(String(e.data))));
+  socket.send('[{"i":0}]');
+
+  expect(await back).toBe('[{"i":0,"e":400}]');
+});
+
 test("a reader that stops ends the server's watch", async () => {
   const ticks = rpc({ count: { mode: "stream", input: z.null(), output: z.number() } });
   let ended = 0;

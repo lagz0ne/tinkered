@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.55.0'
+  library_version: '0.56.0'
 requires:
   - core
   - capsule
@@ -419,6 +419,9 @@ const down = Object.values(faults).some(
   the buttons that write.
 - When a key's fault clears, its cell holds the
   server's value now.
+- A dead network closes no socket: the fault comes
+  late. On a phone, give `ws.client` a `keepAlive`
+  (`@tinkered/bun` README).
 - A page with no remote data key has no such
   cell: it sees a lost link when a call fails.
 

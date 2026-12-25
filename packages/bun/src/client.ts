@@ -24,6 +24,7 @@ type Watch = transport.Watch;
 //          (`m.execution` is the call's id: its own SPI field, carried here as before)
 //   watch  {i, a, t, m, w: 1}                    pushes {i, t} ... then {i, end: 1}
 //   stop   {i, x: 1}
+//   ping   {i: 0}                                answer {i: 0, e: 400}  (`keepAlive`)
 //
 // The socket opens on the first message (wsLink lazy), or at the scope's start with
 // `connect: "eager"`, and closes with the scope. When it drops, every call and watch on it fails
@@ -44,6 +45,20 @@ type ClientConfig = {
   socket?: Socket;
   /** When the socket opens: at the first message (the default), or at the scope's start. */
   connect?: "lazy" | "eager";
+  /** Drops a link that went silent (ADR 0230). Not given, the client waits for the socket's close. */
+  keepAlive?: KeepAlive;
+};
+
+/**
+ * How the client finds a dead link, in ms (tRPC wsLink `keepAlive`): a network that goes away
+ * closes no socket. One frame must arrive within the two together, so a page that gets large
+ * frames on a slow network needs more.
+ */
+type KeepAlive = {
+  /** The server said nothing for this long: the client sends a ping. */
+  every: number;
+  /** It still says nothing this long after the ping: the client drops the socket, as `reset`. */
+  wait: number;
 };
 
 /** Makes one socket for the url. */
@@ -66,8 +81,22 @@ const exitOf = (message: In | null, sent = true): Exit => {
   return { ok: false, kind: "link", sent: message?.e === undefined && sent };
 };
 
+/**
+ * A message with no address, under an id no call has. Every server answers it with a refusal, and
+ * that proves the link (as a TCP keep-alive probe is a segment the peer must answer), so a new
+ * page also keeps its link to a server from before `keepAlive`.
+ */
+const ping = JSON.stringify([{ i: 0 } satisfies Out]);
+
 /** The most messages in one frame: the server closes a socket that sends more (tRPC maxBatchSize). */
 export const frameMax = 32;
+
+/**
+ * The most time a socket may take to open with `keepAlive`. TCP asks a dead network again at 1, 3
+ * and 7 s, then twice as late each time: a new socket is sooner. On a far link an open took 2.6 s,
+ * so a limit made of `every` and `wait` could stop a slow network from ever opening one.
+ */
+const openMost = 10_000;
 
 /** The next task in a browser: one `MessageChannel` and a queue, as React's scheduler does. */
 function viaChannel(): (fn: () => void) => void {
@@ -96,6 +125,7 @@ export function createWs() {
     renew: tag<RenewOp>({ label: "ws.renew" }).optional,
     socket: tag<Socket>({ label: "ws.socket" }).optional,
     connect: tag<"lazy" | "eager">({ label: "ws.connect", default: "lazy" }),
+    keepAlive: tag<KeepAlive>({ label: "ws.keepAlive" }).optional,
   };
 
   /** The socket in use, open or still opening (one at most), the waiters by id, the next id,
@@ -275,7 +305,7 @@ export function createWs() {
     config: { url: url.required, headers, ...keys },
     exports: { call, watch, reset },
     hooks: {
-      async start({ config, load, next }) {
+      async start({ config, load, next, clock, closing }) {
         const p = await load(protocol, kept);
 
         const out: Out[] = [];
@@ -338,6 +368,7 @@ export function createWs() {
               drop(socket);
               broke(new Error("TransportFailed"));
             });
+            if (config.keepAlive.present) void keep(socket, config.keepAlive.value);
           });
           opening.catch(() => undefined); // an eager socket's close has no waiter to fail
           return opening;
@@ -370,6 +401,37 @@ export function createWs() {
 
           drop(old);
           old?.close(1000, "reset");
+        };
+
+        /**
+         * Resets a socket that does not open in time, or says nothing after a ping. It wakes at
+         * least each `every`, so a socket that just opened is on time for its first ping, and a
+         * clock set back cannot hold it.
+         */
+        const keep = async (socket: WebSocket, { every, wait }: KeepAlive) => {
+          let since = clock.currentTimeMillis();
+          let asked = false;
+          const heard = () => {
+            since = clock.currentTimeMillis();
+            asked = false;
+          };
+          socket.addEventListener("open", heard);
+          socket.addEventListener("message", heard);
+
+          while (socket === current && !closing.aborted) {
+            const opening = socket.readyState === WebSocket.CONNECTING;
+            const most = opening ? openMost : asked ? wait : every;
+            const left = since + most - clock.currentTimeMillis();
+            if (left > 0) {
+              await clock.sleep(Math.min(left, every), closing).catch(() => undefined);
+            } else if (opening || asked) {
+              reset();
+            } else {
+              heard();
+              asked = true;
+              socket.send(ping);
+            }
+          }
         };
 
         load(link, kept).set({ sockets, waits, next: 1, post, drop, reset });

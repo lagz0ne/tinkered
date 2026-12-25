@@ -9,6 +9,26 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.56.0
+
+A page on a phone comes back soon after its network
+does. You choose this with one new option. Nothing
+changes until you use it, and no step is needed to
+upgrade.
+
+### Added
+
+- **`keepAlive` in `ws.client`** (ADR 0230). A network
+  that goes away closes no socket, so a page stayed
+  on old data for about as long again as the silence.
+  With `keepAlive: { every: 5000, wait: 1000 }` the
+  page asks a silent server, and drops the link when
+  no answer comes. Its calls fail as `link`, and
+  remote data opens again by itself. After 10 s with
+  no network, a test page had fresh data 0.4 to 2.5 s
+  after the network was back. It took 8.2 s before.
+- The shared sea of the playground uses it.
+
 ## 0.55.0
 
 A new test tool finds what no one wrote a test for:
