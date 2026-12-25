@@ -140,11 +140,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **bun/keep-alive** — ADR 0230 (Duke, 2026-12-25: "keepAlive in ws.client"). The page pings a silent link and drops it with no answer.
-  Owner: Claude lead (thread "Make Tinker's reactivity engine much faster").
-  Next: review, then land as 0.56.0.
-  Verify: `packages/bun/tests/keep-alive.test.ts`, four tests red without it; a real cut of 10 and 25 s; `pnpm run check`, the bun and site tests green; ci and mutation green on main.
-
 ## Review
 
 - **cli/walk** — ADR 0229 (Duke, 2026-12-24: "Real app walk, plus two calls at once" goes to main first). `@tinkered/cli/walk`: `walk` calls every operation of the real app from its schemas, state by state, and holds each call to shared rules; `atOnce` runs each two calls at the same time through a gate on the Postgres wire.
@@ -280,6 +275,9 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **bun/keep-alive** — done 2026-12-25 (ADR 0230; Duke, 2026-12-25: "keepAlive in ws.client"), in 0.56.0. The page asks a silent link and drops it with no answer. The server did not change.
+  Proof: `packages/bun/tests/keep-alive.test.ts` (four tests red on main before, each review fix red without it); a real cut of 10 s: a fresh step after 0.4 to 2.5 s, 8.2 s without; Opus convention-review NOT READY, one fix round (all items); ci 51697746009 and mutation 51697746004 green on `7f9ee384`.
 
 - **core/reader-ends-at-closing** — done 2026-12-24 (ADR 0104), in 0.54.3. A `remoteData` reader followed the work signal. So `close({ graceful: true })` never ended with an open board, and an answer in the one step between a forced close and its abort was an unhandled `Disposed` (CI run 51610074530). It follows `closing` now. Proof: two tests in `packages/core/tests/remote-data-edges.test.ts`, both red without the fix; Core tests 1,810; ci 51618293575 and mutation 51618293675 green on bdadaa98.
 
