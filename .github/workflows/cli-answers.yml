@@ -1,0 +1,77 @@
+# Fills the store of the answers that the cli's tests keep: of lint, tsc and an
+# app's tests (ADR 0170 d34). One job writes the store and the cli's mutation
+# lanes only read it. When each lane could save, the first one to end won, and
+# a cache key is never written again: a night began with an empty store.
+# It gates nothing: with no store, a lane runs the tools itself.
+name: cli-answers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - "scripts/cli-answers-key.sh"
+      - ".github/workflows/cli-answers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-answers
+  cancel-in-progress: true
+
+jobs:
+  fill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      TOOL_MEMO: ${{ github.workspace }}/.tool-memo
+      GOGC: "off"
+      GOMEMLIMIT: 2GiB
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Name the store
+        id: store
+        run: scripts/cli-answers-key.sh >> "$GITHUB_OUTPUT"
+
+      # The newest store of the same tools: only new answers cost a run.
+      - name: Restore the newest store
+        id: restored
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.store.outputs.key }}
+          restore-keys: ${{ steps.store.outputs.tools }}
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: steps.restored.outputs.cache-hit != 'true'
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.restored.outputs.cache-hit != 'true'
+        with:
+          bun-version: 1.5.x
+
+      - name: Install and build
+        if: steps.restored.outputs.cache-hit != 'true'
+        run: |
+          npm install --global pnpm@12.4.1
+          pnpm install --frozen-lockfile
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+          pnpm -r run build
+
+      - name: The cli's tests
+        if: steps.restored.outputs.cache-hit != 'true'
+        working-directory: packages/cli
+        run: npx vitest run
+
+      - name: Save the store
+        if: steps.restored.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tool-memo
+          key: ${{ steps.store.outputs.key }}

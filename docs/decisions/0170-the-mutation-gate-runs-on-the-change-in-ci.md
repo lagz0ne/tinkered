@@ -433,6 +433,7 @@ Decisions:
     lockfile, our lint rules and the packages
     that a test's app links, less their
     versions. No other key restores it.
+    (d34 changes who writes it.)
 24. A normal test run has no memo.
 25. The cli's and the UI's lanes run on
     `scripts/first-kill` too (d21). The cli's
@@ -558,3 +559,40 @@ with an empty memo at the start:
 - So the cli's score goes down with no change
   in its tests: the night said 89.1. The
   honest score is between 85.5 and 86.9.
+
+## Amended 2026-12-25: one job fills the store
+
+The first full night with d27 to d33: the 41
+cli jobs that also ran the night before took
+718 minutes, before 1,243. The cli's score is
+87.1, floor 85.
+
+What was still slow:
+
+- All 52 cli jobs restored the same store of
+  the tools' answers (d23), and it was empty.
+  Each lane could save it. The first lane to
+  end had no answers, and GitHub never writes
+  a cache key again.
+- So the first test run took 4 to 7 minutes
+  in each job: 245 of all 989 cli minutes.
+- New code of the day fell into the lane
+  `cli-7-rest`. It grew from 478 to 1,245
+  mutants, and GitHub stopped its machine.
+
+Decisions:
+
+34. The workflow `cli-answers` fills the
+    store after each push that changes a
+    package: it runs the cli's tests once.
+    The lanes only read the store. Its key is
+    the tools (d23), then the cli's code and
+    tests. A lane takes the newest store of
+    the same tools: each answer has its own
+    key (d22), so an older store is only a
+    smaller one. The workflow gates nothing.
+    Precedent: a remote cache that only CI
+    writes (Bazel), and the restore keys of
+    GitHub's cache.
+35. `src/linked.ts` has a lane, and so has
+    `tinker build` with `tinker dev`.
