@@ -302,6 +302,18 @@ test("as many calls as asked are made again beside others, each kind of answer i
 
   ran = [];
   expect((await walkBox(app, { states: 2, beside: 0, values })).calls).toBe(ran.length);
+
+  /** Only `grow 1` is done, and most calls fail: one of each comes before a second one that fails. */
+  const more = { id: fc.constantFrom(1, 2, 3, 4) };
+  const seen: boolean[] = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    ran = [];
+    await walkBox(app, { states: 1, beside: 2, values: more, seed });
+    const made = ran.slice(0, -2);
+    if (made.indexOf("grow 1") > 1) seen.push(ran.slice(-2).includes("grow 1"));
+  }
+  expect(seen.length).toBeGreaterThan(2);
+  expect(seen).not.toContain(false);
 });
 
 /** Calls that go from one place to another, in the order of `parts`, where `ways` has such a way. */
@@ -533,40 +545,49 @@ test("an object that is no operation is passed over", async () => {
 });
 
 test("a call is made once in a state, and only the same call is the same", async () => {
-  const bytes = () => new Uint8Array([1, 2]);
+  const lost = [undefined, null, Number.NaN, Infinity];
+  const ones = [1n, 1, "1", "1n"];
+  const bytes = [new Uint8Array([1, 2]), new Uint8Array([1, 2])];
   const files = [new File(["ab"], "a.txt"), new File(["cd"], "a.txt")];
-  const same = [{ a: 1 }, { a: 1 }];
   const maps = [new Map([[1, 2]]), new Map([[1, 3]])];
-  const others = [
-    undefined,
-    null,
-    Number.NaN,
-    Infinity,
-    1n,
-    1,
-    "1",
-    bytes(),
-    bytes(),
-    ...files,
-    ...maps,
-  ];
-  const values = { any: fc.constantFrom(...same, ...others).map((each) => [each]) };
+  const same = [{ a: 1 }, { a: 1 }];
+  const all = [...lost, ...ones, ...bytes, ...files, ...maps, ...same];
   const probe = operation({
     label: "probe",
     input: z.object({ any: z.array(z.unknown()) }),
     run: () => null,
   });
 
-  const met = new Set<unknown>();
-  for (let seed = 1; seed <= 20; seed++) {
+  const states: unknown[][] = [];
+  for (let seed = 1; seed <= 60; seed++) {
+    const values = { any: fc.constantFrom(...all).map((each) => [each]) };
     const { seen } = await walkBox(() => ({ probe }), { values, seed, states: 1 });
-    const made = seen.map(({ act }) => Object(act.input).any[0]);
-    expect(new Set(made).size).toBe(made.length);
-    expect(made.filter((each) => Object(each).a === 1).length).toBeLessThan(2);
-    for (const each of made) met.add(each);
+    states.push(seen.map(({ act }) => Object(act.input).any[0]));
   }
+  const areMadeInOne = (one: unknown, two: unknown) =>
+    states.some((made) => made.includes(one) && made.includes(two));
 
-  expect(others.filter((each) => !met.has(each))).toEqual([]);
+  for (const made of states) expect(new Set(made).size).toBe(made.length);
+  expect(areMadeInOne(same[0], same[1])).toBe(false);
+  for (const alike of [lost, ones, bytes, files, maps, [files[0], maps[0]]]) {
+    const apart = alike.flatMap((one, at) => alike.slice(at + 1).map((two) => [one, two]));
+    expect(apart.filter(([one, two]) => !areMadeInOne(one, two))).toEqual([]);
+  }
+});
+
+test("a big number in an input shows as one", async () => {
+  const pay = operation({
+    label: "pay",
+    input: z.object({ sum: z.bigint() }),
+    run: () => {
+      throw new Error("no");
+    },
+  });
+  const { broken } = await walkBox(() => ({ pay }), {
+    values: { sum: fc.constant(5n) },
+    states: 1,
+  });
+  expect(broken.join()).toContain(`ann: pay {"sum":"5n"}`);
 });
 
 test("a call is made again beside the rows of each kind of state, while calls are left", async () => {
