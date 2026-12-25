@@ -3,7 +3,10 @@ import * as fc from "fast-check";
 import { raise } from "@/errors";
 
 /** What the walk reads of a Zod schema: its definition, the same in `zod` and `zod/mini`. */
-type Schema = { _zod: { def: Def } };
+type Schema = {
+  _zod: { def: Def };
+  "~standard": { validate: (value: unknown) => { issues?: unknown } };
+};
 
 type Def = {
   type: string;
@@ -49,13 +52,8 @@ type At = {
   whole: boolean;
 };
 
-function noValues(path: readonly string[], kind: string): never {
-  const at = path.join(".");
-  return raise("NoValues", {
-    at,
-    reason: `${at}: the walk makes no value for ${kind}; name some in \`values\``,
-  });
-}
+const noValues = (at: string, why: string) =>
+  raise("NoValues", { at, reason: `${at}: ${why}; name some in \`values\`` });
 
 const checksOf = ({ checks = [] }: Def) => checks.map((each) => each._zod.def);
 const formatOf = (def: Def) => def.format ?? checksOf(def).find(({ format }) => format)?.format;
@@ -99,7 +97,7 @@ function textOf(def: Def, { path }: At) {
   if (known) return known();
   const pattern = checks.find((each) => each.pattern)?.pattern;
   if (format === "regex" && pattern) return fc.stringMatching(pattern);
-  return noValues(path, `text of the format "${format}"`);
+  return noValues(path.join("."), `the walk makes no value for text of the format "${format}"`);
 }
 
 /** The end that lets the least through, of all that the checks of one kind give. */
@@ -195,12 +193,26 @@ function valuesOf(schema: Schema, at: At): fc.Arbitrary<unknown> {
   if (given) return given;
 
   const make = kinds[def.type];
-  if (!make) return noValues(at.path, `the kind "${def.type}"`);
+  if (!make) {
+    return noValues(at.path.join("."), `the walk makes no value for the kind "${def.type}"`);
+  }
   return make(def, at);
 }
 
-/** Inputs an operation takes, made from its own schema: what a caller may send. */
-export function inputsOf(name: string, input: unknown, fields: Values.Fields) {
+/** How many values a schema gets to take one: with none, the walk would try for ever. */
+const TRIES = 100;
+
+/**
+ * Inputs an operation takes, made from its own schema: what a caller may send. The schema has the
+ * last word, for a rule of its own (`refine`) says nothing of the values it wants.
+ */
+export async function inputsOf(name: string, input: unknown, fields: Values.Fields) {
   if (!input) return fc.constant(undefined);
-  return valuesOf(input as Schema, { path: name.split("."), fields, whole: true });
+
+  const schema = input as Schema;
+  const made = valuesOf(schema, { path: name.split("."), fields, whole: true });
+  const takes = (value: unknown) => !schema["~standard"].validate(value).issues;
+  const tried = await fc.sample(made, { numRuns: TRIES, seed: 1 });
+  if (tried.some(takes)) return made.filter(takes);
+  return noValues(name, `the schema takes none of ${TRIES} values that the walk made`);
 }

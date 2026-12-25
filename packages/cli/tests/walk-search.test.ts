@@ -476,6 +476,24 @@ test("a text of a known form has each shape of it", async () => {
   );
 });
 
+test("a rule over the whole input holds for each value: no call is made that the schema refuses", async () => {
+  const steps = z.object({ steps: z.array(z.object({ no: z.number() })) });
+  const apart = steps.refine(
+    (all) => new Set(all.steps.map((s) => s.no)).size === all.steps.length,
+  );
+
+  const made = await inputsOf(apart, { no: fc.constantFrom(1, 2) });
+  expect(made.length).toBeGreaterThan(50);
+  expect(made.every((each) => apart.safeParse(each).success)).toBe(true);
+  expect(made.some((each) => apart.parse(each).steps.length === 2)).toBe(true);
+});
+
+test("a schema that takes none of the values made asks for some", async () => {
+  await expect(only(z.string().refine((text) => text === "the one word"))).rejects.toThrow(
+    "NoValues: probe: the schema takes none of 100 values that the walk made; name some in `values`",
+  );
+});
+
 test("a number with no form is whole at times, and at times not", async () => {
   const whole = (await inputsOf(z.number().min(0).max(1000))).filter(Number.isInteger).length;
   expect(whole).toBeGreaterThan(20);
@@ -483,14 +501,18 @@ test("a number with no form is whole at times, and at times not", async () => {
 });
 
 test("a field left out is not there, and a given value is for a field with a default", async () => {
-  const input = z.object({ id: z.number().default(3), at: z.number().prefault(3), to: z.void() });
+  const input = z.object({
+    id: z.number().default(3),
+    at: z.number().prefault(3),
+    to: z.void().optional(),
+  });
   const all = await inputsOf(input, { id: fc.constant(7), at: fc.constant(8) });
   const texts = all.map((each) => Object.entries(Object(each)).join(" "));
   expect(new Set(texts)).toEqual(new Set(["id,7 at,8", "id,7", "at,8", ""]));
 });
 
 test("a record has the keys and the values that its schema says", async () => {
-  const texts = (await inputsOf(z.record(z.literal("k"), z.literal(1)))).map((each) =>
+  const texts = (await inputsOf(z.partialRecord(z.literal("k"), z.literal(1)))).map((each) =>
     JSON.stringify(each),
   );
   expect(new Set(texts)).toEqual(new Set(["{}", '{"k":1}']));

@@ -1753,6 +1753,7 @@ How it runs:
 1. It starts from the rows in the database.
 2. In each state it calls every operation. The
    inputs come from the operation's own schema.
+   A value that the schema refuses is not sent.
 3. A call that gives a new state gives the next
    place to search. `parts` says what is new.
 4. It makes some calls again with other people's

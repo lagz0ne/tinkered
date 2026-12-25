@@ -1,4 +1,5 @@
 import type { Operation } from "@tinkered/core";
+import type * as fc from "fast-check";
 
 import { raise } from "@/errors";
 
@@ -110,9 +111,10 @@ export async function runWalk(options: Walk.Options) {
   const { world, people, values = {} } = options;
   const { states = 60, beside = 1500, seed = 1, everyone = () => false } = options;
   const operations = operationsIn(options);
-  const inputs = new Map(
-    Object.entries(operations).map(([name, { input }]) => [name, inputsOf(name, input, values)]),
-  );
+  const inputs = new Map<string, fc.Arbitrary<unknown>>();
+  for (const [name, { input }] of Object.entries(operations)) {
+    inputs.set(name, await inputsOf(name, input, values));
+  }
   const send: Act.Send = async ({ by, op, input }) => {
     try {
       return await people[by].run(operations[op], { input });
