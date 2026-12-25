@@ -1,6 +1,8 @@
 import { batch, createScope, data, resource, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
-import { StrictMode, Suspense, useLayoutEffect, useState } from "react";
+import { StrictMode, Suspense, use, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { hydrateRoot } from "react-dom/client";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { cdp } from "vitest/browser";
@@ -19,6 +21,7 @@ const tasks = data({
 
 const title = data({ label: "group.title", initial: "board" });
 const count = data({ label: "group.count", initial: 1 });
+const extra = data({ label: "group.extra", initial: "more" });
 const project = tag<string>({ label: "group.project" });
 
 const size = resource({
@@ -81,6 +84,21 @@ test("a batch that writes two sources renders the group once with both values", 
   await scope.close();
 });
 
+test("a pair follows a change of either source alone", async () => {
+  const scope = createScope();
+  function Both(): React.ReactElement {
+    return <p>{useData([title, count]).join(":")}</p>;
+  }
+  const screen = await mount(scope, <Both />);
+
+  scope.controller(count).set(2);
+  await expect.element(screen.getByText("board:2")).toBeVisible();
+
+  scope.controller(title).set("list");
+  await expect.element(screen.getByText("list:2")).toBeVisible();
+  await scope.close();
+});
+
 test("a new key in the group shows and follows the new entries", async () => {
   const scope = createScope();
   const items = scope.controller(tasks);
@@ -116,6 +134,51 @@ test("a group that names one cell twice gives its value in both places", async (
   scope.controller(count).set(5);
 
   await expect.element(screen.getByText("5/5")).toBeVisible();
+  await scope.close();
+});
+
+test("a group that grows from two sources to three reads the third", async () => {
+  const scope = createScope();
+  let grow: () => void = () => undefined;
+  function View(): React.ReactElement {
+    const [long, setLong] = useState(false);
+    grow = () => setLong(true);
+
+    const values = useData(long ? [title, count, extra] : [title, count]);
+    return <p>{values.join(":")}</p>;
+  }
+  const screen = await mount(scope, <View />);
+  await expect.element(screen.getByText("board:1")).toBeVisible();
+
+  grow();
+  await expect.element(screen.getByText("board:1:more")).toBeVisible();
+  await scope.close();
+});
+
+test("a group that suspends its first mount keeps one array across the retries", async () => {
+  const scope = createScope();
+  const loads = new WeakMap<object, Promise<string>>();
+  let started = 0;
+  function View(): React.ReactElement {
+    const group = useData([title, count, extra]);
+    let load = loads.get(group);
+    if (!load) {
+      started++;
+      load = Promise.resolve(started > 5 ? "again and again" : `loaded ${group.join(":")}`);
+      loads.set(group, load);
+    }
+    return <p>{use(load)}</p>;
+  }
+
+  const screen = await mount(
+    scope,
+    <Suspense fallback="waiting">
+      <View />
+    </Suspense>,
+  );
+
+  await expect.element(screen.getByText("loaded board:1:more")).toBeVisible();
+  expect(started).toBe(1);
   await scope.close();
 });
 
@@ -215,6 +278,66 @@ test("a group keeps its last tuple when the scope closes before it subscribes", 
   await expect.element(screen.getByText("pair:2:1")).toBeVisible();
   expect((await closing[0])?.status).toBe("success");
 });
+
+test(
+  "a hydrated group that suspends and never mounts lets its entries end",
+  { tags: "react" },
+  async () => {
+    const scope = createScope();
+    const gate = deferred<void>();
+    const events: string[] = [];
+    const part = resource({
+      label: "group.part",
+      config: { project: project.required },
+      factory: (_deps, ctx) => {
+        events.push("build");
+        ctx.defer(() => {
+          events.push("end");
+        });
+        return { name: ctx.config.project };
+      },
+    });
+    const pending = resource({ label: "group.pending", factory: () => gate.promise });
+    const slow = resource({
+      label: "group.slow",
+      config: { project: project.required },
+      depends: { pending },
+      factory: () => ({}),
+    });
+    function View(): React.ReactElement {
+      const [first] = useData([part({ project: "p1" }), slow({ project: "p1" })]);
+      return <p>{first.name}</p>;
+    }
+    const app = (on: boolean) => (
+      <ScopeProvider scope={scope}>
+        {on ? (
+          <Suspense fallback="waiting">
+            <View />
+          </Suspense>
+        ) : null}
+      </ScopeProvider>
+    );
+    const page = document.createElement("div");
+    page.innerHTML = "<!--$--><p>p1</p><!--/$-->";
+    const root = hydrateRoot(page, app(true));
+    await expect.poll(() => events).toContain("build");
+
+    flushSync(() => root.render(app(false)));
+
+    try {
+      await expect
+        .poll(async () => {
+          await cdp().send("HeapProfiler.collectGarbage");
+          return events;
+        })
+        .toEqual(["build", "end"]);
+    } finally {
+      root.unmount();
+      gate.resolve();
+      await scope.close();
+    }
+  },
+);
 
 test(
   "a suspended group that never commits releases its keyed parts",

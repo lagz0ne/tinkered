@@ -1,5 +1,5 @@
-import { createScope, data, operation } from "@tinkered/core";
-import { startTransition, Suspense } from "react";
+import { createScope, data, operation, resource, tag } from "@tinkered/core";
+import { startTransition, Suspense, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, test } from "vitest";
@@ -49,6 +49,68 @@ test(
 
       expect(after).toBe(before);
       expect(page.textContent).toBe("3");
+    } finally {
+      root.unmount();
+      gate.resolve();
+      await scope.close();
+    }
+  },
+);
+
+test(
+  "a switch to another config that React drops leaves the entry on screen as it is",
+  { tags: "react" },
+  async () => {
+    const board = data({ label: "board", initial: 0 });
+    const room = tag<string>({ label: "room" });
+    const events: string[] = [];
+    const feed = resource({
+      label: "feed",
+      config: { room: room.required },
+      factory: (_deps, ctx) => {
+        const name = ctx.config.room;
+        events.push(`open ${name}`);
+        ctx.defer(() => {
+          events.push(`end ${name}`);
+        });
+        return { name };
+      },
+    });
+    const scope = createScope();
+    const gate = deferred<void>();
+    const waiting = deferred<void>();
+    const page = document.createElement("div");
+    const root = createRoot(page);
+    let bump: (n: number) => void = () => undefined;
+    function View({ next }: { next: boolean }): React.ReactElement {
+      const [n, setN] = useState(0);
+      bump = setN;
+      const name = useData([feed({ room: next ? "b" : "a" }), board], ([value]) => value.name);
+      if (next) {
+        waiting.resolve();
+        throw gate.promise;
+      }
+      return <p>{`${name}:${n}`}</p>;
+    }
+    const render = (next: boolean) =>
+      root.render(
+        <ScopeProvider scope={scope}>
+          <Suspense fallback="waiting">
+            <View next={next} />
+          </Suspense>
+        </ScopeProvider>,
+      );
+
+    try {
+      flushSync(() => render(false));
+      startTransition(() => render(true));
+      await waiting.promise;
+      flushSync(() => render(false));
+      flushSync(() => bump(1));
+      flushSync(() => bump(2));
+
+      expect(page.textContent).toBe("a:2");
+      expect(events).toEqual(["open a", "open b"]);
     } finally {
       root.unmount();
       gate.resolve();

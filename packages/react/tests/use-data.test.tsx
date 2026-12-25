@@ -15,6 +15,10 @@ function Count(): React.ReactElement {
   return <p>count:{useData(count)}</p>;
 }
 
+function Sliced(): React.ReactElement {
+  return <p>count:{useData(count, (n) => n)}</p>;
+}
+
 test("reading through a new scope shows the new scope's value", async () => {
   const scopeA = createScope();
   const scopeB = createScope();
@@ -62,33 +66,38 @@ test("reads a cell and re-renders when it is set externally", async () => {
   await scope.close();
 });
 
-test("a render after the scope closed raises Disposed", async () => {
-  const scope = createScope();
+for (const [read, View] of [
+  ["cell", Count],
+  ["new slice", Sliced],
+] as const) {
+  test(`a render of a ${read} after the scope closed raises Disposed`, async () => {
+    const scope = createScope();
 
-  function Parent(): React.ReactElement {
-    const [n, setN] = useState(0);
-    return (
-      <button type="button" onClick={() => setN((x) => x + 1)}>
-        bump {n}
-        <Catch fallback={(error) => <p>{sealed(error)}</p>}>
-          <Count />
-        </Catch>
-      </button>
+    function Parent(): React.ReactElement {
+      const [n, setN] = useState(0);
+      return (
+        <button type="button" onClick={() => setN((x) => x + 1)}>
+          bump {n}
+          <Catch fallback={(error) => <p>{sealed(error)}</p>}>
+            <View />
+          </Catch>
+        </button>
+      );
+    }
+
+    const screen = await render(
+      <ScopeProvider scope={scope}>
+        <Parent />
+      </ScopeProvider>,
     );
-  }
+    await expect.element(screen.getByText("count:0")).toBeVisible();
 
-  const screen = await render(
-    <ScopeProvider scope={scope}>
-      <Parent />
-    </ScopeProvider>,
-  );
-  await expect.element(screen.getByText("count:0")).toBeVisible();
+    await scope.close();
+    await screen.getByRole("button").click();
 
-  await scope.close();
-  await screen.getByRole("button").click();
-
-  await expect.element(screen.getByText("caught:Disposed")).toBeVisible();
-});
+    await expect.element(screen.getByText("caught:Disposed")).toBeVisible();
+  });
+}
 
 function sealed(error: unknown): string {
   if (!isCoreError(error, "Disposed")) throw error;

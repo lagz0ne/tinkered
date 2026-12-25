@@ -42,10 +42,11 @@ type Bound = {
    * subtree again and a `useData` call may hold its Bound for the life of its component. */
   readonly key: number;
   probe: Data.Cell<unknown> | undefined;
-  /** The stores a server render read. It never subscribes, so without this a keyed resource could
-   * end while a streamed page still uses it. They go with the Bound.
+  /** The `subscribe` of each store a server render read: it holds the store. A server render never
+   * calls it, so without this a keyed resource could end while a streamed page still uses it. They
+   * go with the Bound.
    * React asks for the same snapshot when it hydrates a page: those go with the provider. */
-  served: Set<object> | undefined;
+  served: Set<Store<never>["subscribe"]> | undefined;
 };
 
 let serial = 0;
@@ -355,7 +356,7 @@ export function useData<T, S>(
   const bound = useHeld();
   const store = useSource(bound, cell, selector, isEqual as ((a: S, b: S) => boolean) | undefined);
   const value = useSyncExternalStore<T | S>(store.subscribe, store.read, () => {
-    (bound.served ??= new Set()).add(store);
+    (bound.served ??= new Set()).add(store.subscribe);
     return store.read();
   });
   return !isGroup(cell) && wantsPair(cell, options) ? [value, store.set] : value;
@@ -394,9 +395,7 @@ function useSource<T, S>(
       cached = undefined;
       return bindCells(bound.scope, first as Data.Cell<T>, second);
     }
-    if (!selector && !equal) return selected;
-    const read = createSliceReader(selected.read, selector ?? (identity as (value: T) => S), equal);
-    return { read, subscribe: selected.subscribe, set: selected.set };
+    return storeOf(selected, selector ?? (identity as (value: T) => S), equal);
   }, [first ?? selected, second, selector, equal]);
 
   /** The scope must still raise Disposed on a cache hit. Reuse the first
@@ -411,7 +410,7 @@ function bindCells<T>(
   second?: Data.Cell<unknown>,
 ): Store<T> {
   const left = scope.controller(first);
-  if (!second) return rawStoreOf(scope, first, left);
+  if (!second) return storeOf(rawStoreOf(scope, first, left), identity);
 
   const right = scope.controller(second);
   let current: unknown[] | undefined;
@@ -425,8 +424,7 @@ function bindCells<T>(
       const [priorLeft, priorRight] = current;
       if (Object.is(a, priorLeft) && Object.is(b, priorRight)) return current;
     }
-    current = [a, b];
-    return current;
+    return (current = [a, b]);
   };
 
   const subscribe = (notify: () => void) => {
@@ -449,27 +447,25 @@ function bindCells<T>(
   return { read: read as () => T, subscribe, set: noop };
 }
 
-type Store<T> = Pick<DataStore<T>, "read" | "subscribe" | "set">;
-
-/** Each prefix lives only as long as its readers. A group must not keep stale
+/** Each prefix lives only as long as its raw stores. A group must not keep stale
  * values alive while other components still read the same cells separately. */
 type Prefix = {
   next?: WeakMap<object, Prefix>;
-  store?: WeakRef<Store<unknown>>;
+  store?: WeakRef<RawStore<unknown>>;
 };
 
 /** Share a reader by its ordered source stores. The plain pair bypasses this cache. */
 class Group {
   private static readonly root: Prefix = {};
 
-  static readerFor<T>(scope: Scope.Handle, cell: Source<T> | Sources): Store<T> {
+  static readerFor<T>(scope: Scope.Handle, cell: Source<T> | Sources): RawStore<T> {
     if (!isGroup(cell)) return rawStoreOf(scope, cell, readableOf(scope, cell));
 
     const stores = cell.map((source) => rawStoreOf(scope, source, readableOf(scope, source)));
-    return Group.grouped(stores) as Store<T>;
+    return Group.grouped(stores) as RawStore<T>;
   }
 
-  private static grouped(stores: Store<unknown>[]): Store<unknown> {
+  private static grouped(stores: RawStore<unknown>[]): RawStore<unknown> {
     let at = Group.root;
     for (const store of stores) {
       const next = (at.next ??= new WeakMap<object, Prefix>());
@@ -486,23 +482,25 @@ class Group {
   }
 
   /** Share one snapshot until at least one source changes. Only copy on change. */
-  private static combine(stores: Store<unknown>[]) {
+  private static combine(stores: RawStore<unknown>[]): RawStore<unknown> {
     let last: unknown[] = [];
-    const read = () => {
+    const get = () => {
       let next = last;
       for (let i = 0; i < stores.length; i++) {
-        const value = stores[i]!.read();
-        if (i < last.length && Object.is(value, last[i])) continue;
+        const isRead = i < last.length;
+        const value = isRead && stores[i]!.closed ? last[i] : stores[i]!.reader.get();
+        if (isRead && Object.is(value, last[i])) continue;
         if (next === last) next = last.slice();
         next[i] = value;
       }
       return (last = next);
     };
     const unique = [...new Set(stores)];
-    return { read, subscribe: (notify: () => void) => Group.joinStores(unique, notify), set: noop };
+    const subscribe = (notify: () => void) => Group.joinStores(unique, notify);
+    return { closed: false, reader: { get }, subscribe, set: noop };
   }
 
-  private static joinStores(stores: Store<unknown>[], notify: () => void) {
+  private static joinStores(stores: RawStore<unknown>[], notify: () => void) {
     const stops: (() => void)[] = [];
     const stop = () => {
       let failure: { error: unknown } | undefined;
@@ -525,25 +523,29 @@ class Group {
   }
 }
 
-/** A suspended render may try a new selector. Only its reader sees the new slice. */
-function createSliceReader<T, S>(
-  read: () => T,
+/** One component's store. It alone holds the values that the component read: a suspended render may
+ * try a new selector, and only its store sees the new slice. A scope can close between render and
+ * subscribe: the last slice stays then (ADR 0144 d3). */
+function storeOf<T, S>(
+  raw: RawStore<T>,
   select: (value: T) => S,
   equal: (a: S, b: S) => boolean = Object.is,
-): () => S {
-  let raw: T;
+): Store<T, S> {
+  let last: T;
   let slice: S;
   let ready = false;
-  return () => {
-    const value = read();
-    if (ready && Object.is(raw, value)) return slice;
+  const read = () => {
+    if (ready && raw.closed) return slice;
+    const value = raw.reader.get();
+    if (ready && Object.is(last, value)) return slice;
 
     const next = select(value);
     if (!ready || !equal(slice, next)) slice = next;
-    raw = value;
+    last = value;
     ready = true;
     return slice;
   };
+  return { read, subscribe: raw.subscribe, set: raw.set };
 }
 
 /** The Bound of one `useData` call. The context is read in the first render only: a later render
@@ -586,11 +588,18 @@ function readableOf<T>(scope: Scope.Handle, cell: Source<T>): Readable<T> {
 }
 
 /** What `useSyncExternalStore` needs from a cell, plus the write half of the writable pair. */
-type DataStore<T> = {
-  closed: boolean;
-  last: T;
+type Store<T, S = T> = {
+  read: () => S;
   subscribe: (notify: () => void) => () => void;
-  read: () => T;
+  set: (value: T) => void;
+};
+
+/** What the components that read one source, or one group, share. The one of a controller holds no
+ * value, so it may live as long as the controller. */
+type RawStore<T> = {
+  closed: boolean;
+  reader: Pick<Readable<T>, "get">;
+  subscribe: (notify: () => void) => () => void;
   set: (value: T) => void;
 };
 
@@ -598,7 +607,7 @@ type DataStore<T> = {
 type Preview = { discard(abandoned: boolean): void };
 
 type RawHolder<T> = {
-  [Raw.store]?: WeakRef<DataStore<T>>;
+  [Raw.store]?: RawStore<T> | WeakRef<RawStore<T>>;
   preview?: (visit: (reader: Preview, read: boolean) => boolean) => void;
 };
 
@@ -639,26 +648,19 @@ class Raw {
   }
 }
 
-/** React holds the store through its callbacks, including between StrictMode subscriptions.
- * The controller shares it weakly because a first render that suspends may never subscribe
- * or run cleanup. Only a live reader needs the snapshot if the scope closes. */
-function rawStoreOf<T>(
-  scope: Scope.Handle,
-  cell: Source<T>,
-  controller: Readable<T>,
-): DataStore<T> {
+/** The raw store of a controller. A keyed resource's reader shares it weakly: its entry must learn
+ * that no render needs it, and a first render that suspends may never subscribe or run cleanup. */
+function rawStoreOf<T>(scope: Scope.Handle, cell: Source<T>, controller: Readable<T>): RawStore<T> {
   const holder = controller as RawHolder<T>;
-  const kept = holder[Raw.store]?.deref();
-  if (kept !== undefined) return kept;
+  const held = holder[Raw.store];
+  const kept = held instanceof WeakRef ? held.deref() : held;
+  if (kept) return kept;
 
-  const read = () => (store.closed ? store.last : (store.last = controller.get()));
-  Raw.track(holder, read);
-  const store: DataStore<T> = {
+  const store: RawStore<T> = {
     closed: false,
-    last: controller.get(),
-    /** A scope can close between render and subscribe (ADR 0144 d3). Keep the last value
-     * then. Check the scope after watch because a shared keyed reader may accept a watch
-     * after close, and checking first would build twice under StrictMode. */
+    reader: controller,
+    /** Check the scope after watch because a shared keyed reader may accept a watch after close,
+     * and checking first would build twice under StrictMode. */
     subscribe: (notify: () => void) => {
       let stop: () => void = noop;
       try {
@@ -672,10 +674,12 @@ function rawStoreOf<T>(
         return noop;
       }
     },
-    read,
     set: (value: T) => controller.set?.(value),
   };
-  holder[Raw.store] = new WeakRef(store);
+  Raw.track(holder, store);
+  /** A pending read suspends here: before a store is kept, and before the next part of a group. */
+  if (isView(cell)) controller.get();
+  holder[Raw.store] = holder.preview ? new WeakRef(store) : store;
   return store;
 }
 
