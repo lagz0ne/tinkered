@@ -596,3 +596,16 @@ Decisions:
     GitHub's cache.
 35. `src/linked.ts` has a lane, and so has
     `tinker build` with `tinker dev`.
+
+Proof on CI, with the store full, every
+mutant of eight cli lanes:
+
+- The first test run takes 1.6 to 2 minutes
+  in each lane, before 4 to 7.
+- `cli-7-rest` ends in 23 minutes.
+- The two new lanes took 10 and 7 minutes
+  with no store, 8 and 5 with it.
+- No verdict of an old mutant moved: 564
+  compared.
+- Of 9,654 mutants in two full CI runs, no
+  kill became a survivor (d27 to d33).
