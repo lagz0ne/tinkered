@@ -9,6 +9,37 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.58.4
+
+`tinker pins` now takes a time that fits the change.
+No step is needed to upgrade.
+
+### Changed
+
+- **One run of all the tests in place of one for each
+  test file** (#165). After a green `tinker check`
+  there is no such run at all, as the check keeps
+  what its own run reached:
+
+  ```bash
+  tinker check
+  tinker pins --since origin/main
+  ```
+
+  In the small app of the issue, 20 test files and
+  one changed operation, `pins` goes from 14.4 s to
+  4.4 s, and to 2.4 s after a check.
+
+- **A run says how far it is, and prints each live
+  mutant when it finds it** (#165). A run that you
+  stop still told you what it found.
+- **A test file that the `tests` command does not run
+  stops nothing** (#166), as a file of Playwright.
+  The `not traced:` line names it. The test files of
+  a folder with its own `tinker.json` are left out.
+- A red test with no mutant in: `--json` has no
+  `file` any more. The `output` names the test.
+
 ## 0.58.3
 
 A `tinker check` that fails now says what it did and

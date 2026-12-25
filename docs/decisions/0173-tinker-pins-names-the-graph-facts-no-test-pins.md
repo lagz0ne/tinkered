@@ -5,6 +5,8 @@ Date: 2026-11-28. Status: accepted (Duke,
 Adds to: ADR 0159 (the exit gate),
 ADR 0161 (the committed graph).
 Page: Graph Mutants, v2.
+Changed by: ADR 0235 (one run of all the tests gives
+the trace, and a file of another runner stops nothing).
 
 ## What the user said
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Check } from "./check";
 import { raise } from "./errors";
+import { isRecord } from "./record";
 
 /** A lint rule's setting, in the shape the app's lint config takes. */
 type Setting = "error" | ["error", Readonly<Record<string, boolean | string>>];
@@ -29,10 +30,6 @@ export const configName = "tinker.json";
 
 /** The name before ADR 0156: a file by this name alone stops the run with the new name. */
 const oldName = "tinker-analyze.json";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isReasons(value: unknown) {
   return isRecord(value) && Object.values(value).every((reason) => typeof reason === "string");

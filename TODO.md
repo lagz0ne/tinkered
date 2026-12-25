@@ -145,6 +145,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: land 0.58.3, then #165 and #166 (`tinker pins`), #168 (unused code, options in code first), #169 (`--aot`).
   Verify: 15 tests in `packages/cli/tests` that fail on 0.58.2; `pnpm run check`, `pnpm -r run test`.
 
+- **cli/pins-one-run** — the same ask of Duke, #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Next: land 0.58.4.
+  Verify: `packages/cli/tests/pins-runs.test.ts` and `pins.test.ts`; the app of #165 in 2.4 s after a check, 14.4 s on 0.58.2.
+
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.

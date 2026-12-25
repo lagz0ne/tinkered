@@ -7,6 +7,7 @@ import type { Named } from "@tinkered/core/linked";
 import { raise } from "./errors";
 import { emptyOf, none } from "./mutant";
 import type { Mutant } from "./mutant";
+import { isRecord } from "./record";
 
 export declare namespace Exits {
   /** Where a page keeps its exits: `localStorage`, or a thing with the same two methods. */
@@ -192,11 +193,33 @@ function note(trace: string | undefined, line: string) {
 }
 
 /**
+ * Where a test runner says which file runs now, by its full path: a Vitest worker in its state,
+ * where Vitest's own code reads it too, and `bun test` in `Bun.main`.
+ */
+const runners = [
+  { name: "__vitest_worker__", key: "filepath" },
+  { name: "Bun", key: "main" },
+];
+
+/** The test file that runs now: else the program itself, as `node --test` starts one a file. */
+function fileNow() {
+  for (const { name, key } of runners) {
+    const runner: unknown = Object.getOwnPropertyDescriptor(globalThis, name)?.value;
+    const path = isRecord(runner) ? runner[key] : undefined;
+    if (typeof path === "string") return path;
+  }
+  return process.argv[1] ?? "";
+}
+
+/** A fact for `tinker pins`, with the test file that reached it: one test run has them all. */
+const trace = (to: string | undefined, fact: string) => note(to, `${fileNow()}\t${fact}`);
+
+/**
  * A call of `label` from the op around it is a fact, and a `fail` mutant of that call throws
  * here, before the run starts.
  */
-function called({ trace, fault }: Pins, caller: string | undefined, label: string) {
-  if (caller) note(trace, `call\t${caller}\t${label}`);
+function called({ trace: to, fault }: Pins, caller: string | undefined, label: string) {
+  if (caller) trace(to, `call\t${caller}\t${label}`);
   if (fault?.kind === "fail" && fault.op === caller && fault.callee === label) {
     raise("Mutant", { op: caller, callee: label });
   }
@@ -524,18 +547,18 @@ function isPlainData(value: unknown, path: Set<object>): boolean {
  * that is not plain JSON data gets no sample: no swap to it, and no `empty` of it. So a trace
  * never turns a green test red.
  */
-function trail(trace: string, label: string, exit: string, value: unknown) {
-  note(trace, `exit\t${label}\t${exit}`);
-  const key = `${trace}\nsample\t${label}\t${exit}`;
+function trail(to: string, label: string, exit: string, value: unknown) {
+  trace(to, `exit\t${label}\t${exit}`);
+  const key = `${to}\nsample\t${label}\t${exit}`;
   if (noted.has(key) || !isPlainData(value, new Set())) return;
 
   noted.add(key);
-  append(trace, `sample\t${label}\t${exit}\t${JSON.stringify(value)}`);
+  append(to, `${fileNow()}\tsample\t${label}\t${exit}\t${JSON.stringify(value)}`);
 }
 
 /** The answer a `swap` or an `empty` mutant gives where `label` reached its `from`. */
-function answer({ trace, fault }: Pins, label: string, exit: string, value: unknown) {
-  if (trace) trail(trace, label, exit, value);
+function answer({ trace: to, fault }: Pins, label: string, exit: string, value: unknown) {
+  if (to) trail(to, label, exit, value);
 
   if (fault?.op !== label || !("from" in fault) || exit !== fault.from) return value;
   if (fault.kind === "swap") return structuredClone(fault.value);
@@ -586,7 +609,7 @@ export const exits = capsule({
       ? (event) => {
           const run = placeOf().getStore();
           const cell = event.target.label;
-          if (pins?.trace) note(pins.trace, `write\t${run?.label ?? "-"}\t${cell}`);
+          if (pins?.trace) trace(pins.trace, `write\t${run?.label ?? "-"}\t${cell}`);
           if (dropped(run?.label, cell)) return;
 
           count(run, cell);

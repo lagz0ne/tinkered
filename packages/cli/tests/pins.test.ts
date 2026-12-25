@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 
 import { main } from "@/index";
 
@@ -206,6 +206,8 @@ test("a member who joins is greeted", async () => {
 `,
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 /** A git hook sets `GIT_DIR`, which would point `git` at the hook's repo, not the app's: drop it. */
 const gitFree = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
@@ -230,6 +232,18 @@ function appOf(files: Record<string, string>) {
 
 /** The lab's app files, less its code and tests: an app's frame. */
 const frame = Object.fromEntries(Object.entries(lab).filter(([path]) => !path.includes("/")));
+
+/** The frame's Vite config with the gates on: with no gates, `tinker check` ends before the tests. */
+const gated = lab["vite.config.ts"]?.replace(
+  "export default defineConfig({",
+  `import { gates } from "${at("src/config.ts")}";
+export default defineConfig({
+  lint: {
+    ignorePatterns: ["node_modules/**"],
+    options: { typeAware: true },
+    overrides: [{ files: ["src/**"], rules: gates }],
+  },`,
+);
 
 /** One op answering a `total`, and a traced test that does not read it. */
 const counted = {
@@ -540,7 +554,45 @@ test("a join is noted, greeted and kept", async () => {
   expect(out).toBe("pins: 4 mutants, 0 live, 1 test file, 0 not traced\n");
 });
 
-test("a test file that fails with no fault in stops the run with its output", slow, () => {
+test("after a check with green tests, no test runs but those with a fault in", slow, () => {
+  vi.stubEnv("CI", "");
+  const folder = appOf({ ...counted, "vite.config.ts": gated ?? "" });
+  const told: string[] = [];
+  const self = { version: "0.0.0", env: { CI: "1" }, registry: "", now: 0 };
+  const tell = (_: string, text: string) => void told.push(text);
+
+  const fresh = main(["pins", folder], "/").out;
+  writeFileSync(join(folder, "tests/count.test.ts"), `${counted["tests/count.test.ts"]}\n`);
+  main(["check", folder, "--write"], "/");
+  main(["pins", folder], "/", { ...self, tell });
+
+  expect(told[0]).toBe("pins: 1 mutant to try, in 1 operation\n");
+  expect(told.length).toBeGreaterThan(1);
+  expect(main(["pins", folder], "/").out).toBe(fresh);
+});
+
+test("`bun test` runs all files in one process, and each fact has its own file", slow, () => {
+  const other = counted["src/count.ts"]
+    .replace("count = ", "tally = ")
+    .replace("count.add", "tally");
+  const folder = appOf({
+    ...counted,
+    "tinker.json": JSON.stringify({ tests: "bun test" }),
+    "src/tally.ts": other,
+    "tests/tally.test.ts": counted["tests/count.test.ts"].replaceAll("count", "tally"),
+  });
+
+  const { out } = main(["pins", folder], "/");
+
+  expect(out).toBe(`src/count.ts:3 count.add empty added lives
+  reached by: tests/count.test.ts
+src/tally.ts:3 tally empty added lives
+  reached by: tests/tally.test.ts
+pins: 2 mutants, 2 live, 2 test files, 0 not traced
+`);
+});
+
+test("a test that fails with no fault in stops the run with its output", slow, () => {
   const folder = appOf({
     ...lab,
     "tests/broken.test.ts": `import { expect, test } from "vitest";
@@ -555,7 +607,7 @@ test("one is two", () => {
   expect(code).toBe(1);
   expect(out).toContain("one is two");
   expect(out).toMatch(
-    /\ntinker pins: tests\/broken\.test\.ts fails with no mutant in\.\nNext: make it pass, then run `tinker pins` again\.\n$/,
+    /\ntinker pins: the tests fail with no mutant in\.\nNext: make them pass, then run `tinker pins` again\.\n$/,
   );
 });
 

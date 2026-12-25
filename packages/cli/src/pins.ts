@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { configOf } from "./config";
 import { raise } from "./errors";
@@ -10,6 +10,9 @@ import type { Graph } from "./graph";
 import { mayKeep } from "./kept";
 import { emptyOf, none } from "./mutant";
 import type { Mutant } from "./mutant";
+import { emptyTrace, envNoGit, keepTrace, keptTrace, now, traceIn, treeOf } from "./test-trace";
+import type { TestTrace } from "./test-trace";
+import { saidBy } from "./tools";
 import { withTypes } from "./typed";
 
 export declare namespace Pins {
@@ -26,15 +29,26 @@ export declare namespace Pins {
   };
   /**
    * The answer of `tinker pins` (ADR 0173). `ran` is the only answer that ran: it put in
-   * `mutants` faults, `live` lived, over `files` test files. `untraced` are the files whose
-   * trace run wrote no line: their scopes list no `exits`, so no fault reaches them, and a live
-   * mutant may still be checked by one of them. A live mutant is a fact, never a failure. `untested`: `tinker.json` names no `tests` command. `red`: `file` failed with no
-   * mutant in, and `output` is what it said.
+   * `mutants` faults, `live` lived, over `files` test files. `untraced` are the files that wrote
+   * no line: their scopes list no `exits`, or the `tests` command does not run them (ADR 0235).
+   * No fault reaches them, and a live mutant may still be checked by one of them. A live mutant is
+   * a fact, never a failure. `untested`: `tinker.json` names no `tests` command. `red`: the tests
+   * failed with no mutant in, and `output` is what they said.
    */
   type Report =
     | { kind: "ran"; mutants: number; files: number; untraced: string[]; live: Live[] }
     | { kind: "untested" }
-    | { kind: "red"; file: string; output: string };
+    | { kind: "red"; output: string };
+  /**
+   * What a run says while it goes on: that it runs all the tests, how many mutants there are,
+   * then after each one how many are done, in `ms`, and the mutant itself when it lived.
+   */
+  type Step =
+    | { kind: "tests" }
+    | { kind: "mutants"; mutants: number; ops: number }
+    | { kind: "mutant"; done: number; mutants: number; ms: number; live?: Live };
+  /** `since`: only the ops whose lines changed since that ref. `tell` gets each step at once. */
+  type Options = { since?: string; tell?: (step: Step) => void };
 }
 
 /** A test file, by its ending: `.test.` and `ts`, `tsx`, `mts` or `mjs`, outside `node_modules`. */
@@ -42,15 +56,11 @@ const testFile = /\.test\.(?:tsx?|mts|mjs)$/;
 
 const isModules = (path: string) => /(?:^|[\\/])node_modules$/.test(path);
 
-/** How long one test run may take. A run that takes longer kills its mutant. */
-const timeout = 120_000;
-
 /**
- * What one test file reached, from its trace: each fact as the capsule writes it
- * (`exit<tab>op<tab>exit`, `write<tab>op<tab>cell`, `call<tab>op<tab>callee`), and one sample
- * answer's JSON by `op<tab>exit`.
+ * How long a run with a mutant in may take, as Stryker counts it: one and a half times all the
+ * tests, and some more to start. A run that takes longer kills its mutant.
  */
-type Trace = { facts: Set<string>; samples: Map<string, string> };
+const longest = (ms: number) => Math.max(120_000, 5000 + 1.5 * ms);
 
 /** A mutant before it runs: its fault, its fact as one word, and its fact as the trace has it. */
 type Planned = { op: Graph.Line; fault: Mutant.Fault; fact: string; traced: string };
@@ -61,60 +71,66 @@ const word = (path: string) =>
 
 /**
  * The env of a test run or a git command: this process's, with no value of `tinker check` or
- * `tinker pins` and no `GIT_` value. A git hook sets `GIT_DIR`, which points git at the hook's
- * repo, not the app's.
+ * `tinker pins`, and none of git's.
  */
 function envWith(values: Record<string, string>) {
   const own = ["TINKER_EXITS", "TINKER_EFFECTS", "TINKER_KEPT", "TINKER_TRACE", "TINKER_MUTANT"];
-  const env = Object.entries(process.env).filter(
-    ([name]) => !own.includes(name) && !name.startsWith("GIT_"),
-  );
+  const env = Object.entries(envNoGit()).filter(([name]) => !own.includes(name));
   return { ...Object.fromEntries(env), ...values };
 }
 
 /**
- * Run `files` by the app's own test command, in its folder: the shell line, then each path, as
- * `tinker check` runs it. A run that ends past `timeout` did not pass.
+ * Run the app's own test command in its folder, as `tinker check` runs it, with `files` after it:
+ * none runs all its tests. A run that ends past `timeout` did not pass.
  */
-function runFiles(root: string, command: string, files: string[], env: NodeJS.ProcessEnv) {
+function runTests(
+  root: string,
+  command: string,
+  files: string[],
+  { env, timeout }: { env: Record<string, string>; timeout?: number },
+) {
   const line = [command, ...files.map(word)].join(" ");
   const done = spawnSync(line, {
     cwd: root,
-    env,
+    env: envWith(env),
     shell: true,
     encoding: "utf8",
     maxBuffer: 1 << 28,
     timeout,
   });
-  const output = `${done.error ? `${done.error.message}\n` : ""}${done.stdout ?? ""}${done.stderr ?? ""}`;
-  return { passed: done.status === 0, output };
+  return { passed: done.status === 0, output: saidBy(done) };
 }
 
-/** The facts and samples of a trace file's lines. A sample's JSON has no tab of its own. */
-function traceIn(lines: readonly string[]): Trace {
-  const trace: Trace = { facts: new Set(), samples: new Map() };
-  for (const line of lines) {
-    const [first = "", op, exit, json] = line.split("\t");
-    if (first === "sample") trace.samples.set(`${op}\t${exit}`, json ?? "null");
-    else if (line) trace.facts.add(line);
-  }
-  return trace;
-}
+/**
+ * What each test file reached: the trace of the last green run when it was of the same code, else
+ * one run of all the tests with `TINKER_TRACE`, kept for the next time.
+ */
+function traceOf(
+  root: string,
+  command: string,
+  tell: Pins.Options["tell"],
+): TestTrace.Run | { red: string } {
+  const tree = treeOf(root);
+  const kept = keptTrace(root, tree);
+  if (kept) return kept;
 
-/** One run of a test file alone, with `TINKER_TRACE`: what it reached, and whether it passed. */
-function traceOf(root: string, command: string, file: string) {
+  tell?.({ kind: "tests" });
   const folder = mkdtempSync(join(tmpdir(), "tinker-pins-"));
   const path = join(folder, "trace.tsv");
-  const run = runFiles(root, command, [file], envWith({ TINKER_TRACE: path }));
+  const start = now();
+  const run = runTests(root, command, [], { env: { TINKER_TRACE: path } });
+  const ms = now() - start;
   const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [];
 
   rmSync(folder, { recursive: true, force: true });
-  return { ...run, trace: traceIn(lines) };
+  if (!run.passed) return { red: run.output };
+  keepTrace(root, tree, ms, lines);
+  return { ms, files: traceIn(root, lines) };
 }
 
 /** Every file's trace in one: the facts any file reached, and the first sample of each exit. */
-function unionOf(traces: readonly Trace[]): Trace {
-  const all: Trace = { facts: new Set(), samples: new Map() };
+function unionOf(traces: Iterable<TestTrace.File>): TestTrace.File {
+  const all = emptyTrace();
   for (const { facts, samples } of traces) {
     for (const fact of facts) all.facts.add(fact);
     for (const [key, json] of samples) if (!all.samples.has(key)) all.samples.set(key, json);
@@ -126,7 +142,7 @@ function unionOf(traces: readonly Trace[]): Trace {
  * The swaps of an op: where it answered one declared exit, it answers another, by that exit's
  * sample. Never from or to `refused`: a refusal is a hook's fact, and Core's own mark.
  */
-function swapsOf(op: Graph.Line, { facts, samples }: Trace): Planned[] {
+function swapsOf(op: Graph.Line, { facts, samples }: TestTrace.File): Planned[] {
   const { label, exits } = op;
   return exits.flatMap((from) => {
     const traced = `exit\t${label}\t${from}`;
@@ -141,7 +157,7 @@ function swapsOf(op: Graph.Line, { facts, samples }: Trace): Planned[] {
 }
 
 /** The empties of an op: each declared exit whose sample has an empty twin. */
-function emptiesOf(op: Graph.Line, { facts, samples }: Trace): Planned[] {
+function emptiesOf(op: Graph.Line, { facts, samples }: TestTrace.File): Planned[] {
   const { label, exits } = op;
   return exits.flatMap((from) => {
     const traced = `exit\t${label}\t${from}`;
@@ -153,7 +169,7 @@ function emptiesOf(op: Graph.Line, { facts, samples }: Trace): Planned[] {
 }
 
 /** The drops of an op: each cell its `writes{}` names (`dispatch.line.set` is `dispatch.line`). */
-function dropsOf(op: Graph.Line, { facts }: Trace): Planned[] {
+function dropsOf(op: Graph.Line, { facts }: TestTrace.File): Planned[] {
   const { label, writes } = op;
   const cells = new Set(
     writes.filter((fact) => fact !== unseen).map((fact) => fact.slice(0, fact.lastIndexOf("."))),
@@ -182,7 +198,11 @@ function hookRunsOf(hooks: readonly Graph.Row[]) {
  * the trace shows it call that `calls{}` does not name is the slot's, unless a hook line runs
  * it: that call is the hook's, and a hook's fact gets no mutant (ADR 0173 decision 5).
  */
-function failsOf(op: Graph.Line, { facts }: Trace, hookRuns: ReadonlySet<string>): Planned[] {
+function failsOf(
+  op: Graph.Line,
+  { facts }: TestTrace.File,
+  hookRuns: ReadonlySet<string>,
+): Planned[] {
   const { label, calls } = op;
   const head = `call\t${label}\t`;
   const slot = calls.some((call) => call.startsWith(slotMark));
@@ -259,50 +279,82 @@ function opsSince(root: string, ops: Graph.Line[], ref: string) {
   );
 }
 
+/** Each `*.test.*` file of the app: a folder with its own `tinker.json` is another app's. */
+function testFiles(root: string) {
+  const apps = globSync("*/**/tinker.json", { cwd: root, exclude: isModules }).map(dirname);
+  const isOther = (path: string) => isModules(path) || apps.includes(path);
+  return globSync("**", { cwd: root, exclude: isOther })
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => testFile.test(path))
+    .sort();
+}
+
+/** The mutants of some ops: one for each fault at a fact that the graph states and a test reached. */
+function plannedOf(ops: Graph.Line[], all: TestTrace.File, hooks: readonly Graph.Row[]) {
+  const hookRuns = hookRunsOf(hooks);
+  return ops.flatMap((op) => [
+    ...swapsOf(op, all),
+    ...emptiesOf(op, all),
+    ...dropsOf(op, all),
+    ...failsOf(op, all, hookRuns),
+  ]);
+}
+
 /**
- * Put one fault at a time at each graph fact a test reached, and run only the test files whose
- * trace holds that fact (ADR 0173). A file whose trace is empty is named, never run: its scopes
- * list no `exits`, so the fault cannot reach them. A mutant is killed when its run fails or times out. Only a
- * fact the graph states gets a mutant: a hook's write or call has no line, so it gets none.
- * `since` keeps only the ops whose lines changed since that ref.
+ * A mutant that no test kills, with the test files that reached its fact. The file that reached
+ * the fewest facts goes first: it is about the op, so it often fails, and the others then need no
+ * run.
+ */
+function liveOf(
+  { op, fault, fact, traced }: Planned,
+  traces: ReadonlyMap<string, TestTrace.File>,
+  passes: (files: string[], fault: Mutant.Fault) => boolean,
+): Pins.Live | undefined {
+  const reached = [...traces].filter(([, { facts }]) => facts.has(traced));
+  const near = reached.toSorted(([, a], [, b]) => a.facts.size - b.facts.size);
+  const [first = "", ...rest] = near.map(([file]) => file);
+
+  if (!passes([first], fault) || (rest.length && !passes(rest, fault))) return undefined;
+  return { path: op.path, line: op.line, fault, fact, reachedBy: reached.map(([file]) => file) };
+}
+
+/**
+ * Put one fault at a time at each graph fact a test reached, and run only the test files that
+ * reached it (ADR 0173). One run of all the tests says which those are, and there is none when the
+ * last green run was of the same code: `tinker check` keeps what its own run reached (ADR 0235).
+ * A mutant is killed when a run fails or times out. Only a fact the graph states gets a mutant: a
+ * hook's write or call has no line, so it gets none.
  *
  * @throws `BadConfig` for a `tinker.json` it cannot read.
  * @throws `ToolFailed` when `git diff <since>` or `git ls-files` fails.
  */
-export function readPins(root: string, since?: string): Pins.Report {
+export function readPins(root: string, { since, tell }: Pins.Options = {}): Pins.Report {
   const { tests } = configOf(root);
   if (!tests) return { kind: "untested" };
-  const files = globSync("**", { cwd: root, exclude: isModules })
-    .map((path) => path.replaceAll("\\", "/"))
-    .filter((path) => testFile.test(path))
-    .sort();
+  const files = testFiles(root);
   const { ops, hooks } = withTypes(root, (app) => graphOf(app, mayKeep(app)));
   const chosen = since === undefined ? ops : opsSince(root, ops, since);
   if (!chosen.length) {
     return { kind: "ran", mutants: 0, files: files.length, untraced: [], live: [] };
   }
 
-  const traces: { file: string; trace: Trace }[] = [];
-  for (const file of files) {
-    const run = traceOf(root, tests, file);
-    if (!run.passed) return { kind: "red", file, output: run.output };
-    traces.push({ file, trace: run.trace });
-  }
+  const run = traceOf(root, tests, tell);
+  if ("red" in run) return { kind: "red", output: run.red };
+  const traces = new Map(files.map((file) => [file, run.files.get(file) ?? emptyTrace()]));
+  const planned = plannedOf(chosen, unionOf(traces.values()), hooks);
+  const mutants = planned.length;
+  tell?.({ kind: "mutants", mutants, ops: chosen.length });
 
-  const untraced = traces.filter(({ trace }) => !trace.facts.size).map(({ file }) => file);
-  const all = unionOf(traces.map(({ trace }) => trace));
-  const hookRuns = hookRunsOf(hooks);
-  const mutants = chosen.flatMap((op) => [
-    ...swapsOf(op, all),
-    ...emptiesOf(op, all),
-    ...dropsOf(op, all),
-    ...failsOf(op, all, hookRuns),
-  ]);
-  const live = mutants.flatMap(({ op, fault, fact, traced }): Pins.Live[] => {
-    const reachedBy = traces.filter(({ trace }) => trace.facts.has(traced)).map(({ file }) => file);
-    const env = envWith({ TINKER_MUTANT: JSON.stringify(fault) });
-    if (!runFiles(root, tests, reachedBy, env).passed) return [];
-    return [{ path: op.path, line: op.line, fault, fact, reachedBy }];
+  const passes = (some: string[], fault: Mutant.Fault) => {
+    const env = { TINKER_MUTANT: JSON.stringify(fault) };
+    return runTests(root, tests, some, { env, timeout: longest(run.ms) }).passed;
+  };
+  const start = now();
+  const live = planned.flatMap((mutant, index) => {
+    const found = liveOf(mutant, traces, passes);
+    tell?.({ kind: "mutant", done: index + 1, mutants, ms: now() - start, live: found });
+    return found ?? [];
   });
-  return { kind: "ran", mutants: mutants.length, files: files.length, untraced, live };
+  const untraced = files.filter((file) => !traces.get(file)?.facts.size);
+  return { kind: "ran", mutants, files: files.length, untraced, live };
 }

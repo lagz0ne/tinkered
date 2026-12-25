@@ -10,7 +10,7 @@ metadata:
     is a graph fact that no test pins.
   type: core
   library: '@tinkered/cli'
-  library_version: '0.58.3'
+  library_version: '0.58.4'
 requires:
   - '@tinkered/core#core/testing'
 sources:
@@ -54,8 +54,14 @@ pins: 16 mutants, 7 live, 2 test files,
 ```
 
 `not traced`: the test files whose trace has no
-line. A `not traced:` line names them, above
-the count. `--json` lists them in `untraced`.
+line. Their scopes list no `exits`, or the
+`tests` command does not run them. A
+`not traced:` line names them, above the count.
+`--json` lists them in `untraced`.
+
+Lines on stderr say how far a long run is. A live
+mutant prints when it is found, so a run that you
+stop still told you something.
 
 ## The kinds and their facts
 
@@ -101,11 +107,15 @@ expect(members.get()).toEqual([member]);
 
 ## Run it
 
+After a change, run the check first. `pins` then
+runs no test but those with a mutant in:
+
 ```bash
-tinker pins
+tinker check
 tinker pins --since origin/main
-tinker pins --json
 ```
+
+The whole app: `tinker pins`. As data: `--json`.
 
 - `tinker.json` names the `tests` command.
 - Each test scope lists the `exits` capsule
@@ -116,4 +126,4 @@ tinker pins --json
 - `--since` keeps the ops whose lines changed,
   and the ops in files git does not track yet.
 - Exit 1 means it could not run: no `tests`
-  command, or a test file red with no mutant in.
+  command, or a test red with no mutant in.

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,9 +20,11 @@ import type { Check } from "./check";
 import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
+import { isRecord } from "./record";
 import type { Room } from "./room";
 import { gates, taught } from "./rules";
 import type { Kept } from "./test";
+import { keepTrace, now, treeOf } from "./test-trace";
 import { started } from "./thread";
 import type { Thread } from "./thread";
 import { inNodeModules, sourceOf, tsrsWhy } from "./typed";
@@ -87,9 +90,9 @@ const tscLine = /^(?:(.+)\((\d+),\d+\): )?error (TS\d+): (.*)$/;
 
 const viteConfig = "vite.config.{ts,mts,js,mjs}";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+/** All that a program said, and why it did not start or did not end by itself. */
+export const saidBy = ({ error, stdout, stderr }: SpawnSyncReturns<string>) =>
+  `${error ? `${error.message}\n` : ""}${stdout ?? ""}${stderr ?? ""}`;
 
 /** Run a tool in the app's folder, and wait for it. */
 function run(root: string, bin: string, args: readonly string[]): Thread.Ran {
@@ -480,6 +483,9 @@ const linesIn = (path: string) => (existsSync(path) ? readFileSync(path, "utf8")
  * page test leaves its exits in `pageExits`, which is emptied first, so an old run says
  * nothing. A red run names no exit and no write set: its tests are the finding.
  *
+ * In a repo, `TINKER_TRACE` names one for what each test file reached: a green run keeps it for
+ * `tinker pins` (ADR 0235).
+ *
  * With `named`, what a build keeps, `TINKER_KEPT` names a file with that list: the capsule then
  * writes each answer that a new run did not give again (ADR 0220).
  */
@@ -495,6 +501,8 @@ export function runTests(
   const read = join(folder, "reads.tsv");
   const wrong = join(folder, "kept.tsv");
   const list = join(folder, "kept.json");
+  const trace = join(folder, "trace.tsv");
+  const tree = treeOf(root);
   if (named) writeFileSync(list, JSON.stringify({ ...named, to: wrong } satisfies Kept));
   const env = {
     ...process.env,
@@ -502,9 +510,11 @@ export function runTests(
     TINKER_EFFECTS: written,
     TINKER_READS: read,
     TINKER_KEPT: named && list,
+    TINKER_TRACE: tree && trace,
   };
   rmSync(join(root, pageExits), { recursive: true, force: true });
 
+  const start = now();
   const done = spawnSync(command, {
     cwd: root,
     env,
@@ -512,12 +522,14 @@ export function runTests(
     encoding: "utf8",
     maxBuffer: 1 << 28,
   });
-  const output = `${done.error ? `${done.error.message}\n` : ""}${done.stdout ?? ""}${done.stderr ?? ""}`;
+  const ms = now() - start;
+  const output = saidBy(done);
   const passed = done.status === 0;
   const missed = passed ? unreached(root, file, declared) : [];
   const [effects, reads, kept] = [written, read, wrong].map((path) =>
     passed ? linesIn(path) : [],
   );
+  if (passed) keepTrace(root, tree, ms, linesIn(trace));
 
   rmSync(folder, { recursive: true, force: true });
   return { status: done.status, output, unreached: missed, effects, reads, kept };

@@ -64,13 +64,15 @@ export declare namespace Main {
    * What a run knows of its own process. `version` is the CLI's own (its `package.json`).
    * `env` names `CI`, `NO_UPDATE_NOTIFIER` and the cache folder of the notice, and the
    * `PATH` of the tools `tinker upgrade` starts. `registry` answers npm's latest version of
-   * the CLI. `now` is ms since the epoch: the age of the notice's cache.
+   * the CLI. `now` is ms since the epoch: the age of the notice's cache. `tell` prints a text at
+   * once, for a long run: `tinker pins` tells how far it is, and each live mutant when it finds it.
    */
   type Self = {
     version: string;
     env: Readonly<Record<string, string | undefined>>;
     registry: string;
     now: number;
+    tell?: (to: "out" | "err", text: string) => void;
   };
   /** A finding as it prints: the skill's `Right:` lines, or the tool's own hint. */
   type Finding = Omit<Tools.Found, "help"> & { fix: string[]; skill?: string };
@@ -641,8 +643,14 @@ function graphCommand(root: string, write: boolean): Main.Result {
   return { code: 0, out: `wrote ${graphFile}: ${linesCount(graph)}\n`, err: "" };
 }
 
-/** The text of a pins report: one entry per live mutant, the files not traced, then the counts. */
-function pinsText(report: Pins.Report) {
+const liveText = ({ path, line, fault, fact, reachedBy }: Pins.Live) =>
+  `${path}:${line} ${fault.op} ${fault.kind} ${fact} lives\n  reached by: ${reachedBy.join(", ")}`;
+
+/**
+ * The text of a pins report: one entry per live mutant, unless the run has `told` them as it went,
+ * the files not traced, then the counts.
+ */
+function pinsText(report: Pins.Report, told: boolean) {
   switch (report.kind) {
     case "untested":
       return "tinker pins: tinker.json has no `tests` command, so no test can pin a fact.\n";
@@ -650,20 +658,17 @@ function pinsText(report: Pins.Report) {
       return [
         tail(report.output),
         "",
-        `tinker pins: ${report.file} fails with no mutant in.`,
-        "Next: make it pass, then run `tinker pins` again.",
+        "tinker pins: the tests fail with no mutant in.",
+        "Next: make them pass, then run `tinker pins` again.",
         "",
       ].join("\n");
     case "ran": {
-      const entries = report.live.flatMap(({ path, line, fault, fact, reachedBy }) => [
-        `${path}:${line} ${fault.op} ${fault.kind} ${fact} lives`,
-        `  reached by: ${reachedBy.join(", ")}`,
-      ]);
-
       const { mutants, live, files, untraced } = report;
+      const entries = told ? [] : live.map(liveText);
+      const named = untraced.length ? [`  not traced: ${untraced.join(", ")}`] : [];
+
       const tested = `${counted(files, "test file")}, ${untraced.length} not traced`;
       const count = `${counted(mutants, "mutant")}, ${live.length} live, ${tested}`;
-      const named = untraced.length ? [`  not traced: ${untraced.join(", ")}`] : [];
       return [...entries, ...named, `pins: ${count}`, ""].join("\n");
     }
   }
@@ -905,13 +910,48 @@ const calls: Readonly<Record<Help.Command, (args: readonly string[]) => Call | M
   walk: walkCall,
 };
 
+/** How often a long run says how far it is: every 10 s, as Stryker's own log does. */
+const every = 10_000;
+
+/** A time for a person: `45 s`, `12 min`. */
+const timeText = (ms: number) =>
+  ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`;
+
+/**
+ * Print each step of a pins run as it comes: how far it is goes to stderr, and a live mutant to
+ * stdout, or to stderr too when stdout has the JSON.
+ */
+function teller(json: boolean, tell: NonNullable<Main.Self["tell"]>) {
+  let last = 0;
+  let live = 0;
+  return (step: Pins.Step) => {
+    if (step.kind === "tests") return tell("err", "pins: one run of all the tests\n");
+    if (step.kind === "mutants") {
+      const of = counted(step.ops, "operation");
+      return tell("err", `pins: ${counted(step.mutants, "mutant")} to try, in ${of}\n`);
+    }
+
+    const { done, mutants, ms, live: found } = step;
+    if (found) live++;
+    if (found) tell(json ? "err" : "out", `${liveText(found)}\n`);
+    if (ms - last < every || done === mutants) return;
+    last = ms;
+    const left = timeText((ms / done) * (mutants - done));
+    tell("err", `pins: ${done} of ${mutants}, ${live} live, ${timeText(ms)}, about ${left} left\n`);
+  };
+}
+
 /** Put the graph's mutants in, and print the live ones. Exit 0 when it ran, whatever lived. */
-function pinsCommand(root: string, since: string | undefined, json: boolean): Main.Result {
+function pinsCommand(
+  root: string,
+  { since, json }: { since?: string; json: boolean },
+  tell: Main.Self["tell"],
+): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker pins: no folder at ${root}\n` };
 
   try {
-    const report = readPins(root, since);
-    const out = json ? `${JSON.stringify(report)}\n` : pinsText(report);
+    const report = readPins(root, { since, tell: tell && teller(json, tell) });
+    const out = json ? `${JSON.stringify(report)}\n` : pinsText(report, tell !== undefined);
     return { code: report.kind === "ran" ? 0 : 1, out, err: "" };
   } catch (error) {
     if (!isError(error, "ToolFailed")) throw error;
@@ -969,12 +1009,7 @@ function skillCommand(root: string, call: Call & { command: "skill" }): Main.Res
 export function main(
   argv: readonly string[],
   cwd: string,
-  self: Main.Self = {
-    version: cliVersion(),
-    env: process.env,
-    registry: latestUrl,
-    now: systemNow(),
-  },
+  self: Main.Self = ownSelf(),
 ): Main.Result {
   const call = callOf(argv);
   if (!("command" in call)) return call;
@@ -985,9 +1020,17 @@ export function main(
   return fetch ? { ...result, out, fetch } : { ...result, out };
 }
 
+/** What this process knows of itself: the bin adds how to `tell`. */
+export const ownSelf = (): Main.Self => ({
+  version: cliVersion(),
+  env: process.env,
+  registry: latestUrl,
+  now: systemNow(),
+});
+
 /**
  * The bin's one clock read: the age of the notice's cache (ADR 0192). The CLI has no scope, so
- * no `ctx.clock`; only `main`'s default `self` calls it.
+ * no `ctx.clock`; only `ownSelf` calls it.
  *
  * @ambientSource
  */
@@ -1049,7 +1092,7 @@ function runIn(
     case "graph":
       return graphCommand(root, call.write);
     case "pins":
-      return pinsCommand(root, call.since, call.json);
+      return pinsCommand(root, call, self.tell);
     case "upgrade":
       return upgradeCommand(root, call.from, self);
     case "walk":

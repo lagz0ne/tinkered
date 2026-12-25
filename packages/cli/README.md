@@ -1644,18 +1644,48 @@ when it ran, with live mutants or none.
 
 How it runs:
 
-1. It runs each test file alone, with a trace.
-   The `exits` capsule writes each exit, write
-   and call that the run reached.
+1. It runs all the tests once, with a trace
+   (ADR 0235). The `exits` capsule writes each
+   exit, write and call that a run reached, and
+   the test file that reached it.
 2. It puts in one mutant at a time: a fault put
    in on purpose, at a fact that the graph states
    and a test reached.
 3. It runs only the test files that reached that
-   fact. A red run or a timeout (120 s) kills the
-   mutant. A green run leaves it live.
+   fact, the file with the fewest facts first. A
+   red run or a timeout kills the mutant. A green
+   run leaves it live.
+
+After a green `tinker check`, step 1 needs no
+test run: the check keeps what its own run
+reached. This holds until a file of the repo
+changes. With `CI` set, or outside a git repo,
+nothing is kept.
+
+So for a small change, run these two:
+
+```bash
+tinker check
+tinker pins --since origin/main
+```
+
+A run says how far it is, on stderr, and prints
+each live mutant when it finds it. A run that you
+stop still told you what it found:
+
+```text
+pins: one run of all the tests
+pins: 212 mutants to try, in 41 operations
+pins: 30 of 212, 2 live, 45 s, about 5 min left
+```
+
+The timeout: one and a half times all the tests,
+and 5 s more. It is never less than 120 s.
 
 The test files: each `*.test.{ts,tsx,mts,mjs}`
-file of the app, outside `node_modules`.
+file of the app, outside `node_modules`. A folder
+with its own `tinker.json` is another app, so its
+files are left out.
 
 The mutant kinds:
 
@@ -1708,14 +1738,18 @@ of its write.
 - It exits 1 when it cannot run. An app with no
   `tests` command in `tinker.json` has nothing
   to pin.
-- A test file that fails with no mutant in stops
-  the run. It prints that file's output.
+- A test that fails with no mutant in stops the
+  run. It prints the output of the tests.
 - A write or a call that the graph does not
   state gets no mutant: a hook's, say (#72).
 - A test file whose trace has no line is not
-  traced. A `not traced:` line names them,
+  traced: its scopes list no `exits`, or the
+  `tests` command does not run it, as a file of
+  Playwright. A `not traced:` line names them,
   above the count. `--json` lists them in
   `untraced`.
+- With `--json`, the live mutants of the run go to
+  stderr too, and stdout has the object only.
 - A scope that does not list exits is not seen:
   it gets no fault and no trace.
 - A live mutant may still be checked by a file
