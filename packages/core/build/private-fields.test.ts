@@ -158,6 +158,16 @@ async function guard(plants: Record<string, string>, extra: string[], dts = fals
 }
 
 test(
+  "fails when a listed name is one React calls through a type of its own",
+  async () => {
+    const error = await guard({}, ["discard"]);
+
+    expect(error).toContain("discard: React's `Preview` calls it");
+  },
+  BUILD_MS,
+);
+
+test(
   "the shipped list builds when nothing outside Core reads it",
   async () => {
     const plant = `${imports}const view: { layer: number } = { layer: 1 };

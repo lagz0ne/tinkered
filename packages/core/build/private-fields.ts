@@ -36,6 +36,12 @@ import {
   TypeFlags,
 } from "typescript/sync";
 
+/**
+ * Names another package reads on a Core object through a type of its own. The read has no cast at
+ * its place, so {@link outsideReads} does not see it.
+ */
+const READ_BY_OWN_TYPE = new Map([["discard", "React's `Preview` calls it"]]);
+
 /** TypeScript 7 line breaks; CRLF is one break. */
 const LINE_BREAKS = /\r\n?|[\n\u2028\u2029]/g;
 
@@ -1803,6 +1809,7 @@ function scanFile(file: string, uses: RegExp): { file: string; syntactic: string
  * - A key in an rpc module ({@link WIRE_MODULE}).
  * - A built-in or host name: the object may not be Core's.
  * - Read outside Core's source without type checks ({@link untypedReads}, {@link typedReads}).
+ * - Read through another package's own type ({@link READ_BY_OWN_TYPE}).
  */
 function findUnsafeNames(names: string[], census: Census, root: string): Map<string, string> {
   const builtins = builtinNames();
@@ -1814,6 +1821,7 @@ function findUnsafeNames(names: string[], census: Census, root: string): Map<str
     (name: string) => (census.attributes.has(name) ? "a user-visible attribute key" : undefined),
     (name: string) => (census.wire.has(name) ? "a key in an rpc module" : undefined),
     (name: string) => (builtins.has(name) ? "a built-in or host name" : undefined),
+    (name: string) => READ_BY_OWN_TYPE.get(name),
     (name: string) => {
       const file = outside.get(name);
       return file === undefined ? undefined : `read without type checks in ${file}`;
