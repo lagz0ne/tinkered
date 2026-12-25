@@ -22,6 +22,7 @@ SELECT c.relname AS table, a.attname AS column,
   a.atttypid IN ('int4'::regtype, 'int8'::regtype) AS whole,
   a.atttypid IN ('text'::regtype, 'varchar'::regtype) AS text,
   COALESCE(a.attnum = ANY (p.indkey), false) AS key,
+  a.attgenerated = '' AS written,
   EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisunique
     AND a.attnum = ANY (i.indkey)) AS named,
   EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisunique
@@ -58,8 +59,7 @@ const linkOf = (each: Row): World.Link[] =>
         },
       ];
 
-async function readSchema(query: PgWorld.Query, keep: string[]): Promise<World.Schema> {
-  const all = (await query(columnsSql)).filter((each) => !keep.includes(String(each.table)));
+function schemaOf(all: Row[]): World.Schema {
   const tables = [...new Set(all.map((each) => String(each.table)))].map((table) => {
     const columns = all.filter((each) => each.table === table);
     return { table, columns, ...factsOf(columns) };
@@ -77,7 +77,7 @@ async function readSchema(query: PgWorld.Query, keep: string[]): Promise<World.S
   };
 }
 
-function createStore(query: PgWorld.Query, tables: string[]): World.Store {
+function createStore(query: PgWorld.Query, tables: string[], columns: Row[]): World.Store {
   /** Rows in the order of their text: the order Postgres keeps them in may change with no write. */
   const readRows = (table: string) =>
     `SELECT 't' AS kind, ${value(table)} AS name, (SELECT jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text)::text FROM ${name(table)} x) AS value`;
@@ -86,8 +86,13 @@ function createStore(query: PgWorld.Query, tables: string[]): World.Store {
     `SELECT 's', sequencename, last_value::text FROM pg_sequences WHERE schemaname = 'public'`,
   ].join(" UNION ALL ");
 
-  const writeRows = (table: string, rows: string) =>
-    `DELETE FROM ${name(table)}; INSERT INTO ${name(table)} OVERRIDING SYSTEM VALUE SELECT * FROM jsonb_populate_recordset(NULL::${name(table)}, ${value(rows)});`;
+  /** The type is told with its schema: a table may have the name of a built-in type, as `box`. */
+  const writeRows = (table: string, rows: string) => {
+    const written = columns.filter((each) => each.table === table && each.written);
+    const list = written.map((each) => name(String(each.column))).join();
+    const from = `jsonb_populate_recordset(NULL::public.${name(table)}, ${value(rows)})`;
+    return `DELETE FROM ${name(table)}; INSERT INTO ${name(table)} (${list}) OVERRIDING SYSTEM VALUE SELECT ${list} FROM ${from};`;
+  };
   const writeSequence = (sequence: string, at: string | null) =>
     `SELECT setval(${value(name(sequence))}, ${at ?? 1}, ${at !== null});`;
 
@@ -130,8 +135,9 @@ export function pgWorld(query: PgWorld.Query, options?: PgWorld.Options): Promis
 
 export async function pgWorld(query: PgWorld.Query, options: PgWorld.Options = {}) {
   const { url, keep = [] } = options;
-  const schema = await readSchema(query, keep);
-  const world = createWorld(schema, createStore(query, schema.tables), options);
+  const columns = (await query(columnsSql)).filter((each) => !keep.includes(String(each.table)));
+  const schema = schemaOf(columns);
+  const world = createWorld(schema, createStore(query, schema.tables, columns), options);
   if (url === undefined) return world;
 
   const blocked = async (pids: number[]) => {

@@ -84,6 +84,8 @@ export declare namespace Check {
      * app's own Bun plugins, each its default export.
      */
     build?: { server: readonly string[]; page?: string; plugins?: readonly string[] };
+    /** The file that opens the app for `tinker walk` (ADR 0231). */
+    walk?: string;
     /**
      * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.

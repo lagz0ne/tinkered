@@ -422,6 +422,7 @@ const firstPage = [
   "  tinker skill list",
   "  tinker skill load <skill>",
   "  tinker upgrade [root] [--from <version>]",
+  "  tinker walk [root] [--at-once [--lanes <n>]]",
   "More on one: tinker <command> --help",
   "",
 ].join("\n");
@@ -431,8 +432,15 @@ const skillUsage = "usage: tinker skill list\n       tinker skill load <skill>";
 const pinsUsage = "usage: tinker pins [root] [--since <ref>] [--json]";
 const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
 
+const walkUsage = "usage: tinker walk [root] [--at-once [--lanes <n>]]";
+
 /** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
 const wrongCalls: [string[], string][] = [
+  [["walk", ".", "--json"], `tinker walk: no flag --json.\n${walkUsage}`],
+  [["walk", "--lanes", "2"], `tinker walk: --lanes needs --at-once.\n${walkUsage}`],
+  [["walk", "--at-once", "--lanes", "0"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
+  [["walk", "--at-once", "--lanes", "x2"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
+  [["walk", "--at-once", "--lanes", "100"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
   [["build", "--json"], "tinker build: no flag --json.\nusage: tinker build [root]"],
   [["dev", ".", "more"], "tinker dev: spare argument more.\nusage: tinker dev [root]"],
@@ -525,6 +533,7 @@ test.each([
   ["pins", "A live mutant is a fact, never a failure"],
   ["skill", "A finding's\nmore: line names the skill to load."],
   ["upgrade", "CI, NO_UPDATE_NOTIFIER or --json turn\nit off."],
+  ["walk", "Exit 1 is a finding."],
 ])(
   "tinker %s --help, -h after any words, and help <command> print one help, exit 0",
   (command, line) => {
@@ -564,7 +573,7 @@ test.each([[["serve"]], [["help", "serve"]], [["serve", "--json"]]])(
         "tinker serve: no such command.",
         ...noServer,
         "Commands: build, check, dev, graph,",
-        "pins, skill, upgrade.",
+        "pins, skill, upgrade, walk.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -581,7 +590,7 @@ test.each([[["deploy"]], [["help", "deploy"]], [["deploy", "--help"]]])(
       err: [
         "tinker deploy: no such command.",
         "Commands: build, check, dev, graph,",
-        "pins, skill, upgrade.",
+        "pins, skill, upgrade, walk.",
         "More: tinker --help",
         "",
       ].join("\n"),
@@ -597,7 +606,7 @@ test.each(answers)("tinker %s, a word of the table, prints its answer", (word, a
       `tinker ${word}: no such command.`,
       ...answer,
       "Commands: build, check, dev, graph,",
-      "pins, skill, upgrade.",
+      "pins, skill, upgrade, walk.",
       "More: tinker --help",
       "",
     ].join("\n"),

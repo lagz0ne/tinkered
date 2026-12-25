@@ -232,12 +232,25 @@ INSERT INTO notes (body, bytes, tags, team) VALUES ('a', '\\x00ff', '{x,y}', 1);
   expect(sent).toEqual([
     [
       `BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "notes";`,
-      `INSERT INTO "notes" OVERRIDING SYSTEM VALUE SELECT * FROM`,
-      `jsonb_populate_recordset(NULL::"notes", '${first.tables.notes}');`,
+      `INSERT INTO "notes" ("id","body","bytes","tags","team") OVERRIDING SYSTEM VALUE`,
+      `SELECT "id","body","bytes","tags","team" FROM`,
+      `jsonb_populate_recordset(NULL::public."notes", '${first.tables.notes}');`,
       `SELECT setval('"notes_id_seq"', 1, true); COMMIT;`,
     ].join(" "),
   ]);
   expect(await all()).toEqual(was);
+});
+
+test("a table named as a Postgres type, with a column Postgres works out, goes back", async () => {
+  await query(`
+CREATE TABLE box (id int PRIMARY KEY, n int, twice int GENERATED ALWAYS AS (n * 2) STORED);
+INSERT INTO box VALUES (1, 2)`);
+  const world = await pgWorld(query);
+  const first = await world.read();
+  await query(`UPDATE box SET n = 3`);
+  await world.put(first, await world.read());
+
+  expect(await query(`SELECT * FROM box`)).toEqual([{ id: 1, n: 2, twice: 4 }]);
 });
 
 const story = `

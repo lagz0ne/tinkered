@@ -19,8 +19,8 @@ export declare namespace Orders {
     /** What differs from the nearest order, by table. */
     differs: string[];
   };
-  /** A call, such as `mixed: pr.approve`, and the pairs that go wrong with it. */
-  type Cause = { cause: string; pairs: Bad[] };
+  /** A bad end as it is told: plain data, so one process can hand it to another. */
+  type Told = Pick<Bad, "pair" | "kind"> & { ops: string[]; text: string };
   type Options = {
     /** The places each pair is tried at. */
     places: number;
@@ -94,7 +94,7 @@ export function createRaces(
     return JSON.stringify(looks.of(alone).rows) === JSON.stringify(looks.of(run).rows);
   };
 
-  return async (pair: string, all: Place[]) => {
+  return async (pair: string, all: Place[]): Promise<Orders.Told[]> => {
     const bad: Orders.Bad[] = [];
 
     /** Tries one place; it says whether the two calls meet there at all. */
@@ -152,7 +152,7 @@ export function createRaces(
     for (const place of placesOf(all, 4 * places)) {
       if (met < places && (await tryPlace(place))) met++;
     }
-    return shortest(bad);
+    return shortest(bad).map(toldOf);
   };
 }
 
@@ -164,10 +164,10 @@ function shortest(bad: Orders.Bad[]) {
 }
 
 /** The bad ends put together by the call they share, the call in most pairs first. */
-export function causesOf(bad: Orders.Bad[]): Orders.Cause[] {
-  const by = new Map<string, Orders.Bad[]>();
+export function causesOf(bad: Orders.Told[]): string[] {
+  const by = new Map<string, Orders.Told[]>();
   for (const each of bad) {
-    for (const op of new Set(each.place.acts.map((act) => act.op))) {
+    for (const op of new Set(each.ops)) {
       const cause = `${each.kind}: ${op}`;
       by.set(cause, [...(by.get(cause) ?? []), each]);
     }
@@ -175,16 +175,18 @@ export function causesOf(bad: Orders.Bad[]): Orders.Cause[] {
   const [most] = [...by].toSorted(([, one], [, two]) => two.length - one.length);
   if (!most) return [];
 
-  const [cause, pairs] = most;
-  return [{ cause, pairs }, ...causesOf(bad.filter((each) => !pairs.includes(each)))];
+  const [cause, all] = most;
+  const text = `${cause}, in ${all.map(({ pair }) => pair).join(", ")}\n${all[0].text}`;
+  return [text, ...causesOf(bad.filter((each) => !all.includes(each)))];
 }
 
 /** One bad end as lines a person can follow: the two calls, the cut, and the way there. */
-export function badText({ place: { state, acts }, cut, differs }: Orders.Bad) {
-  return [
+function toldOf({ pair, kind, place: { state, acts }, cut, differs }: Orders.Bad): Orders.Told {
+  const text = [
     `  ${actText(acts[cut.first])}`,
     `  ${actText(acts[1 - cut.first])}, after ${cut.after} statements of the first`,
     `  from: ${state.path.map(actText).join("; ") || "the start"}`,
     ...differs.slice(0, 2).map((each) => `  ${each.slice(0, 300)}`),
   ].join("\n");
+  return { pair, kind, ops: acts.map(({ op }) => op), text };
 }

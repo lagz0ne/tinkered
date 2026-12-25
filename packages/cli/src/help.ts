@@ -4,7 +4,7 @@
  */
 export declare namespace Help {
   /** A command `tinker` runs. */
-  type Command = "build" | "check" | "dev" | "graph" | "pins" | "skill" | "upgrade";
+  type Command = "build" | "check" | "dev" | "graph" | "pins" | "skill" | "upgrade" | "walk";
 }
 
 /** The usage lines of each command, in the order the first page lists them. */
@@ -16,6 +16,7 @@ const usages: Readonly<Record<Help.Command, readonly string[]>> = {
   pins: ["tinker pins [root] [--since <ref>] [--json]"],
   skill: ["tinker skill list", "tinker skill load <skill>"],
   upgrade: ["tinker upgrade [root] [--from <version>]"],
+  walk: ["tinker walk [root] [--at-once [--lanes <n>]]"],
 };
 
 /** Each command's part of the old usage text. `skill` had none, so its part is new. */
@@ -76,6 +77,14 @@ lockfiles aside), so the diff is only the upgrade. Neither commits. Then run
 check, graph and pins print two lines above their last block when npm has a newer CLI. They
 read a cache that a fetch, at most once a day, writes. CI, NO_UPDATE_NOTIFIER or --json turn
 it off.
+`,
+  walk: `walk makes real calls on the real app, state by state, and holds each call to rules that any
+app must keep. "walk" in tinker.json names the file that opens the app: its default export gets
+{ lane } and gives back what \`walk\` of @tinkered/cli/walk takes. It runs on Bun and writes over
+all rows of the database that file opens. --at-once also runs each two calls at the same time,
+on Postgres. --lanes <n> shares those pairs out over n processes: the file runs once in each,
+and must open another database for each lane. Exit 1 is a finding. \`tinker check\` does not run
+it: put it in the app's CI.
 `,
 };
 
@@ -153,7 +162,7 @@ const answers: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The commands, on lines a phone shows whole. */
-const commandLines = ["Commands: build, check, dev, graph,", "pins, skill, upgrade."];
+const commandLines = ["Commands: build, check, dev, graph,", "pins, skill, upgrade, walk."];
 
 /**
  * An unknown command (ADR 0194 decision 5): the answer of the table prints only for a word of

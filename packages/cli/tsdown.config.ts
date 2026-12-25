@@ -10,6 +10,7 @@ export default defineConfig({
     "dev-page": "src/dev-page.ts",
     vite: "src/vite.ts",
     walk: "src/walk/index.ts",
+    "walk-lane": "src/walk-lane.ts",
   },
   dts: { generator: "tsgo" },
   exports: false,

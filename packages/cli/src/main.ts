@@ -40,12 +40,15 @@ import type { Typed } from "./typed";
 import { withTypes } from "./typed";
 import { upgradeFrom, upgradeTo } from "./upgrade";
 import { cliVersion } from "./version";
+import { walkOf } from "./walk-command";
+import type { Lanes } from "./walk-command";
 
 export declare namespace Main {
   /**
    * What the command would print and exit with. Nothing is printed here. `fetch` is the
    * notice's fetch of npm's latest version, when one is running: the bin drops it at its end.
    * `dev` is there for `tinker dev` alone: the bin starts it, and exits with the code it gives.
+   * `walk` is there for `tinker walk` alone: the bin prints what it gives in place of this.
    */
   type Result = {
     code: number;
@@ -53,6 +56,7 @@ export declare namespace Main {
     err: string;
     fetch?: Notice.Fetch;
     dev?: () => Promise<number>;
+    walk?: () => Promise<Lanes.Result>;
   };
   /**
    * What a run knows of its own process. `version` is the CLI's own (its `package.json`).
@@ -579,6 +583,7 @@ const checkOptions = {
 
 const graphOptions = { write: { type: "boolean" } } as const;
 const pinsOptions = { since: { type: "string" }, json: { type: "boolean" } } as const;
+const walkOptions = { "at-once": { type: "boolean" }, lanes: { type: "string" } } as const;
 const upgradeOptions = { from: { type: "string" } } as const;
 
 /** The flags that ask for help, anywhere in `argv` (ADR 0194 decision 3). */
@@ -595,7 +600,8 @@ type Call =
   | { command: "pins"; root: string; since?: string; json: boolean }
   | { command: "skill"; action: "list" }
   | { command: "skill"; action: "load"; skill: string }
-  | { command: "upgrade"; root: string; from?: string };
+  | { command: "upgrade"; root: string; from?: string }
+  | { command: "walk"; root: string; atOnce: boolean; lanes: number };
 
 /** A wrong call (ADR 0194): exit 2, and its text on stderr. */
 const wrong = (err: string): Main.Result => ({ code: 2, out: "", err });
@@ -709,6 +715,23 @@ function upgradeCall(args: readonly string[]): Call | Main.Result {
   return { command: "upgrade", root, from: values.from };
 }
 
+/** `tinker walk`'s words: a root, `--at-once`, and `--lanes <n>` with it. */
+function walkCall(args: readonly string[]): Call | Main.Result {
+  const fault = rootFault(args, walkOptions);
+  if (fault) return wrong(wrongCallOf("walk", fault));
+
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: walkOptions,
+    allowPositionals: true,
+  });
+  const [root = "."] = positionals;
+  const { "at-once": atOnce = false, lanes = "1" } = values;
+  if (!/^[1-9]\d?$/.test(lanes)) return wrong(wrongCallOf("walk", "--lanes takes 1 to 99"));
+  if (values.lanes && !atOnce) return wrong(wrongCallOf("walk", "--lanes needs --at-once"));
+  return { command: "walk", root, atOnce, lanes: Number(lanes) };
+}
+
 /** `tinker skill`'s words: `list`, or `load` and one skill. It takes no flag. */
 function skillCall(args: readonly string[]): Call | Main.Result {
   const flag = args.find((arg) => arg.startsWith("-"));
@@ -773,27 +796,20 @@ function callOf(argv: readonly string[]): Call | Main.Result {
   if (late) return wrong(wrongCallOf(late, `${late} comes before its flags`));
 
   if (word === undefined) return wrong(firstPage);
-  return isCommand(word) ? commandCall(word, args) : wrong(unknownOf(word));
+  return isCommand(word) ? calls[word](args) : wrong(unknownOf(word));
 }
 
-/** The words of one command, read by that command's own rules. */
-function commandCall(command: Help.Command, args: readonly string[]): Call | Main.Result {
-  switch (command) {
-    case "build":
-    case "dev":
-      return rootCall(command, args);
-    case "check":
-      return checkCall(args);
-    case "graph":
-      return graphCall(args);
-    case "pins":
-      return pinsCall(args);
-    case "skill":
-      return skillCall(args);
-    case "upgrade":
-      return upgradeCall(args);
-  }
-}
+/** What reads the words of each command, by that command's own rules. */
+const calls: Readonly<Record<Help.Command, (args: readonly string[]) => Call | Main.Result>> = {
+  build: (args) => rootCall("build", args),
+  check: checkCall,
+  dev: (args) => rootCall("dev", args),
+  graph: graphCall,
+  pins: pinsCall,
+  skill: skillCall,
+  upgrade: upgradeCall,
+  walk: walkCall,
+};
 
 /** Put the graph's mutants in, and print the live ones. Exit 0 when it ran, whatever lived. */
 function pinsCommand(root: string, since: string | undefined, json: boolean): Main.Result {
@@ -821,6 +837,12 @@ function buildCommand(root: string): Main.Result {
 function devCommand(root: string): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker dev: no folder at ${root}\n` };
   return { code: 0, out: "", err: "", dev: devOf(root) };
+}
+
+/** Hand the bin what walks the app (ADR 0231). */
+function walkCommand(root: string, how: Lanes.Options): Main.Result {
+  if (!existsSync(root)) return { code: 2, out: "", err: `tinker walk: no folder at ${root}\n` };
+  return { code: 0, out: "", err: "", walk: walkOf(root, how) };
 }
 
 /** Move the app to npm's latest Tinker, or run the codemods past `--from` (ADR 0192). */
@@ -914,8 +936,15 @@ function commandOf(call: Call, cwd: string, self: Main.Self): Main.Result {
 /** The command the call names; a relative root starts from `cwd`. */
 function run(call: Call, cwd: string, self: Main.Self): Main.Result {
   if (call.command === "skill") return skillCommand(cwd, call);
+  return runIn(resolve(cwd, call.root), call, self);
+}
 
-  const root = resolve(cwd, call.root);
+/** A command that works on a folder. */
+function runIn(
+  root: string,
+  call: Exclude<Call, { command: "skill" }>,
+  self: Main.Self,
+): Main.Result {
   switch (call.command) {
     case "build":
       return buildCommand(root);
@@ -929,5 +958,7 @@ function run(call: Call, cwd: string, self: Main.Self): Main.Result {
       return pinsCommand(root, call.since, call.json);
     case "upgrade":
       return upgradeCommand(root, call.from, self);
+    case "walk":
+      return walkCommand(root, call);
   }
 }
