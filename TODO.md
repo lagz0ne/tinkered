@@ -142,12 +142,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
-- **cli/walk** — ADR 0229 (Duke, 2026-12-24: "Real app walk, plus two calls at once" goes to main first). `@tinkered/cli/walk`: `walk` calls every operation of the real app from its schemas, state by state, and holds each call to shared rules; `atOnce` runs each two calls at the same time through a gate on the Postgres wire.
+- **cli/walk-command** — ADR 0231 (Duke, 2026-12-25: "Try B"). `tinker walk [root] [--at-once [--lanes <n>]]`: `walk` in `tinker.json` names the file that opens the app, Bun loads it in a process of its own, and the lanes share the pairs of calls.
   Owner: Claude (thread on what the CLI lacks).
-  Next: land as 0.55.0, then read CI and the `mutation` run.
-  Open: a command `tinker walk` (Duke has the card).
-  Verify: `packages/cli/tests/walk*.test.ts` (87 tests; two calls at once needs `PG_URL`).
-  Proof (2026-12-24): each of acountee's 14 locks taken out alone is found, and the unchanged app gives no report on its PR and invoice pairs; mail, 10 of 10 planted lost `where`s; faults planted in `src/walk`: two calls 86%, rows 88%, search 93% (floor 85); `pnpm validate` green on Node 26.13.1; cli 977/977, all other packages green.
+  Next: land, then read CI and the `mutation` run.
+  Verify: `packages/cli/tests/walk-command.test.ts` (8 tests; two of them need `PG_URL`), `tests/walk-world.test.ts`.
+  Proof (2026-12-25): the same findings as the test file on mail and acountee; acountee, 34 pairs: 217 s with one lane, 125 s with four, the same nine findings; a killed lane, a killed command and Ctrl-C leave no process. Fixed on the way, each red first: `pgWorld` could not put back a table with the name of a Postgres type, nor one with a generated column.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
@@ -279,6 +278,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 - **bun/keep-alive** — done 2026-12-25 (ADR 0230; Duke, 2026-12-25: "keepAlive in ws.client"), in 0.56.0. The page asks a silent link and drops it with no answer. The server did not change.
   Proof: `packages/bun/tests/keep-alive.test.ts` (four tests red on main before, each review fix red without it); a real cut of 10 s: a fresh step after 0.4 to 2.5 s, 8.2 s without; Opus convention-review NOT READY, one fix round (all items); ci 51697746009 and mutation 51697746004 green on `7f9ee384`.
 
+- **cli/walk** — done 2026-12-25 (ADR 0229), in 0.55.0. `@tinkered/cli/walk`: `walk` calls every operation of the real app from its schemas, state by state, and holds each call to shared rules; `atOnce` runs each two calls at the same time through a gate on the Postgres wire. Proof: each of acountee's 14 locks taken out alone is found, and the unchanged app gives no report on its PR and invoice pairs; mail, 10 of 10 planted lost `where`s; ci 51680502912 and `mutation` 51691797487 green on fd43ac28 (walk lanes 92.9, 88.0, 84.5; the package 88.6); 0.55.0 on npm.
 - **core/reader-ends-at-closing** — done 2026-12-24 (ADR 0104), in 0.54.3. A `remoteData` reader followed the work signal. So `close({ graceful: true })` never ended with an open board, and an answer in the one step between a forced close and its abort was an unhandled `Disposed` (CI run 51610074530). It follows `closing` now. Proof: two tests in `packages/core/tests/remote-data-edges.test.ts`, both red without the fix; Core tests 1,810; ci 51618293575 and mutation 51618293675 green on bdadaa98.
 
 - **cli/serve-line-forms** — done 2026-12-24 (ADR 0218), in 0.54.3. A `serve` line reads an operation of a capsule whose config is filled, and a hook list in a `const`. Proof: `packages/cli/tests/serve-forms.test.ts`, six of the new forms red without the fix; mission 47 of 47 addresses known; the graphs of Hedl, omarchy-mail, acountee and the template do not change.

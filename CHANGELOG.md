@@ -9,6 +9,43 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.57.0
+
+`tinker walk` runs the walk of your app from the
+command line. Nothing changes until you name a file
+for it, and no step is needed to upgrade.
+
+### Added
+
+- **`tinker walk`** (ADR 0231). `"walk"` in
+  `tinker.json` names a file. Its default export
+  opens the app and gives back what `walk` takes.
+  Each finding prints with the shortest way to it
+  and its fix. Exit 1 is a finding.
+- **`tinker walk --at-once`** also runs each two
+  calls at the same time, on Postgres.
+  `--lanes 4` shares them out over four processes.
+  In one app, 34 pairs took 125 s in place of 217.
+
+```json
+{ "walk": "tests/walk.ts" }
+```
+
+```bash
+bunx tinker walk
+bunx tinker walk --at-once --lanes 4
+```
+
+A test file that calls `walk` works as before.
+
+### Fixed
+
+- **`pgWorld` puts back a table that has the name of
+  a Postgres type**, such as `box` or `path`. The
+  walk stopped with a raw error.
+- **`pgWorld` puts back a table with a generated
+  column.** The walk stopped there too.
+
 ## 0.56.0
 
 A page on a phone comes back soon after its network

@@ -5,8 +5,7 @@ Accepted by Duke on 2026-12-24 (17:10 UTC, option
 Adds to: ADR 0156 (the check), ADR 0219 (state
 and lock lines).
 
-Open: a command `tinker walk`. Until Duke picks
-it, an app calls `walk` in a test file.
+The command `tinker walk` came later: ADR 0231.
 
 ## What the user said
 

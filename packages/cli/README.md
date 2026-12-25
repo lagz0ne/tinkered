@@ -48,6 +48,7 @@ Commands:
   tinker skill list
   tinker skill load <skill>
   tinker upgrade [root] [--from <version>]
+  tinker walk [root] [--at-once [--lanes <n>]]
 More on one: tinker <command> --help
 ```
 
@@ -1687,35 +1688,65 @@ of its write.
 
 ## The walk
 
-`@tinkered/cli/walk` makes real calls on the real
-app, state by state, and holds each call to rules
-that any app must keep (ADR 0229). It finds what
+`tinker walk` makes real calls on the real app,
+state by state, and holds each call to rules that
+any app must keep (ADR 0229, 0231). It finds what
 no one wrote a test for.
-
-It is one test file in the app, with your own
-test tool:
-
-```ts
-import { sqliteWorld, walk } from "@tinkered/cli/walk";
-import * as fc from "fast-check";
-
-const found = await walk({
-  world: sqliteWorld({ rows, exec }),
-  people: { ann: scope },
-  operations: [notes],
-  values: { id: fc.integer({ min: 1, max: 3 }) },
-  parts: ({ notes }) =>
-    notes.map((note) => `done ${note.done}`),
-});
-
-expect(found.broken).toEqual([]);
-```
-
-Install `fast-check` in the app first:
 
 ```bash
 bun add -d fast-check
+bunx tinker walk
 ```
+
+`walk` in `tinker.json` names the file that opens
+the app:
+
+```json
+{ "walk": "tests/walk.ts" }
+```
+
+```ts
+import { sqliteWorld } from "@tinkered/cli/walk";
+import type { Walk } from "@tinkered/cli/walk";
+import * as fc from "fast-check";
+
+export default async function open(): Promise<Walk.App> {
+  const { scope, rows, exec } = await startApp();
+  return {
+    world: sqliteWorld({ rows, exec }),
+    people: { ann: scope },
+    operations: [notes],
+    values: { id: fc.integer({ min: 1, max: 3 }) },
+    parts: ({ notes }) =>
+      notes.map((note) => `done ${note.done}`),
+    close: () => scope.close(),
+  };
+}
+```
+
+A finding prints the rule, the shortest way to
+it, and its fix:
+
+```text
+touches a row it does not name: note.drop
+  notes {"id":1,"text":"a"}
+  ann: note.add {"text":"a"}
+  ann: note.drop {"id":2}
+  fix: look for a lost `where`, or name the link
+  in `links`
+
+tinker walk: 1 finding, 3 states, 19 calls. …
+```
+
+- It runs on Bun, so the `paths` of your
+  `tsconfig.json` work.
+- Exit `0` is no finding, `1` is a finding, and
+  `2` is an app that did not start.
+- What the app prints goes to stderr.
+- `tinker check` does not run it. Put it in your
+  CI beside the check.
+- Use a test database of its own. The walk writes
+  over all its rows.
 
 How it runs:
 
@@ -1746,42 +1777,70 @@ the rows) and `judge` (a model of the app).
 A rule in `always` that does not hold before
 any call is told too, with no call under it.
 
-What it gives:
+The end of the output says what no rule could
+see:
+
+- `changed nothing:` these operations. A read
+  belongs there; a write does not.
+- `no row in any state:` these tables.
+
+### Two calls at once
+
+`--at-once` also runs each two calls at the same
+time. The first call stops after each of its
+statements, and the second one runs there. The end
+must be the end of one of the two orders.
+
+```bash
+bunx tinker walk --at-once --lanes 4
+```
+
+```ts
+export default async function open({ lane }: Walk.Lane) {
+  const url = await newDatabase(`walk_${lane}`);
+  const world = await pgWorld(query, { url });
+  // Connect the app to world.gate.url, then:
+  return { world, … };
+}
+```
+
+- `--lanes 4` shares the pairs out over four
+  processes. Your file runs once in each, with its
+  own `lane`: 0, 1, 2, 3. Open another database
+  for each. Drop the one of the last run first.
+
+- It works on Postgres only.
+- The app needs no change. Its connections go
+  through a gate that reads the Postgres wire. The
+  gate has no TLS.
+- `atOnce` in what your file gives back sets how
+  they run. `logs` names tables that only keep a
+  history. `limit` is the most ms two calls may
+  take together (10,000). Then they count as
+  stuck. `only` picks the pairs.
+- Postgres waits one second before it ends a
+  deadlock. `deadlock_timeout = '20ms'` on the
+  test database makes the run faster.
+- It is a large sample, not a proof.
+
+### In a test file
+
+The function `walk` takes the same options, for a
+test that needs more than the command:
+
+```ts
+const found = await walk({ world, … });
+expect(found.broken).toEqual([]);
+expect(await found.atOnce()).toEqual([]);
+```
 
 - `broken`: each broken rule, with the shortest
   way to it.
 - `never`: operations that changed nothing.
 - `empty`: tables with no row in any state.
 - `states`, `calls`: how much it did.
-- `atOnce`: the next part.
-
-### Two calls at once
-
-`found.atOnce()` runs each two calls at the same
-time. The first call stops after each of its
-statements, and the second one runs there. The end
-must be the end of one of the two orders.
-
-```ts
-const world = await pgWorld(query, { url });
-// Connect the app to world.gate.url, then:
-const found = await walk({ world, … });
-expect(await found.atOnce()).toEqual([]);
-```
-
-- It works on Postgres only.
-- The app needs no change. Its connections go
-  through a gate that reads the Postgres wire. The
-  gate has no TLS.
-- `lane: [0, 4]` takes the first of four parts, so
-  four jobs do it side by side.
-- `logs` names tables that only keep a history.
-- `limit` is the most ms two calls may take
-  together (10,000). Then they count as stuck.
-- Postgres waits one second before it ends a
-  deadlock. `deadlock_timeout = '20ms'` on the
-  test database makes the run faster.
-- It is a large sample, not a proof.
+- `atOnce`: two calls at once. `lane: [0, 4]`
+  takes the first of four parts.
 
 The skill `walk` says how to read each finding.
 
@@ -2309,6 +2368,8 @@ Each exception carries its reason as text.
   (`tsrs/sync`), all from the app's own
   `tsrs` package. The findings stay the same
   (ADR 0190).
+- `walk`: the file that opens the app for
+  `tinker walk`. See The walk above.
 - `runExternalCode`: `true` lets the check run
   the content mappers `tsconfig.json` lists,
   such as Reylo's for `.sql` files. The types

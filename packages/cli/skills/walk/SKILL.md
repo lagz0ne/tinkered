@@ -1,10 +1,10 @@
 ---
 name: walk
 description: >
-  Use when you write or read a walk of an app: a
-  test that calls `walk` or `atOnce` from
-  `@tinkered/cli/walk`, or a rule that it says
-  is broken.
+  Use when you write or read a walk of an app:
+  `tinker walk` and the file it opens, the
+  function `walk` of `@tinkered/cli/walk`, or a
+  rule that either says is broken.
 metadata:
   purpose: >
     How to walk the real app by its own schemas,
@@ -15,14 +15,15 @@ metadata:
 requires:
   - '@tinkered/core#core/testing'
 sources:
-  - 'lagz0ne/tinkered:packages/cli/src/walk/index.ts'
+  - 'lagz0ne/tinkered:packages/cli/src/walk/run.ts'
+  - 'lagz0ne/tinkered:packages/cli/src/walk-command.ts'
   - 'lagz0ne/tinkered:packages/cli/README.md'
 ---
 
 # Walk
 
 A walk makes real calls on the real app, state by
-state (ADR 0229). The inputs come from the
+state (ADR 0229, 0231). The inputs come from the
 operations' own schemas. Each call is held to
 rules that any app must keep.
 
@@ -30,17 +31,17 @@ It adds to the tests. It does not replace them.
 
 ## Write one
 
-One test file, `tests/walk.test.ts`. Use a
-database of its own: the walk writes over all its
-rows.
+One file, `tests/walk.ts`, named in `tinker.json`
+as `"walk": "tests/walk.ts"`. It opens the app on
+a database of its own: the walk writes over all
+its rows.
 
 ```ts
 import { DatabaseSync } from "node:sqlite";
 
-import { sqliteWorld, walk } from "@tinkered/cli/walk";
+import { type Walk, sqliteWorld } from "@tinkered/cli/walk";
 import { createScope, operation } from "@tinkered/core";
 import * as fc from "fast-check";
-import { expect, test } from "vitest";
 import { z } from "zod";
 
 const db = new DatabaseSync(":memory:");
@@ -68,9 +69,9 @@ const finish = operation({
   },
 });
 
-test("each call keeps every rule", async () => {
+export default function open(): Walk.App {
   const scope = createScope();
-  const found = await walk({
+  return {
     world: sqliteWorld({
       rows: (sql) => db.prepare(sql).all(),
       exec: (sql) => db.exec(sql),
@@ -79,12 +80,21 @@ test("each call keeps every rule", async () => {
     operations: [{ add, finish }],
     values: { id: fc.integer({ min: 1, max: 3 }) },
     parts: ({ notes }) => notes.map((note) => `done ${note.done}`),
-  });
-  await scope.close();
-
-  expect(found.broken).toEqual([]);
-});
+    close: () => scope.close(),
+  };
+}
 ```
+
+Then run it:
+
+```bash
+bun add -d fast-check
+bunx tinker walk
+```
+
+Exit 0 is no finding, 1 is a finding, and 2 is an
+app that did not start. `tinker check` does not
+run it: put it in the CI.
 
 - `operations`: an `rpc` definition, or an object
   or a module that holds operations. With an
@@ -105,15 +115,25 @@ On Postgres, give `pgWorld` the database's `url`.
 Then connect the app to `world.gate.url`.
 
 ```ts no-check
-const world = await pgWorld(query, { url });
-const app = await startApp(world.gate.url);
-const found = await walk({ world, … });
-
-expect(await found.atOnce()).toEqual([]);
+export default async function open({ lane }: Walk.Lane) {
+  const url = await newDatabase(`walk_${lane}`);
+  const world = await pgWorld(query, { url });
+  const app = await startApp(world.gate.url);
+  return { world, …, close: () => app.close() };
+}
 ```
 
-`query` must go straight to the database, not
-through the gate.
+```bash
+bunx tinker walk --at-once --lanes 4
+```
+
+- `query` must go straight to the database, not
+  through the gate.
+- The file runs once in each lane. Give each lane
+  another database, by `lane`. Drop the one of the
+  last run first: Ctrl-C does not call `close`.
+- A test can do the same: `walk(options)` gives
+  `broken`, and `await found.atOnce()`.
 
 ## Read a broken rule
 
@@ -140,11 +160,11 @@ a finding go away.
 
 ## Look at what it did not see
 
-- `found.empty`: tables with no row in any state.
-  Add rows to the start, or a part for them.
-- `found.never`: operations that changed nothing.
-  A read belongs there. A write does not: its
-  `values` never meet a row.
+- `no row in any state:` these tables. Add rows
+  to the start, or a part for them.
+- `changed nothing:` these operations. A read
+  belongs there. A write does not: its `values`
+  never meet a row.
 
 Then remove one lock, or one `where`, and see the
 walk go red. A walk that never failed proves

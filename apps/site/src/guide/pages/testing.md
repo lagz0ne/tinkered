@@ -58,27 +58,38 @@ await client.run(sea.api["wave.press"], {
 ## Walk the real app
 
 A test tries the calls its writer thought of.
-`walk` makes calls of every operation from their
-own schemas, state by state, on the real app and
-a test database:
+`tinker walk` makes calls of every operation from
+their own schemas, state by state, on the real
+app and a test database.
+
+`walk` in `tinker.json` names the file that opens
+the app:
 
 ```ts
-const found = await walk({
-  world: await pgWorld(query, { url }),
-  people: { ann, bob },
-  operations: [notes],
-  parts: ({ notes }) =>
-    notes.map((note) => `done ${note.done}`),
-});
-expect(found.broken).toEqual([]);
-expect(await found.atOnce()).toEqual([]);
+export default async ({ lane }: Walk.Lane) => {
+  const { query, url } = await newDatabase(lane);
+  return {
+    world: await pgWorld(query, { url }),
+    people: { ann, bob },
+    operations: [notes],
+    parts: ({ notes }) =>
+      notes.map((note) => `done ${note.done}`),
+  };
+};
 ```
 
-- `broken` names each rule that a call breaks: a
-  raw error, a "no" that writes, a row of someone
-  else that changes.
-- `atOnce` runs each two calls at the same time.
-  They must end as one after the other.
+```bash
+bunx tinker walk
+bunx tinker walk --at-once --lanes 4
+```
 
-It comes from `@tinkered/cli/walk`, and adds to
-your tests. It does not replace them.
+- It prints each rule that a call breaks, the
+  shortest way to it, and its fix: a raw error, a
+  "no" that writes, a row of someone else that
+  changes.
+- `--at-once` runs each two calls at the same
+  time. They must end as one after the other.
+- `--lanes 4` does that in four processes, each on
+  a database of its own.
+
+It adds to your tests. It does not replace them.
