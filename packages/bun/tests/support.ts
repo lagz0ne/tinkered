@@ -1,4 +1,4 @@
-import type { Scope } from "@tinkered/core";
+import type { Clock, Scope } from "@tinkered/core";
 
 /** The default client and server, as an app's cmds import them. */
 export { ws as wsClient } from "@/client";
@@ -35,4 +35,52 @@ export function listen(
   });
 
   return { bun, url: `ws://localhost:${bun.port}` };
+}
+
+const turn = () => new Promise((r) => setImmediate(r));
+
+/** Waits, turn by turn, for what the network brings. */
+export const until = async (seen: () => boolean) => {
+  const last = performance.now() + 3000;
+  while (!seen()) {
+    if (performance.now() > last) throw new Error("it did not come");
+    await turn();
+  }
+};
+
+/** A clock that moves only in `pass`, from one sleep's end to the next. */
+export function hands() {
+  let now = 0;
+  const open = new Set<{ at: number; end: () => void }>();
+  const clock: Clock.Handle = {
+    currentTimeMillis: () => now,
+    currentTimeNanos: () => BigInt(now) * 1_000_000n,
+    sleep: (ms, signal) =>
+      new Promise((done, broke) => {
+        const one = { at: now + ms, end: done };
+        open.add(one);
+        signal?.addEventListener("abort", () => (open.delete(one), broke(signal.reason)));
+      }),
+  };
+  const pass = async (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      const [next] = [...open].filter((o) => o.at <= end).sort((a, b) => a.at - b.at);
+      if (!next) break;
+
+      open.delete(next);
+      now = next.at;
+      next.end();
+      await turn();
+    }
+    now = end;
+  };
+
+  /** Sets the clock back; a sleep still ends after its own time. */
+  const back = (ms: number) => {
+    now -= ms;
+    for (const one of open) one.at -= ms;
+  };
+
+  return { clock, pass, back, open };
 }

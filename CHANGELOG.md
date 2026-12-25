@@ -19,8 +19,8 @@ upgrade.
 ### Added
 
 - **`keepAlive` in `ws.client`** (ADR 0230). A network
-  that goes away closes no socket, so a page stayed
-  on old data for about as long again as the silence.
+  that goes away closes no socket, so a page could stay
+  on old data for almost as long again as the silence.
   With `keepAlive: { every: 5000, wait: 1000 }` the
   page asks a silent server, and drops the link when
   no answer comes. Its calls fail as `link`, and

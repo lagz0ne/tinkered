@@ -48,8 +48,8 @@ time arrived up to 19 s late.
 5. The server does not change. It answers a message
    with no address with `{ i: 0, e: 400 }`. So a new
    page keeps its link to an older server.
-6. The timers use the scope's clock, and end when
-   the scope's closing begins.
+6. The timers use the scope's clock. They end with
+   their socket, and when the scope's closing begins.
 
 ## The limit to open
 
@@ -98,8 +98,12 @@ back. From "back" to fresh data:
 
 ## Limits
 
-- One frame must arrive within `every + wait`. A page
-  that gets large frames on a slow network needs
-  more time there.
+- One frame must cross within `every + wait`, either
+  way. A page that gets large frames, or sends large
+  calls, needs more time on a slow network. A call of
+  600 KB at 60 KB/s failed with 5000 and 1000, and
+  worked without `keepAlive`.
+- A graceful close waits for its calls, also on a
+  silent link, as it did before.
 - `remoteData` waits up to 5 s between two tries.
   This does not change here.

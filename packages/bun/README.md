@@ -223,9 +223,10 @@ ws.client({ url: "wss://host/rpc", socket });
 ### A link that goes silent
 
 A phone in a lift loses its network, and no socket
-closes. The page waits for TCP, and that takes about
-as long again as the silence. With `keepAlive`, the
-page asks the server and drops a dead link:
+closes. The page waits for TCP, and that can take
+almost as long again as the silence. With
+`keepAlive`, the page asks the server and drops a
+dead link:
 
 ```ts
 ws.client({
@@ -250,9 +251,12 @@ How to choose the times:
 - A game: `{ every: 1000, wait: 1000 }`.
 - A page that is often silent: a longer `every`, such
   as 25,000. Each ping costs a phone some battery.
-- One frame must arrive within the two together.
-  Give more time when a frame is large and the
-  network is slow.
+- One frame must cross within the two together, in
+  each direction. Give more time when a page gets
+  large frames or sends large calls on a slow
+  network: else a working link is dropped. Files
+  sent as bytes have their own request, so they do
+  not count.
 
 ### The state of the link
 

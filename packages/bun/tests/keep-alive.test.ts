@@ -1,10 +1,11 @@
 import { createScope, data, operation, remoteData, rpc } from "@tinkered/core";
-import type { Clock } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
 import { ws } from "@/client";
 import { ws as wsServer } from "@/index";
+
+import { hands, listen, until } from "./support";
 
 // A dead link is one that says nothing (ADR 0230): these servers go silent, they do not close.
 
@@ -14,50 +15,10 @@ afterEach(async () => {
   for (const c of closers.splice(0).reverse()) await c();
 });
 
-const turn = () => new Promise((r) => setImmediate(r));
-
-const until = async (seen: () => boolean) => {
-  const last = performance.now() + 3000;
-  while (!seen()) {
-    if (performance.now() > last) throw new Error("it did not come");
-    await turn();
-  }
-};
-
 const api = rpc({ slow: { input: z.null(), output: z.number() } });
 const total = data<number>({ label: "total", initial: 0 });
 const board = remoteData({ total });
 const keepAlive = { every: 5000, wait: 1000 };
-
-/** A clock that moves only in `pass`, from one sleep's end to the next. */
-function hands() {
-  let now = 0;
-  const open = new Set<{ at: number; end: () => void }>();
-  const clock: Clock.Handle = {
-    currentTimeMillis: () => now,
-    currentTimeNanos: () => BigInt(now) * 1_000_000n,
-    sleep: (ms, signal) =>
-      new Promise((done, broke) => {
-        const one = { at: now + ms, end: done };
-        open.add(one);
-        signal?.addEventListener("abort", () => (open.delete(one), broke(signal.reason)));
-      }),
-  };
-  const pass = async (ms: number) => {
-    const end = now + ms;
-    for (;;) {
-      const [next] = [...open].filter((o) => o.at <= end).sort((a, b) => a.at - b.at);
-      if (!next) break;
-
-      open.delete(next);
-      now = next.at;
-      next.end();
-      await turn();
-    }
-    now = end;
-  };
-  return { clock, pass, open };
-}
 
 /** A server on a real port that takes sockets and frames, and never says a word. */
 function mute(upgrade = true) {
@@ -82,25 +43,22 @@ async function real() {
   }).ready;
   closers.push(() => scope.close());
 
-  const door = scope.resolve(transport);
-  const bun = Bun.serve({
-    port: 0,
-    idleTimeout: 0,
-    websocket: door.websocket as never,
-    fetch: (r, b) => door.upgrade(r, scope, b as never) ?? undefined,
-  });
+  const { bun, url } = listen(scope, [transport]);
   closers.push(() => bun.stop(true));
 
-  return { scope, answer: resolve, url: `ws://localhost:${bun.port}/rpc` };
+  return { scope, bun, answer: resolve, url: `${url}/rpc` };
 }
 
-/** The sockets a tab makes, one url after the other, and each frame it sends and gets. */
+/** The sockets a tab makes, one url after the other: each frame it sends and gets, each close. */
 function wire(...urls: string[]) {
-  const seen = { made: 0, sent: [] as string[], got: [] as string[] };
+  const seen = { made: 0, sent: [] as string[], got: [] as string[], closed: [] as unknown[] };
   const socket = () => {
     const one = new WebSocket(urls[Math.min(seen.made++, urls.length - 1)]!);
     const send = one.send.bind(one);
+    const close = one.close.bind(one);
+
     one.send = (frame) => (seen.sent.push(String(frame)), send(frame));
+    one.close = (...why) => (seen.closed.push(why), close(...why));
     one.addEventListener("message", (e) => seen.got.push(String(e.data)));
     return one;
   };
@@ -129,6 +87,7 @@ test("a link that does not answer its ping is dropped: the waiting call fails, t
   await until(() => end !== undefined);
 
   expect(end).toMatchObject({ fault: "link", from: "local", sent: true });
+  expect(seen.closed).toEqual([[1000, "reset"]]);
   live.answer(7);
   expect(await tab.run(api.slow, { input: null })).toBe(7);
   expect(seen.made).toBe(2);
@@ -152,7 +111,9 @@ test("a server that answers keeps the link, and a call may wait longer than the 
   live.answer(7);
 
   expect(await waiting).toBe(7);
-  expect(seen.sent.slice(1)).toEqual([ping, ping, ping]);
+  await pass(5000);
+  await until(() => seen.got.length === 5);
+  expect(seen.sent.slice(1)).toEqual([ping, ping, ping, ping]);
   expect(seen.made).toBe(1);
 });
 
@@ -193,6 +154,25 @@ test("remote data comes back by itself from a silent link", async () => {
   await until(() => tab.resolve(board.total).get() === 42);
 });
 
+test("a clock set back does not turn the check off", async () => {
+  const [{ clock, pass, back }, dead] = [hands(), mute()];
+  const tab = await createScope({
+    clock,
+    capsules: [ws.client({ url: dead.url, keepAlive }), api({ remote: ws.client })],
+  }).ready;
+  closers.push(() => tab.close());
+
+  let end: unknown;
+  void tab.run(api.slow, { input: null }).catch((e: unknown) => (end = e));
+  await until(() => dead.frames.length === 1);
+  back(3_600_000);
+  await pass(10_000);
+  await until(() => dead.frames[1] === ping);
+  await pass(1000);
+
+  await until(() => end !== undefined);
+});
+
 test("a socket that does not open in 10 s is given up: its call fails, and never ran", async () => {
   const [{ clock, pass }, dead] = [hands(), mute(false)];
   const { seen, socket } = wire(dead.url);
@@ -228,16 +208,18 @@ test("with no keepAlive the client sends no ping", async () => {
   expect(dead.frames).not.toContain(ping);
 });
 
-test("a closed scope leaves no timer behind", async () => {
+test.each(["tab", "server"] as const)("a %s that closes leaves no timer behind", async (who) => {
   const [{ clock, open }, live] = [hands(), await real()];
   const tab = await createScope({
     clock,
     capsules: [ws.client({ url: live.url, keepAlive }), api({ remote: ws.client })],
   }).ready;
+  closers.push(() => tab.close());
   live.answer(7);
   await tab.run(api.slow, { input: null });
+  expect(open.size).toBe(1);
 
-  await tab.close();
+  await (who === "tab" ? tab.close() : live.bun.stop(true));
 
-  expect(open.size).toBe(0);
+  await until(() => open.size === 0);
 });

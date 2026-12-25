@@ -51,8 +51,8 @@ type ClientConfig = {
 
 /**
  * How the client finds a dead link, in ms (tRPC wsLink `keepAlive`): a network that goes away
- * closes no socket. One frame must arrive within the two together, so a page that gets large
- * frames on a slow network needs more.
+ * closes no socket. One frame must cross within the two together, either way: a page with large
+ * frames or large calls on a slow network needs more.
  */
 type KeepAlive = {
   /** The server said nothing for this long: the client sends a ping. */
@@ -405,8 +405,9 @@ export function createWs() {
 
         /**
          * Resets a socket that does not open in time, or says nothing after a ping. It wakes at
-         * least each `every`, so a socket that just opened is on time for its first ping, and a
-         * clock set back cannot hold it.
+         * least each `every`, so a socket that just opened is on time for its first ping. A clock
+         * set back moves `since` back too, or the silence would seem to start in the future. Its
+         * timer ends with the socket: a Bun client must not stay alive for it.
          */
         const keep = async (socket: WebSocket, { every, wait }: KeepAlive) => {
           let since = clock.currentTimeMillis();
@@ -415,15 +416,21 @@ export function createWs() {
             since = clock.currentTimeMillis();
             asked = false;
           };
+          const over = new AbortController();
+          const ended = AbortSignal.any([closing, over.signal]);
           socket.addEventListener("open", heard);
           socket.addEventListener("message", heard);
+          socket.addEventListener("close", () => over.abort());
 
           while (socket === current && !closing.aborted) {
             const opening = socket.readyState === WebSocket.CONNECTING;
             const most = opening ? openMost : asked ? wait : every;
-            const left = since + most - clock.currentTimeMillis();
+            const now = clock.currentTimeMillis();
+            since = Math.min(since, now);
+            const left = since + most - now;
+
             if (left > 0) {
-              await clock.sleep(Math.min(left, every), closing).catch(() => undefined);
+              await clock.sleep(Math.min(left, every), ended).catch(() => undefined);
             } else if (opening || asked) {
               reset();
             } else {
