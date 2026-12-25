@@ -85,7 +85,7 @@ const plainRoutes = (serves: readonly Graph.Row[]) =>
  * capsule, and every writer of those tables is in the file: a writer that no top-level `const`
  * holds, or a write outside an operation, keeps each read of its table out.
  */
-export function listsOf(graph: Graph.Of): Lists {
+export function listsOf(graph: Graph.Units): Lists {
   const { ops, capsules, serves, twice, strays, schema, pure } = graph;
   const byLabel = new Map(ops.map((line) => [line.label, line]));
   const stores = new Set(capsules.map(({ label }) => label.slice("capsule ".length)));
@@ -196,7 +196,7 @@ function openedIn(entries: readonly Entry[]) {
 }
 
 /** What a build keeps, by label, for the tests to prove (ADR 0220). */
-export function namedOf(graph: Graph.Of): Named {
+export function namedOf(graph: Graph.Units): Named {
   const { reads, writes } = listsOf(graph);
   const byLabel = (entries: readonly Entry[]) =>
     Object.fromEntries(entries.map(({ line, tables }) => [line.label, tables]));
@@ -231,7 +231,7 @@ export function keptFindings(
 }
 
 /** What `tinker build` links, from the graph; the file imports the app from `dist/`. */
-export function linkingOf(graph: Graph.Of): Linking.Of {
+export function linkingOf(graph: Graph.Units): Linking.Of {
   const { routes, reads, writes, left } = listsOf(graph);
   const listed = [...reads, ...writes];
   const entry = ({ line, tables }: Entry) => {

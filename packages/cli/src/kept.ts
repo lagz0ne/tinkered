@@ -1,17 +1,10 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Project } from "typescript-api/sync";
 
+import { cachePath, writeCache } from "./cache";
 import { isAppFile } from "./exits";
 import { filesOf, isOwn, plainFiles } from "./files";
 import type { Files } from "./files";
@@ -50,11 +43,21 @@ export declare namespace Kept {
     own?: Stored<Reading.Own>;
     flow: Stored<Flow.Stored>;
     held: [string, HeldState.Answer][];
-    alone: [string, Changes.Answer][];
+    alone: [string, Alone][];
   };
 
+  /** An answer with each name in it as its number in the store: most answers share the names. */
+  type Alone = Omit<Changes.Answer, "names" | "changes"> & { names: number[]; changes: Change[] };
+
+  type Change = Omit<Changes.Change, "through"> & { through: number[] };
+
   /** What a run leaves for the next one. All of it holds while `base` is the same. */
-  type Store = { base: string; files: Record<string, File>; lines: Record<string, number> };
+  type Store = {
+    base: string;
+    names: string[];
+    files: Record<string, File>;
+    lines: Record<string, number>;
+  };
 }
 
 /**
@@ -85,24 +88,9 @@ function baseOf({ root, engine, config, held }: Typed.App, { program }: Project)
   );
 }
 
-/** The nearest `node_modules`: tools keep their own files in its `.cache`. */
-function modulesOf(root: string) {
-  for (let dir = root; ; dir = dirname(dir)) {
-    const found = join(dir, "node_modules");
-    if (existsSync(found)) return found;
-    if (dirname(dir) === dir) return undefined;
-  }
-}
-
-/** Where the facts of an app are: worktrees may share one `node_modules`. */
-function storeOf(root: string) {
-  const modules = modulesOf(root);
-  return modules && join(modules, ".cache", "tinker", `graph-${hashOf(root)}.json`);
-}
-
 /** What the last run left, when it holds: a file that is cut off holds nothing. */
 function readStore(path: string, base: string): Kept.Store {
-  const nothing = { base, files: {}, lines: {} };
+  const nothing = { base, names: [], files: {}, lines: {} };
   if (!existsSync(path)) return nothing;
   try {
     const last: Kept.Store = JSON.parse(readFileSync(path, "utf8"));
@@ -112,26 +100,22 @@ function readStore(path: string, base: string): Kept.Store {
   }
 }
 
-/**
- * Writes the file whole: another run that reads it at this moment sees the old one or the new. A
- * `node_modules` that cannot be written keeps no facts: each run then reads everything new.
- */
-function writeStore(path: string, store: Kept.Store) {
-  const next = `${path}.${process.pid}`;
-  try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(next, JSON.stringify(store));
-    renameSync(next, path);
-  } catch (error) {
-    if (!isRefused(error)) throw error;
-  }
-}
+/** Gives each name in some answers its number, in the order they come. */
+function numbering() {
+  const numbers = new Map<string, number>();
+  const numberOf = (name: string) => {
+    const number = numbers.get(name) ?? numbers.size;
+    numbers.set(name, number);
+    return number;
+  };
 
-/** Whether the CLI cannot write there: the disk does not let it, or `.cache` is a file. */
-const isRefused = (error: unknown) =>
-  error instanceof Error &&
-  "code" in error &&
-  /^(?:EACCES|EEXIST|ENOSPC|ENOTDIR|EPERM|EROFS)$/.test(String(error.code));
+  const numbered = ({ names, changes, ...answer }: Changes.Answer): Kept.Alone => ({
+    ...answer,
+    names: names.map(numberOf),
+    changes: changes.map((change) => ({ ...change, through: change.through.map(numberOf) })),
+  });
+  return { numbers, numbered };
+}
 
 /** The files by each name in them, and the other names an import gives one. */
 function indexOf(files: ReadonlyMap<string, Files.File>, paths: readonly string[]) {
@@ -166,12 +150,12 @@ export class Kept {
   private index: ReturnType<typeof indexOf>;
   private facts = new Map<string, Kept.Facts>();
   private lines: Record<string, number> = {};
-  private last: Kept.Store = { base: "", files: {}, lines: {} };
+  private last: Kept.Store = { base: "", names: [], files: {}, lines: {} };
   private store?: string;
 
   constructor(app: Typed.App, project: Project, code: Code, isKept: boolean) {
     this.trace = code.trace;
-    this.store = isKept ? storeOf(app.root) : undefined;
+    this.store = isKept ? cachePath(app.root, "graph", "json") : undefined;
     this.isKept = this.store !== undefined;
     if (this.store) this.last = readStore(this.store, baseOf(app, project));
 
@@ -218,8 +202,18 @@ export class Kept {
 
   /** The answers of the last run about the whole app, by the file each is of. */
   private lastOf = once((path: string): Kept.Whole => {
-    const last = this.last.files[path];
-    return { held: new Map(last?.held), alone: new Map(last?.alone) };
+    const { names, files } = this.last;
+    const { held, alone = [] } = files[path] ?? {};
+    const named = (numbers: number[]) => numbers.flatMap((at) => names[at] ?? []);
+    const read = ({ changes, ...last }: Kept.Alone): Changes.Answer => ({
+      ...last,
+      names: named(last.names),
+      changes: changes.map((change) => ({ ...change, through: named(change.through) })),
+    });
+    return {
+      held: new Map(held),
+      alone: new Map(alone.map(([asked, last]) => [asked, read(last)])),
+    };
   });
 
   /** One answer about the whole app: the last one, while its `state` is the same, or a new one. */
@@ -285,13 +279,15 @@ export class Kept {
     return lines;
   }
 
-  /** Leaves the facts for the next run. */
+  /** Leaves the facts for the next run. If they cannot be written, that run reads everything new. */
   save() {
     if (!this.store) return;
     const on = (group: Kept.Group<unknown>) => {
       const files = [...group.files];
       return { files, state: this.stateOf(files) };
     };
+    const { numbers, numbered } = numbering();
+
     const files = [...this.all.files].map(([path, file]): [string, Kept.File] => {
       const { own, flow, held, alone } = this.of(path);
       return [
@@ -301,14 +297,17 @@ export class Kept {
           own: own && { of: own.of, ...on(own) },
           flow: { of: storedFrom(flow.of), ...on(flow) },
           held: [...held],
-          alone: [...alone],
+          alone: [...alone].map(([asked, answer]) => [asked, numbered(answer)]),
         },
       ];
     });
-    writeStore(this.store, {
+
+    const store: Kept.Store = {
       base: this.last.base,
+      names: [...numbers.keys()],
       files: Object.fromEntries(files),
       lines: this.lines,
-    });
+    };
+    writeCache(this.store, () => JSON.stringify(store));
   }
 }

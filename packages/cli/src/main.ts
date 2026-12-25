@@ -9,6 +9,7 @@ import type { Named } from "@tinkered/core/linked";
 import { budgetStage, factsText } from "./budget";
 import type { Budget } from "./budget";
 import { buildApp } from "./build";
+import { cachePath, writeCache } from "./cache";
 import { readApp } from "./check";
 import type { Check } from "./check";
 import { configOf } from "./config";
@@ -31,6 +32,7 @@ import type { Notice } from "./notice";
 import { readPins } from "./pins";
 import type { Pins } from "./pins";
 import type { File } from "./plain";
+import { orderOf } from "./room";
 import { rules } from "./rules";
 import { fixOf, listSkills, loadSkill, sectionsOf } from "./skills";
 import type { Skills } from "./skills";
@@ -77,7 +79,8 @@ export declare namespace Main {
    * and is clean. `failed` names the first stage that failed, its first findings, and how many
    * it has in all: one of Tinker's own (`Tools.Stage`), or a stage from outside by its
    * command's name (ADR 0179). `incomplete` is clean, but a tool did not run for want of its config. `red`
-   * is the app's tests failing: `output` is the end of what they said. `stopped` is clean up to the
+   * is the app's tests failing: `output` is the end of what they said, and `log` the file that has
+   * all of it, when that is more. `stopped` is clean up to the
    * budget, and `--no-tests` skipped the stages after it (#104): exit 0, but no OK. `facts`
    * are each sized entry's, in a run that reached the budget stage (ADR 0199): no finding.
    * `warnings` are what the graph holds over the app's limits, in a run whose graph stage is
@@ -87,7 +90,7 @@ export declare namespace Main {
     | { kind: "ok"; ran: string[]; gaps: Check.Gap[] }
     | { kind: "stopped"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
     | { kind: "incomplete"; ran: string[]; skipped: string[]; gaps: Check.Gap[] }
-    | { kind: "red"; output: string; gaps: Check.Gap[] }
+    | { kind: "red"; output: string; log?: string; gaps: Check.Gap[] }
     | {
         kind: "failed";
         stage: string;
@@ -104,8 +107,14 @@ const shown = 5;
 /** The end of a red test run: where a test runner names what failed. */
 const lines = 40;
 
-function tail(output: string) {
-  return output.trimEnd().split("\n").slice(-lines).join("\n");
+const tail = (output: string) => output.trimEnd().split("\n").slice(-lines).join("\n");
+
+/** A red run: the end of what the tests said, and a file with all of it when that is more. */
+function redOf(root: string, output: string, gaps: Check.Gap[]): Main.Report {
+  const end = tail(output);
+  const log = end === output.trimEnd() ? undefined : cachePath(root, "tests", "log");
+  const isWritten = log !== undefined && writeCache(log, () => output);
+  return { kind: "red", output: end, ...(isWritten ? { log } : {}), gaps };
 }
 
 /** One line per gaps row: marked lines over the row's count, as `G3 5/5`. */
@@ -140,30 +149,31 @@ function failed(
   return { kind: "failed", stage, total: found.length, findings, gaps };
 }
 
+/** The app's code when its types and rules are clean: all that the later stages need of it. */
+type Clean = {
+  kind: "clean";
+  graph: Graph.Of;
+  ran: string[];
+  skipped: string[];
+  gaps: Check.Gap[];
+  app: ReturnType<typeof readApp>;
+};
+
 /**
  * Report the stages in order: the rules stage prints only when the types stage is clean. Tinker's
  * own rules read the config, so they run first: a bad config stops the run before the tools.
  * The gap rule allows a marked Tinker finding of either stage, never a `tsc` or other lint
  * error; its own findings are rules. The graph stage runs no app code, so it comes before the
- * tests (ADR 0161); no gap allows a graph finding. It is read while the tools run, and thrown
- * away when one of them has a finding.
+ * tests (ADR 0161); no gap allows a graph finding. Where the memory lets it, the graph is read while
+ * the tools run, and thrown away when one of them has a finding (ADR 0233).
  */
-function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
-  const { root } = app;
-  const {
-    sources,
-    files,
-    found,
-    doc,
-    tests,
-    graphRules,
-    outside,
-    budgets = {},
-    limits,
-    typesTool,
-  } = readApp(app);
-  const toolsReport = startTools(app, sources, typesTool);
-  const graph = graphOf(app, mayKeep(app));
+function readClean(typed: Typed.App): Main.Report | Clean {
+  const { root } = typed;
+  const app = readApp(typed);
+  const { sources, found, doc, typesTool: tool } = app;
+  const order = orderOf(typed);
+  const toolsReport = startTools(typed, sources, { tool, order });
+  const early = order === "alone" ? undefined : graphOf(typed, mayKeep(typed));
   const tools = toolsReport();
   const all = [...tools.types, ...found, ...tools.rules];
   const isOwn = ({ rule }: Tools.Found) => rule.startsWith("tinker/");
@@ -173,17 +183,31 @@ function stages(app: Typed.App, write: boolean, quick: boolean): Main.Report {
     : { findings: own, gaps: [] };
   const findings = [...allowed, ...all.filter((item) => !isOwn(item))];
 
-  const typed = new Set<Tools.Found>(tools.types);
-  const types = findings.filter((item) => typed.has(item));
+  const ofTypes = new Set<Tools.Found>(tools.types);
+  const types = findings.filter((item) => ofTypes.has(item));
   if (types.length) return failed(root, "types", types, []);
 
-  const broken = findings.filter((item) => !typed.has(item));
+  const broken = findings.filter((item) => !ofTypes.has(item));
   if (broken.length) return failed(root, "rules", broken, gaps);
 
   const ran = [...tools.ran, `rules (${sources.length} files)`];
+  const graph = early ?? graphOf(typed, mayKeep(typed));
+  return { kind: "clean", graph, ran, skipped: tools.skipped, gaps, app };
+}
+
+/**
+ * The whole check. The app's types are free before the first stage that runs other programs: they
+ * may take as much memory as those (ADR 0233).
+ */
+function stages(root: string, write: boolean, quick: boolean): Main.Report {
+  const read = withTypes(root, readClean);
+  if (read.kind !== "clean") return read;
+
+  const { graph, ran, skipped, gaps, app } = read;
+  const { files, tests, graphRules, outside, budgets = {}, limits } = app;
   const { report: clean, ...told } = afterRules(root, graph, write, {
     ran,
-    skipped: tools.skipped,
+    skipped,
     gaps,
     graphRules,
     budgets,
@@ -395,7 +419,7 @@ function afterGraph(
   );
   const named = configOf(root).build && namedOf(graph);
   const tested = runTests(root, tests, declared, named);
-  if (tested.status !== 0) return { kind: "red", output: tail(tested.output), gaps };
+  if (tested.status !== 0) return redOf(root, tested.output, gaps);
   const lines = effectLines(tested.effects, graph);
   if (write) writeFileSync(join(root, effectsFile), effectsFileText(lines));
   const { drift, named: effects } = afterExits(root, write, lines, { graph, reads: tested.reads });
@@ -492,6 +516,7 @@ function text(report: Main.Report) {
         report.output,
         "",
         ...toldLines(report),
+        ...(report.log ? [`the last ${lines} lines; all that the tests said: ${report.log}`] : []),
         "tinker check: tests failed.",
         "Next: make the tests pass, then run `tinker check` again.",
         "",
@@ -513,7 +538,7 @@ const codes: Readonly<Record<Main.Report["kind"], number>> = {
 function checkCommand(root: string, json: boolean, write: boolean, quick: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker check: no folder at ${root}\n` };
   try {
-    const report = withTypes(root, (app) => stages(app, write, quick));
+    const report = stages(root, write, quick);
     const out = json ? `${JSON.stringify(report)}\n` : text(report);
     return { code: codes[report.kind], out, err: "" };
   } catch (error) {

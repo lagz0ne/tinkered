@@ -1,5 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -490,6 +499,71 @@ test("the types and the lint are checked at the same time", { timeout: 60_000 },
 
   expect(err).toBe("");
   expect(out).toContain("ran: tsc, lint, rules (1 files)");
+});
+
+const read = "node_modules/.cache/tinker/graph-*.json";
+
+/**
+ * A tool that finds nothing. It leaves a file `beside` when the other tool is at work with it, and
+ * one `graph` when the graph is read before it ends, for which it waits so many turns.
+ */
+const apart = (own: string, other: string, turns: number) => [
+  `#!/bin/sh`,
+  `touch ${own}`,
+  `for turn in $(seq ${turns}); do`,
+  `  [ -e ${other} ] && touch beside`,
+  `  ls ${read} && touch graph && break`,
+  `  sleep 0.05`,
+  `done > said 2>&1`,
+  `rm ${own}`,
+  `[ "$2" = "--print-config" ] && printf '{\\n}\\n' || echo '{ "diagnostics": [] }'`,
+];
+
+/** What a check runs at the same time in an app with so many bytes of code. */
+function besideOf(code: number, turns: number) {
+  const folder = appOf(
+    {
+      "src/large.d.ts": [`/*${" ".repeat(code)}*/`],
+      "node_modules/.bin/tsc": apart("types.runs", "lint.runs", 10),
+      "node_modules/.bin/vp": apart("lint.runs", "types.runs", turns),
+    },
+    false,
+  );
+  for (const tool of ["tsc", "vp"]) chmodSync(join(folder, "node_modules/.bin", tool), 0o755);
+  delete process.env.CI;
+
+  const { out, err } = main(["check", folder], "/");
+
+  process.env.CI = "1";
+  expect(err).toBe("");
+  expect(out).toContain("ran: tsc, lint, ");
+  return ["beside", "graph"].filter((name) => existsSync(join(folder, name)));
+}
+
+/** The memory that a check counts with (ADR 0233). */
+const free = () =>
+  process.platform === "darwin" ? (totalmem() * 2) / 3 : process.availableMemory();
+
+test("an app too large for the memory has one tool at a time", { timeout: 60_000 }, () => {
+  expect(besideOf(free() / 1000, 10)).toEqual([]);
+});
+
+test("the graph is read beside the lint when those two fit", { timeout: 60_000 }, () => {
+  expect(besideOf((free() * 0.8 - 1e9) / 1000, 400)).toEqual(["graph"]);
+});
+
+test("the type engine has ended when the tests start", { timeout: 60_000 }, () => {
+  const folder = appOf({
+    "src/a.ts": [`export const one = 1;`],
+    "tinker.json": [JSON.stringify({ tests: "ps -A -o ppid= -o args= > programs" })],
+  });
+
+  main(["check", folder], "/");
+
+  const programs = readFileSync(join(folder, "programs"), "utf8").split("\n");
+  const own = programs.filter((line) => Number.parseInt(line, 10) === process.pid);
+  expect(own.join("\n")).toContain("ps -A");
+  expect(own.filter((line) => line.includes("--api"))).toEqual([]);
 });
 
 test(

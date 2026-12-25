@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vitest";
 
-import { graphOf } from "@/graph";
+import { graphOf, unitsOf } from "@/graph";
 import { keptFindings, linkingOf, namedOf } from "@/linked";
 import { withTypes } from "@/typed";
 
@@ -130,7 +130,7 @@ function written(more: Record<string, string> = {}) {
     symlinkSync(at(`node_modules/${name}`), join(app, "node_modules", name));
   }
 
-  const { text, opened, servers, routes, keeps } = linkingOf(withTypes(app, graphOf));
+  const { text, opened, servers, routes, keeps } = linkingOf(withTypes(app, unitsOf));
   const lines = text.split("\n");
   /** The tables an operation is listed with, in `keeps` or in `writes`. */
   const listed = (name: string) =>

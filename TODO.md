@@ -269,6 +269,12 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/check-scale** — Duke, 2026-12-25: "The walk and build cli actually made the build and check worse". On an app of 212,000 lines `tinker check` ran out of memory and its graph did not end. ADR 0233, with #149 and #150.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: the numbers are in the ADR. `state-large`, `stages` and `tool-output` have tests that fail on 0.58.1.
+  Landed: 0.58.2, 2026-12-25.
+  After: ask Duke if the check may take the type errors from the CLI's own TypeScript, which saves `tsc` (35 s, 8.8 GB on that app).
+
 - **perf/core-react-0581** — Duke, 2026-12-25: "optimize the hell out of the core and react code. Speed speed speed, then size size size". Work in flight is a count, a signalled call ends in place, each layer has its own closing signal, an rpc call has one record, and `useData` shares a store that holds no value. No API change.
   Owner: Claude (thread "Make Core and React faster").
   Proof: [the learnings](research/learnings/2026-12-25-core-react-speed.md) have the numbers. Two reviews; each fault they found has a test that is red without its fix. Seven code models and two random plays on the new Core: no new break.

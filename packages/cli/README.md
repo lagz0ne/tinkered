@@ -216,7 +216,8 @@ dev, Vite sends them on to it.
    one a new run gives in the tests.
 
 - The types, the lint and the graph run at the
-  same time. The report keeps the order above.
+  same time when they fit in the memory (see
+  below). The report keeps the order above.
 - Only the first stage that fails prints.
 - At most 5 findings print.
 - One fault prints once.
@@ -259,8 +260,27 @@ To make the check faster:
   the graph: add `tsrs`, and set
   `"types": "tsrs"` in `tinker.json`.
 
+Each of the types, the lint and the graph holds
+the whole app in memory. So the check looks at the
+free memory, and at how much code the app has:
+
+- all three at the same time: 1.5 GB, and 1.5 GB
+  for each MB of code;
+- the graph beside the other two, which run one
+  after the other: 1 GB, and 1 GB for each MB;
+- with less than that, one at a time.
+
+The report is the same each time. An app with 1 MB
+of code needs 3 GB for the first way. The type program ends
+before the tests start.
+
+When the tests fail, the check prints their last 40
+lines. If they said more, it also names a file with
+all of it, in `node_modules/.cache/tinker/`.
+
 `--json` prints the same report as data:
-`kind` is `ok` or `failed`.
+`kind` is `ok` or `failed`. When the tests fail it
+is `red`, and `log` is the path of that file.
 
 ### A quick check: `--no-tests`
 

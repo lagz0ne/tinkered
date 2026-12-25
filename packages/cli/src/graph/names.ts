@@ -496,20 +496,23 @@ export class Names {
   }
 
   private record({ properties }: ObjectLiteralExpression): Words.Value {
-    let record: Words.Fields = { kind: "record", fields: {} };
+    let before: Words.Fields = { kind: "record", fields: {} };
+    let named: [string, Words.Value][] = [];
+    const all = (): Words.Fields => ({
+      ...before,
+      fields: { ...before.fields, ...Object.fromEntries(named) },
+    });
     for (const property of properties) {
       const key = keyText(memberName(property));
-      if (isSpreadAssignment(property)) {
-        record = spreadOn(record, this.value(property.expression));
-      } else if (key === undefined) {
-        record = spreadOn(record, unseenValue);
+      if (key === undefined) {
+        const from = isSpreadAssignment(property) ? this.value(property.expression) : unseenValue;
+        [before, named] = [spreadOn(all(), from), []];
       } else {
         const code = valueIn(property);
-        const value = code ? this.value(code) : unseenValue;
-        record = { ...record, fields: { ...record.fields, [key]: value } };
+        named.push([key, code ? this.value(code) : unseenValue]);
       }
     }
-    return record;
+    return all();
   }
 
   /** The words an expression may be, but for `null`: from its value, or else from its type. */

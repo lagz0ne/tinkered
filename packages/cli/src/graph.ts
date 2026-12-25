@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Project } from "typescript-api/sync";
+
 import { configOf } from "./config";
 import { Changes } from "./graph/changes";
 import { Code } from "./graph/code";
@@ -107,6 +109,8 @@ export declare namespace Graph {
     pure: ReadonlySet<string>;
     found: Tools.Found[];
   };
+  /** The part of the graph that a build puts in a server. */
+  type Units = Pick<Of, "ops" | "capsules" | "serves" | "twice" | "strays" | "schema" | "pure">;
 }
 
 /**
@@ -116,6 +120,55 @@ export declare namespace Graph {
 function byLabel(a: Graph.Row, b: Graph.Row) {
   if (a.label === b.label) return lineText(a) < lineText(b) ? -1 : 1;
   return a.label < b.label ? -1 : 1;
+}
+
+/** What the graph has from outside the code: the schema, and the packages that `tinker.json` says are pure. */
+const outsideOf = (root: string) => ({
+  schema: schemaOf(root),
+  pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
+});
+
+/** The units of an app with no `tsconfig.json`. */
+const noUnits = { ops: [], capsules: [], serves: [], twice: [], strays: [] };
+
+/** The operations of the app, each with its line, and what its files hold beside them. */
+function readUnits(typed: Typed.App, project: Project, isKept: boolean) {
+  const code = new Code(typed, project, new Trace(typed.root));
+  const kept = new Kept(typed, project, code, isKept);
+  const checker = readFiles(typed, project, code, kept);
+  const files = kept.paths.flatMap((path) => kept.of(path).own?.of ?? []);
+
+  const read = files.flatMap((file) => file.ops);
+  const bound = boundTags(checker, code, kept);
+  const held = new HeldState(checker, code, kept);
+  const lines = read.map((operation) => lineOf(operation, bound, held));
+  const trees: Weight.Trees = new Map(read.map(({ label, tree }) => [label, tree]));
+  const scales = new Scales(trees);
+  const ops = lines.map((line) => weighed(line, trees, scales)).sort(byLabel);
+
+  const serves = distinct(
+    files.flatMap((file) => file.serves),
+    lineText,
+  ).sort(byLabel);
+  const served = servedBy(serves);
+  const units = {
+    ops,
+    capsules: files.flatMap((file) => file.capsules).sort(byLabel),
+    serves,
+    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), served).sort(byLabel),
+    strays: files.flatMap((file) => file.strays),
+  };
+  return { code, kept, checker, files, read, trees, served, units };
+}
+
+/**
+ * What a build needs of the graph, read new each time. It leaves out what only `tinker.graph` has,
+ * such as the state and lock lines, which take a third of the time (ADR 0233).
+ */
+export function unitsOf(typed: Typed.App): Graph.Units {
+  const { root, project } = typed;
+  const units = project && readUnits(typed, project, false).units;
+  return { ...(units ?? noUnits), ...outsideOf(root) };
 }
 
 /**
@@ -128,60 +181,38 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   const { root, project } = typed;
   if (!project) {
     return {
-      ops: [],
+      ...noUnits,
       views: [],
-      capsules: [],
       hooks: [],
-      serves: [],
       marks: [],
       copies: [],
-      twice: [],
       states: [],
       locks: [],
       outside: [],
-      strays: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
       pure: new Set(),
       found: [],
     };
   }
 
-  const code = new Code(typed, project, new Trace(root));
-  const kept = new Kept(typed, project, code, isKept);
-  const checker = readFiles(typed, project, code, kept);
-  const files = kept.paths.flatMap((path) => kept.of(path).own?.of ?? []);
-
-  const read = files.flatMap((file) => file.ops);
-  const bound = boundTags(checker, code, kept);
-  const held = new HeldState(checker, code, kept);
-  const lines = read.map((operation) => lineOf(operation, bound, held));
-  const trees: Weight.Trees = new Map(read.map(({ label, tree }) => [label, tree]));
-  const scales = new Scales(trees);
-  const ops = lines.map((line) => weighed(line, trees, scales));
-
-  const serves = distinct(
-    files.flatMap((file) => file.serves),
-    lineText,
+  const { code, kept, checker, files, read, trees, served, units } = readUnits(
+    typed,
+    project,
+    isKept,
   );
-  const served = servedBy(serves);
   const scripts = new Map(read.map(({ label, script }) => [label, script]));
   const app = { checker, code, kept, flow: new Flow(checker, code, kept) };
-  const states = new States(new Changes(app, scripts), ops, entriesOf(scripts, served));
+  const states = new States(new Changes(app, scripts), units.ops, entriesOf(scripts, served));
   const graph = {
-    ops: ops.sort(byLabel),
+    ...units,
+    ...outsideOf(root),
     views: files.flatMap((file) => file.views).sort(byLabel),
-    capsules: files.flatMap((file) => file.capsules).sort(byLabel),
     hooks: files.flatMap((file) => file.hooks).sort(byLabel),
-    serves: serves.sort(byLabel),
     marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    twice: twiceOf(new Map(ops.map((line) => [line.label, line])), served).sort(byLabel),
     states: states.states().sort(byLabel),
     locks: states.locks().sort(byLabel),
     outside: outsideRowsOf(typed, kept),
-    strays: files.flatMap((file) => file.strays),
-    schema: schemaOf(root),
-    pure: new Set(Object.keys(configOf(root).graph?.pure ?? {})),
     found: files.flatMap((file) => file.found),
   };
   kept.save();

@@ -24,9 +24,23 @@ export declare namespace Altered {
 
 /**
  * The changes of what a name holds, or of any part of it: one bit for each. `taken` are those that
- * the names its value comes from have too.
+ * all it comes from has too.
  */
-type Held = { origin: Flow.Origin; lost: bigint; taken: bigint };
+type Held = { lost: bigint; taken: bigint; source: () => Source };
+
+/**
+ * What a value comes from: other names, or one list of uses that many share. It `isUntold` when a
+ * call that the graph cannot follow may give it too.
+ */
+type Source = { from: readonly Held[]; isUntold: boolean };
+
+/** The uses of a function: its own, and the texts whose open uses may each be of it. */
+type Uses = { own: readonly Code.Place[]; open: readonly string[] };
+
+function heldFrom(read: () => Source): Held {
+  let source: Source | undefined;
+  return { lost: 0n, taken: 0n, source: () => (source ??= read()) };
+}
 
 /** What the code puts in a name later. `isPart`: the name holds an object that gets it. */
 type Given = { own: Flow.Origin[]; deep: Flow.Origin[]; isPart: boolean };
@@ -56,7 +70,7 @@ export class Altered {
   /** The type at the place of each change, as a kept fact names it. */
   private types: ReadonlyMap<Code.Place, TypeKey.Of>;
   private bits = new Map<string, bigint>();
-  private held = once((origin: Flow.Origin): Held => ({ origin, lost: 0n, taken: 0n }));
+  private held = once((origin: Flow.Origin) => heldFrom(() => this.sourceOf(origin)));
   private given = new Map<Flow.Name, Given[]>();
   /** The calls of each function of the app. */
   private callsOf = new Map<Code.Place, Code.Place[]>();
@@ -176,25 +190,33 @@ export class Altered {
   private follow(changes: readonly Flow.Alter[], untold: readonly Flow.Origin[]) {
     const found = changes.flatMap(({ fields, type, on }) => {
       const bits = type === undefined ? [] : fields.map((field) => this.bitOf(field, type));
-      return bits.flatMap((each) => this.reached(on, each));
+      const held = this.heldOf(on);
+      return bits.flatMap((each) => this.reached(held, each));
     });
     this.spread(found);
 
+    const given = this.heldOf(untold);
     for (let done = 0n; this.byUntold & ~done;) {
       const bits = this.byUntold & ~done;
       done |= bits;
-      this.spread(this.reached(untold, bits));
+      this.spread(this.reached(given, bits));
     }
   }
 
-  /** Those of the names that these changes are new to. */
-  private reached(origins: readonly Flow.Origin[], bits: bigint) {
-    return origins.flatMap((origin) => {
-      const held = this.held(origin);
-      if (!(bits & ~held.lost)) return [];
-      held.lost |= bits;
-      return held;
-    });
+  private heldOf(origins: Iterable<Flow.Origin>) {
+    return [...new Set(origins)].map((origin) => this.held(origin));
+  }
+
+  /** Those that these changes are new to. */
+  private reached(all: readonly Held[], bits: bigint) {
+    const found: Held[] = [];
+    for (const held of all) {
+      const lost = held.lost | bits;
+      if (lost === held.lost) continue;
+      held.lost = lost;
+      found.push(held);
+    }
+    return found;
   }
 
   /** Takes the changes of each name to the names its value comes from, until none is new. */
@@ -204,19 +226,10 @@ export class Altered {
       if (!added) continue;
 
       held.taken = held.lost;
-      if (this.isGivenByUntold(held.origin)) this.byUntold |= added;
-      all.push(...this.reached(this.originsOf(held.origin), added));
+      const { from, isUntold } = held.source();
+      if (isUntold) this.byUntold |= added;
+      for (const next of this.reached(from, added)) all.push(next);
     }
-  }
-
-  private fromOf(origin: Flow.Origin): Flow.From {
-    return isOfApp(nameOf(origin)) ? this.app.flow.fromOf(origin) : { on: [] };
-  }
-
-  /** Whether a name is a parameter that a call the graph cannot follow may give a value. */
-  private isGivenByUntold(origin: Flow.Origin) {
-    const { untold } = this.fromOf(origin);
-    return untold !== undefined && !this.runs.has(untold);
   }
 
   private bitOf(field: string, at: Code.Place) {
@@ -226,61 +239,91 @@ export class Altered {
     return bit;
   }
 
-  /** The names that what a name holds comes from: at its declaration, or later. */
-  private originsOf = once((origin: Flow.Origin): readonly Flow.Origin[] => {
+  /** What the value of a name comes from: at its declaration, or later. */
+  private sourceOf(origin: Flow.Origin): Source {
     const isDeep = isDeepOrigin(origin);
-    const { on, sent } = this.fromOf(origin);
+    const known: Flow.From = isOfApp(nameOf(origin)) ? this.app.flow.fromOf(origin) : { on: [] };
+    const { on, sent, untold } = known;
+
     const given = (this.given.get(nameOf(origin)) ?? []).filter(({ isPart }) => isDeep || !isPart);
-    return [
-      ...on,
-      ...(sent ? this.sentTo(sent) : []),
-      ...given.flatMap((each) => (isDeep ? each.deep : each.own)),
-    ];
-  });
+    const later = given.flatMap((each) => (isDeep ? each.deep : each.own));
+
+    return {
+      from: [...this.heldOf([...on, ...later]), ...(sent ? this.sentTo(sent) : [])],
+      isUntold: untold !== undefined && !this.runs.has(untold),
+    };
+  }
 
   /** What the calls of a function give a parameter. An operation gets all that its calls send. */
-  private sentTo({ fn, own, ...param }: Flow.Sent): Flow.Origin[] {
-    const { flow } = this.app;
+  private sentTo({ fn, own, ...param }: Flow.Sent): readonly Held[] {
     const calls = this.runs.get(fn);
-    if (calls) return param.at === 0 ? [] : calls.flatMap((call) => flow.argumentsOf(call));
+    if (calls) return param.at === 0 ? [] : [this.sentByRuns(calls)];
 
-    const sentBy = flow.sentBy(param);
-    return [...own, ...this.usesOf(fn).flatMap((use) => sentBy(use))];
+    const sentBy = this.app.flow.sentBy(param);
+    const uses = this.usesOf(fn);
+    return [
+      ...this.heldOf([...own, ...uses.own.flatMap(sentBy)]),
+      ...uses.open.map((text) => this.sentByOpen(sentBy)(text)),
+    ];
   }
 
-  /** The places that use a function, by its name or by another name that the code gives it. */
-  private usesOf = once((fn: Code.Place): readonly Code.Place[] => {
-    const found = new Set(this.callsOf.get(fn));
-    const { text: first, at } = this.app.flow.nameOfFn(fn);
-    const names = new Map(first === undefined ? [] : [[first, at]]);
-    for (const [text, own] of names) {
-      const uses = this.placesOf(text, fn).filter((each) => each.at !== own);
-      for (const { use, other } of uses) {
-        if (other?.text === undefined) found.add(use);
-        else if (!names.has(other.text)) names.set(other.text, other.at);
-      }
-    }
-    return [...found];
-  });
-
-  /** The places of a text that may name this function: not those of some other one. */
-  private placesOf(text: string, fn: Code.Place) {
-    const { sure, open } = this.placesBy(text);
-    return [...open, ...(sure.get(fn) ?? [])];
-  }
+  private sentByRuns = once((calls: readonly Code.Place[]) =>
+    heldFrom(() => ({
+      from: this.heldOf(calls.flatMap((call) => this.app.flow.argumentsOf(call))),
+      isUntold: false,
+    })),
+  );
 
   /**
-   * The places of a text by the function that each one names. `open` are those the graph cannot
-   * tell, and those of a value that is no function: any function may be in it.
+   * What the open uses of a text give a parameter at one place, and those of each other name they
+   * give it. Every function with a name such as `get` may be the one they call, so all of those
+   * share this one list: a list for each of them grows with the square of the app.
+   */
+  private sentByOpen = once((sentBy: (use: Code.Place) => readonly Flow.Origin[]) => {
+    const sentIn: (text: string) => Held = once((text: string) =>
+      heldFrom(() => {
+        const { open, others } = this.placesBy(text);
+        const from = [...this.heldOf(open.flatMap(sentBy)), ...others.map(sentIn)];
+        return { from, isUntold: false };
+      }),
+    );
+    return sentIn;
+  });
+
+  /** The uses of a function, by its name or by another name that the code gives it. */
+  private usesOf = once((fn: Code.Place): Uses => {
+    const own = new Set(this.callsOf.get(fn));
+    const { text: first } = this.app.flow.nameOfFn(fn);
+    const open = new Set(first === undefined ? [] : [first]);
+    const names = new Set(open);
+
+    for (const text of names) {
+      const { sure, others } = this.placesBy(text);
+      for (const { use, other } of sure.get(fn) ?? []) {
+        if (other?.text === undefined) own.add(use);
+        else open.add(other.text);
+      }
+      for (const other of [...open, ...others]) names.add(other);
+    }
+    return { own: [...own], open: [...open] };
+  });
+
+  /**
+   * The places of a text by the function that each one names. `open` are the uses that the graph
+   * cannot tell, and those of a value that is no function: any function may be in it. `others` are
+   * the names that such a place gives it.
    */
   private placesBy = once((text: string) => {
     const { kept, flow } = this.app;
-    const open: Flow.Use[] = [];
+    const open: Code.Place[] = [];
+    const others = new Set<string>();
     const sure = new Map<Code.Place, Flow.Use[]>();
-    for (const use of kept.filesWith(text).flatMap((path) => flow.usesIn(path, text))) {
-      if (use.fn) put(sure, use.fn, use);
-      else open.push(use);
+
+    for (const each of kept.filesWith(text).flatMap((path) => flow.usesIn(path, text))) {
+      if (each.fn) put(sure, each.fn, each);
+      else if (each.other?.text === undefined) open.push(each.use);
+      else others.add(each.other.text);
     }
-    return { sure, open };
+    return { sure, open, others: [...others] };
   });
 }

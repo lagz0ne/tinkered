@@ -19,6 +19,7 @@ import type { Check } from "./check";
 import { raise } from "./errors";
 import { pageExits, unreached } from "./exits";
 import type { Exits } from "./exits";
+import type { Room } from "./room";
 import { gates, taught } from "./rules";
 import type { Kept } from "./test";
 import { started } from "./thread";
@@ -380,8 +381,8 @@ function once(app: Typed.App, found: readonly Tools.Found[]) {
 /** The app's tools at work. An answer waits for its tool to end; none when the app has no config. */
 type Started = {
   tool: Check.Types;
-  types: (() => Record<"types", Thread.Ran>) | undefined;
-  lint: (() => Record<"config" | "lint", Thread.Ran>) | undefined;
+  types: Thread.Started<"types"> | undefined;
+  lint: Thread.Started<"config" | "lint"> | undefined;
 };
 
 function reportOf(
@@ -395,12 +396,12 @@ function reportOf(
   const rules: Tools.Found[] = [];
 
   if (typed) {
-    types.push(...typesIn(tool, typed().types));
+    types.push(...typesIn(tool, typed.answer().types));
     ran.push(tool);
   } else skipped.push(`${tool} (no tsconfig.json)`);
 
   if (linted) {
-    const { config, lint } = linted();
+    const { config, lint } = linted.answer();
     const off = offGates(config);
     const found = lintIn(app.root, lint);
 
@@ -414,9 +415,10 @@ function reportOf(
 }
 
 /**
- * Starts the app's own `tsc` and lint side by side, each where the app has its config:
- * `tsconfig.json` for `tsc`, a `vite.config` for `vp lint`. The command has no config of its own
- * for either. Nothing starts when one of them is missing. The report waits for both.
+ * Starts the app's own `tsc` and lint, each where the app has its config: `tsconfig.json` for
+ * `tsc`, a `vite.config` for `vp lint`. The command has no config of its own for either. Nothing
+ * starts when one of them is missing. They run side by side only in the order `together`, else the
+ * lint starts when `tsc` has ended (ADR 0233). The report waits for both.
  *
  * `sources` are the app files the rules read: a comment there that turns a gate off is a
  * `types` finding. `tool` is the engine `tinker.json` names: with `tsrs`, the stage runs
@@ -428,7 +430,7 @@ function reportOf(
 export function startTools(
   app: Typed.App,
   sources: readonly Check.Source[],
-  tool: Check.Types = "tsc",
+  { tool = "tsc", order }: { tool?: Check.Types; order: Room.Order },
 ): () => Tools.Report {
   const { root, config } = app;
   const typed = existsSync(join(root, "tsconfig.json"))
@@ -437,7 +439,7 @@ export function startTools(
   const linted = globSync(viteConfig, { cwd: root }).length ? lintRuns(root, tool) : undefined;
 
   const types = typed && started({ types: typed });
-  const lint = linted && started(linted);
+  const lint = linted && started(linted, order === "together" ? undefined : types);
   return () => reportOf(app, sources, { tool, types, lint });
 }
 

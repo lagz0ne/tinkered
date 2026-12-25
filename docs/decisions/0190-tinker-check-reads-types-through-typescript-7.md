@@ -162,7 +162,9 @@ own code is 0.2 s of the 13.6 s.
    The 4 apps moved on 2026-12-01.
 
 8. `tsc`, the lint and the graph run at the same
-   time (Duke, 2026-12-23: "it can go way faster
+   time, when they fit in the memory (amended by
+   [0233](0233-a-check-takes-only-the-memory-there-is.md))
+   (Duke, 2026-12-23: "it can go way faster
    than this. Use more advanced techniques").
    - Each tool has its own thread, which waits
      for it. The main thread reads the graph.

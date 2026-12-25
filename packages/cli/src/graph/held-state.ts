@@ -42,7 +42,7 @@ import { isCoreFile, ownSymbol } from "@/core-code";
 import { hashOf } from "@/hash";
 import type { Kept } from "@/kept";
 import { packageOf } from "@/place";
-import { once } from "@/typed";
+import { once, put } from "@/typed";
 import type { Typed } from "@/typed";
 
 import {
@@ -330,11 +330,17 @@ export class HeldState {
   /** The places that use a name, in each file, by this text or by one that an import gives it. */
   private placesOf({ text, at, of }: HeldState.Name) {
     const texts = [text, ...this.kept.renamesOf(text)];
-    const all = texts.flatMap((each) =>
-      this.kept.filesWith(each).flatMap((path) => this.refsIn(path, each)),
-    );
-    return all.flatMap((ref) => (ref.of === of && ref.at !== at ? [ref.at] : []));
+    return texts.flatMap((each) => this.refsBy(each).get(of) ?? []).filter((ref) => ref !== at);
   }
+
+  /** The places of a text in the app, by the declaration that each one stands for. */
+  private refsBy = once((text: string) => {
+    const places = new Map<Code.Place, Code.Place[]>();
+    for (const path of this.kept.filesWith(text)) {
+      for (const { at, of } of this.refsIn(path, text)) put(places, of, at);
+    }
+    return places;
+  });
 
   /** What each name with a text stands for in a file: one fact for all questions about it. */
   private refsIn(path: string, text: string) {

@@ -9,6 +9,41 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.58.2
+
+`tinker check`, `tinker graph` and `tinker build` work
+again on a large app. No step is needed to upgrade.
+
+Since 0.53.0 the check of an app of 212,000 lines
+stopped: it ran three programs at the same time, that
+need 23 GB there, and its graph did not end in 4
+minutes. The apps that we try each release on are
+smaller, so we did not see it.
+
+### Fixed
+
+- **`tinker check` takes only the memory there is.**
+  The types, the lint and the graph run at the same
+  time when they fit. If not, the graph runs beside
+  the other two, or each runs alone (ADR 0233). The
+  report is the same.
+- **The graph of a large app is read in a minute.**
+  It was not done after four. The part that finds who changes an object grew with
+  the square of the app. The graph is the same.
+- **The type program ends before the tests start**
+  (#149). It held up to 5 GB through all the tests.
+- **A red test run names a file with all that the
+  tests said** (#150), under the last 40 lines. With
+  `--json` it is `log`.
+
+### Changed
+
+- **`tinker build` does not read the state and lock
+  lines**, which it never used. The file it makes is
+  the same.
+- The facts that the graph keeps for the next run take
+  about 40% less space.
+
 ## 0.58.1
 
 Core and React do the same work in less time. No API

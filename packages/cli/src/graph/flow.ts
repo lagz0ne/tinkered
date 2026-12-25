@@ -103,7 +103,7 @@ export declare namespace Flow {
   type Answers = {
     from: From;
     uses: Use[];
-    sent: Origin[];
+    sent: Sends;
     names: Named;
     bound: string[];
     refs: { at: Code.Place; of: Code.Place }[];
@@ -114,6 +114,12 @@ export declare namespace Flow {
 
   /** The same as the store has it. */
   type Stored = { own?: Own } & { [Kind in keyof Answers]: [string, Answers[Kind]][] };
+
+  /**
+   * What a use of a function sends it: where each argument comes from, by itself and with its
+   * parts. `isAny`: each parameter may get a part of any of them.
+   */
+  type Sends = { args: { own: Origin[]; deep: Origin[] }[]; isAny: boolean };
 
   /** What a parameter gets: `own` when no caller gives it, or else what a call has at its place. */
   type Sent = { fn: Code.Place; at: number; isRest: boolean; isDeep: boolean; own: Origin[] };
@@ -264,37 +270,58 @@ export class Flow {
     );
   }
 
-  /** What each use of a function gives its parameter at a place. */
+  /**
+   * What each use of a function gives its parameter at a place. `isRest` for `...others`, which
+   * gets all arguments from there on.
+   */
   sentBy({ at, isRest, isDeep }: Omit<Flow.Sent, "fn" | "own">) {
     const param = `${at} ${isRest ? "rest" : ""} ${isDeep ? "deep" : ""}`;
     const known = this.sent.get(param);
     if (known) return known;
 
-    const sentBy = once((use: Code.Place): readonly Flow.Origin[] =>
-      this.kept.ask(
-        fileOf(use),
-        ({ sent }) => sent,
-        `${use} ${param}`,
-        () => this.readSent(use, { at, isRest, isDeep }),
-      ),
-    );
+    const sentBy = (use: Code.Place): readonly Flow.Origin[] => {
+      const { args, isAny } = this.sendsOf(use);
+      if (isRest || isAny) return args.flatMap(({ deep }) => deep);
+      return args[at]?.[isDeep ? "deep" : "own"] ?? [];
+    };
     this.sent.set(param, sentBy);
     return sentBy;
   }
 
-  private readSent(use: Code.Place, { at, isRest, isDeep }: Omit<Flow.Sent, "fn" | "own">) {
+  /** One fact for each use: many functions share it, and most uses send nothing. */
+  private sendsOf = once((use: Code.Place) =>
+    this.kept.ask(
+      fileOf(use),
+      ({ sent }) => sent,
+      use,
+      () => this.readSends(use),
+    ),
+  );
+
+  private readSends(use: Code.Place): Flow.Sends {
     const node = this.code.nodeAt(use);
-    return node ? this.originsOfAll(sentAt(node, at, isRest), isDeep) : [];
+    const { args, isAny } = node ? sentAt(node) : { args: [], isAny: true };
+    return isAny ? this.anyOf(args) : { args: args.map((each) => this.partsOf([each])), isAny };
+  }
+
+  private anyOf(nodes: readonly Node[]): Flow.Sends {
+    const deep = this.originsOfAll(nodes, true);
+    return { args: deep.length ? [{ own: [], deep }] : [], isAny: true };
+  }
+
+  private partsOf(nodes: readonly Node[]) {
+    return { own: this.originsOfAll(nodes, false), deep: this.originsOfAll(nodes, true) };
   }
 
   /** What the arguments of a call may hold. */
   argumentsOf(call: Code.Place): Flow.Origin[] {
-    return this.kept.ask(
+    const { args } = this.kept.ask(
       fileOf(call),
       ({ sent }) => sent,
       call,
-      () => this.insideOf(argumentsAt(this.code.nodeAt(call))),
+      () => this.anyOf(argumentsAt(this.code.nodeAt(call))),
     );
+    return args.flatMap(({ deep }) => deep);
   }
 
   /** The name a function is called by; no text when it has none. */
@@ -357,7 +384,7 @@ export class Flow {
       calls: ran.flatMap(({ call, fn }) =>
         fn ? [{ fn: this.code.placeOf(fn), use: this.code.placeOf(call.expression) }] : [],
       ),
-      untold: this.insideOf(untold),
+      untold: this.originsOfAll(untold, true),
     };
   }
 
@@ -389,17 +416,15 @@ export class Flow {
     return {
       fields,
       ...(isPart ? { type: types.get(this.checker.getTypeAtLocation(target)) } : {}),
-      on: isPart ? this.originsOfAll([{ node: target, isInside: false }], false) : [],
+      on: isPart ? this.originsOfAll([target], false) : [],
       to: this.namedAt(isPart ? own : target).map(({ name }) => name),
-      given: this.insideOf(given),
+      given: this.originsOfAll(given, true),
       ...(whole ? { whole: this.wholeOf(whole) } : {}),
     };
   }
 
   private wholeOf(whole: Expression) {
-    const from = [{ node: whole, isInside: false }];
-    const [own, deep] = [this.originsOfAll(from, false), this.originsOfAll(from, true)];
-    return { at: this.code.placeOf(whole), own, deep };
+    return { at: this.code.placeOf(whole), ...this.partsOf([whole]) };
   }
 
   /**
@@ -428,12 +453,8 @@ export class Flow {
   }
 
   /** The names that the values of some code may come from, or that a part of them may. */
-  private originsOfAll(all: readonly Functions.Source[], isDeep: boolean) {
-    return eachOnce(all.flatMap(({ node, isInside }) => this.originsIn(node, isDeep || isInside)));
-  }
-
-  private insideOf(nodes: readonly Node[]) {
-    return eachOnce(nodes.flatMap((node) => this.originsIn(node, true)));
+  private originsOfAll(nodes: readonly Node[], isDeep: boolean) {
+    return eachOnce(nodes.flatMap((node) => this.originsIn(node, isDeep)));
   }
 
   /** The names that the value of an expression may come from. A function counts by its answers. */
@@ -476,7 +497,7 @@ export class Flow {
 
     const isList = on.length > 0 && listing.has(name.getText());
     if (copying.has(expression.getText()) || (isList && !isDeep)) return [];
-    return this.insideOf([expression, ...argumentsAt(node)]);
+    return this.originsOfAll([expression, ...argumentsAt(node)], true);
   }
 
   private readFrom(origin: Flow.Origin): Flow.From {
@@ -498,7 +519,7 @@ export class Flow {
   /** What a declaration has its value from. */
   private sourcesOf(declared: Node, isDeep: boolean): Flow.From {
     if (isBindingElement(declared)) {
-      const own = declared.initializer ? this.insideOf([declared.initializer]) : [];
+      const own = declared.initializer ? this.originsOfAll([declared.initializer], true) : [];
       const around = this.sourcesOf(declared.parent.parent, true);
       return { ...around, on: [...own, ...around.on] };
     }
@@ -520,7 +541,7 @@ export class Flow {
     if (!isFn(fn)) return nothing;
     const own = initializer ? this.originsIn(initializer, isDeep) : [];
     if (isSentOn(fn)) {
-      return { on: [...own, ...this.originsOfAll(besides(fn.parent, fn), isDeep)] };
+      return { on: [...own, ...this.originsOfAll(besides(fn.parent, fn), true)] };
     }
 
     const [at, isRest] = [fn.parameters.indexOf(param), dotDotDotToken !== undefined];

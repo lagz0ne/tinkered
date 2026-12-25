@@ -47,8 +47,8 @@ export declare namespace Functions {
   /** A function of the app, with its code. */
   type Fn = Syntax.Callback | FunctionDeclaration | ConstructorDeclaration;
 
-  /** Code that a value comes from. `isInside`: the value may be a part of what the code has. */
-  type Source = { node: Node; isInside: boolean };
+  /** What a use of a function sends. `isAny`: each parameter may get any part of all `args`. */
+  type Sends = { args: readonly Node[]; isAny: boolean };
 }
 
 export const isFn = (node: Node): node is Functions.Fn =>
@@ -145,27 +145,20 @@ export function otherName(use: Node): Identifier | undefined {
   return isRenamed && isIdentifier(parent.name) ? parent.name : undefined;
 }
 
-const inside = (node: Node): Functions.Source => ({ node, isInside: true });
-
 /** What a call gives the function in one of its arguments: a part of its object or the others. */
-export const besides = (call: CallExpression | NewExpression, own: Node): Functions.Source[] =>
-  [call.expression, ...(call.arguments ?? []).filter((each) => each !== own)].map(inside);
+export const besides = (call: CallExpression | NewExpression, own: Node): readonly Node[] => [
+  call.expression,
+  ...(call.arguments ?? []).filter((each) => each !== own),
+];
 
-/**
- * What a use of a function gives its parameter at a place: as a call, or in a call as an
- * argument. `isRest` for `...others`, which gets all arguments from there on.
- */
-export function sentAt(use: Node, at: number, isRest: boolean): Functions.Source[] {
+/** What a use of a function gives its parameters: as a call, or in a call as an argument. */
+export function sentAt(use: Node): Functions.Sends {
   const { parent } = use;
   if (isCallExpression(parent) || isNewExpression(parent)) {
-    return parent.expression === use ? argsAt(parent, at, isRest) : besides(parent, use);
+    if (parent.expression !== use) return { args: besides(parent, use), isAny: true };
+    const args = parent.arguments ?? [];
+    return { args, isAny: args.some(isSpreadElement) };
   }
   const isSentOn = isPropertyAccessExpression(parent) && isCallExpression(parent.parent);
-  return isSentOn ? parent.parent.arguments.map(inside) : [];
-}
-
-function argsAt(call: CallExpression | NewExpression, at: number, isRest: boolean) {
-  const args = call.arguments ?? [];
-  if (isRest || args.some(isSpreadElement)) return args.map(inside);
-  return args.slice(at, at + 1).map((node) => ({ node, isInside: false }));
+  return { args: isSentOn ? parent.parent.arguments : [], isAny: true };
 }

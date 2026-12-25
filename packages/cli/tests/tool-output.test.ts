@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -253,4 +253,34 @@ test("a stage's findings are its lines with a path, a line and a rule of its own
 
   expect(code).toBe(1);
   expect(findings(out)).toEqual(["src/a.ts:12 my/rule what is there"]);
+});
+
+const said = Array.from({ length: 60 }, (_, index) => `line ${index}\n`);
+
+/** An app whose tests fail, and say 60 lines. */
+const redTests = {
+  "tinker.json": JSON.stringify({ tests: "cat said.txt; exit 1" }),
+  "said.txt": said.join(""),
+};
+
+test("a red test run prints its last 40 lines, and names a file with all of them (#150)", () => {
+  const { code, out } = check({}, redTests);
+
+  const [, end, log = ""] = /^([\s\S]*)\n\nthe last 40 lines; .*: (\S+)\n/.exec(out) ?? [];
+  expect(code).toBe(1);
+  expect(`${end}\n`).toBe(said.slice(20).join(""));
+  expect(readFileSync(log, "utf8")).toBe(said.join(""));
+});
+
+test("a red test run with no place for its file prints the last lines alone", () => {
+  const { out } = check({}, { ...redTests, "node_modules/.cache": "" });
+
+  expect(out).toBe(
+    [
+      ...said.slice(20),
+      "\n",
+      "tinker check: tests failed.\n",
+      "Next: make the tests pass, then run `tinker check` again.\n",
+    ].join(""),
+  );
 });

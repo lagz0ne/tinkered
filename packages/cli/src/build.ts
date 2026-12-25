@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { Check } from "./check";
 import { configName, configOf } from "./config";
 import { raise } from "./errors";
-import { graphOf } from "./graph";
+import { unitsOf } from "./graph";
 import { linkingOf } from "./linked";
 import type { Linking } from "./linked";
 import { inNodeModules, withTypes } from "./typed";
@@ -112,7 +112,7 @@ export function buildApp(root: string): Build.Result {
   mkdirSync(dist, { recursive: true });
   if (build.page && !runs(root, "bun", ["--bun", vpOf(root), "build"])) return failed("the page");
 
-  const linking = linkingOf(withTypes(root, graphOf));
+  const linking = linkingOf(withTypes(root, unitsOf));
   writeFileSync(join(dist, "linked.ts"), linking.text);
   writeFileSync(join(dist, "pages.ts"), pagesText(root));
   const plan: Build.Plan = {
