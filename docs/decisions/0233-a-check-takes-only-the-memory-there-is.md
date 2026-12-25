@@ -108,7 +108,7 @@ now 173 MB.
 Before, its graph did not end.
 
 With `"types": "tsrs"`, on the same app: the check
-takes 59 s and at most 4.6 GB. The types take 6 s and
+takes 65 s and at most 4.7 GB. The types take 6 s and
 1.7 GB, the lint 8 s and 2.6 GB, and the graph up to
 4.0 GB. The graph is the same.
 

@@ -44,7 +44,7 @@ smaller, so we did not see it.
 
 - **With `"types": "tsrs"` in `tinker.json`** the
   check counts half the memory: that engine needs no
-  more. That large app, on 14 GB: 59 s and 4.6 GB. With
+  more. That large app, on 14 GB: 65 s and 4.7 GB. With
   `tsc` it is 152 s and 10.4 GB.
 - **`tinker build` does not read the state and lock
   lines**, which it never used. The file it makes is
