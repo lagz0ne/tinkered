@@ -145,10 +145,14 @@ export function otherName(use: Node): Identifier | undefined {
   return isRenamed && isIdentifier(parent.name) ? parent.name : undefined;
 }
 
+/** What a call or a `new` gives. */
+export const argumentsOf = (call: CallExpression | NewExpression): readonly Expression[] =>
+  call.arguments ?? [];
+
 /** What a call gives the function in one of its arguments: a part of its object or the others. */
 export const besides = (call: CallExpression | NewExpression, own: Node): readonly Node[] => [
   call.expression,
-  ...(call.arguments ?? []).filter((each) => each !== own),
+  ...argumentsOf(call).filter((each) => each !== own),
 ];
 
 /** What a use of a function gives its parameters: as a call, or in a call as an argument. */
@@ -156,7 +160,7 @@ export function sentAt(use: Node): Functions.Sends {
   const { parent } = use;
   if (isCallExpression(parent) || isNewExpression(parent)) {
     if (parent.expression !== use) return { args: besides(parent, use), isAny: true };
-    const args = parent.arguments ?? [];
+    const args = argumentsOf(parent);
     return { args, isAny: args.some(isSpreadElement) };
   }
   const isSentOn = isPropertyAccessExpression(parent) && isCallExpression(parent.parent);

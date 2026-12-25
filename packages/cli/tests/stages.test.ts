@@ -520,23 +520,27 @@ const apart = (own: string, other: string, turns: number) => [
 ];
 
 /** What a check runs at the same time in an app with so many bytes of code. */
-function besideOf(code: number, turns: number) {
+function besideOf(code: number, turns: number, types = "tsc") {
   const folder = appOf(
     {
+      "tinker.json": [JSON.stringify({ types })],
       "src/large.d.ts": [`/*${" ".repeat(code)}*/`],
-      "node_modules/.bin/tsc": apart("types.runs", "lint.runs", 10),
+      [`node_modules/.bin/${types}`]: apart("types.runs", "lint.runs", 10),
       "node_modules/.bin/vp": apart("lint.runs", "types.runs", turns),
     },
     false,
   );
-  for (const tool of ["tsc", "vp"]) chmodSync(join(folder, "node_modules/.bin", tool), 0o755);
+  for (const tool of [types, "vp"]) chmodSync(join(folder, "node_modules/.bin", tool), 0o755);
+  for (const path of ["tsrs", ".bin/tsrs-lint"]) {
+    symlinkSync(at(`node_modules/${path}`), join(folder, "node_modules", path));
+  }
   delete process.env.CI;
 
   const { out, err } = main(["check", folder], "/");
 
   process.env.CI = "1";
   expect(err).toBe("");
-  expect(out).toContain("ran: tsc, lint, ");
+  expect(out).toContain(`ran: ${types}, lint, `);
   return ["beside", "graph"].filter((name) => existsSync(join(folder, name)));
 }
 
@@ -550,6 +554,10 @@ test("an app too large for the memory has one tool at a time", { timeout: 60_000
 
 test("the graph is read beside the lint when those two fit", { timeout: 60_000 }, () => {
   expect(besideOf((free() * 0.8 - 1e9) / 1000, 400)).toEqual(["graph"]);
+});
+
+test("the Rust engine needs half the memory, so more fits", { timeout: 60_000 }, () => {
+  expect(besideOf((free() * 1.6 - 1e9) / 1000, 400, "tsrs")).toEqual(["graph"]);
 });
 
 test("the type engine has ended when the tests start", { timeout: 60_000 }, () => {

@@ -28,16 +28,24 @@ smaller, so we did not see it.
   the other two, or each runs alone (ADR 0233). The
   report is the same.
 - **The graph of a large app is read in a minute.**
-  It was not done after four. The part that finds who changes an object grew with
-  the square of the app. The graph is the same.
+  It was not done after four. The part that finds who
+  changes an object grew with the square of the app.
+  The graph is the same.
 - **The type program ends before the tests start**
   (#149). It held up to 5 GB through all the tests.
 - **A red test run names a file with all that the
   tests said** (#150), under the last 40 lines. With
   `--json` it is `log`.
+- **`tinker.effects` sees a `kind` with a space in
+  it** (#163). A changed write set of `"let go"` gave
+  no finding.
 
 ### Changed
 
+- **With `"types": "tsrs"` in `tinker.json`** the
+  check counts half the memory: that engine needs no
+  more. That large app, on 14 GB: 59 s and 4.6 GB. With
+  `tsc` it is 152 s and 10.4 GB.
 - **`tinker build` does not read the state and lock
   lines**, which it never used. The file it makes is
   the same.

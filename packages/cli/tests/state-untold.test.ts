@@ -74,6 +74,38 @@ const rows: Record<string, Form> = {
   byGetter: changes(`const box = { get mine() { return row; } }; box.mine.status = "a";`),
 };
 
+const step = "{ step(each: { status: string }): void }";
+
+/** A list of a package runs the function, by a name that is not the one it is declared with. */
+const inList: Record<string, Form> = {
+  sameName: changes(
+    `const tools: { open(each: { status: string }): void } = { open }; [row].forEach(tools.open);`,
+  ),
+  otherName: changes(`const tools: ${step} = { step: open }; [row].forEach(tools.step);`),
+  thirdName: changes(
+    `const tools: ${step} = { step: open }; const start = tools.step; [row].forEach(start);`,
+  ),
+  twoNames: changes(
+    `const first = open; const tools: ${step} = { step: first }; [row].forEach(tools.step);`,
+  ),
+  ofModule: {
+    other: `const openIt = (each: { status: string }) => { each.status = "a"; }; export { openIt as openList };`,
+    go: `[row].forEach(other.openList); ${guard}`,
+    lines: ["any>b by"],
+  },
+};
+
+const sent: Record<string, Form> = {
+  withOthers: changes(`Array.from([row], (each) => { each.status = "a"; });`),
+  afterSpread: changes(
+    `openThird(...([1, 2] as const), row);`,
+    `const openThird = (_a: number, _b: number, each: { status: string }) => { each.status = "a"; };`,
+  ),
+  inPart: changes(
+    `const list: { mine: { status: string } }[] = []; list.push({ mine: row }); for (const each of list) each.mine.status = "a";`,
+  ),
+};
+
 const box = (code: string) =>
   `type Row = { id: number; status: string }; class Box { mine: Row = { id: 1, status: "" }; ${code} open() { this.mine.status = "a"; } }`;
 
@@ -152,6 +184,8 @@ const kept: Record<string, Form> = {
 
 test.each([
   ["a check says nothing after a call that may change the row", rows],
+  ["a check says nothing after a list runs a function by a name of its own", inList],
+  ["a check says nothing after a function that gets the row beside or inside a value", sent],
   ["a check says nothing when a class changes the row it holds", fields],
   ["a test holds for both sides after a call that may change its value", tests],
   ["a call that changes something else leaves the check", kept],

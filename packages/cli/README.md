@@ -270,8 +270,9 @@ free memory, and at how much code the app has:
   after the other: 1 GB, and 1 GB for each MB;
 - with less than that, one at a time.
 
-The report is the same each time. An app with 1 MB
-of code needs 3 GB for the first way. The type program ends
+The Rust engine (see above) needs half of that. The
+report is the same each time. An app with 1 MB of
+code needs 3 GB for the first way. The type program ends
 before the tests start.
 
 When the tests fail, the check prints their last 40

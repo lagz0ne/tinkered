@@ -23,7 +23,7 @@ const isRefused = (error: unknown) =>
   error instanceof RangeError ||
   (error instanceof Error &&
     "code" in error &&
-    /^(?:EACCES|EEXIST|ENOSPC|ENOTDIR|EPERM|EROFS)$/.test(String(error.code)));
+    /EACCES|EEXIST|ENOSPC|ENOTDIR|EPERM|EROFS/.test(String(error.code)));
 
 /**
  * Writes a cache file whole: another run that reads it at this moment sees the old one or the new.

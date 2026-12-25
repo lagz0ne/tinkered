@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { writeCache } from "@/cache";
 import { main } from "@/index";
 
 /** This package's folder: an app links each package of its `node_modules`. */
@@ -621,4 +622,17 @@ test("an app whose tsconfig runs code of its own leaves no facts", () => {
   graphOf(folder);
 
   expect(factsOf(folder)).toEqual([]);
+});
+
+test("a text that is too long for a cache file is not there, and any other error stands", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "tinker-cache-")), "a", "facts.json");
+  const raising = (error: Error) => () => {
+    throw error;
+  };
+
+  expect(writeCache(path, raising(new RangeError("Invalid string length")))).toBe(false);
+  expect(existsSync(path)).toBe(false);
+  expect(() => writeCache(path, raising(new TypeError("no text")))).toThrow("no text");
+  expect(writeCache(path, () => "facts")).toBe(true);
+  expect(readFileSync(path, "utf8")).toBe("facts");
 });

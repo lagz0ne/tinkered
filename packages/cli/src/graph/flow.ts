@@ -249,11 +249,11 @@ export class Flow {
     return (facts.own ??= this.code.trace.of(files, () => this.readOwn(path)));
   }
 
-  /** Where the value of a name of the app comes from, by its declaration. */
+  /** Where the value of a name comes from, by its declaration: from nothing for a package's name. */
   fromOf(origin: Flow.Origin): Flow.From {
-    const path = fileOf(nameOf(origin));
+    if (!isOfApp(nameOf(origin))) return nothing;
     return this.kept.ask(
-      path,
+      fileOf(nameOf(origin)),
       ({ from }) => from,
       origin,
       () => this.readFrom(origin),
@@ -281,8 +281,9 @@ export class Flow {
 
     const sentBy = (use: Code.Place): readonly Flow.Origin[] => {
       const { args, isAny } = this.sendsOf(use);
-      if (isRest || isAny) return args.flatMap(({ deep }) => deep);
-      return args[at]?.[isDeep ? "deep" : "own"] ?? [];
+      const isAll = isRest || isAny;
+      const given = isAll ? args : args.slice(at, at + 1);
+      return given.flatMap(({ own, deep }) => (isAll || isDeep ? deep : own));
     };
     this.sent.set(param, sentBy);
     return sentBy;

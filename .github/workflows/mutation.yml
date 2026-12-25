@@ -510,8 +510,8 @@ jobs:
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ matrix.dir }}/reports/checked.sha
-          key: mutation-checked/${{ matrix.lane }}/${{ github.sha }}
-          restore-keys: mutation-checked/${{ matrix.lane }}/
+          key: mutation-checked/${{ matrix.shard || matrix.lane }}/${{ github.sha }}
+          restore-keys: mutation-checked/${{ matrix.shard || matrix.lane }}/
 
       # A push tests the lines changed since the last checked commit, or
       # since the base when the lane has none. A failed lane saves no mark,
@@ -685,12 +685,13 @@ jobs:
           path: ${{ matrix.dir }}/${{ env.BASE }}
           key: ${{ env.BASE_PREFIX }}${{ github.sha }}-${{ github.run_id }}
 
+      # A shard has no floor of its own, so its score job saves the mark.
       - name: Mark this commit checked
-        if: steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines'
+        if: "!matrix.shard && (steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines')"
         run: echo "$GITHUB_SHA" > ${{ matrix.dir }}/reports/checked.sha
 
       - name: Save the mark
-        if: steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines'
+        if: "!matrix.shard && (steps.scope.outputs.mode == 'all' || steps.scope.outputs.mode == 'lines')"
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ matrix.dir }}/reports/checked.sha
@@ -718,3 +719,14 @@ jobs:
           if ls shards/*/base.json > /dev/null 2>&1; then
             node scripts/mutation-score.mjs 85 shards/*/base.json
           fi
+      # Only a green score is a check: the lines of a red one stay in the next
+      # push's set (ADR 0170 d36). The path is the shards' own, as the cache asks.
+      - name: Mark this commit checked
+        run: |
+          mkdir -p packages/cli/reports
+          echo "$GITHUB_SHA" > packages/cli/reports/checked.sha
+      - name: Save the mark
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: packages/cli/reports/checked.sha
+          key: mutation-checked/cli/${{ github.sha }}-${{ github.run_id }}

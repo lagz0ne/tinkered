@@ -9,7 +9,7 @@ import type { Typed } from "@/typed";
 
 import { fileOf } from "./code";
 import type { Code } from "./code";
-import { isDeepOrigin, isOfApp, nameOf, originOf } from "./flow";
+import { isDeepOrigin, nameOf, originOf } from "./flow";
 import type { Flow } from "./flow";
 import type { Remains } from "./remains";
 import type { TypeKey } from "./type-key";
@@ -32,7 +32,7 @@ type Held = { lost: bigint; taken: bigint; source: () => Source };
  * What a value comes from: other names, or one list of uses that many share. It `isUntold` when a
  * call that the graph cannot follow may give it too.
  */
-type Source = { from: readonly Held[]; isUntold: boolean };
+type Source = { from: readonly Held[]; isUntold?: boolean };
 
 /** The uses of a function: its own, and the texts whose open uses may each be of it. */
 type Uses = { own: readonly Code.Place[]; open: readonly string[] };
@@ -209,13 +209,8 @@ export class Altered {
 
   /** Those that these changes are new to. */
   private reached(all: readonly Held[], bits: bigint) {
-    const found: Held[] = [];
-    for (const held of all) {
-      const lost = held.lost | bits;
-      if (lost === held.lost) continue;
-      held.lost = lost;
-      found.push(held);
-    }
+    const found = all.filter(({ lost }) => (lost | bits) !== lost);
+    for (const held of found) held.lost |= bits;
     return found;
   }
 
@@ -242,8 +237,7 @@ export class Altered {
   /** What the value of a name comes from: at its declaration, or later. */
   private sourceOf(origin: Flow.Origin): Source {
     const isDeep = isDeepOrigin(origin);
-    const known: Flow.From = isOfApp(nameOf(origin)) ? this.app.flow.fromOf(origin) : { on: [] };
-    const { on, sent, untold } = known;
+    const { on, sent, untold } = this.app.flow.fromOf(origin);
 
     const given = (this.given.get(nameOf(origin)) ?? []).filter(({ isPart }) => isDeep || !isPart);
     const later = given.flatMap((each) => (isDeep ? each.deep : each.own));
@@ -270,7 +264,6 @@ export class Altered {
   private sentByRuns = once((calls: readonly Code.Place[]) =>
     heldFrom(() => ({
       from: this.heldOf(calls.flatMap((call) => this.app.flow.argumentsOf(call))),
-      isUntold: false,
     })),
   );
 
@@ -283,8 +276,7 @@ export class Altered {
     const sentIn: (text: string) => Held = once((text: string) =>
       heldFrom(() => {
         const { open, others } = this.placesBy(text);
-        const from = [...this.heldOf(open.flatMap(sentBy)), ...others.map(sentIn)];
-        return { from, isUntold: false };
+        return { from: [...this.heldOf(open.flatMap(sentBy)), ...others.map(sentIn)] };
       }),
     );
     return sentIn;
@@ -295,15 +287,12 @@ export class Altered {
     const own = new Set(this.callsOf.get(fn));
     const { text: first } = this.app.flow.nameOfFn(fn);
     const open = new Set(first === undefined ? [] : [first]);
-    const names = new Set(open);
 
-    for (const text of names) {
-      const { sure, others } = this.placesBy(text);
-      for (const { use, other } of sure.get(fn) ?? []) {
+    for (const text of open) {
+      for (const { use, other } of this.placesBy(text).sure.get(fn) ?? []) {
         if (other?.text === undefined) own.add(use);
         else open.add(other.text);
       }
-      for (const other of [...open, ...others]) names.add(other);
     }
     return { own: [...own], open: [...open] };
   });
@@ -315,15 +304,13 @@ export class Altered {
    */
   private placesBy = once((text: string) => {
     const { kept, flow } = this.app;
-    const open: Code.Place[] = [];
-    const others = new Set<string>();
+    const uses = kept.filesWith(text).flatMap((path) => flow.usesIn(path, text));
     const sure = new Map<Code.Place, Flow.Use[]>();
+    for (const use of uses) if (use.fn) put(sure, use.fn, use);
 
-    for (const each of kept.filesWith(text).flatMap((path) => flow.usesIn(path, text))) {
-      if (each.fn) put(sure, each.fn, each);
-      else if (each.other?.text === undefined) open.push(each.use);
-      else others.add(each.other.text);
-    }
-    return { sure, open, others: [...others] };
+    const rest = uses.filter(({ fn }) => !fn);
+    const others = rest.map(({ other }) => other?.text).filter((name) => name !== undefined);
+    const open = rest.filter(({ other }) => other?.text === undefined).map(({ use }) => use);
+    return { sure, open, others: [...new Set(others)] };
   });
 }

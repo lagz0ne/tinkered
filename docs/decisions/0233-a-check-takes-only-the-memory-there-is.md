@@ -66,6 +66,7 @@ for 20 minutes.
    (`process.availableMemory()`). macOS counts only
    its empty pages there, so on a Mac it is two
    thirds of all the memory.
+   With `"types": "tsrs"` they need half of that.
 3. There is no setting for it. Each order gives the
    same report. Only the time and the memory
    differ.
@@ -105,6 +106,11 @@ now 173 MB.
 
 `tinker build` of that app: 46 s and at most 3.3 GB.
 Before, its graph did not end.
+
+With `"types": "tsrs"`, on the same app: the check
+takes 59 s and at most 4.6 GB. The types take 6 s and
+1.7 GB, the lint 8 s and 2.6 GB, and the graph up to
+4.0 GB. The graph is the same.
 
 - The graph of that app is the same after each of
   the changes to the reader. The graph of seven

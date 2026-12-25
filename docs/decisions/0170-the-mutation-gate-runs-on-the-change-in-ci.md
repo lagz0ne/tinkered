@@ -596,6 +596,12 @@ Decisions:
     GitHub's cache.
 35. `src/linked.ts` has a lane, and so has
     `tinker build` with `tinker dev`.
+36. The cli's shards have one checked commit.
+    Their score job saves it, and only when
+    the score is green (2026-12-25).
+    Before, each shard saved its own, though
+    a shard has no floor. So the lines of a
+    red score were not in the next set.
 
 Proof on CI, with the store full, every
 mutant of eight cli lanes:

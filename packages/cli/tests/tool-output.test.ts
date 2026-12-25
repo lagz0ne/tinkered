@@ -269,6 +269,7 @@ test("a red test run prints its last 40 lines, and names a file with all of them
   const [, end, log = ""] = /^([\s\S]*)\n\nthe last 40 lines; .*: (\S+)\n/.exec(out) ?? [];
   expect(code).toBe(1);
   expect(`${end}\n`).toBe(said.slice(20).join(""));
+  expect(log).toMatch(/\/node_modules\/\.cache\/tinker\/tests-[^/]+\.log$/);
   expect(readFileSync(log, "utf8")).toBe(said.join(""));
 });
 
