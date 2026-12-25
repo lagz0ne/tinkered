@@ -331,9 +331,11 @@ src/a.tsx:64 tinker/kind kind "locked" has no case
   `default:`. Do not cast.
   more: tinker skill load @tinkered/react#react
 
+ran: types (1 finding)
+skipped: rules, graph, tests, exits, effects
 tinker check: types failed.
 Next: fix each finding, then run `tinker check`
-again. The rules stage runs once types pass.
+again.
 ```
 
 **Write the files, read the diff.**

@@ -365,7 +365,9 @@ test("a write the file does not list is one finding at the operation", { timeout
   expect(findings(out)).toEqual([
     "src/ops.ts:7 tinker/graph issue.move.do: writes{issues.list.set}, tinker.graph says writes{}",
   ]);
-  expect(out).toContain("\ntinker check: graph failed.\n");
+  expect(out).toContain(
+    "\nran: tsc, lint, rules (2 files), graph (23 operations, 0 views, 1 finding)\ntinker check: graph failed.\n",
+  );
 });
 
 test(

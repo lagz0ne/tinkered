@@ -269,11 +269,11 @@ const configs = {
   ].join("\n"),
 };
 
-/** The script a fixture's tests run: it writes these effect lines, and reaches both exits. */
-function testsOf(effects: readonly string[], status: number) {
+/** The script a fixture's tests run: it writes these effect lines, and reaches these exits. */
+function testsOf(effects: readonly string[], status: number, reached = ["locked", "opened"]) {
   return [
     `import { appendFileSync } from "node:fs";`,
-    `appendFileSync(process.env.TINKER_EXITS, "door.open\\tlocked\\ndoor.open\\topened\\n");`,
+    `for (const exit of ${JSON.stringify(reached)}) appendFileSync(process.env.TINKER_EXITS, "door.open\\t" + exit + "\\n");`,
     `for (const line of ${JSON.stringify(effects)}) appendFileSync(process.env.TINKER_EFFECTS, line + "\\n");`,
     `console.log("the tests ran");`,
     `process.exit(${status});`,
@@ -416,6 +416,52 @@ test("an exit the runs give and the file lacks is one finding", { timeout: 60_00
 });
 
 test(
+  "a check whose exits fail counts the effects that differ, and says it wrote the file (#164)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({
+      ...configs,
+      "tests.mjs": testsOf(ran, 0, ["opened"]),
+      "tinker.effects": `${filed.slice(0, 2).join("\n")}\n`,
+    });
+    main(["graph", folder, "--write"], "/");
+
+    const { out } = main(["check", folder], "/");
+    const wrote = main(["check", folder, "--write"], "/");
+
+    expect(findings(out)).toEqual([
+      "src/ops.ts:5 tinker/exit `door.open` answers `locked`, and no test reaches it",
+    ]);
+    expect(out).toContain(
+      "tests, exits (1 finding), effects (2 lines, 1 finding)\ntinker check: exits failed.\n",
+    );
+    expect(wrote.out).toContain(
+      "tests, exits (1 finding), effects (2 lines, wrote tinker.effects)\ntinker check: exits failed.\n",
+    );
+    expect(read(folder, "tinker.effects")).toBe(`${filed.join("\n")}\n`);
+  },
+);
+
+test(
+  "a filed line no run gives shows as the effects stage, with no line from the runs",
+  {
+    timeout: 60_000,
+  },
+  () => {
+    const folder = appOf({
+      ...configs,
+      "tests.mjs": testsOf([], 0),
+      "tinker.effects": `${filed.slice(0, 2).join("\n")}\n`,
+    });
+    main(["graph", folder, "--write"], "/");
+
+    expect(main(["check", folder], "/").out).toContain(
+      "tests, exits, effects (0 lines, 1 finding)\ntinker check: effects failed.\n",
+    );
+  },
+);
+
+test(
   "a run line with an exit the op does not declare is its value line",
   { timeout: 60_000 },
   () => {
@@ -550,7 +596,9 @@ test(
     const { code, out } = main(["check", folder, "--write"], "/");
 
     expect(code).toBe(1);
-    expect(out).toContain("tinker check: tests failed.");
+    expect(out).toContain(
+      "graph (1 operation, 0 views, wrote tinker.graph), tests (failed)\nskipped: exits, effects\ntinker check: tests failed.\n",
+    );
     expect(read(folder, "tinker.graph")).toContain("door.open");
     expect(() => read(folder, "tinker.effects")).toThrow();
   },

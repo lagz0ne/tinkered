@@ -412,7 +412,8 @@ test("a kept answer that changes with no write is a finding", { timeout: 60_000 
   expect(out).toContain(
     "src/mail.ts:21 tinker/kept mail.list: its answer changed, and no operation wrote what it reads (tests/mail.test.ts:15). `tinker build` keeps it until mail is written",
   );
-  expect(out).toContain("tinker check: kept failed");
+  expect(out).toContain(", kept (2 answers, 2 findings)\n");
+  expect(out).toContain("\ntinker check: kept failed.\n");
 });
 
 /** Asks until the answer is the one looked for, or the test's time is up. */

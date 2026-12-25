@@ -218,8 +218,18 @@ dev, Vite sends them on to it.
 - The types, the lint and the graph run at the
   same time when they fit in the memory (see
   below). The report keeps the order above.
-- Only the first stage that fails prints.
-- At most 5 findings print.
+- Only the first stage that fails prints its
+  findings.
+- `ran:` names each stage that ran. It has the count
+  of its findings, and the file that `--write`
+  wrote.
+- `skipped:` names each stage that did not run.
+- One test run gives the exits, the effects and the
+  kept answers. So when the exits fail, `ran:` still
+  counts the findings of the other two (ADR 0234).
+- Before the tests, at most 5 findings print: the
+  next look is fast. After the tests all print: the
+  next look costs a whole test run.
 - One fault prints once.
 - A finding is one line, then its fix.
 - The last line is the next step.
@@ -231,9 +241,11 @@ src/a.tsx:64 tinker/kind kind "locked" has no case
   `default:`. Do not cast.
   more: tinker skill load @tinkered/react#react
 
+ran: types (1 finding)
+skipped: rules, graph, tests, exits, effects
 tinker check: types failed.
 Next: fix each finding, then run `tinker check`
-again. The rules stage runs once types pass.
+again.
 ```
 
 Only this says the work is done:
@@ -281,7 +293,8 @@ all of it, in `node_modules/.cache/tinker/`.
 
 `--json` prints the same report as data:
 `kind` is `ok` or `failed`. When the tests fail it
-is `red`, and `log` is the path of that file.
+is `red`, and `log` is the path of that file. Each
+kind has `ran`, and each but `ok` has `skipped`.
 
 ### A quick check: `--no-tests`
 
@@ -289,7 +302,8 @@ is `red`, and `log` is the path of that file.
 It reads the files and runs no app code.
 Use it before each commit, when the tests are slow.
 
-- It skips the tests and their exits.
+- It skips the tests, and the stages that need
+  them.
 - It skips each stage from outside, because such
   a stage runs only after all of Tinker's own.
 - Each finding still prints its fix.
@@ -297,7 +311,7 @@ Use it before each commit, when the tests are slow.
 
 ```text
 ran: tsc, lint, rules (364 files), graph (...)
-skipped: tests, exits (--no-tests)
+skipped: tests, exits, effects (--no-tests)
 tinker check: stopped before the tests
 (--no-tests). This is no OK.
 ```

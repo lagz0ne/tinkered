@@ -279,6 +279,7 @@ test(
     expect(out.split("\n")[0]).toMatch(
       /^cmds\/index\.html:1 tinker\/budget start \d+\.\d KB gzip, over 10 KB; most \(raw\): \(app\) \d+\.\d KB$/,
     );
+    expect(ranOf(out)).toMatch(/budget \(cmds\/index\.html \d+\.\d KB, 1 finding\)$/);
     expect(out).toContain("\ntinker check: budget failed.\n");
   },
 );

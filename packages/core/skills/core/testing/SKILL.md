@@ -12,7 +12,7 @@ metadata:
     and join two scopes with the memory backend.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.58.2'
+  library_version: '0.58.3'
 requires:
   - core
 sources:
@@ -221,7 +221,10 @@ expect(out).toEqual({ kind: "moved", version: 2 });
 Right: a test for each exit the check names. The
 test makes the state that gives that answer, runs
 the operation through a scope, and asserts on the
-answer. The scope lists the `exits` capsule first:
+answer. The check reads the declared return type:
+if the code never gives that answer, no test can,
+so make the type smaller. The scope lists the
+`exits` capsule first:
 
 ```ts no-check
 import { exits } from "@tinkered/cli/test";
@@ -245,8 +248,8 @@ page, and a test file fails to import. The
 rerun passes, so the run is red by chance
 (#130).
 
-If no state can give the answer, remove it from
-the operation.
+If the code has the answer but no state can give
+it, remove it from the operation.
 
 An op that returns another op's answer whole
 gets each of that answer's kinds as its exits,

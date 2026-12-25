@@ -103,8 +103,10 @@ test("a kind with no case fails the types stage once, by name", { timeout: 60_00
   expect(code).toBe(1);
   expect(out.split("\n")[0]).toBe('src/view.ts:4 tinker/kind kind "gone" has no case');
   expect(heads(out)).toEqual(["src/view.ts:4 tinker/kind"]);
-  expect(out).toContain("\ntinker check: types failed.\n");
-  expect(out).toMatch(/The rules stage runs once types pass\.\n$/);
+  expect(out).toContain(
+    "\nran: types (1 finding)\nskipped: rules, graph\ntinker check: types failed.\n",
+  );
+  expect(out).toMatch(/Next: fix each finding, then run `tinker check` again\.\n$/);
 });
 
 test(

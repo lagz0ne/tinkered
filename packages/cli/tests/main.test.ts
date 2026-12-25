@@ -147,6 +147,8 @@ test("each finding prints its rule id, then the Right part of its skill section"
       "src/b.tsx:5 tinker/one-wire `fetch`: a page's own network call",
       "  fix: as above",
       "",
+      "ran: rules (1 files, 4 findings)",
+      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph",
       "tinker check: rules failed.",
       "Next: fix each finding, then run `tinker check` again.",
       "",
@@ -261,11 +263,43 @@ test("--json prints the same report as data", () => {
         skill: "@tinkered/kit#kit",
       },
     ],
+    ran: ["rules (1 files, 1 finding)"],
+    skipped: ["tsc (no tsconfig.json)", "lint (no vite.config)", "graph"],
     gaps: [],
   });
   expect(JSON.parse(main(["--json", "check", appOf({})], "/").out)).toMatchObject({
     kind: "incomplete",
   });
+});
+
+test("a run that fails names each later stage of the app as skipped (#164)", () => {
+  const folder = appOf({
+    "src/a.ts": `fetch("/api");\n`,
+    "cmds/index.html": `<script type="module" src="./main.js"></script>\n`,
+    "tinker.json": JSON.stringify({ tests: "true", build: {}, stages: ["easel-world"] }),
+  });
+
+  expect(main(["check", folder], "/").out).toContain(
+    [
+      "",
+      "ran: rules (1 files, 1 finding)",
+      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph, budget, tests, exits, effects, kept, easel-world",
+      "tinker check: rules failed.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a listed entry with no page is a budget stage too, and an app with no tests skips none", () => {
+  const folder = appOf({
+    "src/a.ts": `fetch("/api");\n`,
+    "tinker.json": JSON.stringify({
+      budgets: { "cmds/gone.ts": { limit: "1 KB", reason: "A small cmd." } },
+      build: {},
+    }),
+  });
+
+  expect(main(["check", folder], "/").out).toContain(", graph, budget\ntinker check: rules failed");
 });
 
 test("a file with a longer ending is not app code", () => {

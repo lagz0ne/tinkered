@@ -140,6 +140,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
+- **cli/failed-report** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). This card is #164 and #167: a failed check names what ran and what did not, and one test run shows every exit. ADR 0234.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Next: land 0.58.3, then #165 and #166 (`tinker pins`), #168 (unused code, options in code first), #169 (`--aot`).
+  Verify: 15 tests in `packages/cli/tests` that fail on 0.58.2; `pnpm run check`, `pnpm -r run test`.
+
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.

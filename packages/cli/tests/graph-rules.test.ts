@@ -201,7 +201,9 @@ test(
       ].join("\n"),
     );
     expect(out).toContain("  more: tinker skill load @tinkered/core#core/operation\n");
-    expect(out).toContain("\ntinker check: graph failed.\n");
+    expect(main(["check", folder, "--write"], "/").out).toContain(
+      "graph (2 operations, 0 views, 1 rule, wrote tinker.graph, 1 finding)\ntinker check: graph failed.\n",
+    );
   },
 );
 

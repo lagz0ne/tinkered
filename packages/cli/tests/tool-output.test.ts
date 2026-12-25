@@ -266,7 +266,8 @@ const redTests = {
 test("a red test run prints its last 40 lines, and names a file with all of them (#150)", () => {
   const { code, out } = check({}, redTests);
 
-  const [, end, log = ""] = /^([\s\S]*)\n\nthe last 40 lines; .*: (\S+)\n/.exec(out) ?? [];
+  const [, end, log = ""] =
+    /^([\s\S]*)\n\nran: [\s\S]*\nthe last 40 lines; .*: (\S+)\n/.exec(out) ?? [];
   expect(code).toBe(1);
   expect(`${end}\n`).toBe(said.slice(20).join(""));
   expect(log).toMatch(/\/node_modules\/\.cache\/tinker\/tests-[^/]+\.log$/);
@@ -280,6 +281,8 @@ test("a red test run with no place for its file prints the last lines alone", ()
     [
       ...said.slice(20),
       "\n",
+      "ran: tsc, lint, rules (1 files), graph (0 operations, 0 views), tests (failed)\n",
+      "skipped: exits, effects\n",
       "tinker check: tests failed.\n",
       "Next: make the tests pass, then run `tinker check` again.\n",
     ].join(""),

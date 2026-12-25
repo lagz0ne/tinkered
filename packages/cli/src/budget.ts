@@ -64,6 +64,10 @@ function entriesOf(root: string, budgets: Readonly<Record<string, Check.Budget>>
   return unlisted ? [...listed, [page, pageLimit] as const] : listed;
 }
 
+/** Whether the budget stage has an entry to size: a listed one, or the page. */
+export const hasBudget = (root: string, budgets: Readonly<Record<string, Check.Budget>>) =>
+  Object.keys(budgets).length > 0 || existsSync(join(root, page));
+
 const sizeUnit = (entry: string) => (entry.endsWith(".html") ? "gzip" : "min");
 
 /** What an entry over its limit says: its size and unit, its limit, and its biggest packages. */
@@ -156,7 +160,7 @@ export function factsText({ entry, bytes, unit, limit, start, lazy }: Budget.Fac
 }
 
 /**
- * The budget stage (ADR 0183): each entry's start size against its limit. `named` holds one
+ * The budget stage (ADR 0183): each entry's start size against its limit. `sized` holds one
  * `<entry> <size>` per entry sized, for the `ran:` line. An app with no entry to size gives
  * none: the stage did not run. `facts` are each sized entry's (ADR 0199): `files` are the
  * app's files, parsed, and the facts read those in the start code.
@@ -179,5 +183,5 @@ export function budgetStage(
     if (size.bytes <= Number.parseFloat(limit) * 1024) continue;
     found.push({ path: entry, line: 1, rule: "tinker/budget", what: overWhat(entry, size, limit) });
   }
-  return { found, named: sized.length ? [`budget (${sized.join(", ")})`] : [], facts };
+  return { found, sized, facts };
 }

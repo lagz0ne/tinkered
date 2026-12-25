@@ -9,6 +9,39 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.58.3
+
+A `tinker check` that fails now says what it did and
+what it did not do. No step is needed to upgrade.
+
+### Changed
+
+- **A failed check has a `ran:` and a `skipped:`
+  line** (#164). `ran:` names each stage that ran,
+  with the count of its findings and the file that
+  `--write` wrote. `skipped:` names each stage that
+  did not run. When the exits fail, you now see that
+  the effects differ too:
+
+  ```text
+  ran: tsc, lint, rules (66 files), graph (…),
+  tests, exits (1 finding),
+  effects (212 lines, 108 findings)
+  tinker check: exits failed.
+  ```
+
+  `--json` has the same as `ran` and `skipped`.
+
+- **One test run shows every finding of the stages
+  after it** (#167), and not 5 at a time: exits,
+  effects, kept answers, and stages from outside. The
+  types, the rules, the graph and the budget still
+  show at most 5.
+- **The text of `tinker/exit` names the other cause**
+  (#167): the declared return type has an answer that
+  the code never gives. Make the type smaller.
+- `--no-tests` names `effects` too, as skipped.
+
 ## 0.58.2
 
 `tinker check`, `tinker graph` and `tinker build` work

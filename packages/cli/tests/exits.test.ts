@@ -66,7 +66,7 @@ const configs = {
 };
 
 /** A fresh app whose test run writes these exits, then ends with `status`. */
-function appOf(reached: readonly string[], status = 0) {
+function appOf(reached: readonly string[], status = 0, files: Record<string, string> = {}) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-exits-app-"));
   folders.push(folder);
   symlinkSync(at("node_modules"), join(folder, "node_modules"));
@@ -77,7 +77,7 @@ function appOf(reached: readonly string[], status = 0) {
     `console.log("the tests ran");`,
     `process.exit(${status});`,
   ].join("\n");
-  for (const [path, text] of Object.entries({ ...configs, "tests.mjs": script })) {
+  for (const [path, text] of Object.entries({ ...configs, "tests.mjs": script, ...files })) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
@@ -146,6 +146,42 @@ test(
   },
 );
 
+const colors = ["red", "blue", "green", "gray", "pink", "black", "white"];
+
+test(
+  "one test run names every exit no test reaches, in the text and as data (#167)",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf([], 0, {
+      "src/ops.ts": [
+        `import { operation } from "@tinkered/core";`,
+        ``,
+        `export const pick = operation({`,
+        `  label: "color.pick",`,
+        `  run: (_, { random }) => {`,
+        `    const at = random.next();`,
+        ...colors.map((kind, i) => `    if (at < 0.${i + 1}) return { kind: "${kind}" as const };`),
+        `    return { kind: "none" as const };`,
+        `  },`,
+        `});`,
+      ].join("\n"),
+    });
+    main(["graph", folder, "--write"], "/");
+
+    const { out } = main(["check", folder], "/");
+    const report = JSON.parse(main(["check", folder, "--json"], "/").out);
+
+    const names = [...colors, "none"].sort();
+    expect(
+      findings(out)
+        .map((line) => /answers `(\w+)`/.exec(line)?.[1])
+        .sort(),
+    ).toEqual(names);
+    expect(out).toContain("\ntinker check: exits failed.\n");
+    expect(report).toMatchObject({ total: 8, findings: { length: 8 } });
+  },
+);
+
 test("the finding prints the fix its skill teaches", { timeout: 60_000 }, () => {
   const folder = appOf([]);
 
@@ -174,6 +210,8 @@ test("red tests are the answer: their output, and no exit finding", { timeout: 6
     [
       "the tests ran",
       "",
+      "ran: tsc, lint, rules (1 files), graph (2 operations, 0 views), tests (failed)",
+      "skipped: exits, effects",
       "tinker check: tests failed.",
       "Next: make the tests pass, then run `tinker check` again.",
       "",
