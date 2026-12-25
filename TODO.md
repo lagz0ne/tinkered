@@ -140,11 +140,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/unused** — the same ask of Duke, #168, and his pick "A warning in tinker check": `entries` in `tinker.json`, and `tinker/unused` for a unit that no entry reaches or a cell that nothing reads. ADR 0237.
-  Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: land 0.60.0.
-  Verify: `packages/cli/tests/unused.test.ts`; each warning on Hedl and mission checked by hand; none on acountee and omarchy-mail.
-
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
@@ -273,6 +268,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/unused** — the same ask of Duke, #168, and his pick "A warning in tinker check": `entries` in `tinker.json`, and `tinker/unused` for a unit that no entry reaches or a cell that nothing reads. ADR 0237.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: `packages/cli/tests/unused.test.ts`; 91 units named on five apps, each checked a second way with `tsc`; 231 of 259 planted faults found. The published 0.60.0 names the three of #168.
+  Landed: 0.60.0, 2026-12-25 (736945d4). ci 51815324971, `mutation` 51815324888 and release 51816928392 green.
 
 - **cli/pins-one-run** — Duke, 2026-12-25: "Actually all of those" (issues #164 to #169). #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
