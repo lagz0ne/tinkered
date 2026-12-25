@@ -273,6 +273,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
   Owner: Claude (thread on what the CLI lacks).
   Verify: `packages/cli/tests/walk-lanes.test.ts`, `walk-command.test.ts`, `walk-search.test.ts`, `walk-world.test.ts`.
   Proof (2026-12-25, 4 cores): acountee, 60 states, 105 s to 32 s with four lanes; Mission, 100 states, 23.8 s to 12.0 s; the same findings, and one lane and four give the same bytes; planted faults 19 of 24 before and now; 14 of 14 lost locks found.
+  Landed: 0.58.0 on npm, 2026-12-25 (9ae23ca9). ci 51723372497 and `mutation` 51723372477 green. The published package gives the same output as the local build.
 
 - **cli/walk-command** — ADR 0231 (Duke, 2026-12-25: "Try B"). `tinker walk [root] [--at-once [--lanes <n>]]`: `walk` in `tinker.json` names the file that opens the app, Bun loads it in a process of its own, and the lanes share the pairs of calls.
   Owner: Claude (thread on what the CLI lacks).
