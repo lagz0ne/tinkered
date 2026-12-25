@@ -11,7 +11,7 @@ metadata:
     and how to fix what the walk finds.
   type: core
   library: '@tinkered/cli'
-  library_version: '0.57.1'
+  library_version: '0.58.0'
 requires:
   - '@tinkered/core#core/testing'
 sources:
@@ -96,6 +96,11 @@ Exit 0 is no finding, 1 is a finding, and 2 is an
 app that did not start. `tinker check` does not
 run it: put it in the CI.
 
+`bunx tinker walk --lanes 4` shares it out over four
+processes, with the same findings. The file then
+runs once in each: open another database by `lane`,
+and give each the same people and first rows.
+
 - `operations`: an `rpc` definition, or an object
   or a module that holds operations. With an
   `rpc`, the scope of each person has its client.
@@ -129,9 +134,9 @@ bunx tinker walk --at-once --lanes 4
 
 - `query` must go straight to the database, not
   through the gate.
-- The file runs once in each lane. Give each lane
-  another database, by `lane`. Drop the one of the
-  last run first: Ctrl-C does not call `close`.
+- Give each lane another database, by `lane`. Drop
+  the one of the last run first: Ctrl-C does not
+  call `close`.
 - A test can do the same: `walk(options)` gives
   `broken`, and `await found.atOnce()`.
 

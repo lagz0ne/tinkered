@@ -14,9 +14,11 @@ export declare namespace Lanes {
   type FromLane =
     | { kind: "walked"; found: WalkText.Found; pairs: string[] }
     | { kind: "tried"; bad: Orders.Told[] }
+    /** What this lane has for all of them, as JSON. */
+    | { kind: "trade"; mine: string }
     | { kind: "stopped" }
     | { kind: "failed"; reason: string };
-  type ToLane = { kind: "try"; pair: string } | { kind: "end" };
+  type ToLane = { kind: "try"; pair: string } | { kind: "traded"; all: string[] } | { kind: "end" };
   type Result = { code: number; out: string; err: string };
 }
 
@@ -24,8 +26,8 @@ export declare namespace Lanes {
 const laneFile = fileURLToPath(new URL(`./walk-lane${extname(import.meta.url)}`, import.meta.url));
 
 /** One lane as the command sees it: it gets a word, and gives one answer. */
-function openLane(root: string, file: string, lane: number, atOnce: boolean) {
-  const args = [laneFile, file, String(lane), ...(atOnce ? ["at-once"] : [])];
+function openLane(root: string, file: string, lane: number, { atOnce, lanes }: Lanes.Options) {
+  const args = [laneFile, file, String(lane), String(lanes), ...(atOnce ? ["at-once"] : [])];
   /** What the app prints goes to stderr: stdout is for the findings. */
   const child = spawn("bun", args, { cwd: root, stdio: ["ignore", 2, 2, "ipc"] });
   const gone = new Promise<Lanes.FromLane>((end) => {
@@ -79,10 +81,19 @@ async function tryPairs(lanes: Lane[], known: string[][]) {
   return { causes: causesOf(sorted), pairs };
 }
 
-/** Every lane walks the same way, on rows of its own; the pairs are then shared out. */
+/** Passes on what the lanes tell each other, until the walk they share is done. */
+async function walkTogether(lanes: Lane[]) {
+  let said = await Promise.all(lanes.map(({ first }) => first));
+  for (;;) {
+    const all = said.flatMap((each) => (each.kind === "trade" ? [each.mine] : []));
+    if (!all.length) return said.flatMap((each) => (each.kind === "walked" ? [each] : []));
+    said = await Promise.all(lanes.map((lane) => lane.ask({ kind: "traded", all })));
+  }
+}
+
+/** The lanes share one walk, each on rows of its own; the pairs are then shared out. */
 async function walkLanes(lanes: Lane[], atOnce: boolean) {
-  const all = await Promise.all(lanes.map(({ first }) => first));
-  const walked = all.flatMap((each) => (each.kind === "walked" ? [each] : []));
+  const walked = await walkTogether(lanes);
   const [{ found }] = walked;
   const tried = atOnce
     ? await tryPairs(
@@ -102,10 +113,7 @@ async function walkLanes(lanes: Lane[], atOnce: boolean) {
  *
  * @throws `BadConfig` when `tinker.json` names no file, or one that is not there.
  */
-export function walkOf(
-  root: string,
-  { atOnce, lanes }: Lanes.Options,
-): () => Promise<Lanes.Result> {
+export function walkOf(root: string, options: Lanes.Options): () => Promise<Lanes.Result> {
   const { walk } = configOf(root);
   if (!walk) {
     const reason = '`tinker walk` needs `"walk": "tests/walk.ts"`, the file that opens the app';
@@ -118,9 +126,11 @@ export function walkOf(
   }
 
   return async () => {
-    const open = Array.from({ length: lanes }, (_, lane) => openLane(root, file, lane, atOnce));
+    const open = Array.from({ length: options.lanes }, (_, lane) =>
+      openLane(root, file, lane, options),
+    );
     try {
-      return await walkLanes(open, atOnce);
+      return await walkLanes(open, options.atOnce);
     } catch (error) {
       if (!isError(error, "ToolFailed")) throw error;
       const { tool, output } = error.payload;

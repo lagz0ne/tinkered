@@ -1,12 +1,13 @@
 import { pathToFileURL } from "node:url";
 
 import type { Lanes } from "./walk-command";
+import type { Crew } from "./walk/crew";
 import { type Walk, runWalk } from "./walk/run";
 
 // One lane of `tinker walk` (ADR 0231): its own program, on Bun, in the app's folder, so the
 // app's code loads as its server does, with the `paths` of its tsconfig.json. It walks, then
 // tries each pair the command hands it.
-const [file, lane, atOnce] = process.argv.slice(2);
+const [file, lane, lanes, atOnce] = process.argv.slice(2);
 
 const tell = (word: Lanes.FromLane) => void process.send?.(word);
 
@@ -16,6 +17,19 @@ function fail(error: unknown) {
   tell({ kind: "failed", reason: String(Object(error).message ?? error) });
 }
 
+/** The lanes meet here: each one tells what it has, and waits until all of them did. */
+const crew: Crew.Handle = {
+  at: Number(lane),
+  of: Number(lanes),
+  trade: <Mine>(mine: Mine) =>
+    new Promise<Mine[]>((hear) => {
+      process.once("message", ({ all }: Extract<Lanes.ToLane, { kind: "traded" }>) =>
+        hear(all.map((each): Mine => JSON.parse(each))),
+      );
+      tell({ kind: "trade", mine: JSON.stringify(mine) });
+    }),
+};
+
 async function open(): Promise<Walk.App> {
   const { default: start } = await import(pathToFileURL(file).href);
   if (typeof start === "function") return start({ lane: Number(lane) } satisfies Walk.Lane);
@@ -24,7 +38,7 @@ async function open(): Promise<Walk.App> {
 
 async function main() {
   const { atOnce: how = {}, close, ...options } = await open();
-  const { found, pairs, racesOf, putBack } = await runWalk(options);
+  const { found, pairs, racesOf, putBack } = await runWalk(options, crew.of > 1 ? crew : undefined);
   const race = atOnce ? racesOf(how) : undefined;
   const { only = () => true } = how;
 

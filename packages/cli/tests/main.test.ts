@@ -422,7 +422,7 @@ const firstPage = [
   "  tinker skill list",
   "  tinker skill load <skill>",
   "  tinker upgrade [root] [--from <version>]",
-  "  tinker walk [root] [--at-once [--lanes <n>]]",
+  "  tinker walk [root] [--at-once] [--lanes <n>]",
   "More on one: tinker <command> --help",
   "",
 ].join("\n");
@@ -432,13 +432,12 @@ const skillUsage = "usage: tinker skill list\n       tinker skill load <skill>";
 const pinsUsage = "usage: tinker pins [root] [--since <ref>] [--json]";
 const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
 
-const walkUsage = "usage: tinker walk [root] [--at-once [--lanes <n>]]";
+const walkUsage = "usage: tinker walk [root] [--at-once] [--lanes <n>]";
 
 /** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
 const wrongCalls: [string[], string][] = [
   [["walk", ".", "--json"], `tinker walk: no flag --json.\n${walkUsage}`],
-  [["walk", "--lanes", "2"], `tinker walk: --lanes needs --at-once.\n${walkUsage}`],
-  [["walk", "--at-once", "--lanes", "0"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
+  [["walk", "--lanes", "0"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
   [["walk", "--at-once", "--lanes", "x2"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
   [["walk", "--at-once", "--lanes", "100"], `tinker walk: --lanes takes 1 to 99.\n${walkUsage}`],
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],

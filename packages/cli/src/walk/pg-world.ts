@@ -77,14 +77,26 @@ function schemaOf(all: Row[]): World.Schema {
   };
 }
 
-function createStore(query: PgWorld.Query, tables: string[], columns: Row[]): World.Store {
+async function createStore(
+  query: PgWorld.Query,
+  tables: string[],
+  columns: Row[],
+): Promise<World.Store> {
   /** Rows in the order of their text: the order Postgres keeps them in may change with no write. */
   const readRows = (table: string) =>
-    `SELECT 't' AS kind, ${value(table)} AS name, (SELECT jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text)::text FROM ${name(table)} x) AS value`;
+    `SELECT 't', ${value(table)}, (SELECT jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text)::text FROM ${name(table)} x)`;
   const readAll = [
     ...tables.map(readRows),
-    `SELECT 's', sequencename, last_value::text FROM pg_sequences WHERE schemaname = 'public'`,
+    `SELECT 's', sequencename::text, last_value::text FROM pg_sequences WHERE schemaname = 'public'`,
   ].join(" UNION ALL ");
+  /**
+   * The read is a function of the database, so Postgres plans it once and not at each call. It has
+   * a schema of its own: the walk takes no table from there.
+   */
+  const makeRead = `
+CREATE SCHEMA IF NOT EXISTS tinker_walk;
+CREATE OR REPLACE FUNCTION tinker_walk.read() RETURNS TABLE (kind text, name text, value text)
+LANGUAGE plpgsql AS ${value(`BEGIN RETURN QUERY ${readAll}; END`)}`;
 
   /** The type is told with its schema: a table may have the name of a built-in type, as `box`. */
   const writeRows = (table: string, rows: string) => {
@@ -96,10 +108,11 @@ function createStore(query: PgWorld.Query, tables: string[], columns: Row[]): Wo
   const writeSequence = (sequence: string, at: string | null) =>
     `SELECT setval(${value(name(sequence))}, ${at ?? 1}, ${at !== null});`;
 
+  await query(makeRead);
   return {
     read: async () => {
       const shot: Shot = { tables: {}, sequences: {} };
-      for (const { kind, name, value } of await query(readAll)) {
+      for (const { kind, name, value } of await query("SELECT * FROM tinker_walk.read()")) {
         const text = value === null ? null : String(value);
         if (kind === "s") shot.sequences[String(name)] = text;
         else shot.tables[String(name)] = text ?? "[]";
@@ -137,7 +150,8 @@ export async function pgWorld(query: PgWorld.Query, options: PgWorld.Options = {
   const { url, keep = [] } = options;
   const columns = (await query(columnsSql)).filter((each) => !keep.includes(String(each.table)));
   const schema = schemaOf(columns);
-  const world = createWorld(schema, createStore(query, schema.tables, columns), options);
+  const store = await createStore(query, schema.tables, columns);
+  const world = createWorld(schema, store, options);
   if (url === undefined) return world;
 
   const blocked = async (pids: number[]) => {

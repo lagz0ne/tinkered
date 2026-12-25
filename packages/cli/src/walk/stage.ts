@@ -1,5 +1,5 @@
 import type { Gate } from "./gate";
-import type { Shot, World } from "./world";
+import { type Shot, type World, isPlain } from "./world";
 
 export declare namespace Act {
   /** One call: the operation, its input, and the person who makes it. */
@@ -56,7 +56,35 @@ export function createStage(world: World.Handle, send: Act.Send, now: Shot) {
 function show(this: unknown, _key: string, value: unknown) {
   if (value instanceof File) return `file ${value.name}, ${value.size} bytes`;
   if (value instanceof Blob) return `${value.size} bytes`;
+  if (typeof value === "bigint") return `${value}n`;
   return ArrayBuffer.isView(value) ? `${value.byteLength} bytes` : value;
+}
+
+/** Whether JSON has no text for a value, or takes it for `null`. */
+const isLostInJson = (value: unknown) =>
+  value === undefined ||
+  typeof value === "bigint" ||
+  (typeof value === "number" && !Number.isFinite(value));
+
+const hasOwnClass = (value: unknown): value is object =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && !isPlain(value);
+
+/**
+ * Names calls, so that two have one name only when they are the same call. JSON alone takes some
+ * values for others: a file, a list of bytes and a `Map` are all `{}` to it, so an object with a
+ * class of its own gets a number.
+ */
+export function createCallNames() {
+  const numbers = new Map<object, number>();
+  const nameOf = (_key: string, value: unknown) => {
+    if (isLostInJson(value)) return { [typeof value]: String(value) };
+    if (!hasOwnClass(value)) return value;
+
+    const number = numbers.get(value) ?? numbers.size;
+    numbers.set(value, number);
+    return { object: number };
+  };
+  return (act: Act.Call) => JSON.stringify(act, nameOf);
 }
 
 export const actText = ({ by, op, input }: Act.Call) =>

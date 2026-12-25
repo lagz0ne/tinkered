@@ -35,10 +35,14 @@ async function walkBox(
   return { ...found, seen };
 }
 
+/** An input that is hardly ever made twice, so no call is left out as one made before. */
+const odd = z.object({ any: z.uuid() });
+
 /** Adds one to the row, so that each call gives a new state. */
 const grow = (box: DatabaseSync) =>
   operation({
     label: "grow",
+    input: odd,
     run: () => {
       box.exec(`UPDATE box SET n = n + 1`);
       return { kind: "done", id: 1 };
@@ -59,7 +63,7 @@ async function inputsOf(input: z.ZodType, values: Walk.Fields = {}, states = 10)
 const only = async (input: z.ZodType) => [...new Set(await inputsOf(input))];
 
 test("an operation that changes nothing gets more calls than one that always does", async () => {
-  const probe = operation({ label: "probe", run: () => null });
+  const probe = operation({ label: "probe", input: odd, run: () => null });
   const { seen, calls, states } = await walkBox((box) => ({ probe, grow: grow(box) }), {
     states: 4,
   });
@@ -352,6 +356,7 @@ test("an operation that changes something in half of the states or more gets few
   const once = (box: DatabaseSync) =>
     operation({
       label: "once",
+      input: odd,
       run: () => {
         if (called++ === 0) box.exec(`UPDATE box SET n = n + 1`);
         return { kind: "done", id: 1 };
@@ -367,7 +372,7 @@ test("an operation that changes something in half of the states or more gets few
 });
 
 test("a call that names another person is made by that person right after", async () => {
-  const input = z.object({ who: z.enum(["ann", "bob", "nobody"]) });
+  const input = z.object({ who: z.enum(["ann", "bob", "nobody"]), ...odd.shape });
   const greet = operation({ label: "greet", input, run: () => null });
   const { seen } = await walkBox(() => ({ greet }), {
     people: { ann: scope, bob: scope },
@@ -483,7 +488,7 @@ test("a rule over the whole input holds for each value: no call is made that the
   );
 
   const made = await inputsOf(apart, { no: fc.constantFrom(1, 2) });
-  expect(made.length).toBeGreaterThan(50);
+  expect(made.length).toBeGreaterThan(30);
   expect(made.every((each) => apart.safeParse(each).success)).toBe(true);
   expect(made.some((each) => apart.parse(each).steps.length === 2)).toBe(true);
 });
@@ -525,4 +530,74 @@ test("an object that is no operation is passed over", async () => {
     named: { label: "named" },
   }));
   expect(never).toEqual([]);
+});
+
+test("a call is made once in a state, and only the same call is the same", async () => {
+  const bytes = () => new Uint8Array([1, 2]);
+  const files = [new File(["ab"], "a.txt"), new File(["cd"], "a.txt")];
+  const same = [{ a: 1 }, { a: 1 }];
+  const maps = [new Map([[1, 2]]), new Map([[1, 3]])];
+  const others = [
+    undefined,
+    null,
+    Number.NaN,
+    Infinity,
+    1n,
+    1,
+    "1",
+    bytes(),
+    bytes(),
+    ...files,
+    ...maps,
+  ];
+  const values = { any: fc.constantFrom(...same, ...others).map((each) => [each]) };
+  const probe = operation({
+    label: "probe",
+    input: z.object({ any: z.array(z.unknown()) }),
+    run: () => null,
+  });
+
+  const met = new Set<unknown>();
+  for (let seed = 1; seed <= 20; seed++) {
+    const { seen } = await walkBox(() => ({ probe }), { values, seed, states: 1 });
+    const made = seen.map(({ act }) => Object(act.input).any[0]);
+    expect(new Set(made).size).toBe(made.length);
+    expect(made.filter((each) => Object(each).a === 1).length).toBeLessThan(2);
+    for (const each of made) met.add(each);
+  }
+
+  expect(others.filter((each) => !met.has(each))).toEqual([]);
+});
+
+test("a call is made again beside the rows of each kind of state, while calls are left", async () => {
+  const met = new Set<number>();
+  const count = (box: DatabaseSync) =>
+    operation({
+      label: "count",
+      run: () => {
+        met.add(Number(box.prepare("SELECT count(*) AS n FROM box").get()?.n));
+        return { kind: "done" };
+      },
+    });
+  const more = (box: DatabaseSync) =>
+    operation({
+      label: "more",
+      run: () => {
+        const { lastInsertRowid } = box.prepare("INSERT INTO box (n) VALUES (0)").run();
+        return { kind: "done", id: Number(lastInsertRowid) };
+      },
+    });
+  const walkWith = async (beside: number) => {
+    met.clear();
+    const { broken } = await walkBox((box) => ({ count: count(box), more: more(box) }), {
+      parts: ({ box }) => box.map((_, at) => `row ${at}`),
+      states: 3,
+      beside,
+    });
+    expect(broken).toEqual([]);
+    return Math.max(...met);
+  };
+
+  expect(await walkWith(0)).toBe(3);
+  expect(await walkWith(500)).toBeGreaterThan(4);
 });

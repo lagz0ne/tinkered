@@ -3,6 +3,7 @@
 Accepted by Duke on 2026-12-25 (00:25 UTC, "Try
 B", on the card "Choose who runs the app walk").
 Adds to: ADR 0229 (the walk).
+Changed by: ADR 0232. The lanes share the walk too.
 
 ## What the user said
 

@@ -161,7 +161,7 @@ test("a sound app ends in OK, with what no rule could see, and is closed", async
 
   expect([code, err]).toEqual([0, ""]);
   expect(out).toMatch(
-    /^changed nothing: note\.count\nno row in any state: tags\n\ntinker walk: OK, 3 states, \d\d calls\n$/,
+    /^changed nothing: note\.count\nno row in any state: tags\n\ntinker walk: OK, 3 states, \d+ calls\n$/,
   );
   expect(readFileSync(join(root, "closed"), "utf8")).toBe("0");
 });
@@ -180,7 +180,7 @@ test("a broken rule prints with its way and its fix, and the exit is 1", async (
     ].join("\n"),
   );
   expect(out).toMatch(
-    /\ntinker walk: 2 findings, 3 states, \d\d calls\. Fix each, then run it again\.\nmore: tinker skill load @tinkered\/cli#walk\n$/,
+    /\ntinker walk: 2 findings, 3 states, \d+ calls\. Fix each, then run it again\.\nmore: tinker skill load @tinkered\/cli#walk\n$/,
   );
 });
 
@@ -258,6 +258,79 @@ test("a file that cannot open the app stops the walk, with the reason", async ()
   expect(await errOf(walkOf(sound, `close: () => { throw new Error("busy"); },`))).toBe(
     "tinker walk: lane 1 failed: busy\n",
   );
+});
+
+/** Counts the calls that its lane makes: a rule of the app reads each one. */
+const counted = `
+    judge: () => void (globalThis.calls = (globalThis.calls ?? 0) + 1),
+    close: () => writeFileSync("calls-" + lane, String(globalThis.calls)),`;
+
+test("lanes share one walk: they find what one lane finds, and each makes a part of the calls", async () => {
+  const walkIn = async (lanes: number) => {
+    const root = appOf(walkOf(sound, counted).replace("states: 3", "states: 8"));
+    const said = await run(root, "--lanes", String(lanes));
+    const calls = Array.from({ length: lanes }, (_, lane) =>
+      Number(readFileSync(join(root, `calls-${lane}`), "utf8")),
+    );
+    return { said, calls };
+  };
+  const [one, two, three] = await Promise.all([1, 2, 3].map(walkIn));
+
+  expect(one.said).toMatchObject({ code: 0, err: "" });
+  expect([two.said, three.said]).toEqual([one.said, one.said]);
+
+  const all = one.calls[0];
+  for (const { calls } of [two, three]) {
+    expect(calls.reduce((sum, each) => sum + each)).toBe(all);
+    expect(Math.min(...calls)).toBeGreaterThan(all / calls.length / 2);
+  }
+});
+
+test("lanes tell a broken rule once, with the same shortest way and the same words", async () => {
+  const faulty = walkOf(lost).replace(leave, "").replace("states: 3", "states: 6");
+  const [one, four] = await Promise.all(
+    ["1", "4"].map((lanes) => run(appOf(faulty), "--lanes", lanes)),
+  );
+
+  expect(one.code).toBe(1);
+  expect(four).toEqual(one);
+});
+
+test("lanes that are not alike stop the walk, for they cannot share it", async () => {
+  const errOf = async (from: string, to: string) => {
+    const text = walkOf(sound).replace(from, to);
+    expect(text).not.toBe(walkOf(sound));
+    const { code, out, err } = await run(appOf(text), "--lanes", "2");
+    expect([code, out]).toEqual([2, ""]);
+    /** Every lane sees that they differ; any of them may be the first one to say so. */
+    return err.replace(/^tinker walk: lane [12] failed: /, "");
+  };
+  const start = "const scope = createScope();";
+  const rowOf = (value: string) => `db.query("INSERT INTO notes (text) VALUES (?)").run(${value});`;
+
+  expect(await errOf("{ ann: scope }", `{ ["ann" + lane]: scope }`)).toBe(
+    "LanesDiffer: the lanes have other people or operations: ann0 | ann1\n",
+  );
+  expect(await errOf(start, `${rowOf("String(lane)")} ${start}`)).toBe(
+    'LanesDiffer: the lanes start from other rows: notes {"id":1,"text":"0"} | notes {"id":1,"text":"1"}\n',
+  );
+  expect(await errOf(start, `if (lane) ${rowOf('"a"')} ${start}`)).toMatch(
+    /start from other rows: undefined \| notes \{"id":1,"text":"a"\}\n$/,
+  );
+  expect(await errOf("states: 3,", "states: 3, seed: lane + 1,")).toMatch(
+    /^LanesDiffer: the lanes make other calls: ann: .* \| ann: .*\n$/,
+  );
+});
+
+test("the time a row was made is no difference between lanes", async () => {
+  const text = walkOf(sound)
+    .replace("text TEXT);", "text TEXT, made_at TEXT);")
+    .replace(
+      "const scope = createScope();",
+      `db.query("INSERT INTO notes (text, made_at) VALUES ('a', ?)").run("2026-01-0" + (lane + 1));
+  const scope = createScope();`,
+    );
+  expect(await run(appOf(text), "--lanes", "2")).toMatchObject({ code: 0, err: "" });
 });
 
 const isAlive = (pid: number) => {
@@ -368,7 +441,7 @@ test.skipIf(!PG_URL)("two lanes share the pairs, and the findings are put togeth
   expect(out).toContain(
     "\n  fix: read with a lock, or put the condition in the `where` of the write\n",
   );
-  expect(out).toMatch(/\ntinker walk: 2 findings, 1 state, \d\d calls, 3 pairs\. Fix each/);
+  expect(out).toMatch(/\ntinker walk: 2 findings, 1 state, \d+ calls, 3 pairs\. Fix each/);
   expect(["01", "10"]).toContain(readFileSync(join(root, "closed"), "utf8"));
   expect(told.mock.calls.flat()).toEqual([1, 2, 3].map((at) => `tinker walk: pair ${at} of 3`));
 });
@@ -378,7 +451,7 @@ test.skipIf(!PG_URL)("a read with a lock ends in OK, and `only` picks the pairs"
   const root = appOf(boxes(" FOR UPDATE", `pair === "add | put"`));
   const { code, out } = await run(root, "--at-once");
 
-  expect(out).toMatch(/^tinker walk: OK, 1 state, \d\d calls, 1 pair\n$/);
+  expect(out).toMatch(/^tinker walk: OK, 1 state, \d+ calls, 1 pair\n$/);
   expect(code).toBe(0);
   expect(told.mock.calls).toEqual([["tinker walk: pair 1 of 1"]]);
 });

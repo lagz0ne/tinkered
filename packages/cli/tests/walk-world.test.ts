@@ -241,6 +241,19 @@ INSERT INTO notes (body, bytes, tags, team) VALUES ('a', '\\x00ff', '{x,y}', 1);
   expect(await all()).toEqual(was);
 });
 
+test("the function that reads Postgres is no part of the app, and it follows new tables", async () => {
+  await query(`CREATE TABLE teams (id serial PRIMARY KEY)`);
+  expect((await pgWorld(query)).tables).toEqual(["teams"]);
+
+  await query(`CREATE TABLE notes (id int PRIMARY KEY); INSERT INTO notes VALUES (4)`);
+  const world = await pgWorld(query);
+  expect(world.tables).toEqual(["notes", "teams"]);
+  expect(await world.read()).toEqual({
+    tables: { notes: `[{"id": 4}]`, teams: "[]" },
+    sequences: { teams_id_seq: null },
+  });
+});
+
 test("a table named as a Postgres type, with a column Postgres works out, goes back", async () => {
   await query(`
 CREATE TABLE box (id int PRIMARY KEY, n int, twice int GENERATED ALWAYS AS (n * 2) STORED);

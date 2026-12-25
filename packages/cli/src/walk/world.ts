@@ -49,7 +49,8 @@ export declare namespace World {
 export const idKey = /(^|_)ids?$|[a-z]Ids?$/;
 export const timeKey = /_at$|[a-z]At$/;
 
-const isPlain = (value: unknown): value is object =>
+/** An object with no class of its own: its fields are all there is to it. */
+export const isPlain = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));

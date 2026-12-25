@@ -48,7 +48,7 @@ Commands:
   tinker skill list
   tinker skill load <skill>
   tinker upgrade [root] [--from <version>]
-  tinker walk [root] [--at-once [--lanes <n>]]
+  tinker walk [root] [--at-once] [--lanes <n>]
 More on one: tinker <command> --help
 ```
 
@@ -1753,7 +1753,8 @@ How it runs:
 1. It starts from the rows in the database.
 2. In each state it calls every operation. The
    inputs come from the operation's own schema.
-   A value that the schema refuses is not sent.
+   A value that the schema refuses is not sent,
+   and the same call is not made twice.
 3. A call that gives a new state gives the next
    place to search. `parts` says what is new.
 4. It makes some calls again with other people's
@@ -1785,6 +1786,24 @@ see:
   belongs there; a write does not.
 - `no row in any state:` these tables.
 
+### Faster, with lanes
+
+`--lanes 4` shares the walk out over four processes.
+The findings are the same for any number.
+
+```bash
+bunx tinker walk --lanes 4
+```
+
+- Your file runs once in each process, with its own
+  `lane`: 0, 1, 2, 3.
+- Open another database for each lane. Drop the one
+  of the last run first.
+- Give each lane the same people and the same first
+  rows. A time may differ. When something else
+  does, the walk stops and says what.
+- Take as many lanes as the machine has cores.
+
 ### Two calls at once
 
 `--at-once` also runs each two calls at the same
@@ -1805,11 +1824,7 @@ export default async function open({ lane }: Walk.Lane) {
 }
 ```
 
-- `--lanes 4` shares the pairs out over four
-  processes. Your file runs once in each, with its
-  own `lane`: 0, 1, 2, 3. Open another database
-  for each. Drop the one of the last run first.
-
+- Each lane also takes a part of the pairs.
 - It works on Postgres only.
 - The app needs no change. Its connections go
   through a gate that reads the Postgres wire. The

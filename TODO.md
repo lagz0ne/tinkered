@@ -269,6 +269,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/walk-lanes** — ADR 0232 (Duke, 2026-12-25: "how long is the walk, and how might we speed it up"). `--lanes` shares the walk itself, a call is made once in a state, and `pgWorld` reads the rows with a function of the database.
+  Owner: Claude (thread on what the CLI lacks).
+  Verify: `packages/cli/tests/walk-lanes.test.ts`, `walk-command.test.ts`, `walk-search.test.ts`, `walk-world.test.ts`.
+  Proof (2026-12-25, 4 cores): acountee, 60 states, 105 s to 32 s with four lanes; Mission, 100 states, 23.8 s to 12.0 s; the same findings, and one lane and four give the same bytes; planted faults 19 of 24 before and now; 14 of 14 lost locks found.
+
 - **cli/walk-command** — ADR 0231 (Duke, 2026-12-25: "Try B"). `tinker walk [root] [--at-once [--lanes <n>]]`: `walk` in `tinker.json` names the file that opens the app, Bun loads it in a process of its own, and the lanes share the pairs of calls.
   Owner: Claude (thread on what the CLI lacks).
   Verify: `packages/cli/tests/walk-command.test.ts` (10 tests; two of them need `PG_URL`), `tests/walk-world.test.ts`.

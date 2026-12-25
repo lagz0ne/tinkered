@@ -411,7 +411,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/walk/index.ts,src/walk/run.ts,src/walk/explore.ts,src/walk/rules.ts,src/walk/shorten.ts,src/walk/stage.ts,src/walk/spread.ts,src/walk/values.ts",
+              mutate: "src/walk/index.ts,src/walk/run.ts,src/walk/crew.ts,src/walk/explore.ts,src/walk/rules.ts,src/walk/shorten.ts,src/walk/stage.ts,src/walk/spread.ts,src/walk/values.ts",
             }
           - {
               lane: cli-walk-rows,

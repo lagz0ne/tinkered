@@ -10,7 +10,7 @@ metadata:
     is a graph fact that no test pins.
   type: core
   library: '@tinkered/cli'
-  library_version: '0.57.1'
+  library_version: '0.58.0'
 requires:
   - '@tinkered/core#core/testing'
 sources:

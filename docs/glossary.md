@@ -563,4 +563,4 @@ New sections are lists, one term per item (vertical layout,
 - **part** — In a walk: a short text that tells one state of the app from another, such as `list closed` (ADR 0229).
 - **gate** — In a walk: a door on the Postgres wire that lets one statement go at a time, so the order of two calls is chosen (ADR 0229).
 - **cut** — In a walk: the statement after which the first call stops and the second one runs (ADR 0229, as a CHESS preemption).
-- **lane** — In `tinker walk --lanes`: one process that has its own app and its own database, and takes the next pair of calls when it is free (ADR 0231, as a Playwright worker).
+- **lane** — In `tinker walk --lanes`: one process that has its own app and its own database. It makes a part of the calls of each state (ADR 0232), and takes the next pair of calls when it is free (ADR 0231, as a Playwright worker).

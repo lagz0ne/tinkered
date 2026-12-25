@@ -16,7 +16,7 @@ const usages: Readonly<Record<Help.Command, readonly string[]>> = {
   pins: ["tinker pins [root] [--since <ref>] [--json]"],
   skill: ["tinker skill list", "tinker skill load <skill>"],
   upgrade: ["tinker upgrade [root] [--from <version>]"],
-  walk: ["tinker walk [root] [--at-once [--lanes <n>]]"],
+  walk: ["tinker walk [root] [--at-once] [--lanes <n>]"],
 };
 
 /** Each command's part of the old usage text. `skill` had none, so its part is new. */
@@ -82,9 +82,9 @@ it off.
 app must keep. "walk" in tinker.json names the file that opens the app: its default export gets
 { lane } and gives back what \`walk\` of @tinkered/cli/walk takes. It runs on Bun and writes over
 all rows of the database that file opens. --at-once also runs each two calls at the same time,
-on Postgres. --lanes <n> shares those pairs out over n processes: the file runs once in each,
-and must open another database for each lane. Exit 1 is a finding. \`tinker check\` does not run
-it: put it in the app's CI.
+on Postgres. --lanes <n> shares the walk and those pairs out over n processes: the file runs
+once in each, and must open another database for each lane, with the same people and first rows.
+Exit 1 is a finding. \`tinker check\` does not run it: put it in the app's CI.
 `,
 };
 

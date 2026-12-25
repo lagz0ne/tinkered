@@ -1,9 +1,9 @@
 import * as fc from "fast-check";
 
+import { type Crew, agree, shareOut } from "./crew";
 import { marksOf } from "./marks";
 import { type Rules, rulesOf } from "./rules";
-import { shorten } from "./shorten";
-import { type Act, type Stage, namesIn } from "./stage";
+import { type Act, type Stage, actText, createCallNames, namesIn } from "./stage";
 import { type Rows, type Shot, changedIn, rowsOf } from "./world";
 
 export declare namespace Explore {
@@ -15,7 +15,19 @@ export declare namespace Explore {
     /** The calls that changed something here, each with what it writes over (`marksOf`). */
     can: Map<Act.Call, ReadonlySet<string>>;
   };
-  type Step = Act.Done & { state: State };
+  /** A call that was made. Only the lane that made it has `done`, all there is to know of it. */
+  type Step = Tried & { act: Act.Call; state: State; lane: number; done?: Act.Done };
+  /** What came of a call, as one lane tells the others. */
+  type Tried = {
+    kind: string;
+    /** The start of the answer, as text. */
+    said: string | undefined;
+    changed: boolean;
+    marks: string[];
+    found: Rules.Found[];
+    /** The rows after it, when they are a place that no lane knew. */
+    to?: Shot;
+  };
   type Options = Rules.Own & {
     /** An input of each operation, by its name. */
     inputs: Map<string, fc.Arbitrary<unknown>>;
@@ -45,6 +57,7 @@ function createQueue() {
   const newIn = (all: string[]) => all.filter((part) => !met.has(part)).length;
 
   return {
+    knows: (parts: string[]) => signs.has(parts.join()),
     add: (state: Explore.State) => {
       const sign = state.parts.join();
       if (signs.has(sign)) return;
@@ -76,6 +89,7 @@ function createQueue() {
  */
 function createCaller({ inputs, people, seed }: Explore.Options) {
   const wins = new Map<string, number>();
+  const nameOf = createCallNames();
   let searched = 0;
   let at = seed;
 
@@ -99,7 +113,9 @@ function createCaller({ inputs, people, seed }: Explore.Options) {
         const calls = fc.record({ by: fc.constantFrom(...people), op: fc.constant(op), input });
         acts.push(...(await fc.sample(calls, { numRuns: seldom ? 12 : 3, seed: at++ })));
       }
-      return acts.flatMap(byTheNamed);
+      /** The state is put back before each call: the same call again would show nothing more. */
+      const all = new Map(acts.flatMap(byTheNamed).map((act) => [nameOf(act), act]));
+      return [...all.values()];
     },
   };
 }
@@ -107,11 +123,17 @@ function createCaller({ inputs, people, seed }: Explore.Options) {
 /**
  * Walks the real app from its first state. In each state it tries calls of every operation. A call
  * that brings a state not seen yet gives the next place to search from, so deep states are reached
- * step by step and not by luck. Each call is held to the rules.
+ * step by step and not by luck. Each call is held to the rules. The lanes share the calls of one
+ * state, for none of them hangs on another, and go on to the next state together.
  */
-export async function explore(stage: Stage, first: Shot, options: Explore.Options) {
+export async function explore(
+  stage: Stage,
+  rules: ReturnType<typeof rulesOf>,
+  first: Shot,
+  crew: Crew.Handle,
+  options: Explore.Options,
+) {
   const { world } = stage;
-  const rules = rulesOf(world, options);
   const queue = createQueue();
   const caller = createCaller(options);
   const states: Explore.State[] = [];
@@ -119,37 +141,59 @@ export async function explore(stage: Stage, first: Shot, options: Explore.Option
   const broken = new Map<string, Act.Broken>(
     rules.inFirst(first).map((found) => [found.rule, { ...found, path: [] }]),
   );
+  const partsOf = (shot: Shot) => options.parts(rowsOf(world, shot)).toSorted();
   const placeOf = (shot: Shot, path: Act.Call[]): Explore.State => ({
     shot,
     path,
-    parts: options.parts(rowsOf(world, shot)).toSorted(),
+    parts: partsOf(shot),
     can: new Map(),
   });
 
-  const tryCall = async (state: Explore.State, act: Act.Call) => {
-    const done = await stage.play(state.shot, act);
+  /** All that is known of a call before the lanes tell each other. */
+  const factsOf = (done: Act.Done): Explore.Tried => {
+    const { from, said, to } = done;
+    const changed = changedIn(world, from, to).length > 0;
+    return {
+      kind: String(Object(said).kind),
+      said: JSON.stringify(said)?.slice(0, 80),
+      changed,
+      marks: changed ? [...marksOf(world, from, to)] : [],
+      found: rules.inCall(done),
+      ...(changed && !queue.knows(partsOf(to)) ? { to } : {}),
+    };
+  };
+  const take = (step: Explore.Step) => {
+    const { act, state, found, changed, marks, to } = step;
     const path = [...state.path, act];
-    const changed = changedIn(world, done.from, done.to).length > 0;
-    steps.push({ ...done, to: changed ? done.to : done.from, state });
-    for (const { rule, what } of rules.inCall(done)) {
+    steps.push(step);
+    for (const { rule, what } of found) {
       const known = broken.get(rule);
       if (!known || path.length < known.path.length) broken.set(rule, { rule, what, path });
     }
 
     if (!changed) return;
     caller.won(act.op);
-    state.can.set(act, marksOf(world, done.from, done.to));
-    queue.add(placeOf(done.to, path));
+    state.can.set(act, new Set(marks));
+    if (to) queue.add(placeOf(to, path));
   };
 
   queue.add(placeOf(first, []));
   for (let state = queue.take(); state; state = queue.take()) {
-    states.push(state);
-    for (const act of await caller.calls()) await tryCall(state, act);
+    const here = state;
+    states.push(here);
+    const acts = await caller.calls();
+    await agree(crew, "make other calls", () => acts.map(actText));
+
+    const made = new Map<Act.Call, Act.Done>();
+    const tried = await shareOut(crew, acts, async (act) => {
+      const done = await stage.play(here.shot, act);
+      made.set(act, done);
+      return factsOf(done);
+    });
+    for (const [nth, act] of acts.entries()) {
+      take({ ...tried[nth], act, state: here, lane: nth % crew.of, done: made.get(act) });
+    }
     if (states.length >= options.states) break;
   }
-
-  const short: Act.Broken[] = [];
-  for (const each of broken.values()) short.push(await shorten(stage, rules, first, each));
-  return { states, steps, broken: short };
+  return { states, steps, broken: [...broken.values()] };
 }

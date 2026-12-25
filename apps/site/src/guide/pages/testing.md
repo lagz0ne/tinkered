@@ -79,7 +79,7 @@ export default async ({ lane }: Walk.Lane) => {
 ```
 
 ```bash
-bunx tinker walk
+bunx tinker walk --lanes 4
 bunx tinker walk --at-once --lanes 4
 ```
 
@@ -89,7 +89,8 @@ bunx tinker walk --at-once --lanes 4
   changes.
 - `--at-once` runs each two calls at the same
   time. They must end as one after the other.
-- `--lanes 4` does that in four processes, each on
-  a database of its own.
+- `--lanes 4` shares the work over four processes,
+  each on a database of its own. It finds the same
+  in less time.
 
 It adds to your tests. It does not replace them.

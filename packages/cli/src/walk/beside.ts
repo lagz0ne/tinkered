@@ -1,3 +1,4 @@
+import { type Crew, shareOut } from "./crew";
 import type { Explore } from "./explore";
 import { placeOthers, takeOthers } from "./others";
 import { type Shape, answerText, learn, shapeOf } from "./shape";
@@ -62,22 +63,43 @@ function createLaw(stage: Stage, everyone: Beside.Options["everyone"]) {
   };
 }
 
-/** Makes some of the walk's calls again beside other people's rows, each kind of answer in turn. */
+/**
+ * Makes some of the walk's calls again beside other people's rows, each kind of answer in turn.
+ * The shortest way to each broken rule is the one it gives.
+ */
 export async function besideOthers(
   stage: Stage,
   { states, steps }: { states: Explore.State[]; steps: Explore.Step[] },
+  crew: Crew.Handle,
   { most, everyone }: Beside.Options,
 ) {
   const law = createLaw(stage, everyone);
   const cover = coverBy(states, ({ parts }) => parts);
   const others = cover.length ? cover : states;
-  const some = spreadBy(steps, ({ act, said }) => `${act.op} ${String(Object(said).kind)}`, most);
+  const some = spreadBy(steps, ({ act, kind }) => `${act.op} ${kind}`, most);
   const broken = new Map<string, Act.Broken>();
 
-  for (const [at, step] of some.entries()) {
-    const found = await law(step, others[at % others.length].shot);
-    if (!found || broken.has(found.rule)) continue;
-    broken.set(found.rule, { ...found, path: [...step.state.path, step.act] });
+  /** Each call once, then each once more beside the next state, for as long as calls are left. */
+  const works = others
+    .flatMap((_, turn) =>
+      some.map((step, at) => ({ step, other: others[(at + turn) % others.length].shot })),
+    )
+    .slice(0, most);
+  /** The lane that made a call has all that came of it, so it makes that call again. */
+  const all = await shareOut(
+    crew,
+    works,
+    async ({ step: { done }, other }) =>
+      [done && (await law(done, other))].filter((each) => each !== undefined),
+    ({ step }) => step.lane,
+  );
+  for (const [at, found] of all.entries()) {
+    const { state, act } = works[at].step;
+    const path = [...state.path, act];
+    for (const { rule, what } of found) {
+      const known = broken.get(rule);
+      if (!known || path.length < known.path.length) broken.set(rule, { rule, what, path });
+    }
   }
   return [...broken.values()];
 }

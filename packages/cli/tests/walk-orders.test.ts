@@ -25,6 +25,9 @@ INSERT INTO posts (body) VALUES ('first');`,
   },
 );
 
+/** An input that is never made twice, so that a state has many places for one pair. */
+const odd = z.object({ any: z.uuid() });
+
 const add = "UPDATE stock SET left_over = left_over + 1 WHERE id = $1";
 
 /** The places in the order tried: each run is two calls, and a place has many runs. */
@@ -40,9 +43,9 @@ onServer("a place where two calls meet goes first, then one where they do not", 
     return { kind: "sold" };
   });
 
-  expect(await atOnce({ sell }, { places: 4 })).toEqual([]);
+  expect(await atOnce({ sell }, { places: 2 })).toEqual([]);
   const tried = places((one, two) => (one === two ? "same row" : "other rows"));
-  expect(tried).toEqual(["same row", "other rows", "same row", "other rows"]);
+  expect(tried).toEqual(["same row", "other rows"]);
 });
 
 onServer("a call that takes a person's rights goes first with a call by that person", async () => {
@@ -116,6 +119,7 @@ onServer(
     });
     const say = operation({
       label: "say",
+      input: odd,
       run: async () => {
         note("say");
         await send("INSERT INTO posts (body) VALUES ('x')");
@@ -131,6 +135,7 @@ onServer(
 onServer("two new rows meet only where a key of the table must be unique", async () => {
   const say = operation({
     label: "say",
+    input: odd,
     run: async () => {
       note("say");
       await send("INSERT INTO posts (body) VALUES ('x')");

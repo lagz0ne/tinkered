@@ -9,6 +9,34 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.58.0
+
+`tinker walk` is faster, and lanes make it faster
+again. The findings are the same.
+
+### Changed
+
+- **`tinker walk --lanes 4`** shares the walk itself
+  over four processes, and not only the pairs of
+  `--at-once` (ADR 0232). It works with no
+  `--at-once` too. On 4 cores,
+  the walk of one app went from 105 to 32 s, and the
+  walk of another one from 24 to 12 s.
+- **The same call is made once in a state.** The
+  rows are put back before each call, so a second
+  one showed nothing. That is 22 to 30% of the calls.
+- **`pgWorld` reads the rows with a function** that
+  it makes in your test database, in a schema named
+  `tinker_walk`. Postgres then plans the read once.
+
+### To upgrade
+
+- With `--lanes`, each lane must have the same
+  people and the same first rows. When your walk
+  file makes a random name for a person, give it a
+  fixed one. If you do not, the walk stops and says
+  what differs.
+
 ## 0.57.1
 
 One fix in the walk. No step is needed to upgrade.

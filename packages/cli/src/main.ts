@@ -715,7 +715,7 @@ function upgradeCall(args: readonly string[]): Call | Main.Result {
   return { command: "upgrade", root, from: values.from };
 }
 
-/** `tinker walk`'s words: a root, `--at-once`, and `--lanes <n>` with it. */
+/** `tinker walk`'s words: a root, `--at-once` and `--lanes <n>`. */
 function walkCall(args: readonly string[]): Call | Main.Result {
   const fault = rootFault(args, walkOptions);
   if (fault) return wrong(wrongCallOf("walk", fault));
@@ -728,7 +728,6 @@ function walkCall(args: readonly string[]): Call | Main.Result {
   const [root = "."] = positionals;
   const { "at-once": atOnce = false, lanes = "1" } = values;
   if (!/^[1-9]\d?$/.test(lanes)) return wrong(wrongCallOf("walk", "--lanes takes 1 to 99"));
-  if (values.lanes && !atOnce) return wrong(wrongCallOf("walk", "--lanes needs --at-once"));
   return { command: "walk", root, atOnce, lanes: Number(lanes) };
 }
 

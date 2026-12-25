@@ -19,6 +19,8 @@ type Payloads = {
   SameName: { reason: string };
   /** Two calls at once were asked of a world that cannot hold their statements. */
   NoGate: { reason: string };
+  /** Two lanes of one walk are not alike: they cannot take each other's calls for their own. */
+  LanesDiffer: { reason: string };
 };
 
 export declare namespace Errors {

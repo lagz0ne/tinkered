@@ -4,13 +4,15 @@ import type * as fc from "fast-check";
 import { raise } from "@/errors";
 
 import { besideOthers } from "./beside";
+import { type Crew, agree, alone, shareOut } from "./crew";
 import { explore } from "./explore";
 import { type Orders, createRaces } from "./orders";
 import { pairsOf } from "./places";
-import type { Rules } from "./rules";
+import { type Rules, rulesOf } from "./rules";
+import { shorten } from "./shorten";
 import { type Act, actText, createStage } from "./stage";
 import { type Values, inputsOf } from "./values";
-import { type Rows, type World, changedIn } from "./world";
+import { type Rows, type Shot, type World, mapLeaves, rowsOf, timeKey } from "./world";
 
 type AnyOperation = Operation.Handle<unknown, unknown>;
 
@@ -106,8 +108,18 @@ function failureOf(error: unknown) {
 const brokenText = ({ rule, what, path }: Act.Broken) =>
   [rule, `  ${what}`, ...path.map((act) => `  ${actText(act)}`)].join("\n");
 
+/** The rows of a database as texts, with no time in them: each lane made its own a moment apart. */
+const rowTexts = (world: World.Schema, shot: Shot) =>
+  Object.entries(rowsOf(world, shot)).flatMap(([table, rows]) =>
+    rows.map((row) => {
+      const isTime = (key: string) => timeKey.test(key) || world.facts[table][key]?.time;
+      const still = mapLeaves(row, (each, key) => (isTime(key) ? "a time" : each));
+      return `${table} ${JSON.stringify(still)}`;
+    }),
+  );
+
 /** Makes the walk: what it found, and what tries two calls at once in the states it met. */
-export async function runWalk(options: Walk.Options) {
+export async function runWalk(options: Walk.Options, crew: Crew.Handle = alone) {
   const { world, people, values = {} } = options;
   const { states = 60, beside = 1500, seed = 1, everyone = () => false } = options;
   const operations = operationsIn(options);
@@ -123,24 +135,29 @@ export async function runWalk(options: Walk.Options) {
     }
   };
 
-  const first = await world.read();
-  const stage = createStage(world, send, first);
+  const own = await world.read();
+  const stage = createStage(world, send, own);
   const names = Object.keys(people);
-  const walked = await explore(stage, first, { ...options, inputs, people: names, states, seed });
-  const odd = await besideOthers(stage, walked, { most: beside, everyone });
-  await stage.put(first);
+  await agree(crew, "have other people or operations", () => [...names, ...inputs.keys()]);
+  await agree(crew, "start from other rows", () => rowTexts(world, own));
+  const [first] = await crew.trade(own);
 
-  const changed = new Set(
-    walked.steps
-      .filter(({ from, to }) => changedIn(world, from, to).length)
-      .map(({ act }) => act.op),
+  const rules = rulesOf(world, options);
+  const how = { ...options, inputs, people: names, states, seed };
+  const walked = await explore(stage, rules, first, crew, how);
+  const odd = await besideOthers(stage, walked, crew, { most: beside, everyone });
+  const short = await shareOut(crew, walked.broken, async (each) =>
+    brokenText(await shorten(stage, rules, first, each)),
   );
+  await stage.put(own);
+
+  const changed = new Set(walked.steps.filter((step) => step.changed).map(({ act }) => act.op));
   const said = (op: string) => walked.steps.find(({ act }) => act.op === op)?.said;
   const found = {
-    broken: [...walked.broken, ...odd].map(brokenText),
+    broken: [...short, ...odd.map(brokenText)],
     never: Object.keys(operations)
       .filter((op) => !changed.has(op))
-      .map((op) => `${op}: ${JSON.stringify(said(op))?.slice(0, 80) ?? "no answer"}`),
+      .map((op) => `${op}: ${said(op) ?? "no answer"}`),
     empty: world.tables.filter((table) =>
       walked.states.every(({ shot }) => shot.tables[table] === "[]"),
     ),
@@ -162,6 +179,6 @@ export async function runWalk(options: Walk.Options) {
       return (pair: string) => race(pair, places.get(pair) ?? []);
     },
     /** Puts the first rows back. */
-    putBack: () => stage.put(first),
+    putBack: () => stage.put(own),
   };
 }
