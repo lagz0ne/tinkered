@@ -9,10 +9,39 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
-## 0.58.4
+## 0.59.0
 
-`tinker pins` now takes a time that fits the change.
+`tinker build` can make the server as machine code,
+and `tinker pins` takes a time that fits the change.
 No step is needed to upgrade.
+
+### Added
+
+- **`"aot": true` in the `build` of `tinker.json`**
+  (#169) makes the server with Bun's AOT, with the
+  same shortcuts and the same page inside:
+
+  ```json
+  {
+    "build": {
+      "server": ["cmds/host.ts"],
+      "aot": true
+    }
+  }
+  ```
+
+  The server of our template gives its first answer
+  after 32 ms and not 68, takes about 54 µs of CPU
+  for a call and not 91, and is 88 MB and not 168. It
+  needs Bun 1.5. Bun calls AOT experimental, so it is
+  off unless you ask.
+
+### Fixed
+
+- **A plain `createScope()` in the file that serves
+  the rpc stopped the server that `tinker build`
+  made**, with a `TypeError`. It is Core's own again:
+  ready at once, as in dev.
 
 ### Changed
 

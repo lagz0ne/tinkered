@@ -280,6 +280,8 @@ tinker build  # one binary: dist/server
 `tinker build` reads the app's graph and puts in
 the shortcuts it proves: a call in one run, and
 an answer kept until its tables are written.
+`"aot": true` in `build` makes the server as
+machine code: it starts faster and is smaller.
 `tinker dev` runs each operation in full. More:
 `packages/cli/README.md`.
 

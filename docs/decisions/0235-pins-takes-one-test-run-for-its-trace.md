@@ -68,6 +68,11 @@ changed operation, three mutants, none of them live.
 - This: one test run for the trace, 4.4 s.
 - This, after a green `tinker check`: 2.4 s.
 
+The trace adds nothing to `tinker check` that we can
+see: the 273 tests of the mail app took 35.4 and
+35.0 s without it, 35.1 and 35.6 s with it. The trace
+is 0.9 MB.
+
 The name of the running file was checked in Vitest
 with `forks`, `threads`, `vmThreads`, `vmForks` and no
 isolation, and in `bun test` alone, with `--parallel`

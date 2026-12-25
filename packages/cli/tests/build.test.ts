@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -29,6 +29,9 @@ const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url
 /** The packages beside this one: Stryker runs these tests in a copy that has none beside it. */
 const packages = dirname(realpathSync(at("node_modules/@tinkered/core")));
 
+/** A test that makes a page and a binary. */
+const slow = { timeout: 60_000 };
+
 const folders: string[] = [];
 const children: ChildProcess[] = [];
 
@@ -41,6 +44,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+
+/** The two kinds of binary: what `build` in `tinker.json` has more for each (ADR 0236). */
+const kinds = [
+  { kind: "bytecode", more: {} },
+  { kind: "machine code", more: { aot: true } },
+];
 
 const files = {
   "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
@@ -191,36 +200,67 @@ async function start(app: string) {
   return { url, lines, call };
 }
 
-test("the binary holds the page, and answers from a kept answer", { timeout: 60_000 }, async () => {
-  const app = appOf({ "dist/old/server.txt": "of the build before" });
-  const made = main(["build", app], "/");
-  expect(existsSync(join(app, "dist/old"))).toBe(false);
-  expect(made).toEqual({
-    code: 0,
-    out: [
-      "page    dist/client, inside the server",
-      "server  dist/server",
-      "short   2 calls in one run, 2 answers kept: dist/linked.ts",
-      "",
-    ].join("\n"),
-    err: "",
-  });
+test.each(kinds)(
+  "the binary of $kind holds the page, and answers from a kept answer",
+  slow,
+  async ({ more }) => {
+    const build = { page: "cmds/index.html", server: ["cmds/host.ts"], ...more };
+    const app = appOf({
+      "dist/old/server.txt": "of the build before",
+      "tinker.json": JSON.stringify({ build }),
+    });
+    const made = main(["build", app], "/");
+    expect(existsSync(join(app, "dist/old"))).toBe(false);
+    expect(made).toEqual({
+      code: 0,
+      out: [
+        "page    dist/client, inside the server",
+        "server  dist/server",
+        "short   2 calls in one run, 2 answers kept: dist/linked.ts",
+        "",
+      ].join("\n"),
+      err: "",
+    });
 
-  // The folder's own `bunfig.toml` is for `bun`, not for the binary that starts there.
-  writeFileSync(join(app, "bunfig.toml"), `preload = ["./not-there.ts"]\n`);
-  const { url, lines, call } = await start(app);
-  const page = await fetch(new URL("/deep/link", url));
-  expect(await page.text()).toContain("<title>Mail</title>");
+    // The folder's own `bunfig.toml` is for `bun`, not for the binary that starts there.
+    writeFileSync(join(app, "bunfig.toml"), `preload = ["./not-there.ts"]\n`);
+    const { url, lines, call } = await start(app);
+    const page = await fetch(new URL("/deep/link", url));
+    expect(await page.text()).toContain("<title>Mail</title>");
 
-  expect(await call("list", null)).toEqual({ ok: true, value: [] });
-  await call("add", "hi");
-  lines.length = 0;
-  expect(await call("list", null)).toEqual({ ok: true, value: ["hi"] });
-  expect(await call("list", null)).toEqual({ ok: true, value: ["hi"] });
-  expect(lines).toEqual(["run mail.titles", "run mail.list", "run mail.list"]);
-});
+    expect(await call("list", null)).toEqual({ ok: true, value: [] });
+    await call("add", "hi");
+    lines.length = 0;
+    expect(await call("list", null)).toEqual({ ok: true, value: ["hi"] });
+    expect(await call("list", null)).toEqual({ ok: true, value: ["hi"] });
+    expect(lines).toEqual(["run mail.titles", "run mail.list", "run mail.list"]);
+  },
+);
 
-test("a page that holds server code stops the build", { timeout: 60_000 }, () => {
+test.each(kinds)(
+  "in $kind, a scope with no capsules is ready at once, and `.env` is read",
+  slow,
+  ({ more }) => {
+    const app = appOf({
+      ".env": "WORD=red\n",
+      "tinker.json": JSON.stringify({ build: { server: ["cmds/host.ts"], ...more } }),
+      "cmds/host.ts": [
+        files["cmds/host.ts"].replace("{ createScope }", "{ createScope, data }"),
+        `const seen = data({ label: "seen", initial: 1 });`,
+        `console.log("seen " + createScope().resolve(seen) + " " + process.env.WORD);`,
+        `process.exit(0);`,
+      ].join("\n"),
+    });
+    main(["build", app], "/");
+
+    const { stdout, stderr } = spawnSync("./dist/server", { cwd: app, encoding: "utf8" });
+
+    expect(stderr).toBe("");
+    expect(stdout).toContain("seen 1 red\n");
+  },
+);
+
+test("a page that holds server code stops the build", slow, () => {
   const app = appOf({ "cmds/page.ts": `import { ops } from "@/mail";\nconsole.log(ops);\n` });
 
   expect(main(["build", app], "/")).toEqual({
@@ -231,7 +271,7 @@ test("a page that holds server code stops the build", { timeout: 60_000 }, () =>
   expect(existsSync(join(app, "dist/server"))).toBe(false);
 });
 
-test("a server that holds test code stops the build", { timeout: 60_000 }, () => {
+test("a server that holds test code stops the build", slow, () => {
   const app = appOf({
     "tinker.json": JSON.stringify({ build: { server: ["cmds/host.ts"] } }),
     "src/clock.testing.ts": `export const now = 1;\n`,
@@ -244,7 +284,7 @@ test("a server that holds test code stops the build", { timeout: 60_000 }, () =>
   });
 });
 
-test("an app's own Bun plugin takes part in the build", { timeout: 60_000 }, () => {
+test("an app's own Bun plugin takes part in the build", slow, () => {
   const app = appOf({
     "tinker.json": JSON.stringify({
       build: { server: ["cmds/host.ts"], plugins: ["./scripts/word.ts"] },
@@ -296,6 +336,7 @@ test("a build that is not as tinker.json needs it stops both commands, with the 
       `{ "build": { "plugins": "a.ts" } }`,
       "`build.plugins` lists files, each with a Bun plugin as default",
     ],
+    [`{ "build": { "server": ["a.ts"], "aot": "yes" } }`, "`build.aot` is true or false"],
     [`{ "graph": { "pure": ["zod"] } }`, "`graph.pure` maps a package to a reason"],
   ] as const;
 
@@ -389,7 +430,7 @@ const tested = (...body: string[]) => ({
   ].join("\n"),
 });
 
-test("the check proves each answer the build keeps", { timeout: 60_000 }, () => {
+test("the check proves each answer the build keeps", slow, () => {
   const app = appOf(tested(`  await app.run(ops.add, { input: "hi" });`));
 
   const { code, out, err } = main(["check", app, "--write"], "/");
@@ -398,7 +439,7 @@ test("the check proves each answer the build keeps", { timeout: 60_000 }, () => 
   expect(code).toBe(0);
 });
 
-test("a kept answer that changes with no write is a finding", { timeout: 60_000 }, () => {
+test("a kept answer that changes with no write is a finding", slow, () => {
   const app = appOf(
     tested(
       `  await app.run(ops.add, { input: "no" });`,

@@ -147,8 +147,13 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 - **cli/pins-one-run** — the same ask of Duke, #165 and #166: `tinker pins` takes one test run for its trace, none after a green check, says how far it is, and a test file of another runner stops nothing. ADR 0235.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: land 0.58.4.
+  Next: land 0.59.0.
   Verify: `packages/cli/tests/pins-runs.test.ts` and `pins.test.ts`; the app of #165 in 2.4 s after a check, 14.4 s on 0.58.2.
+
+- **cli/build-aot** — the same ask of Duke, #169: `"aot": true` in the `build` of `tinker.json`. ADR 0236.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Next: land 0.59.0.
+  Verify: `packages/cli/tests/build.test.ts` and `content-mapper.test.ts` for both kinds of binary; the template's server: first answer 32 ms, not 68.
 
 ## Review
 

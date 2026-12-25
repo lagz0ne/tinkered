@@ -114,6 +114,8 @@ TypeScript 7 API cannot run under Bun there
 - `plugins`: files with the app's own Bun
   plugins, each its default export. The build
   takes them; dev does not.
+- `aot`: `true` makes the server as machine code.
+  See `tinker build` below.
 
 Both commands need `bun`. The page needs
 `vite-plus`. On Windows, `tinker` itself must run
@@ -146,6 +148,31 @@ You write nothing and commit nothing for it. The
 build reads the graph each time, so a shortcut
 is never old. `dist/linked.ts` is there to read:
 its end says what runs in full, and why.
+
+**Machine code.** With `"aot": true`, Bun turns the
+server into machine code (ADR 0236). The shortcuts
+and the page are in it all the same:
+
+```json
+{
+  "build": {
+    "page": "cmds/index.html",
+    "server": ["cmds/host.ts"],
+    "aot": true
+  }
+}
+```
+
+The server of our template, on one machine:
+
+- first answer after the start: 32 ms, not 68 ms;
+- CPU for one call: about 54 µs, not 91 µs;
+- file: 88 MB, not 168 MB.
+
+It needs Bun 1.5, and Bun calls it experimental. The
+build takes longer: 9 s, not 5 s. A type error stops
+it, as Bun reads the types. It makes a server for the
+system it runs on, and for no other.
 
 Two limits:
 

@@ -19,6 +19,8 @@ export declare namespace Build {
     root: string;
     server: readonly string[];
     plugins: readonly string[];
+    aot: boolean;
+    tsconfig?: string;
     servers: readonly string[];
     opened: Readonly<Record<string, readonly string[]>>;
   };
@@ -84,6 +86,19 @@ function summary({ routes, keeps, left }: Linking.Of, { page }: { page?: string 
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * `dist/tsconfig.json`: the app's own, with no content mapper. Bun checks the types before it makes
+ * machine code, and in that check it starts no mapper: it stops with TS18068 (Bun 1.5.0). The app's
+ * Bun plugins read those files, and `tinker check` checks their types.
+ */
+function unmapped(root: string) {
+  if (!configOf(root).runExternalCode) return undefined;
+
+  const path = join(root, "dist/tsconfig.json");
+  writeFileSync(path, `${JSON.stringify({ extends: "../tsconfig.json", contentMappers: [] })}\n`);
+  return path;
+}
+
 /** The `build` of `tinker.json`, for the command that needs it. */
 export function buildOf(
   root: string,
@@ -119,6 +134,8 @@ export function buildApp(root: string): Build.Result {
     root,
     server: build.server,
     plugins: build.plugins ?? [],
+    aot: build.aot ?? false,
+    tsconfig: build.aot ? unmapped(root) : undefined,
     servers: linking.servers,
     opened: linking.opened,
   };

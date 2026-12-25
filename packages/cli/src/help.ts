@@ -24,8 +24,9 @@ const parts: Readonly<Record<Help.Command, string>> = {
   build: `build makes dist/ from "build" in tinker.json: the page with Vite, then the server as one
 binary with the page inside. It reads the graph, and puts in the shortcuts the graph proves: a
 call in one run, and an answer kept until its tables are written. dist/linked.ts says which, and
-what runs in full on each call, with the reason. It stops when the page holds server code, or
-when either half holds test code.
+what runs in full on each call, with the reason. "aot": true in "build" makes the server as
+machine code, with Bun 1.5. It stops when the page holds server code, or when either half holds
+test code.
 `,
   check: `check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
 gate, the cast gate; "runExternalCode": true lets them run the content mappers tsconfig.json
@@ -58,9 +59,10 @@ tinker.graph, for the app to commit.
 `,
   pins: `pins puts one fault at a time at each fact of the graph a test reaches: an op answers another
 exit, or an emptied answer, or loses a write, or a call it makes throws. It runs only the test
-files that reach the fact, and prints each mutant they let live. --since <ref> keeps only the
-ops whose lines changed since ref. A live mutant is a fact, never a failure: either dead API
-or a missing check, and the reader judges. Exit 1 only when it cannot run.
+files that reach the fact, and prints each mutant they let live. It takes one run of all the
+tests first, and none after a green tinker check of the same code. --since <ref> keeps only
+the ops whose lines changed since ref. A live mutant is a fact, never a failure: either dead
+API or a missing check, and the reader judges. Exit 1 only when it cannot run.
 `,
   skill: `skill list prints each skill the app has, with when to load it. skill load prints the text
 of one skill: <skill> is a name that list prints, such as @tinkered/react#react. A finding's

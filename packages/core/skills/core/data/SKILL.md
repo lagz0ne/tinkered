@@ -13,7 +13,7 @@ metadata:
     cell read only.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.58.4'
+  library_version: '0.59.0'
 requires:
   - core
 sources:

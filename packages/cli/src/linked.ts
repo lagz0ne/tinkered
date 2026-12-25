@@ -265,9 +265,11 @@ export function linkingOf(graph: Graph.Units): Linking.Of {
     `  ],`,
     `});`,
     ``,
-    `/** Core's own, with the shortcuts first. */`,
+    `/** Core's own, with the shortcuts first. A scope with no capsule serves no call: it gets none. */`,
     `export const createScope = ((options) =>`,
-    `  start({ ...options, capsules: [shortcuts(linked()), options.capsules] })) as typeof start;`,
+    `  options?.capsules`,
+    `    ? start({ ...options, capsules: [shortcuts(linked()), options.capsules] })`,
+    `    : start(options)) as typeof start;`,
     ...(left.length ? [``, `// In full on each call:`, ...left.map((each) => `// - ${each}`)] : []),
     ``,
   ].join("\n");

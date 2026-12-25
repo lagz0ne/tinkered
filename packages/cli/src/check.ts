@@ -81,9 +81,14 @@ export declare namespace Check {
     /**
      * What `tinker build` makes (ADR 0220): `server` is the server's entry, then its workers;
      * `page` is the page's `.html`, left out when there is no page; `plugins` are files with the
-     * app's own Bun plugins, each its default export.
+     * app's own Bun plugins, each its default export. `aot`: the server is machine code (ADR 0236).
      */
-    build?: { server: readonly string[]; page?: string; plugins?: readonly string[] };
+    build?: {
+      server: readonly string[];
+      page?: string;
+      plugins?: readonly string[];
+      aot?: boolean;
+    };
     /** The file that opens the app for `tinker walk` (ADR 0231). */
     walk?: string;
     /**

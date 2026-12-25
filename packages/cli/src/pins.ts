@@ -289,7 +289,7 @@ function testFiles(root: string) {
     .sort();
 }
 
-/** The mutants of some ops: one for each fault at a fact that the graph states and a test reached. */
+/** The mutants of some ops: one for each fault at a fact of the graph that a test reached. */
 function plannedOf(ops: Graph.Line[], all: TestTrace.File, hooks: readonly Graph.Row[]) {
   const hookRuns = hookRunsOf(hooks);
   return ops.flatMap((op) => [

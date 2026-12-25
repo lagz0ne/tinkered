@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test, vi } from "vitest";
 
@@ -21,11 +22,19 @@ async function load(env: { TINKER_TRACE?: string; TINKER_MUTANT?: string }) {
   return { ...core, exits, scope: () => core.createScope({ capsules: [exits()] }) };
 }
 
+/** Each line of a trace starts with the test file that runs: here it is this one (ADR 0235). */
+const here = `${fileURLToPath(import.meta.url)}\t`;
+
 /** The capsule with a trace file, and the facts of the runs so far. */
 async function traced(name: string) {
   const file = join(folder, `${name}.tsv`);
   const lib = await load({ TINKER_TRACE: file });
-  return { ...lib, facts: () => readFileSync(file, "utf8").trimEnd().split("\n") };
+  const facts = () =>
+    readFileSync(file, "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((line) => (line.startsWith(here) ? line.slice(here.length) : `not here: ${line}`));
+  return { ...lib, facts };
 }
 
 const faulty = (fault: Mutant.Fault) => load({ TINKER_MUTANT: JSON.stringify(fault) });
