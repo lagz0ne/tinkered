@@ -133,6 +133,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/async-dep-words** — Core feedback "Async deps force an async body", second asker 2026-12-11. A sync body over an async dep fails with TS2322 or TS2769 ("Property 'then' is missing"), and the words do not name the async dep. The error says which dep is async and that the body must be `async`. Types only: no runtime change, 0 B.
   Verify: a type test where the error text names the dep; `pnpm run check` and the Core tests green; both entry sizes unchanged.
 
+- **cli/upgrade-in-monorepo** — found on the same move. `tinker upgrade` in the app folder of a workspace stops with "no lockfile at <the app>": the lockfile of a Bun or pnpm workspace is in its root.
+  Owner: none yet.
+  Next: look for the lockfile in the folders above, up to the git root, as npm, Bun and pnpm do; run the install there. Red test first.
+  Verify: a workspace with its lockfile in the root moves all four packages of the app; an app with no lockfile anywhere still gets the message.
+
 ## Doing
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
@@ -218,6 +223,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Blocked
 
+- **cli/exits-start-timer** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: four of its tests pass alone and fail under `tinker check`. When the reads check asks, `exits` has a `start` hook that marks the scope's start (a3ac3709). Core gives a scope with a start hook its `startTimeout`: a `clock.sleep(10_000)`. So a test that counts the sleeps of its clock, or the calls of `clearTimeout`, sees one more, in `tinker check` only.
+  Owner: none yet.
+  Next: Duke picks. (a) Core arms the timer only when a start hook waits for more than the hooks inside it; it is a change of the start machine, so its spec comes first. (b) `exits` marks the start with no start hook, with a fact that Core gives it. Until then a test sets `startTimeout: 0`.
+  Verify: a scope with `exits` alone and a test clock sleeps for nothing with `TINKER_READS` set; green on 0.49.0, red on 0.60.0. The two start-hook tests in `reads.test.ts` stay green.
+
 ## Parked
 
 - **core/keyed-list-of-other-cell** — found by the review of `core/keyed-one-map`. `preset(B, a.get())` gives a list of cell `A` to cell `B`. When the two cells have different `key` functions, `B` reads by the keys of `A` (old), and since ADR 0227 `A` can also read by the keys of `B`. The fix: admit a list as it is only when the same `key` function made it. It needs about 20 B more than the caps have, and no app does it. Restart: an app that presets one keyed cell from another, or room under the caps.
@@ -272,6 +282,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 - **bun/one-link** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: its first page passed its size limit. A page with only `ws` also carried the HTTP client. Both default clients are marked `@__PURE__`.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Proof: `packages/bun/tests/one-link.test.ts` bundles a page from the built package, and is red without the mark; the link code of a page goes from 3,465 to 2,704 B gzip.
+  Landed: 0.60.1, 2026-12-26 (48974d15). ci 51941732102, `mutation` 51941732098 and release 51942641928 green.
 
 - **cli/unused** — the same ask of Duke, #168, and his pick "A warning in tinker check": `entries` in `tinker.json`, and `tinker/unused` for a unit that no entry reaches or a cell that nothing reads. ADR 0237.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
