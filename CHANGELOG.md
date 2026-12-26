@@ -9,6 +9,21 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.60.1
+
+A page that takes only `ws` from
+`@tinkered/bun/client` is 0.7 KB smaller (gzip).
+No step is needed to upgrade.
+
+### Fixed
+
+- The page also got the whole HTTP client, which it
+  never used: a bundler could not tell that making the
+  default `http` has no effect. Both default clients
+  now say so (`@__PURE__`), so a bundler drops the one
+  that a page does not take. This came in with
+  `http` in 0.50.0.
+
 ## 0.60.0
 
 `tinker check` can name code that only tests use.

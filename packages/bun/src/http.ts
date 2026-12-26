@@ -237,4 +237,4 @@ export function createHttp() {
 }
 
 /** The default HTTP client. */
-export const http = createHttp();
+export const http = /* @__PURE__ */ createHttp();

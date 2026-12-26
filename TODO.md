@@ -269,6 +269,10 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **bun/one-link** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: its first page passed its size limit. A page with only `ws` also carried the HTTP client. Both default clients are marked `@__PURE__`.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: `packages/bun/tests/one-link.test.ts` bundles a page from the built package, and is red without the mark; the link code of a page goes from 3,465 to 2,704 B gzip.
+
 - **cli/unused** — the same ask of Duke, #168, and his pick "A warning in tinker check": `entries` in `tinker.json`, and `tinker/unused` for a unit that no entry reaches or a cell that nothing reads. ADR 0237.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Proof: `packages/cli/tests/unused.test.ts`; 91 units named on five apps, each checked a second way with `tsc`; 231 of 259 planted faults found. The published 0.60.0 names the three of #168.

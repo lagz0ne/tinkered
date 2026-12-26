@@ -478,7 +478,7 @@ export function createWs() {
 }
 
 /** The default WebSocket client. */
-export const ws = createWs();
+export const ws = /* @__PURE__ */ createWs();
 
 /** The HTTP client, beside the socket: calls as POST, watches as SSE (ADR 0215). */
 export { createHttp, http } from "./http";
