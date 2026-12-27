@@ -9,6 +9,23 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.60.2
+
+The graph of a large app takes less time: 11 to 19 %
+less on an app of 212,000 lines. `tinker.graph` stays
+the same. No step is needed to upgrade.
+
+### Fixed
+
+- `tinker check` and `tinker graph` read each name of
+  the app again for each change that came to it. A
+  long chain of names made that grow with its square:
+  9,000 names took 54 s, now 2.3 s. This came in with
+  the state lines in 0.53.0 (ADR 0233).
+- They also wrote out each change of a status as text,
+  to find two that are the same. Now only those that
+  can be the same.
+
 ## 0.60.1
 
 A page that takes only `ws` from

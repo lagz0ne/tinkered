@@ -21,3 +21,25 @@ const rows: Record<string, Form> = {
 test("thousands of functions with one name are read in seconds", { timeout: 15_000 }, () => {
   expect(linesOf(rows)).toEqual(expected(rows));
 });
+
+const fields = Array.from({ length: 9000 }, (_, at) => `f${at}`);
+
+/** One name after the other holds the same object, and the code changes a field of it by each. */
+const chained: Record<string, Form> = {
+  byChain: {
+    beside: [
+      `type Wide = { status: string; ${fields.map((field) => `${field}?: string`).join("; ")} };`,
+      `const link0: Wide = { status: "a" };`,
+      ...fields.map(
+        (field, at) => `const link${at + 1} = link${at}; link${at + 1}.${field} = "a";`,
+      ),
+    ].join("\n"),
+    go: `if (row.status !== link0.status) return; await to("b");`,
+    lines: ["a>b check"],
+  },
+};
+
+/** Each name was read again for each change after it: 40 million steps here (ADR 0233). */
+test("a change goes through thousands of names in seconds", { timeout: 15_000 }, () => {
+  expect(linesOf(chained)).toEqual(expected(chained));
+});

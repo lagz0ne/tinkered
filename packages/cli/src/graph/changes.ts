@@ -47,7 +47,7 @@ import type { Type } from "typescript-api/sync";
 import { ownSymbol } from "@/core-code";
 import { member } from "@/exits";
 import { hashOf } from "@/hash";
-import { memberName, once } from "@/typed";
+import { isThenable, memberName, once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { Altered } from "./altered";
@@ -418,10 +418,19 @@ function stepsBy(code: Code, steps: readonly Reading.Step[]): Changes.Script["st
   return byCall;
 }
 
-/** Each change once: two calls that send the same thing make the same ones. */
-const eachOnce = (changes: readonly Changes.Change[]) => [
-  ...new Map(changes.map((change) => [JSON.stringify(change), change])).values(),
-];
+/**
+ * Each change once: two calls that send the same thing make the same ones. Those of an operation
+ * that the code calls in one place only are each there once already, and they are most of them.
+ */
+function eachOnce(changes: readonly Changes.Change[], called: ReadonlyMap<string, number>) {
+  const seen = new Set<string>();
+  return changes.filter((change) => {
+    const [callee] = change.through;
+    if (callee !== undefined && called.get(callee) === 1) return true;
+    const text = JSON.stringify(change);
+    return !seen.has(text) && seen.add(text);
+  });
+}
 
 /** One walk of a `run`, in the order of the code, with the facts that hold at each place. */
 class Walk {
@@ -436,6 +445,8 @@ class Walk {
   private answers: Checks.Answers = new Map();
   private gives: Words.Value[] = [];
   private called = new Map<Node, Checks.Answers>();
+  /** How many times the walk came to a call of each operation. */
+  private times = new Map<string, number>();
   /** The steps of a statement that acts when its last call does. */
   private waiting = new Map<Node, Tables.Step[]>();
   private locks = noLock;
@@ -472,7 +483,7 @@ class Walk {
 
     const locks = eitherAt(this.locks, this.taken("return"));
     return {
-      changes: eachOnce(this.changes),
+      changes: eachOnce(this.changes, this.times),
       locks,
       begun: distinct(this.begun),
       answers: this.answers,
@@ -904,6 +915,7 @@ class Walk {
     const { held } = this.locks;
     const input = options ? this.inputOf(this.names.value(options), label) : unseenValue;
     const done = this.app.outcomeOf(label, { input, held });
+    this.times.set(label, (this.times.get(label) ?? 0) + 1);
 
     const here = checksOf(facts);
     for (const change of done.changes) {
@@ -939,7 +951,7 @@ class Walk {
   }
 
   private isPromise(node: Expression) {
-    return this.checker.getTypeAtLocation(node).getProperty("then") !== undefined;
+    return isThenable(this.checker.getTypeAtLocation(node));
   }
 
   private step(step: Tables.Step, facts: Checks.Fact[]) {
@@ -1293,5 +1305,4 @@ const checkOf = ({ tables, column, after }: Words.Column, pass: Words.Pass): Che
 const isFull = (type: Type): boolean =>
   type.isUnionType()
     ? type.getTypes().every(isFull)
-    : (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) !== 0 &&
-      type.getProperty("then") === undefined;
+    : (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) !== 0 && !isThenable(type);

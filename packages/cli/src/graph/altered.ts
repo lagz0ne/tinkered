@@ -12,6 +12,7 @@ import type { Code } from "./code";
 import { isDeepOrigin, nameOf, originOf } from "./flow";
 import type { Flow } from "./flow";
 import type { Remains } from "./remains";
+import { ringsFrom } from "./rings";
 import type { TypeKey } from "./type-key";
 
 export declare namespace Altered {
@@ -23,23 +24,22 @@ export declare namespace Altered {
 }
 
 /**
- * The changes of what a name holds, or of any part of it: one bit for each. `taken` are those that
- * all it comes from has too.
+ * The changes of what a name holds, or of any part of it: one bit for each. `from` is what its
+ * value comes from: other names, or one list of uses that many share.
  */
-type Held = { lost: bigint; taken: bigint; source: () => Source };
-
-/**
- * What a value comes from: other names, or one list of uses that many share. It `isUntold` when a
- * call that the graph cannot follow may give it too.
- */
-type Source = { from: readonly Held[]; isUntold?: boolean };
+type Held = { lost: bigint; from: () => readonly Held[] };
 
 /** The uses of a function: its own, and the texts whose open uses may each be of it. */
 type Uses = { own: readonly Code.Place[]; open: readonly string[] };
 
-function heldFrom(read: () => Source): Held {
-  let source: Source | undefined;
-  return { lost: 0n, taken: 0n, source: () => (source ??= read()) };
+function heldFrom(read: () => readonly Held[]): Held {
+  let from: readonly Held[] | undefined;
+  return { lost: 0n, from: () => (from ??= read()) };
+}
+
+/** Adds some changes to those of each. */
+function mark(all: readonly Held[], bits: bigint) {
+  for (const held of all) held.lost |= bits;
 }
 
 /** What the code puts in a name later. `isPart`: the name holds an object that gets it. */
@@ -74,8 +74,8 @@ export class Altered {
   private given = new Map<Flow.Name, Given[]>();
   /** The calls of each function of the app. */
   private callsOf = new Map<Code.Place, Code.Place[]>();
-  /** The changes that a function the graph cannot tell may make of what it is given. */
-  private byUntold = 0n;
+  /** What the calls of a function that the graph cannot tell give it: it may make any change. */
+  private untold: Held;
 
   constructor(app: Altered.App, runs: Altered.Runs) {
     this.app = app;
@@ -86,10 +86,8 @@ export class Altered {
     this.types = new Map(files.flatMap(({ types }) => Object.entries(types)));
     const changes = files.flatMap((file) => file.changes);
     for (const change of changes) this.note(change);
-    this.follow(
-      changes,
-      files.flatMap(({ untold }) => untold),
-    );
+    this.untold = heldFrom(() => this.heldOf(files.flatMap(({ untold }) => untold)));
+    this.follow(changes);
   }
 
   /** Whether a name gets a new value after its first one. */
@@ -187,44 +185,23 @@ export class Altered {
    * Takes each change to the names that the value may come from. What a function may change of
    * what it is given counts for each call of a function the graph cannot tell.
    */
-  private follow(changes: readonly Flow.Alter[], untold: readonly Flow.Origin[]) {
-    const found = changes.flatMap(({ fields, type, on }) => {
-      const bits = type === undefined ? [] : fields.map((field) => this.bitOf(field, type));
+  private follow(changes: readonly Flow.Alter[]) {
+    const changed = changes.flatMap(({ fields, type, on }) => {
+      if (type === undefined) return [];
       const held = this.heldOf(on);
-      return bits.flatMap((each) => this.reached(held, each));
+      for (const field of fields) mark(held, this.bitOf(field, type));
+      return held;
     });
-    this.spread(found);
 
-    const given = this.heldOf(untold);
-    for (let done = 0n; this.byUntold & ~done;) {
-      const bits = this.byUntold & ~done;
-      done |= bits;
-      this.spread(this.reached(given, bits));
+    for (const ring of ringsFrom(changed, ({ from }) => from())) {
+      const lost = ring.reduce((all, each) => all | each.lost, 0n);
+      mark(ring, lost);
+      for (const { from } of ring) mark(from(), lost);
     }
   }
 
   private heldOf(origins: Iterable<Flow.Origin>) {
     return [...new Set(origins)].map((origin) => this.held(origin));
-  }
-
-  /** Those that these changes are new to. */
-  private reached(all: readonly Held[], bits: bigint) {
-    const found = all.filter(({ lost }) => (lost | bits) !== lost);
-    for (const held of found) held.lost |= bits;
-    return found;
-  }
-
-  /** Takes the changes of each name to the names its value comes from, until none is new. */
-  private spread(all: Held[]) {
-    for (const held of all) {
-      const added = held.lost & ~held.taken;
-      if (!added) continue;
-
-      held.taken = held.lost;
-      const { from, isUntold } = held.source();
-      if (isUntold) this.byUntold |= added;
-      for (const next of this.reached(from, added)) all.push(next);
-    }
   }
 
   private bitOf(field: string, at: Code.Place) {
@@ -235,17 +212,18 @@ export class Altered {
   }
 
   /** What the value of a name comes from: at its declaration, or later. */
-  private sourceOf(origin: Flow.Origin): Source {
+  private sourceOf(origin: Flow.Origin): readonly Held[] {
     const isDeep = isDeepOrigin(origin);
     const { on, sent, untold } = this.app.flow.fromOf(origin);
 
     const given = (this.given.get(nameOf(origin)) ?? []).filter(({ isPart }) => isDeep || !isPart);
     const later = given.flatMap((each) => (isDeep ? each.deep : each.own));
 
-    return {
-      from: [...this.heldOf([...on, ...later]), ...(sent ? this.sentTo(sent) : [])],
-      isUntold: untold !== undefined && !this.runs.has(untold),
-    };
+    return [
+      ...this.heldOf([...on, ...later]),
+      ...(sent ? this.sentTo(sent) : []),
+      ...(untold !== undefined && !this.runs.has(untold) ? [this.untold] : []),
+    ];
   }
 
   /** What the calls of a function give a parameter. An operation gets all that its calls send. */
@@ -262,9 +240,7 @@ export class Altered {
   }
 
   private sentByRuns = once((calls: readonly Code.Place[]) =>
-    heldFrom(() => ({
-      from: this.heldOf(calls.flatMap((call) => this.app.flow.argumentsOf(call))),
-    })),
+    heldFrom(() => this.heldOf(calls.flatMap((call) => this.app.flow.argumentsOf(call)))),
   );
 
   /**
@@ -276,7 +252,7 @@ export class Altered {
     const sentIn: (text: string) => Held = once((text: string) =>
       heldFrom(() => {
         const { open, others } = this.placesBy(text);
-        return { from: [...this.heldOf(open.flatMap(sentBy)), ...others.map(sentIn)] };
+        return [...this.heldOf(open.flatMap(sentBy)), ...others.map(sentIn)];
       }),
     );
     return sentIn;
@@ -290,8 +266,8 @@ export class Altered {
 
     for (const text of open) {
       for (const { use, other } of this.placesBy(text).sure.get(fn) ?? []) {
-        if (other?.text === undefined) own.add(use);
-        else open.add(other.text);
+        if (other === undefined) own.add(use);
+        else open.add(other);
       }
     }
     return { own: [...own], open: [...open] };
@@ -309,8 +285,8 @@ export class Altered {
     for (const use of uses) if (use.fn) put(sure, use.fn, use);
 
     const rest = uses.filter(({ fn }) => !fn);
-    const others = rest.map(({ other }) => other?.text).filter((name) => name !== undefined);
-    const open = rest.filter(({ other }) => other?.text === undefined).map(({ use }) => use);
+    const others = rest.map(({ other }) => other).filter((name) => name !== undefined);
+    const open = rest.filter(({ other }) => other === undefined).map(({ use }) => use);
     return { sure, open, others: [...new Set(others)] };
   });
 }

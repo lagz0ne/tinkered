@@ -54,11 +54,11 @@ export class Code {
 
   readonly pathFrom = once((file: string) => relative(this.root, file).replaceAll("\\", "/"));
 
-  placeOf(node: Node): Code.Place {
+  readonly placeOf = once((node: Node): Code.Place => {
     const place = `${this.pathOf(node.getSourceFile())}:${node.pos}-${node.end}-${node.kind}`;
     if (!this.nodes.has(place)) this.nodes.set(place, { answer: node });
     return place;
-  }
+  });
 
   /** The node at a place. The reader that asks has code of its file. */
   nodeAt(place: Code.Place) {

@@ -87,6 +87,16 @@ for 20 minutes.
 8. `tinker build` reads the graph with no state and
    lock lines. It never used them.
 
+9. A change goes through the names that a value came
+   from in one pass (2026-12-27). Names that get
+   their values from each other are one ring, and
+   each ring comes before the rings it leads to
+   (strong components; Tarjan 1972, Gabow 2000).
+   Before, each name was read again for each new
+   change that came to it.
+10. The changes of an operation that the code calls
+    in one place are not compared again.
+
 ## Proof
 
 The app of the report, `tinker check --no-tests`, on
@@ -122,12 +132,34 @@ takes 65 s and at most 4.7 GB. The types take 6 s and
 - Each fix has a test that fails on 0.58.1. 5,000
   functions with one name: 33 s, now 3 s.
 
+Again on 2026-12-27, after Duke's "we need to do
+final judgement on our build". The same app has
+18.8 MB of code now. Its graph alone, in CI, three
+turns each, on a machine that was slower that day:
+
+- With `tsc`: 75, 77 and 78 s with 0.60.1, now 61,
+  62 and 69 s.
+- With `tsrs`: 56, 60 and 63 s with 0.60.1, now 52,
+  53 and 53 s.
+- Steps from name to name: 6.6 million, now 0.77
+  million.
+- A chain of 9,000 names with a change at each: 54
+  s, now 2.3 s. Its test fails on 0.60.1.
+- The graph of that app and of six smaller ones is
+  the same, byte for byte.
+- 200,000 random graphs give the same changes as a
+  plain search.
+
 ## Limits
 
 - On a machine where the three do not fit together,
   a check takes longer than with 0.49.0. The graph
-  has the state and lock lines since then, about 20
-  s on this app.
+  has the state and lock lines since then. They
+  still add about 15 s on this app.
+- What the type engine says of each name takes 9 to
+  21 s of the graph on this app. The reader only
+  waits then. Fewer names (89 % of them are used)
+  or more files in one trip did not help.
 - After an edit in a function that hundreds of
   operations reach, the graph takes about as long as
   a full read.

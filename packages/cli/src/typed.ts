@@ -282,6 +282,12 @@ export function once<Of, Answer>(ask: (of: Of) => Answer, known: Known<Of, Answe
   };
 }
 
+/** Whether a type has a `then`, as a promise has. Each question is a round trip. */
+export const isThenable = once(
+  (type: Type) => type.getProperty("then") !== undefined,
+  new WeakMap<Type, { answer: boolean }>(),
+);
+
 /** Adds an item to the list of a key. */
 export function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
   const known = all.get(key);

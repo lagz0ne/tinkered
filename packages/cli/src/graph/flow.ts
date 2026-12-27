@@ -134,15 +134,10 @@ export declare namespace Flow {
    * One place of a name in the code: the function `fn` it names, when the graph can tell, and the
    * place that uses it, or the `other` name that the code gives it there.
    */
-  type Use = {
-    at: Code.Place;
-    fn?: Code.Place;
-    use: Code.Place;
-    other?: Named;
-  };
+  type Use = { fn?: Code.Place; use: Code.Place; other?: string };
 
-  /** A name, and the place it is written. */
-  type Named = { text?: string; at: Code.Place };
+  /** What a function is called by, when it has a name. */
+  type Named = { text?: string };
 }
 
 type Call = CallExpression | NewExpression;
@@ -567,10 +562,9 @@ export class Flow {
     const other = otherName(use);
     return [
       {
-        at: this.code.placeOf(name),
         use: this.code.placeOf(use),
         ...(fn ? { fn: this.code.placeOf(fn) } : {}),
-        ...(other ? { other: { text: other.text, at: this.code.placeOf(other) } } : {}),
+        ...(other ? { other: other.text } : {}),
       },
     ];
   }
@@ -578,7 +572,7 @@ export class Flow {
   private readNamed(place: Code.Place): Flow.Named {
     const fn = this.code.nodeAt(place);
     const name = fn && isFn(fn) ? nameOfFn(fn) : undefined;
-    return name ? { text: name.text, at: this.code.placeOf(name) } : { at: place };
+    return name ? { text: name.text } : {};
   }
 }
 

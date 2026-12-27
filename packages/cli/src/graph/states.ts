@@ -1,4 +1,5 @@
 import type { Graph } from "@/graph";
+import { once } from "@/typed";
 
 import type { Changes } from "./changes";
 import type { Checks } from "./checks";
@@ -235,10 +236,10 @@ export class States {
   }
 
   /** The orders in which one call may lock two tables or more: one for each way through it. */
-  private ordersOf(label: string) {
+  private ordersOf = once((label: string) => {
     const { orders } = this.changes.aloneOf(label);
     return longest(orders).map((order) => `lock ${order.join(">")}`);
-  }
+  });
 
   /** One line for each order in which a call locks two tables or more. */
   locks(): Graph.Row[] {

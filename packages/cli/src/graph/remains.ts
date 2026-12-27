@@ -31,7 +31,10 @@ const loose = TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter | Type
 /** Whether a value of this type may have any other type too. */
 const isLoose = (type: Type) => (type.flags & loose) !== 0;
 
-const deepIn = (losses: readonly Remains.Loss[]) => losses.filter(({ isDeep }) => isDeep);
+const deepIn = once(
+  (losses: readonly Remains.Loss[]) => losses.filter(({ isDeep }) => isDeep),
+  new WeakMap<readonly Remains.Loss[], { answer: Remains.Loss[] }>(),
+);
 
 const anyItem = new Set([anyField, moreItems, fewerItems]);
 
@@ -73,7 +76,7 @@ export class Remains {
 
   /** The fields that change in a value of a type itself, and not in a part of it. */
   private lostIn(type: Type | undefined, losses: readonly Remains.Loss[]): string[] {
-    const own = type ? this.fitsOf(type, losses) : losses;
+    const own = type ? this.fitsOf(losses)(type) : losses;
     return own.map(({ field }) => field);
   }
 
@@ -173,18 +176,25 @@ export class Remains {
     asked.forEach((type, at) => this.shapes.set(type, found[at] ?? []));
   }
 
-  /** The changes that may be of an object of a type: it may have the field, and be of both. */
-  private fitsOf(type: Type, losses: readonly Remains.Loss[]) {
-    const mayHave = (field: string) =>
-      anyItem.has(field) ||
-      this.shapesOf(type).some((each) => each.isOpen || each.fields.has(field));
-    const named = losses.filter(({ field }) => mayHave(field));
-    this.askFitting(
-      type,
-      named.map((each) => each.type),
-    );
-    return named.filter((each) => this.fitting.get(pairOf(type, each.type)));
-  }
+  /**
+   * The changes that may be of an object of a type: it may have the field, and be of both. Many
+   * values share one list of changes.
+   */
+  private fitsOf = once(
+    (losses: readonly Remains.Loss[]) =>
+      once((type: Type) => {
+        const mayHave = (field: string) =>
+          anyItem.has(field) ||
+          this.shapesOf(type).some((each) => each.isOpen || each.fields.has(field));
+        const named = losses.filter(({ field }) => mayHave(field));
+        this.askFitting(
+          type,
+          named.map((each) => each.type),
+        );
+        return named.filter((each) => this.fitting.get(pairOf(type, each.type)));
+      }),
+    new WeakMap<readonly Remains.Loss[], { answer: (type: Type) => Remains.Loss[] }>(),
+  );
 
   private askFitting(type: Type, others: readonly Type[]) {
     const asked = [...new Set(others)].filter((other) => !this.fitting.has(pairOf(type, other)));

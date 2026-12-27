@@ -19,12 +19,12 @@ import {
   isVariableDeclaration,
 } from "typescript-api/ast/is";
 import { TypeFlags } from "typescript-api/sync";
-import type { NodeHandle } from "typescript-api/sync";
+import type { NodeHandle, Type } from "typescript-api/sync";
 
 import { ownSymbol, valueOf } from "@/core-code";
 import type { Exits } from "@/exits";
 import { packageOf } from "@/place";
-import { isStringLiteralLike, memberName } from "@/typed";
+import { isStringLiteralLike, memberName, once } from "@/typed";
 import type { Typed } from "@/typed";
 
 import { doesAt, hidesStatement, isDatabase, isPartOfStatement, madeAt, makerAt } from "./database";
@@ -187,12 +187,17 @@ function isNamedQuery(checker: Typed.Checker, node: Node | undefined) {
   return made !== undefined && calleeName(made) === "as";
 }
 
+const typedNames = new WeakMap<Type, { answer: string }>();
+
 /** The name in a drizzle table's own type, for a table with no `const` of its own to read. */
 function typedName(checker: Typed.Checker, node: Expression) {
-  const own = checker.getTypeAtLocation(node).getProperty("_");
-  const name = own && checker.getTypeOfSymbol(own)?.getProperty("name");
-  const type = name && checker.getTypeOfSymbol(name);
-  return type?.isStringLiteralType() ? nameOf(type.value) : unseen;
+  const nameIn = once((table: Type) => {
+    const own = table.getProperty("_");
+    const name = own && checker.getTypeOfSymbol(own)?.getProperty("name");
+    const type = name && checker.getTypeOfSymbol(name);
+    return type?.isStringLiteralType() ? nameOf(type.value) : unseen;
+  }, typedNames);
+  return nameIn(checker.getTypeAtLocation(node));
 }
 
 /**
