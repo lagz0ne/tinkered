@@ -66,11 +66,17 @@ const gitFiles = ["HEAD", "config", "info/exclude"];
 /** A copy of its config that `vp` writes beside it for a moment, while `tsc` runs. */
 const passing = /\.timestamp-[^/]*\.mjs$/;
 
+/**
+ * Where `tinker` keeps its own facts of the last run (ADR 0224). No tool reads them, and the graph
+ * writes them while a tool runs: a file that is there in the list can be gone when it is read.
+ */
+const ownFacts = /\/node_modules\/\.cache\/tinker$/;
+
 /** The paths under a folder. A link counts as one path: a `recursive` read would follow it. */
 function pathsIn(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
-    if (passing.test(path)) return [];
+    if (passing.test(path) || ownFacts.test(path)) return [];
     if (!entry.isDirectory()) return [path];
     if (entry.name !== ".git") return pathsIn(path);
     return gitFiles.map((file) => join(path, file)).filter((file) => existsSync(file));

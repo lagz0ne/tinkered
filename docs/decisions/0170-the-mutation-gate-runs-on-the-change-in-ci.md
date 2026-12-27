@@ -432,6 +432,12 @@ Decisions:
     A test whose programs look at each other
     takes `TOOL_MEMO` out of the env for its
     run: a kept answer has no other program.
+    The memo leaves out the folder where
+    `tinker` keeps its facts (ADR 0224). No
+    tool reads it, and the graph renames a
+    file there while a tool runs. On a new
+    machine the memo then read a file that
+    was gone, and the lane was red (#172).
 23. CI keeps the folder between runs, by the
     lockfile, our lint rules and the packages
     that a test's app links, less their

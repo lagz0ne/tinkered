@@ -60,6 +60,19 @@ test("another file, env or command runs the tool", () => {
   expect(count()).toBe(4);
 });
 
+test("the facts that tinker keeps of the last run are not part of the app", () => {
+  const { spawnSync, command, count } = setup();
+  const [first, second] = [folder({ "a.txt": "1" }), folder({ "a.txt": "1" })];
+  const facts = join(second, "node_modules/.cache/tinker");
+  mkdirSync(facts, { recursive: true });
+  writeFileSync(join(facts, "graph.json"), "{}");
+
+  for (const cwd of [first, second]) spawnSync(command, { cwd, ...asked });
+
+  expect(count()).toBe(1);
+  expect(readFileSync(join(facts, "graph.json"), "utf8")).toBe("{}");
+});
+
 test("the file that a test run writes for tinker is there again", () => {
   const { spawnSync } = setup();
   const run = () => {
