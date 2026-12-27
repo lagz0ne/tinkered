@@ -282,6 +282,7 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 - **cli/graph-states-off** — Duke, 2026-12-27: "at least if [an agent does not] see that value let them turn that off, or prove its value". `"graph": { "states": false }` in `tinker.json` leaves the state and lock lines out. ADR 0238.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Proof: two tests, red before the change (`state-line.test.ts`, `build.test.ts`). On an app of 212,000 lines the graph takes 43 s in place of 69 s with `tsc`, 32 s in place of 63 s with `tsrs`. A second Claude reviewed it and found that the first form still read the code for the lines; `engine-requests.test.ts` pins that.
+  Landed: 0.61.0, 2026-12-27 (88647a1b). ci 52136191286, `mutation` 52136191230 and release 52137282281 green. The first `mutation` run (52132976177) stopped the release at 83.3: one fault of six lived, and the new test in `engine-requests.test.ts` kills it.
 
 - **cli/graph-one-pass** — Duke, 2026-12-27: "we need to do final judgement on our build", with his standing "if we can fix and make it faster, do that autonomously". The graph stage got slower in 0.53.0; a change now goes through the names of an app in one pass. ADR 0233 d9 and d10.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
