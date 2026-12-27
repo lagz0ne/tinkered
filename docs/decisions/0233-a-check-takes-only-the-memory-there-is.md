@@ -94,8 +94,8 @@ for 20 minutes.
    (strong components; Tarjan 1972, Gabow 2000).
    Before, each name was read again for each new
    change that came to it.
-10. The changes of an operation that the code calls
-    in one place are not compared again.
+10. The changes of an operation that the walk of a
+    `run` comes to once are not compared again.
 
 ## Proof
 
@@ -141,6 +141,7 @@ turns each, on a machine that was slower that day:
   62 and 69 s.
 - With `tsrs`: 56, 60 and 63 s with 0.60.1, now 52,
   53 and 53 s.
+- The most memory, with `tsrs`: 3.8 GB, now 3.3 GB.
 - Steps from name to name: 6.6 million, now 0.77
   million.
 - A chain of 9,000 names with a change at each: 54

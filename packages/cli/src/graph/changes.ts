@@ -420,7 +420,7 @@ function stepsBy(code: Code, steps: readonly Reading.Step[]): Changes.Script["st
 
 /**
  * Each change once: two calls that send the same thing make the same ones. Those of an operation
- * that the code calls in one place only are each there once already, and they are most of them.
+ * that the walk came to once (`called`) are each there once already, and they are most of them.
  */
 function eachOnce(changes: readonly Changes.Change[], called: ReadonlyMap<string, number>) {
   const seen = new Set<string>();

@@ -8,7 +8,7 @@ type Step<Of> = { of: Of; at: number; next: Iterator<Of> };
  */
 export function ringsFrom<Of>(starts: Iterable<Of>, nextOf: (of: Of) => Iterable<Of>): Of[][] {
   const rings: Of[][] = [];
-  /** When each thing was found; one whose ring is done leads back to nothing on the way. */
+  /** The place of each thing in `open`. One whose ring is done leads back to nothing on the way. */
   const found = new Map<Of, number>();
   const open: Of[] = [];
   const firsts: number[] = [];

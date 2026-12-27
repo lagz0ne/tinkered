@@ -33,9 +33,10 @@ const chained: Record<string, Form> = {
       ...fields.map(
         (field, at) => `const link${at + 1} = link${at}; link${at + 1}.${field} = "a";`,
       ),
+      `link${fields.length}.status = "c";`,
     ].join("\n"),
     go: `if (row.status !== link0.status) return; await to("b");`,
-    lines: ["a>b check"],
+    lines: ["any>b by"],
   },
 };
 

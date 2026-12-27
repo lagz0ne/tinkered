@@ -279,6 +279,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/graph-one-pass** — Duke, 2026-12-27: "we need to do final judgement on our build", with his standing "if we can fix and make it faster, do that autonomously". The graph stage got slower in 0.53.0; a change now goes through the names of an app in one pass. ADR 0233 d9 and d10.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: `packages/cli/tests/state-large.test.ts`, red on 0.60.1 by its time (54 s, now 2.3 s); the graph of a large app in 62 s, 77 s before, the same to the byte there and on six smaller apps. A second Claude reviewed it: ready.
+  Landed: 0.60.2, 2026-12-27.
+
 - **bun/one-link** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: its first page passed its size limit. A page with only `ws` also carried the HTTP client. Both default clients are marked `@__PURE__`.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Proof: `packages/bun/tests/one-link.test.ts` bundles a page from the built package, and is red without the mark; the link code of a page goes from 3,465 to 2,704 B gzip.

@@ -195,7 +195,6 @@ export class Altered {
 
     for (const ring of ringsFrom(changed, ({ from }) => from())) {
       const lost = ring.reduce((all, each) => all | each.lost, 0n);
-      mark(ring, lost);
       for (const { from } of ring) mark(from(), lost);
     }
   }
