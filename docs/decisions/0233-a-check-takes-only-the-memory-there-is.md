@@ -156,7 +156,10 @@ turns each, on a machine that was slower that day:
 - On a machine where the three do not fit together,
   a check takes longer than with 0.49.0. The graph
   has the state and lock lines since then. They
-  still add about 15 s on this app.
+  still add about 20 s on this app with `tsc`: the
+  graph alone, three turns each in one hour, took 44
+  s with 0.49.0, 79 s with 0.60.1 and 65 s with
+  0.60.2.
 - What the type engine says of each name takes 9 to
   21 s of the graph on this app. The reader only
   waits then. Fewer names (89 % of them are used)
