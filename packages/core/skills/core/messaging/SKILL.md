@@ -13,7 +13,7 @@ metadata:
     slot of listeners, a run hook.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.60.2'
+  library_version: '0.61.0'
 requires:
   - core
   - capsule
