@@ -145,4 +145,5 @@ transaction: `lock teams>users by{team.rename}`.
 Two lines with two tables in opposite order can
 deadlock: make both operations lock in the same
 order. No graph rule reads a state line or a lock
-line.
+line. `"graph": { "states": false }` in
+`tinker.json` turns both off.

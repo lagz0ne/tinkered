@@ -77,11 +77,13 @@ const files = {
 };
 
 /** What the graph asks the engine, by the count that the engine's API writes on its close. */
-function requestsOfGraph() {
+function requestsOfGraph(more: Record<string, string> = {}) {
   const [app, dumps] = [folder(), folder()];
   for (const name of ["src", "lib"]) mkdirSync(join(app, name));
   symlinkSync(at("node_modules"), join(app, "node_modules"));
-  for (const [path, text] of Object.entries(files)) writeFileSync(join(app, path), text);
+  for (const [path, text] of Object.entries({ ...files, ...more })) {
+    writeFileSync(join(app, path), text);
+  }
 
   process.env.TS_API_TIMING_DIR = dumps;
   main(["graph", app], "/");
@@ -94,4 +96,14 @@ function requestsOfGraph() {
 /** Each request is a round trip, so more of them make each `tinker graph` slower (ADR 0190). */
 test("the graph asks the engine for the names and types of files in batches", () => {
   expect(requestsOfGraph()).toBe(46);
+});
+
+/** The state lines need who changes each object. With no statement they have nothing to say. */
+test("an app with no statement is not read for the state lines", () => {
+  const changed = `
+    const totals = { all: 0 };
+    export const count = (sizes: { all: number }) => { totals.all = 1; sizes.all = 2; };
+  `;
+
+  expect(requestsOfGraph({ "src/totals.ts": changed })).toBe(49);
 });

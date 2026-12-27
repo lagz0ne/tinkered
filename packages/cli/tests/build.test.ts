@@ -338,6 +338,7 @@ test("a build that is not as tinker.json needs it stops both commands, with the 
     ],
     [`{ "build": { "server": ["a.ts"], "aot": "yes" } }`, "`build.aot` is true or false"],
     [`{ "graph": { "pure": ["zod"] } }`, "`graph.pure` maps a package to a reason"],
+    [`{ "graph": { "states": "off" } }`, "`graph.states` is true or false"],
   ] as const;
 
   for (const [text, reason] of faults) {

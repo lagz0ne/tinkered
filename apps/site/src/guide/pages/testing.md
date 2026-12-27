@@ -94,3 +94,22 @@ bunx --no-install tinker walk --at-once --lanes 4
   in less time.
 
 It adds to your tests. It does not replace them.
+
+## Two calls at once, in the graph
+
+`tinker.graph` names each change of a status column
+and each order in which a call locks two tables:
+
+```text
+state pr.status#draft>requested where{pr.request}
+lock teams>users by{team.rename}
+lock users>teams by{team.drop}
+```
+
+The two `lock` lines go opposite ways, so two calls
+at once can deadlock. The lines cost time in a large
+app. `tinker.json` can turn both kinds off:
+
+```json
+{ "graph": { "states": false } }
+```

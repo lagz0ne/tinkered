@@ -9,6 +9,29 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.61.0
+
+An app can turn the state and lock lines of
+`tinker.graph` off. No step is needed to upgrade: they
+stay on.
+
+### Added
+
+- `"graph": { "states": false }` in `tinker.json`. The
+  graph then has no `state` and no `lock` line, and
+  does not read the code for them. On an app of
+  212,000 lines the graph takes 43 s in place of
+  69 s with `tsc`, and 32 s in place of 63 s with
+  `tsrs`. After you change it, run
+  `tinker graph --write` (ADR 0238).
+
+### Changed
+
+- The graph of an app where no operation runs a
+  database statement is faster, with no setting: it
+  has no such line, and the code is not read for them
+  any more.
+
 ## 0.60.2
 
 The graph of a large app takes less time: 11 to 19 %

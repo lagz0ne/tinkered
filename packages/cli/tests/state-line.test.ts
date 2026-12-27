@@ -532,6 +532,16 @@ test(
   },
 );
 
+test("an app turns the state and lock lines off, and keeps the others", { timeout: 60_000 }, () => {
+  const folder = folderOf();
+  const all = main(["graph", folder], "/").out.split("\n");
+  writeFileSync(join(folder, "tinker.json"), `{ "graph": { "states": false } }`);
+
+  const { out } = main(["graph", folder], "/");
+
+  expect(out.split("\n")).toEqual(all.filter((line) => !/^(state|lock) /.test(line)));
+});
+
 test("a guard the code loses is a finding for each change it held", { timeout: 60_000 }, () => {
   const folder = folderOf();
   main(["graph", folder, "--write"], "/");

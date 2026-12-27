@@ -180,7 +180,8 @@ Measured with a scratch reader:
    operation that gives the whole order.
 
 6. These lines are facts. No finding judges
-   them, and there is no setting. A changed line
+   them. An app can turn them off (ADR 0238; there
+   was no setting at first). A changed line
    is a `tinker/graph` finding, as for every
    other line, until `--write`.
 

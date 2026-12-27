@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Project } from "typescript-api/sync";
 
 import { configOf } from "./config";
+import type { Altered } from "./graph/altered";
 import { Changes } from "./graph/changes";
 import { Code } from "./graph/code";
 import {
@@ -89,7 +90,8 @@ export declare namespace Graph {
    * whole line is its name.
    * `states` are the state lines (ADR 0219): one per change of a status column, `where{…}`,
    * `locked{…}`, `check{…}` and `by{…}` for the operations that make it, by where their guard is.
-   * `locks` are the lock lines: one per order in which a call locks two tables or more.
+   * `locks` are the lock lines: one per order in which a call locks two tables or more. An app
+   * can turn both off (ADR 0238).
    * `unused` are the units that no entry of the app reaches (ADR 0237): they are in no file.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
@@ -206,8 +208,11 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     isKept,
   );
   const scripts = new Map(read.map(({ label, script }) => [label, script]));
-  const app = { checker, code, kept, flow: new Flow(checker, code, kept) };
-  const states = new States(new Changes(app, scripts), units.ops, entriesOf(scripts, served));
+  const moves = movesOf(
+    { checker, code, kept, flow: new Flow(checker, code, kept) },
+    { scripts, ops: units.ops },
+    configOf(root).graph?.states === false ? [] : entriesOf(scripts, served),
+  );
   const graph = {
     ...units,
     ...outsideOf(root),
@@ -215,14 +220,27 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     hooks: files.flatMap((file) => file.hooks).sort(byLabel),
     marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    states: states.states().sort(byLabel),
-    locks: states.locks().sort(byLabel),
+    ...moves,
     outside: outsideRowsOf(typed, kept),
     found: files.flatMap((file) => file.found),
     unused: unusedOf(typed, project, { code, kept, checker }, units.ops),
   };
   kept.save();
   return graph;
+}
+
+/**
+ * The state and lock lines (ADR 0219). They need how values go through all files of the app, so
+ * with no call that starts at a statement, nothing is read for them.
+ */
+function movesOf(
+  app: Altered.App,
+  { scripts, ops }: { scripts: ReadonlyMap<string, Reading.Script>; ops: readonly Graph.Line[] },
+  entries: readonly string[],
+) {
+  if (!entries.length) return { states: [], locks: [] };
+  const states = new States(new Changes(app, scripts), ops, entries);
+  return { states: states.states().sort(byLabel), locks: states.locks().sort(byLabel) };
 }
 
 /** One of the items that say the same: the check finds one line for each, not two. */

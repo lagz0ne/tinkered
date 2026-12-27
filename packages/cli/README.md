@@ -967,6 +967,17 @@ state pr.status#new>draft by{approvals.create}
   `sql` tag. So does one in a plain function that
   the `run` calls, when the column is a status
   column.
+- An app can turn these lines and the lock lines
+  off (ADR 0238):
+
+```json
+{ "graph": { "states": false } }
+```
+
+They are 40 to 50 % of the time of the graph in a
+large app. The setting is for an app whose review
+does not read them. After you change it, run
+`tinker graph --write` and commit the file.
 
 ### Lock lines
 
@@ -2520,6 +2531,10 @@ Each exception carries its reason as text.
   `{ "postal-mime": "It reads mail text." }`.
   `tinker build` keeps an answer that ran a
   package only when it is named here.
+- `graph.states`: `false` leaves the state lines
+  and the lock lines out of `tinker.graph`, and
+  saves their time. Default `true`. See State
+  lines above.
 - `build`: see Build and dev above.
 - `budgets`: see The start budget above.
 - `limits`: see The limits above.
