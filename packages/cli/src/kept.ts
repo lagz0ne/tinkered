@@ -18,9 +18,9 @@ import type { Trace, Typed } from "./typed";
 
 export declare namespace Kept {
   /**
-   * The facts of one file. Those of `own`, of `parts` and of `names` hang on the file itself, also
-   * when they say that there is nothing in it, and on the others they took code from. An answer of
-   * `held` hangs on more, and says on what.
+   * The facts of one file. Those of `own` and of `parts` hang on the file itself, also when they
+   * say that there is nothing in it, and on the others they took code from. Those of `names` hang
+   * on it with the first answer. An answer of `held` hangs on more, and says on what.
    */
   type Facts = {
     own?: Group<Reading.Own>;
@@ -50,6 +50,9 @@ export declare namespace Kept {
     names: Stored<{ [Kind in keyof Answers]: [string, Answers[Kind]][] }>;
     held: [string, HeldState.Answer][];
   };
+
+  /** Where the store is, and what all facts in it hang on. */
+  type Home = { path: string; base: string };
 
   /** What a run leaves for the next one. All of it holds while `base` is the same. */
   type Store = {
@@ -88,7 +91,7 @@ function baseOf({ root, engine, config, held }: Typed.App, { program }: Project)
 }
 
 /** What the last run left, when it holds: a file that is cut off holds nothing. */
-function readStore(path: string, base: string): Kept.Store {
+function readStore({ path, base }: Kept.Home): Kept.Store {
   const nothing = { base, files: {}, lines: {} };
   if (!existsSync(path)) return nothing;
   try {
@@ -137,14 +140,15 @@ export class Kept {
   private index: ReturnType<typeof indexOf>;
   private facts = new Map<string, Kept.Facts>();
   private lines: Record<string, number> = {};
-  private last: Kept.Store = { base: "", files: {}, lines: {} };
-  private store?: string;
+  private last: Omit<Kept.Store, "base"> = { files: {}, lines: {} };
+  private store?: Kept.Home;
 
   constructor(app: Typed.App, project: Project, code: Code, isKept: boolean) {
     this.trace = code.trace;
-    this.store = isKept ? cachePath(app.root, "graph", "json") : undefined;
+    const path = isKept ? cachePath(app.root, "graph", "json") : undefined;
+    this.store = path ? { path, base: baseOf(app, project) } : undefined;
     this.isKept = this.store !== undefined;
-    if (this.store) this.last = readStore(this.store, baseOf(app, project));
+    if (this.store) this.last = readStore(this.store);
 
     this.all = this.isKept ? filesOf(app, project, code, this.last.files) : plainFiles(app, code);
     this.paths = [...this.all].flatMap(([path, { card }]) =>
@@ -164,7 +168,7 @@ export class Kept {
       parts: this.stillOf(last?.parts),
       names: answersOf(this.stillOf(last?.names)) ?? {
         of: { bound: new Map(), refs: new Map() },
-        files: new Set([path]),
+        files: new Set(),
       },
       held: new Map(),
     };
@@ -216,7 +220,7 @@ export class Kept {
   stateOf(paths: Iterable<string>) {
     if (!this.isKept) return "";
     const all = [...new Set(paths)].sort();
-    return hashOf(all.map((path) => this.all.get(path)?.state ?? path).join("\n"));
+    return hashOf(JSON.stringify(all.map((path) => this.all.get(path)?.state ?? path)));
   }
 
   /** The names in the code of a file, as the last run or this one read them. */
@@ -264,10 +268,10 @@ export class Kept {
     });
 
     const store: Kept.Store = {
-      base: this.last.base,
+      base: this.store.base,
       files: Object.fromEntries(files),
       lines: this.lines,
     };
-    writeCache(this.store, () => JSON.stringify(store));
+    writeCache(this.store.path, () => JSON.stringify(store));
   }
 }

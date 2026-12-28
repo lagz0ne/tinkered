@@ -94,8 +94,6 @@ export declare namespace Check {
      * With them, the check warns about a unit that none of them reaches (ADR 0237).
      */
     entries?: readonly string[];
-    /** The file that opens the app for `tinker walk` (ADR 0231). */
-    walk?: string;
     /**
      * The start-size budgets (ADR 0183): an entry file from the root, its limit as `"<n> KB"`,
      * and the reason for that number. An `.html` entry is a page, a `.ts` one a cmd.

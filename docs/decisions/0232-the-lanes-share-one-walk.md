@@ -1,5 +1,8 @@
 # 0232 The lanes share one walk
 
+> Superseded by [ADR 0240](0240-tinker-walk-is-gone.md)
+> (2026-12-28): the walk is gone.
+
 Decided on 2026-12-25, from Duke's question (02:55
 UTC): "how long is the walk, and how might we speed
 it up". Duke's standing rule: "if we can fix and

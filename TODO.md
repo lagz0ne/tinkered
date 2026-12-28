@@ -147,6 +147,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/no-walk** — Duke, 2026-12-28, the option "Remove the walk too". `tinker walk`, `@tinkered/cli/walk`, its key and its skill go. ADR 0240.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Next: a second Claude's review, then land it in 0.62.0.
+  Verify: the CLI's tests, the help texts in `main.test.ts`; `mutation` green, with the score job counting its own lanes.
+
 - **cli/no-state-lock-lines** — Duke, 2026-12-28: "if we can't prove the value, we'd rather clean our mess up". The `state` and `lock` lines of `tinker.graph` and `graph.states` go, with their code and tests. ADR 0239.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
   Next: compare the graph of each app with 0.61.0, a second Claude's review, then land and release 0.62.0.

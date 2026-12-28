@@ -38,9 +38,9 @@ export declare namespace Files {
 
   /**
    * One file of the app as it is now. `state` says when it is another file: by its text, by what
-   * its imports name, or by the shape of a file that it sees.
+   * its imports name, or by the shape of a file that it sees. None when no fact is kept.
    */
-  type File = { card: Card; shape?: Shape; state: string };
+  type File = { card: Card; shape?: Shape; state?: string };
 
   /** What the last run knew of each file. */
   type Last = Readonly<Record<string, File>>;
@@ -330,7 +330,7 @@ export function filesOf(app: Typed.App, project: Project, code: Code, last: File
   return new Map(
     [...cards].map(([path, card]) => [
       path,
-      { card, shape: types.shapes.get(path), state: states.get(path) ?? "" },
+      { card, shape: types.shapes.get(path), state: states.get(path) },
     ]),
   );
 }
@@ -341,7 +341,7 @@ export function plainFiles({ root, held }: Typed.App, code: Code): Files.All {
   return new Map(
     own.filter(isAppFile).flatMap((path): [string, Files.File][] => {
       const source = code.sourceAt(path);
-      return source ? [[path, { card: cardOf(source, path, ""), state: "" }]] : [];
+      return source ? [[path, { card: cardOf(source, path, "") }]] : [];
     }),
   );
 }

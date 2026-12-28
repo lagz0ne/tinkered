@@ -376,38 +376,6 @@ jobs:
               shard: cli,
               mutate: "src/effects.ts,src/lazy.ts",
             }
-          # The walk (ADR 0229), by what its tests need: values and rules, the
-          # databases, and two calls at once on a real Postgres.
-          - {
-              lane: cli-walk-search,
-              dir: packages/cli,
-              config: stryker.config.json,
-              shard: cli,
-              mutate: "src/walk/index.ts,src/walk/run.ts,src/walk/crew.ts,src/walk/explore.ts,src/walk/rules.ts,src/walk/shorten.ts,src/walk/stage.ts,src/walk/spread.ts,src/walk/values.ts",
-            }
-          - {
-              lane: cli-walk-rows,
-              dir: packages/cli,
-              config: stryker.config.json,
-              shard: cli,
-              mutate: "src/walk/world.ts,src/walk/shape.ts,src/walk/marks.ts,src/walk/others.ts,src/walk/beside.ts,src/walk/pg-world.ts,src/walk/sqlite-world.ts",
-            }
-          - {
-              lane: cli-walk-orders,
-              dir: packages/cli,
-              config: stryker.config.json,
-              shard: cli,
-              mutate: "src/walk/orders.ts,src/walk/places.ts,src/walk/touches.ts,src/walk/gate.ts,src/walk/wire.ts",
-            }
-          # `tinker walk` (ADR 0231). `main.ts` reads these files, so nearly every
-          # test runs for them: they stay out of the three lanes above.
-          - {
-              lane: cli-walk-command,
-              dir: packages/cli,
-              config: stryker.config.json,
-              shard: cli,
-              mutate: "src/walk-command.ts,src/walk-text.ts,src/walk/causes.ts",
-            }
           - {
               lane: cli-linked,
               dir: packages/cli,
@@ -430,7 +398,7 @@ jobs:
               dir: packages/cli,
               config: stryker.config.json,
               shard: cli,
-              mutate: "src/**/*.ts,!src/cli.ts,!src/bundle.ts,!src/dev-page.ts,!src/linked.ts,!src/build.ts,!src/bun-plugin.ts,!src/dev.ts,!src/dev-ports.ts,!src/walk-lane.ts,!src/walk-command.ts,!src/walk-text.ts,!src/bun-pipes.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/change.ts,!src/graph/database.ts,!src/kept.ts,!src/files.ts,!src/hash.ts,!src/graph/code.ts,!src/graph/reading.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts,!src/walk/*.ts",
+              mutate: "src/**/*.ts,!src/cli.ts,!src/bundle.ts,!src/dev-page.ts,!src/linked.ts,!src/build.ts,!src/bun-plugin.ts,!src/dev.ts,!src/dev-ports.ts,!src/bun-pipes.ts,!src/plain.ts,!src/graph.ts,!src/graph/capsules.ts,!src/graph/deps.ts,!src/graph/file.ts,!src/graph/hooks.ts,!src/graph/made-rows.ts,!src/graph/reader.ts,!src/graph/unit-of.ts,!src/graph/units.ts,!src/graph/uses.ts,!src/graph/views.ts,!src/graph/needs.ts,!src/graph/serves.ts,!src/graph/tables.ts,!src/graph/tag-needs.ts,!src/graph/twice.ts,!src/graph/held-state.ts,!src/graph/sql.ts,!src/graph/change.ts,!src/graph/database.ts,!src/kept.ts,!src/files.ts,!src/hash.ts,!src/graph/code.ts,!src/graph/reading.ts,!src/tools.ts,!src/main.ts,!src/test.ts,!src/closure.ts,!src/check.ts,!src/exits.ts,!src/page.ts,!src/skills.ts,!src/link.ts,!src/gaps.ts,!src/event-target.ts,!src/codemods.ts,!src/upgrade.ts,!src/notice.ts,!src/version.ts,!src/weight.ts,!src/config.ts,!src/outside.ts,!src/help.ts,!src/pins.ts,!src/typed.ts,!src/marks.ts,!src/spread.ts,!src/watch.ts,!src/vite.ts,!src/module-state.ts,!src/core-code.ts,!src/module.ts,!src/barrel.ts,!src/graph-rules.ts,!src/budget.ts,!src/mutant.ts,!src/effects.ts,!src/lazy.ts",
             }
           - { lane: devtools, dir: packages/devtools, config: stryker.config.json }
           - { lane: bun, dir: packages/bun, config: stryker.config.mjs }
@@ -554,15 +522,6 @@ jobs:
           pnpm install --frozen-lockfile
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
-      # Two calls at once (ADR 0229) need the real locks of a Postgres. The runner
-      # image has one, stopped.
-      - name: Postgres for the walk's tests
-        if: startsWith(matrix.lane, 'cli-walk') && steps.scope.outputs.mode != 'none'
-        run: |
-          sudo systemctl start postgresql
-          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
-          echo "PG_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
-
       # About one mutant per changed line, as Google's diff mutation does.
       - name: Pick the changed lines
         id: pick
@@ -681,7 +640,9 @@ jobs:
           pattern: mutation-cli-*
           path: shards
       - name: Every shard gave a report
-        run: test "$(ls shards/*/mutation.json | wc -l)" -eq 55
+        run: |
+          lanes=$(grep -c '^ *shard: cli,$' .github/workflows/mutation.yml)
+          test "$(ls shards/*/mutation.json | wc -l)" -eq "$lanes"
       - name: Score
         run: node scripts/mutation-score.mjs 85 shards/*/mutation.json
       # A push scores its changed lines above; the package floor holds on

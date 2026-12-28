@@ -13,8 +13,7 @@
 //
 // The ONE sanctioned place these live is the `systemClock` / `systemRandom` source in core.
 // Also the CLI's `systemNow` (packages/cli/src/main.ts): the CLI has no scope, and its update
-// notice needs the age of its cache (ADR 0192). And the walk's (packages/cli/src/walk/gate.ts):
-// its gate waits for a real database (ADR 0229).
+// notice needs the age of its cache (ADR 0192).
 // Each is a top-level declaration whose TSDoc carries the `@ambientSource` tag; the scan skips
 // every line of a declaration so marked.
 //
@@ -102,8 +101,7 @@ console.error(
   "\nUse ctx.clock / ctx.random. Only the systemClock/systemRandom declarations carry the " +
     "`@ambientSource` TSDoc tag; nothing else may." +
     "\nThe CLI's systemNow (packages/cli/src/main.ts) carries it too: the CLI has no scope, " +
-    "and its update notice needs the age of its cache (ADR 0192). So does the walk's " +
-    "(packages/cli/src/walk/gate.ts): its gate waits for a real database (ADR 0229).",
+    "and its update notice needs the age of its cache (ADR 0192).",
 );
 
 process.exit(1);

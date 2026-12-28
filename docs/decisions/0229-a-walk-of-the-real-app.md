@@ -1,5 +1,8 @@
 # 0229 A walk of the real app checks each call
 
+> Superseded by [ADR 0240](0240-tinker-walk-is-gone.md)
+> (2026-12-28): the walk is gone.
+
 Accepted by Duke on 2026-12-24 (17:10 UTC, option
 "Real app walk, plus two calls at once").
 Adds to: ADR 0156 (the check), ADR 0219 (state

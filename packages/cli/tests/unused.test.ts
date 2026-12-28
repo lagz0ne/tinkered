@@ -829,3 +829,17 @@ test("the next run sees that the command only loads a file", slow, () => {
 
   expect(warningsIn(folder)[0]).toBe("src/doors.ts door.open: only tests/doors.test.ts uses it");
 });
+
+test("a run with no kept facts, as in CI, gives the same warning", slow, () => {
+  const folder = appOf({
+    "src/a.ts": opsOf("a"),
+    "cmds/main.ts": `export const used = 1;`,
+    "tests/a.test.ts": `import { a } from "@/a";\nexport const run = [a];`,
+  });
+
+  process.env.CI = "1";
+  const found = warningsIn(folder);
+  delete process.env.CI;
+
+  expect(found).toEqual(["src/a.ts a: only tests/a.test.ts uses it"]);
+});

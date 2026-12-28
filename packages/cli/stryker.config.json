@@ -7,7 +7,6 @@
     "!src/cli.ts",
     "!src/bundle.ts",
     "!src/dev-page.ts",
-    "!src/walk-lane.ts",
     "!src/bun-pipes.ts"
   ],
   "ignorePatterns": ["/tsconfig.json", "dist"],

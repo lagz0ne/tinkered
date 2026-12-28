@@ -20,8 +20,10 @@ in the [changelog](../CHANGELOG.md).
    any more (ADR 0239). Run
    `tinker check --write`, read the diff, and
    commit it.
-2. **Take out `graph.states`** if your
-   `tinker.json` has it. It does nothing now.
+2. **Take out `graph.states` and `walk`** if your
+   `tinker.json` has them. They do nothing now.
+   Delete the file that `walk` names too: `tinker
+   walk` is gone (ADR 0240).
 
 ## To 0.38.0
 

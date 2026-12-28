@@ -16,8 +16,10 @@ import { afterAll, expect, test } from "vitest";
 import { main } from "@/index";
 
 const folders: string[] = [];
+const { CI } = process.env;
 
 afterAll(() => {
+  process.env.CI = CI;
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -76,13 +78,19 @@ const files = {
   `,
 };
 
-/** What the graph asks the engine, by the count that the engine's API writes on its close. */
-function requestsOfGraph() {
-  const [app, dumps] = [folder(), folder()];
-  for (const name of ["src", "lib"]) mkdirSync(join(app, name));
-  symlinkSync(at("node_modules"), join(app, "node_modules"));
+function appOf() {
+  const app = folder();
+  for (const name of ["src", "lib", "node_modules/@tinkered"]) {
+    mkdirSync(join(app, name), { recursive: true });
+  }
+  symlinkSync(at("node_modules/@tinkered/core"), join(app, "node_modules/@tinkered/core"));
   for (const [path, text] of Object.entries(files)) writeFileSync(join(app, path), text);
+  return app;
+}
 
+/** What the graph asks the engine, by the count that the engine's API writes on its close. */
+function requestsOf(app: string) {
+  const dumps = folder();
   process.env.TS_API_TIMING_DIR = dumps;
   main(["graph", app], "/");
   delete process.env.TS_API_TIMING_DIR;
@@ -93,5 +101,14 @@ function requestsOfGraph() {
 
 /** Each request is a round trip, so more of them make each `tinker graph` slower (ADR 0190). */
 test("the graph asks the engine for the names and types of files in batches", () => {
-  expect(requestsOfGraph()).toBe(46);
+  expect(requestsOf(appOf())).toBe(46);
+});
+
+/** With `CI` set, no run keeps facts for the next one. */
+test("a graph that knows the files from its last run asks less", () => {
+  delete process.env.CI;
+  const app = appOf();
+  requestsOf(app);
+
+  expect(requestsOf(app)).toBe(6);
 });

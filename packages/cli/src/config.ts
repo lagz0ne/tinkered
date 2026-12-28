@@ -127,7 +127,6 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
   [["build", "plugins"], isGlobs, "`build.plugins` lists files, each with a Bun plugin as default"],
   [["build", "aot"], (value) => typeof value === "boolean", "`build.aot` is true or false"],
   [["entries"], isGlobs, "`entries` lists the files that start the app, as globs"],
-  [["walk"], (value) => typeof value === "string", "`walk` is the file that opens the app to walk"],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
   [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
   [

@@ -11,9 +11,10 @@ They move to one version together.
 
 ## 0.62.0
 
-`tinker.graph` has no state and no lock lines any
-more. In a large app the graph takes about half the
-time.
+Two parts of the command `tinker` are gone, because
+no app uses them: the state and lock lines of
+`tinker.graph`, and `tinker walk`. In a large app
+the graph takes about half the time.
 
 ### To upgrade
 
@@ -21,7 +22,11 @@ time.
   file. It is format 6 now: only the `state` and
   `lock` lines go away.
 - If your `tinker.json` has `"graph": { "states":
-  false }`, take it out. It does nothing now.
+  false }` or `"walk"`, take it out. It does nothing
+  now.
+- If you run `tinker walk`, delete the file that
+  `walk` names, and take the command out of your
+  scripts. Or stay on 0.61.0.
 
 ### Removed
 
@@ -30,7 +35,12 @@ time.
   largest app that uses Tinker they took about half
   the time of the graph, and nobody read them. All
   other lines, rules and warnings stay as they are.
-  0.61.0 is the last version with these lines.
+- **`tinker walk`**, with `@tinkered/cli/walk`, the
+  key `walk` of `tinker.json` and the skill `walk`
+  (ADR 0240). It found real faults, but no app runs
+  it.
+
+0.61.0 is the last version with these parts.
 
 ## 0.61.0
 

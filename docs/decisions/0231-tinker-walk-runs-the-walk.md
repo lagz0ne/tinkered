@@ -1,5 +1,8 @@
 # 0231 `tinker walk` runs the walk of an app
 
+> Superseded by [ADR 0240](0240-tinker-walk-is-gone.md)
+> (2026-12-28): the walk is gone.
+
 Accepted by Duke on 2026-12-25 (00:25 UTC, "Try
 B", on the card "Choose who runs the app walk").
 Adds to: ADR 0229 (the walk).
