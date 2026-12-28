@@ -34,12 +34,12 @@ import { changesIn, nameOf, touchesOf } from "./sql";
 import type { Sql } from "./sql";
 import { keyText } from "./units";
 
-export declare namespace Tables {
+declare namespace Tables {
   /**
    * One thing a statement does to a table, in source order: `read`, `put` (an insert, or an
    * upsert), `set` (an update, by its columns) or `drop` (a delete). `?` for a table the code
-   * does not say. `at` is the call that gives the statement: its guard, its lock and its
-   * transaction are read from there.
+   * does not say. `at` is the call that gives the statement: its text and its values are read
+   * from there.
    */
   type Step = Sql.Touch & { at: Node };
 }
@@ -204,7 +204,7 @@ function typedName(checker: Typed.Checker, node: Expression) {
  * The name a drizzle table is made with: `sqliteTable("task", …)`. An alias is its table. A table
  * taken out of a module (`const { task } = schema`) says it in its type.
  */
-export function tableAt(checker: Typed.Checker, node: Expression | undefined): string {
+function tableAt(checker: Typed.Checker, node: Expression | undefined): string {
   if (!node) return unseen;
   const made = makerOf(checker, node);
   if (!made) return typedName(checker, node);

@@ -74,7 +74,6 @@ export declare namespace Typed {
     | "getSignatureFromDeclaration"
     | "getTypeOfSymbolAtLocation"
     | "getTypePredicateOfSignature"
-    | "isTypeAssignableTo"
     | "typeToString"
   > & {
     /** The app's folder: a unit with no label is named by its file's path from here. */
@@ -282,12 +281,6 @@ export function once<Of, Answer>(ask: (of: Of) => Answer, known: Known<Of, Answe
   };
 }
 
-/** Whether a type has a `then`, as a promise has. Each question is a round trip. */
-export const isThenable = once(
-  (type: Type) => type.getProperty("then") !== undefined,
-  new WeakMap<Type, { answer: boolean }>(),
-);
-
 /** Adds an item to the list of a key. */
 export function put<Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) {
   const known = all.get(key);
@@ -329,19 +322,6 @@ export class Trace {
     const answer = read();
     this.open.pop();
     return answer;
-  }
-
-  /** As `once`: a reader that asks again hangs on the same files as the first one. */
-  once<Of, Answer>(ask: (of: Of) => Answer) {
-    const read = once((of: Of) => {
-      const files = new Set<string>();
-      return { files, answer: this.of(files, () => ask(of)) };
-    });
-    return (of: Of) => {
-      const { files, answer } = read(of);
-      for (const path of files) this.add(path);
-      return answer;
-    };
   }
 }
 
@@ -479,7 +459,6 @@ export function checkerOf(
     getTypeOfSymbol: once((symbol: TsSymbol) => checker.getTypeOfSymbol(symbol)),
     getTypeOfSymbolAtLocation: checker.getTypeOfSymbolAtLocation,
     getTypePredicateOfSignature: checker.getTypePredicateOfSignature,
-    isTypeAssignableTo: checker.isTypeAssignableTo,
     typeToString: checker.typeToString,
   };
 }

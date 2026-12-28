@@ -147,6 +147,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Review
 
+- **cli/no-state-lock-lines** — Duke, 2026-12-28: "if we can't prove the value, we'd rather clean our mess up". The `state` and `lock` lines of `tinker.graph` and `graph.states` go, with their code and tests. ADR 0239.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Next: compare the graph of each app with 0.61.0, a second Claude's review, then land and release 0.62.0.
+  Verify: no other line differs in any app; the graph of the largest app takes what it took with the lines off.
+
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
   Review: NOT READY, one finding (an app on tsrs 7.1.0-beta got an empty graph, exit 0). Fix round: a `tsrs` that is no 7.1.x release stops `graph` and `check` with exit 2 and names the upgrade; its test is red without the fix.

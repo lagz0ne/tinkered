@@ -1,5 +1,8 @@
 # 0219 tinker.graph prints status changes and lock order
 
+> Superseded by [ADR 0239](0239-the-state-and-lock-lines-are-gone.md)
+> (2026-12-28): the lines are gone.
+
 Accepted by Duke on 2026-12-23 (02:28 UTC,
 option "A: state and lock lines").
 Adds to: ADR 0161 (the graph file), ADR 0186

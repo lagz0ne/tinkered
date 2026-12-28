@@ -15,6 +15,7 @@ import type {
   VariableDeclaration,
 } from "typescript-api/ast";
 import {
+  isAsExpression,
   isBindingElement,
   isCallExpression,
   isClassDeclaration,
@@ -29,10 +30,13 @@ import {
   isMetaProperty,
   isNamedImports,
   isNewExpression,
+  isNonNullExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isStringLiteral,
   isTypeAliasDeclaration,
@@ -48,7 +52,6 @@ import type { Typed } from "@/typed";
 
 import { isFunction, namesIn, wholeOf } from "./change";
 import type { Code } from "./code";
-import { useOf } from "./functions";
 import { coreName, keyText, labelIn, memberOf, propertyAt } from "./units";
 
 /**
@@ -147,6 +150,21 @@ function isInstalled(use: Node): boolean {
   const { parent } = use;
   if (isPropertyAssignment(parent)) return keyText(parent.name) === "capsules";
   return isPassed(parent) && isInstalled(parent);
+}
+
+/** Whether a node has the value of its `expression`. */
+const isWrapped = (node: Node) =>
+  isParenthesizedExpression(node) ||
+  isAsExpression(node) ||
+  isSatisfiesExpression(node) ||
+  isNonNullExpression(node);
+
+/** A use of a name: `open`, or `tools.open`, with what is only written around it. */
+function useOf(name: Identifier): Node {
+  const { parent } = name;
+  let use: Node = isPropertyAccessExpression(parent) && parent.name === name ? parent : name;
+  while (isWrapped(use.parent)) use = use.parent;
+  return use;
 }
 
 /** The member that is read of a name: `send` for `mail.send` and for `mail["send"]`. */

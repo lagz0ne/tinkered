@@ -248,10 +248,10 @@ export function factsOf(
   const fn = functionOf(run);
   const [param] = fn?.parameters ?? [];
   const reader = new Reader(checker, depsOf(checker, depends, param), param);
-  if (!fn?.body) return { facts: reader.hideRun(), tree: undefined, sites: reader.sites };
+  if (!fn?.body) return { facts: reader.hideRun(), tree: undefined };
 
   const facts = reader.read(fn.body);
-  return { facts, tree: treeOf(fn.body, reader.sites), sites: reader.sites };
+  return { facts, tree: treeOf(fn.body, reader.sites) };
 }
 
 /** The faults of a line: a call the graph cannot see may be a call of a contract member. */

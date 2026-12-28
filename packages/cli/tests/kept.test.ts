@@ -26,7 +26,6 @@ const packages = {
   "node_modules/@types/words__inner/package.json": JSON.stringify({ name: "@types/words__inner" }),
   "node_modules/@types/words__inner/index.d.ts": `
     export interface Word { size: 1 }
-    export interface Note { status: string }
   `,
   "node_modules/outer/package.json": JSON.stringify({
     name: "outer",
@@ -89,7 +88,6 @@ const app = {
   `,
   "src/hits.ts": `
     export const hits = new Map<string, number>();
-    export const patch = { status: "patched" };
   `,
   "src/tags.ts": `
     import { tag } from "@tinkered/core";
@@ -122,7 +120,6 @@ const app = {
   "src/second.ts": `
     import { operation } from "@tinkered/core";
     import { first } from "./first";
-    import { patch } from "./hits";
     import { pr } from "./schema";
     import { db } from "./store";
     export const second = operation({
@@ -130,7 +127,6 @@ const app = {
       depends: { db, first: first.controller },
       run: async ({ db, first }) => {
         await db.update(pr).set({ status: "opened" });
-        await db.update(pr).set(patch);
         await first.run({ input: { from: "second" } });
       },
     });
@@ -158,7 +154,6 @@ const app = {
     import "@words/inner";
     declare module "@words/inner" {
       interface Word { length: 1 }
-      interface Note { size: number }
     }
   `,
   "src/word.ts": `
@@ -220,44 +215,6 @@ const app = {
     export declare const pass: () => Plain;
   `,
   "src/passed.ts": gives("passed", "pass", "./pass"),
-  "src/box.ts": `
-    export const box = { one: { status: "boxed", id: 1 }, two: { status: "b", size: 1 } };
-  `,
-  "src/mine.ts": `export type Mine = { status: string; size: number };\n`,
-  "src/other.ts": `
-    interface Hidden { status: string; size: number }
-    export type Other = Hidden;
-  `,
-  "src/change.ts": `
-    import { box } from "./box";
-    import type { Mine } from "./mine";
-    import type { Other } from "./other";
-    const each = (mine: Mine) => { mine.status = String(Date.now()); };
-    const also = (other: Other) => { other.status = String(Date.now()); };
-    export const change = (): void => {
-      each(box.two);
-      also(box.two);
-    };
-  `,
-  "src/note.ts": `
-    import type { Note } from "@words/inner";
-    import { box } from "./box";
-    const each = (note: Note) => { note.status = String(Date.now()); };
-    export const note = (): void => each(box.two);
-  `,
-  "src/boxer.ts": `
-    import { operation } from "@tinkered/core";
-    import { box } from "./box";
-    import { pr } from "./schema";
-    import { db } from "./store";
-    export const boxer = operation({
-      label: "boxer",
-      depends: { db },
-      run: async ({ db }) => {
-        await db.update(pr).set(box.one);
-      },
-    });
-  `,
   "src/odd.ts": `
     export const Odd = class { private size = 1; };
     export declare const odd: () => { size: 1 };
@@ -278,7 +235,6 @@ type Edit = {
 };
 
 const every = [
-  "boxer",
   "first",
   "kindled",
   "last",
@@ -297,36 +253,19 @@ const inHelper: Edit = {
   file: "src/helpers.ts",
   from: `db.update(pr).set({ status: "marked" })`,
   to: `db.insert(pr).values({ id: 3, status: "marked" })`,
-  line: "state pr.status#new>? by{first}",
+  line: "tables{put:pr,read:pr,set:pr.status}",
   reads: ["first"],
 };
 
 const edits: Record<string, Edit> = {
-  "a word that an operation writes": {
+  "a column that an operation writes": {
     file: "src/first.ts",
     from: `status: "closed"`,
-    to: `status: "sent"`,
-    line: "state pr.status#opened>sent check{first}",
+    to: `id: 2, status: "sent"`,
+    line: "tables{read:pr,set:pr.id,set:pr.status}",
     reads: ["first", "last", "second"],
   },
-  "a schema below the one of an operation that two others call, with the same type": {
-    file: "src/words.ts",
-    from: "z.string()",
-    to: "z.string().toUpperCase()",
-    line: "state pr.status#any>closed by{last,second}",
-    reads: [],
-  },
   "the body of a function that an operation calls": inHelper,
-  "a change of an object that another file made": {
-    file: "src/third.ts",
-    from: "export const third = (): void => {};",
-    to: `
-      import { patch } from "./hits";
-      export const third = (): void => { patch.status = String(Date.now()); };
-    `,
-    line: "state pr.status#any>? by{second}",
-    reads: [],
-  },
   "a call that leaves something in a map of a module": {
     file: "src/third.ts",
     from: "export const third = (): void => {};",
@@ -380,27 +319,6 @@ const edits: Record<string, Edit> = {
     to: `kind: "other"`,
     line: "passed exits{other}",
     reads: ["made", "passed"],
-  },
-  "a type that only the file of a change sees": {
-    file: "src/mine.ts",
-    from: "; size: number",
-    to: "",
-    line: "state pr.status#any>? by{boxer}",
-    reads: [],
-  },
-  "a type of a change that its file does not export": {
-    file: "src/other.ts",
-    from: "; size: number",
-    to: "",
-    line: "state pr.status#any>? by{boxer}",
-    reads: [],
-  },
-  "a type of a change that a file adds to a package": {
-    file: "src/more.ts",
-    from: "interface Note { size: number }",
-    to: "",
-    line: "state pr.status#any>? by{boxer}",
-    reads: ["said", "signed", "spelled"],
   },
   "a type that a file between names by another path": {
     file: "src/rows/index.ts",
@@ -482,9 +400,6 @@ function factsOf(folder: string) {
 /** What the last run read of each operation: a mark here shows in each line that comes from it. */
 const operations = /(?<="needs":\[)/g;
 
-/** Each word that the last run found a status to become. */
-const states = /(?<="to":\["[^"]+)(?="\],"written")/g;
-
 /** Puts a mark in some facts of the last run. */
 function mark(folder: string, facts: RegExp, text: string) {
   for (const file of factsOf(folder)) {
@@ -517,7 +432,6 @@ test("with no edit, each line comes from the last run", () => {
   const folder = folderOf();
   const before = graphOf(folder);
   mark(folder, operations, '"~kept",');
-  mark(folder, states, "~kept");
 
   const after = graphOf(folder);
 

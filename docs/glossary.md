@@ -512,9 +512,6 @@ New sections are lists, one term per item (vertical layout,
 - **stage from outside** — A command of a package that `tinker check` starts after its own stages, because `tinker.json` lists its name in `stages`. It reads `tinker.graph` and prints its findings, one per line (ADR 0179).
 - **mark line** — A line of `tinker.graph` for one fact of a marker on a unit: `mark`, the unit's label, where the marker is declared with its name, then the value as parts (ADR 0178).
 - **serve line** — A line of `tinker.graph` for one address an rpc capsule runs: `serve`, the file that installs the capsule, `#`, the address, then `runs{…}`, the four hook lists in the order they run, and `retry{…}` (ADR 0218).
-- **state line** — A line of `tinker.graph` for one change of a status column: `state pr.status#draft>requested`, then the operation that holds its guard, by where the guard is (ADR 0219, as an action of TLA+ or a transition of a UML state chart).
-- **status column** — A column that the app writes with two or more different words, where the code of an update names one of them (ADR 0219).
-- **lock line** — A line of `tinker.graph` for one order in which a call locks rows of two tables or more: `lock teams>users by{admin.updateTeam}` (ADR 0219, as a lock class order in Linux lockdep).
 - **linked file** — `dist/linked.ts`: the shortcuts the graph can prove, written by each `tinker build`: addresses that need one run, operations whose answer may be kept, and the operations that end those answers (ADR 0220).
 - **kept answer** — The answer of an operation that only reads, given again for the same input until a table it reads is written. `tinker build` puts it in; `tinker check` proves it in the tests (ADR 0220).
 - **kept fact** — What `tinker graph` read of a file in an earlier run, with the files that it hangs on; it holds while those are as they were (ADR 0224, as a verifying trace in Shake).

@@ -587,6 +587,10 @@ const capsules: Record<string, [command: string, unused: string[]]> = {
     `export const used = [mail.send, mail["all"]];`,
     unusedIn("mail.box", "mail.user", "mail.old"),
   ],
+  "a member of a capsule in brackets or with a mark uses one export": [
+    `export const used = [(mail).send, mail!.all];`,
+    unusedIn("mail.box", "mail.user", "mail.old"),
+  ],
   "names taken out of a capsule use those exports": [
     `const { send, old: last } = mail;\nexport const used = [send, last];`,
     unusedIn("mail.list", "mail.box", "mail.user"),

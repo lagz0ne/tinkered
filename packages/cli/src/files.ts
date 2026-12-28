@@ -10,7 +10,6 @@ import type { Project } from "typescript-api/sync";
 import { isAppFile } from "./exits";
 import { textsIn } from "./graph/code";
 import type { Code } from "./graph/code";
-import { typeNamesIn } from "./graph/type-key";
 import { hashOf } from "./hash";
 import { codeIn } from "./typed";
 import type { Typed } from "./typed";
@@ -28,8 +27,6 @@ export declare namespace Files {
     isCode: boolean;
     names: string[];
     renames: { from: string; to: string }[];
-    /** The names of the types that it declares. */
-    types: readonly string[];
   };
 
   /**
@@ -51,14 +48,8 @@ export declare namespace Files {
   /** Where types come from: some files of the app, and the names of modules, also of packages. */
   type Start = { to: readonly string[]; names: readonly string[] };
 
-  /** All files of an app, and what they say together. */
-  type All = {
-    files: ReadonlyMap<string, File>;
-    /** What all types are that are in reach from some files and packages. */
-    typesFrom(start: Start): string;
-    /** The file that a path with no end names. */
-    fileAt(path: string): string | undefined;
-  };
+  /** All files of an app, by path from the root. */
+  type All = ReadonlyMap<string, File>;
 }
 
 type Cards = ReadonlyMap<string, Files.Card>;
@@ -109,7 +100,6 @@ const cardOf = (source: SourceFile, path: string, text: string): Files.Card => (
   isCode: !source.isDeclarationFile,
   names: textsIn(source),
   renames: codeIn(source).flatMap(renamedAt),
-  types: typeNamesIn(source),
 });
 
 /** The ways a module is looked for: by an `import`, and by a `require`. */
@@ -267,7 +257,7 @@ class Types {
   }
 
   /** The file that a path with no end names. */
-  fileAt(path: string) {
+  private fileAt(path: string) {
     const from = path.replace(/\.[cm]?js$/, "");
     return ends.map((end) => `${from}${end}`).find((each) => this.cards.has(each));
   }
@@ -337,23 +327,21 @@ export function filesOf(app: Typed.App, project: Project, code: Code, last: File
 
   const types = new Types(app, cards, importsOf(app, project, code, cards), last);
   const states = statesOf(app, project, cards, types, last);
-  const files = [...cards].map(([path, card]): [string, Files.File] => [
-    path,
-    { card, shape: types.shapes.get(path), state: states.get(path) ?? "" },
-  ]);
-  return {
-    files: new Map(files),
-    typesFrom: (start) => types.from(start),
-    fileAt: (path) => types.fileAt(path),
-  };
+  return new Map(
+    [...cards].map(([path, card]) => [
+      path,
+      { card, shape: types.shapes.get(path), state: states.get(path) ?? "" },
+    ]),
+  );
 }
 
 /** The files that the graph reads, when no fact of them is kept: only their names are asked. */
 export function plainFiles({ root, held }: Typed.App, code: Code): Files.All {
   const own = [...held].filter((file) => isOwn(root, file)).map((file) => code.pathFrom(file));
-  const files = own.filter(isAppFile).flatMap((path): [string, Files.File][] => {
-    const source = code.sourceAt(path);
-    return source ? [[path, { card: cardOf(source, path, ""), state: "" }]] : [];
-  });
-  return { files: new Map(files), typesFrom: () => "", fileAt: () => undefined };
+  return new Map(
+    own.filter(isAppFile).flatMap((path): [string, Files.File][] => {
+      const source = code.sourceAt(path);
+      return source ? [[path, { card: cardOf(source, path, ""), state: "" }]] : [];
+    }),
+  );
 }

@@ -9,6 +9,29 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.62.0
+
+`tinker.graph` has no state and no lock lines any
+more. In a large app the graph takes about half the
+time.
+
+### To upgrade
+
+- Run `tinker graph --write` once and commit the
+  file. It is format 6 now: only the `state` and
+  `lock` lines go away.
+- If your `tinker.json` has `"graph": { "states":
+  false }`, take it out. It does nothing now.
+
+### Removed
+
+- **The `state` and `lock` lines** of `tinker.graph`,
+  and their switch `graph.states` (ADR 0239). In the
+  largest app that uses Tinker they took about half
+  the time of the graph, and nobody read them. All
+  other lines, rules and warnings stay as they are.
+  0.61.0 is the last version with these lines.
+
 ## 0.61.0
 
 An app can turn the state and lock lines of

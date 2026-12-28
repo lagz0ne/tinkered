@@ -173,7 +173,7 @@ export class HeldState {
 
   /** Whether what a declaration outside a `run` makes is state. */
   readonly isHeldAt = once((place: Code.Place): boolean => {
-    const { isHeld } = this.kept.check(fileOf(place), ({ held }) => held, place, {
+    const { isHeld } = this.kept.check(fileOf(place), place, {
       read: () => this.answerOf(place),
       stateOf: (last) => this.stateOf(last),
     });

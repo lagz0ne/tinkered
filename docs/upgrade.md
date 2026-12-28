@@ -15,11 +15,13 @@ in the [changelog](../CHANGELOG.md).
 ## To the next version
 
 1. **Write the graph once.** `tinker.graph` is
-   format 5, with one `serve` line per address
-   (ADR 0218), and `state` and `lock` lines for
-   an app with drizzle tables (ADR 0219). Run
+   format 6. It has one `serve` line per address
+   (ADR 0218), and no `state` and no `lock` line
+   any more (ADR 0239). Run
    `tinker check --write`, read the diff, and
    commit it.
+2. **Take out `graph.states`** if your
+   `tinker.json` has it. It does nothing now.
 
 ## To 0.38.0
 

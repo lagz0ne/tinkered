@@ -4,8 +4,6 @@ import { join } from "node:path";
 import type { Project } from "typescript-api/sync";
 
 import { configOf } from "./config";
-import type { Altered } from "./graph/altered";
-import { Changes } from "./graph/changes";
 import { Code } from "./graph/code";
 import {
   apart,
@@ -18,14 +16,12 @@ import {
   sorted,
   unseen,
 } from "./graph/file";
-import { Flow } from "./graph/flow";
 import { HeldState } from "./graph/held-state";
 import { state } from "./graph/needs";
 import { readFiles } from "./graph/reading";
 import type { Reading } from "./graph/reading";
 import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
-import { States } from "./graph/states";
 import { boundTags, tagNeed } from "./graph/tag-needs";
 import { twiceOf } from "./graph/twice";
 import { unusedOf } from "./graph/unused";
@@ -88,10 +84,6 @@ export declare namespace Graph {
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
    * whole line is its name.
-   * `states` are the state lines (ADR 0219): one per change of a status column, `where{…}`,
-   * `locked{…}`, `check{…}` and `by{…}` for the operations that make it, by where their guard is.
-   * `locks` are the lock lines: one per order in which a call locks two tables or more. An app
-   * can turn both off (ADR 0238).
    * `unused` are the units that no entry of the app reaches (ADR 0237): they are in no file.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
@@ -106,8 +98,6 @@ export declare namespace Graph {
     marks: Row[];
     copies: Row[];
     twice: Row[];
-    states: Row[];
-    locks: Row[];
     outside: Row[];
     strays: Row[];
     schema: Schema.Own;
@@ -164,13 +154,10 @@ function readUnits(typed: Typed.App, project: Project, isKept: boolean) {
     twice: twiceOf(new Map(ops.map((line) => [line.label, line])), served).sort(byLabel),
     strays: files.flatMap((file) => file.strays),
   };
-  return { code, kept, checker, files, read, trees, served, units };
+  return { code, kept, checker, files, trees, units };
 }
 
-/**
- * What a build needs of the graph, read new each time. It leaves out what only `tinker.graph` has,
- * such as the state and lock lines, which take a third of the time (ADR 0233).
- */
+/** What a build needs of the graph, read new each time, without what only `tinker.graph` has. */
 export function unitsOf(typed: Typed.App): Graph.Units {
   const { root, project } = typed;
   const units = project && readUnits(typed, project, false).units;
@@ -192,8 +179,6 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
       hooks: [],
       marks: [],
       copies: [],
-      states: [],
-      locks: [],
       outside: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
       pure: new Set(),
@@ -202,17 +187,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     };
   }
 
-  const { code, kept, checker, files, read, trees, served, units } = readUnits(
-    typed,
-    project,
-    isKept,
-  );
-  const scripts = new Map(read.map(({ label, script }) => [label, script]));
-  const moves = movesOf(
-    { checker, code, kept, flow: new Flow(checker, code, kept) },
-    { scripts, ops: units.ops },
-    configOf(root).graph?.states === false ? [] : entriesOf(scripts, served),
-  );
+  const { code, kept, checker, files, trees, units } = readUnits(typed, project, isKept);
   const graph = {
     ...units,
     ...outsideOf(root),
@@ -220,27 +195,12 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     hooks: files.flatMap((file) => file.hooks).sort(byLabel),
     marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    ...moves,
     outside: outsideRowsOf(typed, kept),
     found: files.flatMap((file) => file.found),
     unused: unusedOf(typed, project, { code, kept, checker }, units.ops),
   };
   kept.save();
   return graph;
-}
-
-/**
- * The state and lock lines (ADR 0219). They need how values go through all files of the app, so
- * with no call that starts at a statement, nothing is read for them.
- */
-function movesOf(
-  app: Altered.App,
-  { scripts, ops }: { scripts: ReadonlyMap<string, Reading.Script>; ops: readonly Graph.Line[] },
-  entries: readonly string[],
-) {
-  if (!entries.length) return { states: [], locks: [] };
-  const states = new States(new Changes(app, scripts), ops, entries);
-  return { states: states.states().sort(byLabel), locks: states.locks().sort(byLabel) };
 }
 
 /** One of the items that say the same: the check finds one line for each, not two. */
@@ -257,39 +217,9 @@ function servedBy(serves: readonly Graph.Row[]) {
   return distinct(served, ({ address, op }) => `${address} ${op}`);
 }
 
-/** The operations whose call may run a statement: their own code has one, or one they call has. */
-function withStatements(scripts: ReadonlyMap<string, Reading.Script>) {
-  const all = [...scripts];
-  const calls = all.flatMap(([from, { sites }]) => sites.map(({ label: to }) => ({ from, to })));
-  const own = all.filter(([, { steps, beside }]) => steps.length + beside.length > 0);
-
-  const found = new Set(own.map(([label]) => label));
-  for (const label of found) {
-    for (const { from, to } of calls) if (to === label) found.add(from);
-  }
-  return found;
-}
-
-/**
- * The operations a call starts at: an address runs it, or no code of another one calls it. One
- * that runs no statement changes no status and locks no table.
- */
-function entriesOf(
-  scripts: ReadonlyMap<string, Reading.Script>,
-  served: readonly { op: string }[],
-) {
-  const called = [...scripts].flatMap(([label, { sites }]) =>
-    sites.flatMap((site) => (site.isCall && site.label !== label ? [site.label] : [])),
-  );
-  const inner = new Set(called);
-  for (const { op } of served) inner.delete(op);
-  const running = withStatements(scripts);
-  return [...scripts.keys()].filter((label) => running.has(label) && !inner.has(label));
-}
-
 /** One op's line, before its weight: here the app says which of its needs hold. */
 function lineOf(
-  { holds, tags, tree: _tree, script: _script, ...own }: Reading.Operation,
+  { holds, tags, tree: _tree, ...own }: Reading.Operation,
   bound: ReadonlySet<string>,
   held: HeldState,
 ): Graph.Line {

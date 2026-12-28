@@ -57,7 +57,7 @@ const configs = {
     `});`,
   ].join("\n"),
   "tinker.graph": [
-    "# tinker.graph 5",
+    "# tinker.graph 6",
     "guard exits{refused,value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{?:} own{1} depth{1} reach{0} weight{1}",
     "move.do exits{gone,moved} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{?:} own{1} depth{1} reach{0} weight{1}",
     "outside . files{2} lines{13}",

@@ -1,4 +1,4 @@
-# tinker.graph 5
+# tinker.graph 6
 mail.memory.deliver exits{value} faults{} reads{} writes{mail.memory.sent.update} calls{} uses{} needs{} tables{} tree{.update} own{0} depth{1} reach{0} weight{0}
 mail.send exits{value} faults{?} reads{} writes{} calls{slot:mail.backend} uses{} needs{} tables{} tree{slot:mail.backend} own{0} depth{0} reach{1} weight{0}
 mail.smtp.deliver exits{value} faults{?} reads{} writes{mail.smtp.sent.update} calls{slot:mail.smtp.throttle} uses{} needs{await} tables{} tree{slot:mail.smtp.throttle .update} own{0} depth{1} reach{1} weight{0}

@@ -1,5 +1,3 @@
-import type { Node } from "typescript-api/ast";
-import { isCallExpression } from "typescript-api/ast/is";
 import type { Project, Symbol as TsSymbol } from "typescript-api/sync";
 
 import { readOperations } from "@/exits";
@@ -20,32 +18,15 @@ import type { Code } from "./code";
 import { sorted } from "./file";
 import { hookRowsIn } from "./hooks";
 import { needsOf } from "./needs";
-import { factsOf, faultsIn, functionOf } from "./reader";
+import { factsOf, faultsIn } from "./reader";
 import { serveRowsIn } from "./serves";
 import { straysIn } from "./strays";
 import { hasKeys, readText, tableFacts, tablesOf } from "./tables";
-import type { Tables } from "./tables";
 import { tagNeeds, tagsMadeIn } from "./tag-needs";
 import { dependsOf, usesOf } from "./uses";
 import { viewsIn } from "./views";
 
 export declare namespace Reading {
-  /** One thing a statement does to a table, with the place of its call. */
-  type Step = Omit<Tables.Step, "at"> & { at: Code.Place };
-
-  /**
-   * The code of an operation that a walk of its call needs, by its places: its `options`, the
-   * function `fn` of its `run`, its calls of others, and its statements. `beside` are the
-   * statements of the plain functions it calls: the walk does not follow those.
-   */
-  type Script = {
-    options: Code.Place;
-    fn?: Code.Place;
-    sites: { at: Code.Place; label: string; isCall: boolean }[];
-    steps: Step[];
-    beside: Step[];
-  };
-
   /**
    * An operation as its file says it. Two of its needs hang on the whole app: `holds` are the
    * declarations that it takes a value from, a need when one is state, and `tags` the tags that
@@ -55,7 +36,6 @@ export declare namespace Reading {
     holds: Code.Place[];
     tags: string[];
     tree?: Weight.Node[];
-    script: Script;
   };
 
   /** What the graph has of one file, by its code and by what it imports. */
@@ -119,25 +99,18 @@ function rowsOf({ root }: Typed.App, checker: Typed.Checker, file: Exits.File) {
   };
 }
 
-/** Whether a statement is in the code of a run itself, not in a plain function that it calls. */
-const isIn = (run: Node, { at }: Tables.Step) =>
-  at.getSourceFile() === run.getSourceFile() && at.pos >= run.pos && at.end <= run.end;
-
 function operationOf(
   checker: Typed.Checker,
   code: Code,
   operation: Exits.Operation,
   depends: readonly TsSymbol[],
 ): Reading.Operation {
-  const { options, run, ...at } = operation;
-  const { facts, tree, sites } = factsOf(checker, operation, depends);
+  const { options: _options, run: _run, ...at } = operation;
+  const { facts, tree } = factsOf(checker, operation, depends);
   const { needs, helpers, holds } = needsOf(checker, operation);
   const { steps, needs: ofSql } = tablesOf(checker, operation, helpers);
   const tags = tagNeeds(checker, operation, depends);
 
-  const placed = (some: Tables.Step[]) =>
-    some.map((step) => ({ ...step, at: code.placeOf(step.at) }));
-  const fn = functionOf(run);
   return {
     ...at,
     faults: faultsIn(facts),
@@ -152,16 +125,5 @@ function operationOf(
     holds: holds.map((node) => code.placeOf(node)),
     tags: tags.asked,
     tree,
-    script: {
-      options: code.placeOf(options),
-      fn: fn && code.placeOf(fn),
-      sites: [...sites].map(([site, label]) => ({
-        at: code.placeOf(site),
-        label,
-        isCall: isCallExpression(site),
-      })),
-      steps: placed(steps.filter((step) => isIn(run, step))),
-      beside: placed(steps.filter((step) => !isIn(run, step))),
-    },
   };
 }

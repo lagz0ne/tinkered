@@ -117,7 +117,6 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part",
   ],
   [["graph", "pure"], isReasons, "`graph.pure` maps a package to a reason"],
-  [["graph", "states"], (value) => typeof value === "boolean", "`graph.states` is true or false"],
   [["build"], isRecord, "`build` is an object"],
   [
     ["build", "server"],

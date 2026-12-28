@@ -4,6 +4,9 @@ Accepted by Duke on 2026-12-23 (13:55 UTC,
 option "Keep facts per file first").
 Adds to: ADR 0219 (format 5), ADR 0190 (the
 engine and the check that runs side by side).
+Changed by: ADR 0239. The facts of the state and lock
+lines are gone: how values go in a file, what an
+operation does, and decision 5.
 
 ## What the user said
 

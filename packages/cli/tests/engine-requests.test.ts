@@ -77,13 +77,11 @@ const files = {
 };
 
 /** What the graph asks the engine, by the count that the engine's API writes on its close. */
-function requestsOfGraph(more: Record<string, string> = {}) {
+function requestsOfGraph() {
   const [app, dumps] = [folder(), folder()];
   for (const name of ["src", "lib"]) mkdirSync(join(app, name));
   symlinkSync(at("node_modules"), join(app, "node_modules"));
-  for (const [path, text] of Object.entries({ ...files, ...more })) {
-    writeFileSync(join(app, path), text);
-  }
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(app, path), text);
 
   process.env.TS_API_TIMING_DIR = dumps;
   main(["graph", app], "/");
@@ -96,38 +94,4 @@ function requestsOfGraph(more: Record<string, string> = {}) {
 /** Each request is a round trip, so more of them make each `tinker graph` slower (ADR 0190). */
 test("the graph asks the engine for the names and types of files in batches", () => {
   expect(requestsOfGraph()).toBe(46);
-});
-
-/** The state lines need who changes each object, in all files. */
-const changed = {
-  "src/totals.ts": `
-    const totals = { all: 0 };
-    export const count = (sizes: { all: number }) => { totals.all = 1; sizes.all = 2; };
-  `,
-};
-
-test("an app with no statement is not read for the state lines", () => {
-  expect(requestsOfGraph(changed)).toBe(49);
-});
-
-test("an app that turns the state lines off is not read for them", () => {
-  const pay = `
-    import { operation, resource } from "@tinkered/core";
-    import { eq } from "drizzle-orm";
-    import { integer, pgTable, text } from "drizzle-orm/pg-core";
-    import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-    const pr = pgTable("pr", { id: integer("id"), status: text("status") });
-    declare const opened: PgAsyncDatabase<PgQueryResultHKT>;
-    const db = resource({ label: "db", factory: () => opened });
-    export const paid = operation({
-      label: "pr.paid",
-      depends: { db },
-      run: async ({ db }) => {
-        await db.update(pr).set({ status: "paid" }).where(eq(pr.status, "open"));
-      },
-    });
-  `;
-  const off = JSON.stringify({ graph: { states: false } });
-
-  expect(requestsOfGraph({ ...changed, "src/pay.ts": pay, "tinker.json": off })).toBe(63);
 });

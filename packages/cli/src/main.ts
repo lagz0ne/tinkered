@@ -381,9 +381,8 @@ function afterRules(
   },
 ): { report: Main.Report } & Told {
   const changed = graphStage(root, write, graph, graphRules);
-  const { ops, views, hooks, serves, marks, copies, twice, states, locks, outside } = graph;
-  const lined = [ops, views, hooks, serves, marks, copies, twice, states, locks, outside].flat()
-    .length;
+  const { ops, views, hooks, serves, marks, copies, twice, outside } = graph;
+  const lined = [ops, views, hooks, serves, marks, copies, twice, outside].flat().length;
   if (lined || changed.length) ran.push(graphRan(graph, graphRules.length, write, changed.length));
   if (changed.length) {
     const reached = { ran, skipped: [...skipped, ...after(names, "graph")], gaps };
@@ -413,20 +412,7 @@ function graphStage(
   graph: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const {
-    ops,
-    views,
-    capsules,
-    hooks,
-    serves,
-    marks,
-    copies,
-    twice,
-    states,
-    locks,
-    outside,
-    found,
-  } = graph;
+  const { ops, views, capsules, hooks, serves, marks, copies, twice, outside, found } = graph;
 
   const rows = [
     ...ops,
@@ -437,8 +423,6 @@ function graphStage(
     ...marks,
     ...copies,
     ...twice,
-    ...states,
-    ...locks,
     ...outside,
   ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
@@ -633,8 +617,6 @@ function graphCommand(root: string, write: boolean): Main.Result {
     ...graph.marks,
     ...graph.copies,
     ...graph.twice,
-    ...graph.states,
-    ...graph.locks,
     ...graph.outside,
   ];
   if (!write) return { code: 0, out: graphText(rows), err: "" };

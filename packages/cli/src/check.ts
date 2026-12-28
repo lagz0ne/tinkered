@@ -57,14 +57,9 @@ export declare namespace Check {
     /**
      * `rules` are what the `graph` stage tests the code's graph against (ADR 0167). `pure` names
      * the packages whose calls only make a value, each with its reason: without it, an answer
-     * that ran a package is not kept (ADR 0218). `states: false` leaves the state and lock lines
-     * out of `tinker.graph`, and saves the time they take (ADR 0238).
+     * that ran a package is not kept (ADR 0218).
      */
-    graph?: {
-      rules?: readonly GraphRule[];
-      pure?: Readonly<Record<string, string>>;
-      states?: boolean;
-    };
+    graph?: { rules?: readonly GraphRule[]; pure?: Readonly<Record<string, string>> };
     /**
      * The stages from outside (ADR 0179): each name is a command in `node_modules/.bin`. The
      * check starts them in this order, once each of its own stages is clean.

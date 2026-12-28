@@ -6,6 +6,9 @@ build and check worse". Also from issues 149 and 150. Duke's standing rule: "if 
 it faster, do that autonomously".
 Changes: ADR 0190, decision 8. Refines: ADR 0219
 and ADR 0224.
+Changed by: ADR 0239. Decisions 6 to 10 were for the
+state and lock lines, but facts too long for one text
+are still not kept.
 
 ## The need
 

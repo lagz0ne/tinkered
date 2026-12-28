@@ -1,5 +1,8 @@
 # 0238 An app can turn the state and lock lines off
 
+> Superseded by [ADR 0239](0239-the-state-and-lock-lines-are-gone.md)
+> (2026-12-28): the lines and this setting are gone.
+
 Decided on 2026-12-27. Duke, 15:04 UTC: "at least
 if [an agent does not] see that value let them turn
 that off, or prove its value".
