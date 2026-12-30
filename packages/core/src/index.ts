@@ -8344,6 +8344,9 @@ type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) 
 const keyedIndexes = /* @__PURE__ */ new WeakMap<object, KeyedIndex>();
 let keyedLast = 0;
 class KeyedSpec {
+  make<V, K extends Data.Key>(config: Parameters<typeof keyedData<V, K>>[0]): Data.Keyed<V, K> {
+    return keyedData(config);
+  }
   declare readonly label: string;
   declare readonly key: (member: unknown) => Data.Key;
   declare readonly parse: Data.Parse<unknown> | undefined;

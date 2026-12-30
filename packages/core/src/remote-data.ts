@@ -1,5 +1,5 @@
 import { isError, raise } from "./errors";
-import { batch, capsule, data, keyedData, operation, parse, resource, tag } from "./index";
+import { batch, capsule, data, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Resource, Scope, Tag } from "./index";
 import { keyText, matches, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
@@ -239,8 +239,13 @@ const remake = (shape: Cell): Data.Cell<unknown> => {
   if (shape.mode === "single") {
     return data({ initial: shape.initial, parse: shape.parse, eq: shape.eq });
   }
-  const { key, parse, eq } = shape.keyed!;
-  return keyedData({ mode: "keyed", key, parse, eq });
+  const k = shape.keyed! as unknown as {
+    key: (m: unknown) => Data.Key;
+    parse?: Data.Parse<unknown>;
+    eq?: (a: unknown, b: unknown) => boolean;
+    make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
+  };
+  return k.make({ mode: "keyed", key: k.key, parse: k.parse, eq: k.eq });
 };
 
 /** The part of any keyed cell of a definition: a field that every key has reads with no cast. */
@@ -1150,10 +1155,12 @@ const steps = resource({
           readKeyed(def, event, key, keys.mark, states, (given[key] ?? []) as readonly Seed[]),
         ]),
       );
-      states.listen((_, part) => {
-        const { key, read } = part[holding];
-        return uses.get(key)!(read.read, read.part, read.window);
-      });
+      if (def.keyed.size) {
+        states.listen((_, part) => {
+          const { key, read } = part[holding];
+          return uses.get(key)!(read.read, read.part, read.window);
+        });
+      }
       await keep(def, keys, given);
       return next();
     };
@@ -1238,11 +1245,17 @@ export function remoteData<const D extends Cells>(cells: D) {
     label: `${name}.faults`,
     initial: {} as Readonly<Partial<Record<keyof D & string, RemoteFault>>>,
   });
-  const states = keyedData({
-    label: `${name}.states`,
-    mode: "keyed",
-    key: (s: Stated) => ({ at: s.at }),
-  });
+  const firstKeyed = [...keyed][0];
+  const states: Data.Keyed<Stated, { readonly at: string }> = firstKeyed
+    ? (cells[firstKeyed]!.keyed as unknown as { make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K> }).make({
+        label: `${name}.states`,
+        mode: "keyed",
+        key: (s: Stated) => ({ at: s.at }),
+      })
+    : (data({ label: `${name}.states`, initial: [] as Stated[] }) as unknown as Data.Keyed<
+        Stated,
+        { readonly at: string }
+      >);
 
   // A reader's ask for a signal follows OTel messaging, as `remoteData.receive` does for a push:
   // a process span that links the pass's send span, with the ask under it.
