@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 // remoteData at its edges: the names it keeps, the config it takes, a dropped link, the logs.
@@ -88,7 +88,7 @@ async function pair(cell = data({ initial: 1 }), logs: Observe.Log[] = []) {
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => client.close());
@@ -131,7 +131,7 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
   }).ready;
   closers.push(() => server2.close());
   const reader: Scope.Handle = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.client({ peer: server2 }), read({ read: memory.client })]),
   }).ready;
   closers.push(() => reader.close());

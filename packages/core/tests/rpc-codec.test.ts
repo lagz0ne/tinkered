@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, operation, rpc } from "@/main";
+import { withTrace, withCapsules, createScope, operation, rpc } from "@/main";
 
 // A value or a text the codec cannot handle is its own fault: encode or decode, with the side.
 
@@ -30,22 +30,22 @@ async function pair() {
   const traces: Record<string, string | undefined> = {};
   const spans: Array<{ name: string; traceId: string }> = [];
   const server = await createScope({
-    observe: {
+    observe: withTrace({
       export: () => undefined,
       log: (l) =>
         void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
         (traces[`server ${l.message}`] = l.span?.traceId)),
-    },
+    }),
     capsules: withCapsules([api({ implement: { big, echo } }), memory.server({ services: [api] })]),
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    observe: {
+    observe: withTrace({
       export: (x) => void spans.push(x),
       log: (l) =>
         void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
         (traces[`client ${l.message}`] = l.span?.traceId)),
-    },
+    }),
     capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
   }).ready;
   closers.push(() => client.close());

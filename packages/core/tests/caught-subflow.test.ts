@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, operation, tag, type Observe } from "@/index";
+import { withTrace, createScope, operation, tag, type Observe } from "@/index";
 
 function managed(message: string): Error {
   return Object.assign(new Error(message), { kind: "Caught", payload: { message } });
@@ -167,7 +167,7 @@ for (const kind of ["panic", "error"] as const) {
     });
 
     const spans: Observe.Span[] = [];
-    const root = createScope({ observe: { export: (span) => void spans.push(span) } });
+    const root = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
     const session = root.createSession();
 
     const running = session.run(outer);
@@ -458,7 +458,7 @@ test("a caught subflow closes its own span failed and its caller span ok", async
   });
 
   const spans: Observe.Span[] = [];
-  const scope = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const scope = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
   expect(await scope.run(outer)).toBe("caught");
 
   expect(spans.map((span) => [span.name, span.status])).toEqual([
@@ -643,7 +643,7 @@ test("an orphan reports the original failure once", async () => {
     },
   });
 
-  const root = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const root = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
   const session = root.createSession();
   expect(session.run(outer)).toBe("done");
 
@@ -663,7 +663,7 @@ test("an async subflow that succeeds exports an ok span", async () => {
   });
 
   const spans: Observe.Span[] = [];
-  const root = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const root = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
   expect(await root.run(outer)).toBe("inner value");
 
   expect(spans.find((span) => span.name === "inner")?.status).toBe("ok");

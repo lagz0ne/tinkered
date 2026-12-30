@@ -1833,6 +1833,19 @@ const capsuleRtSym = Symbol("capRt");
 const resRtSym = Symbol("resRt");
 const builtRtSym = Symbol("builtRt");
 const opRtSym = Symbol("opRt");
+const traceRtSym = Symbol("traceRt");
+type TraceRuntime = {
+  makeObs: typeof makeObs;
+  makeSpan: (obs: Obs, layer: Layer, up: SpanImpl | undefined, name: string, kind: Observe.Kind) => SpanImpl;
+};
+const TRACE_RT: TraceRuntime = {
+  makeObs,
+  makeSpan: (obs, layer, up, name, kind) => new SpanImpl(obs, layer, up, name, kind),
+};
+/** Opt-in tracing plugin for `createScope({ observe: withTrace(...) })` so SpanImpl and trace-random tree-shake when unused. */
+export function withTrace(config: Observe.Config): Observe.Config {
+  return { ...config, [traceRtSym]: TRACE_RT } as Observe.Config;
+}
 type OperationRuntime = {
   ctrl: typeof operationController;
   run: typeof startRun;
@@ -2579,6 +2592,7 @@ type Obs = {
   lastSessionId: number;
   /** The logger for runs with no span and no capsule label: built once, shared. */
   plain?: Observe.Logger;
+  makeSpan?: TraceRuntime["makeSpan"];
 };
 
 const OFF_OBS: Observe.Ctx = {
@@ -2620,7 +2634,7 @@ function openSpan(
 ): SpanImpl | undefined {
   if (!obs.on) return undefined;
   if (chain?.[0]?.observe === false) return undefined;
-  const span = new SpanImpl(obs, layer, up, name, kind);
+  const span = obs.makeSpan!(obs, layer, up, name, kind);
   if (layer.exts.capRt !== undefined) layer.exts.capRt.markSpan(span, unit, up);
   const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
   if (facts !== undefined) {
@@ -7082,15 +7096,27 @@ function makeObs(config: Observe.Config | undefined, clock: Clock.Handle): Obs {
     level: c.level ?? 0,
     id: 1,
     lastSessionId: 0,
+    makeSpan: TRACE_RT.makeSpan,
   };
 }
 
 /** Observation off: no span opens and no log line is written, so nothing reads its clock. */
-const DEFAULT_OBS: Obs = makeObs(undefined, systemClock);
+const DEFAULT_OBS: Obs = {
+  taps: [],
+  on: false,
+  clock: systemClock.now,
+  export: undefined,
+  limit: 0,
+  history: [],
+  log: undefined,
+  level: LEVELS.info,
+  id: 0,
+  lastSessionId: 0,
+};
 
 function makeRootLayer(options: Scope.Options | undefined): Layer {
   const clock = options?.clock ?? systemClock;
-  const obs = options?.observe ? makeObs(options.observe, clock) : DEFAULT_OBS;
+  const obs = options?.observe ? (options.observe as unknown as { [traceRtSym]: TraceRuntime })[traceRtSym].makeObs(options.observe, clock) : DEFAULT_OBS;
   return layerRecord(
     undefined,
     options,

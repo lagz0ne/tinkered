@@ -2,7 +2,7 @@ import { createMemory, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, channel, createScope, operation, resource, rpc, transport } from "@/main";
+import { withTrace, withCapsules, channel, createScope, operation, resource, rpc, transport } from "@/main";
 import type { Observe } from "@/main";
 
 // The memory transport: each request in its own server session, in the caller's trace, with
@@ -79,12 +79,12 @@ const open = operation({
 async function pair(headers?: Record<string, string>) {
   const spans: Observe.Span[] = [];
   const server = await createScope({
-    observe: { export: (s) => void spans.push(s) },
+    observe: withTrace({ export: (s) => void spans.push(s) }),
     capsules: withCapsules([api({ implement: { who, count, heard, open } }), memory.server({ services: [api] })]),
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    observe: { export: (s) => void spans.push(s) },
+    observe: withTrace({ export: (s) => void spans.push(s) }),
     capsules: withCapsules([
       memory.client({ peer: server, ...(headers ? { headers } : {}) }),
       api({ remote: memory.client }),

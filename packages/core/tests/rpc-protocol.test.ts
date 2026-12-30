@@ -2,7 +2,7 @@ import { createMemory, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, bytes, capsule, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, withCapsules, bytes, capsule, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe, RpcBody, Scope } from "@/main";
 
 // The protocol's own steps, through the memory transport: meta and renew on the client, the
@@ -66,7 +66,7 @@ async function serverOf(logs: Observe.Log[] = []) {
     },
   });
   const server = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([
       carried,
       api({ implement: { echo, count, slow }, onStart: [gate] }),
@@ -339,7 +339,7 @@ test("a transport whose send throws is a bug: logged, failed on this side, never
     }),
   } as never;
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.client({ peer: bare }), api({ remote: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
@@ -362,7 +362,7 @@ test("a stream whose meta throws an AbortError, with no caller signal, is a bug:
     },
   });
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([
       memory.client({ peer: server, meta: meta as never }),
       api({ remote: memory.client }),
@@ -409,7 +409,7 @@ const broken = (() => {
 async function rawServer(services: readonly transport.Service[], strict = false) {
   const logs: Observe.Log[] = [];
   const server = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.server({ services, strict })]),
   }).ready;
   closers.push(() => server.close());

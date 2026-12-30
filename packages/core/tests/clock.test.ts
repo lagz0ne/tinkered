@@ -1,7 +1,7 @@
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { createScope, operation, type Observe } from "@/index";
+import { withTrace, createScope, operation, type Observe } from "@/index";
 
 test("a test-clock sleep with an already-aborted signal rejects with the abort reason", async () => {
   const clock = makeTestClock({ now: 0 });
@@ -146,7 +146,7 @@ test("a span's start and end read the scope's test clock", () => {
       return 1;
     },
   });
-  createScope({ clock, observe: { export: (s) => void spans.push(s) } }).run(step);
+  createScope({ clock, observe: withTrace({ export: (s) => void spans.push(s) }) }).run(step);
   expect([spans[0].start, spans[0].end]).toEqual([1000, 1005]);
 });
 
@@ -154,7 +154,7 @@ test("a log line's time reads the scope's test clock", () => {
   const times: number[] = [];
   const say = operation({ label: "say", run: (_deps, { log }) => log("hi") });
   const observe = { log: (line: Observe.Log) => void times.push(line.time) };
-  createScope({ clock: makeTestClock({ now: 42 }), observe }).run(say);
+  createScope({ clock: makeTestClock({ now: 42 }), observe: withTrace(observe) }).run(say);
   expect(times).toEqual([42]);
 });
 
@@ -162,6 +162,6 @@ test("an explicit observe clock wins over the scope's clock", () => {
   const spans: Observe.Span[] = [];
   const step = operation({ label: "step", run: () => 1 });
   const observe = { clock: () => 7, export: (s: Observe.Span) => void spans.push(s) };
-  createScope({ clock: makeTestClock({ now: 1000 }), observe }).run(step);
+  createScope({ clock: makeTestClock({ now: 1000 }), observe: withTrace(observe) }).run(step);
   expect(spans[0].start).toBe(7);
 });

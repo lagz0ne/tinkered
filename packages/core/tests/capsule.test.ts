@@ -2,7 +2,7 @@ import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
 import * as core from "@/index";
-import { withCapsules,
+import { withTrace, withCapsules,
   capsule,
   createScope,
   data,
@@ -107,7 +107,7 @@ test("I1b a hook's run is a child span of the hook's own run, in the same trace"
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 10 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: withTrace({ history: 10 }) });
   await scope.ready;
 
   await Promise.resolve(scope.run(request));
@@ -508,7 +508,7 @@ test("A06 run(op, options, meta) answers what scope.run answers, with one span l
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([calc()]), observe: { history: 10 } }).ready;
+  const scope = await createScope({ capsules: withCapsules([calc()]), observe: withTrace({ history: 10 }) }).ready;
   const hookSpans = scope.spans().map((span) => span.name);
 
   expect(seen).toEqual([scope.run(add, { input: 2 })]);
@@ -648,7 +648,7 @@ test("A12 an export named label raises ReservedExport", () => {
 test("A13 a span of an exported unit carries capsule", async () => {
   const scope = createScope({
     capsules: withCapsules([mail({ smtpUrl: "smtp://x" })]),
-    observe: { history: 10 },
+    observe: withTrace({ history: 10 }),
   });
   await scope.ready;
 
@@ -1316,14 +1316,14 @@ test("B1 every hook kind's log line carries attributes.capsule", async () => {
   });
   const scope = createScope({
     capsules: withCapsules([loud()]),
-    observe: {
+    observe: withTrace({
       history: 10,
       log: (line) => {
         if (line.message !== "b1.step") {
           lines.push({ message: line.message, capsule: line.attributes.capsule });
         }
       },
-    },
+    }),
   });
   await scope.ready;
 
@@ -1473,7 +1473,7 @@ test("S1e a session opened in a run hook is a child of that run's session and jo
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 20 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: withTrace({ history: 20 }) });
   await scope.ready;
   const outer = scope.createSession({ tags: [zone("outer")] });
 
@@ -1655,7 +1655,7 @@ test("S1l a caller's options.trace wins over the hook's trace", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 20 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: withTrace({ history: 20 }) });
   await scope.ready;
 
   await Promise.resolve(scope.run(request));

@@ -2,7 +2,7 @@ import { makeTestClock, preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules,
+import { withTrace, withCapsules,
   createScope,
   type Data,
   data,
@@ -2358,7 +2358,7 @@ test("resolving an operation with a subflow yields a parent-linked span tree", (
     run: ({ inner }) => inner.run({ rawInput: 9 }),
   });
 
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   expect(scope.run(outer)).toBe(10);
 
   const outerSpan = spans.find((s) => s.name === "outer");
@@ -2390,7 +2390,7 @@ test("two interleaved async operations link each leaf span to its own parent", a
       return leaf.run({ rawInput: 2 });
     },
   });
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   const pa = scope.run(a);
   const pb = scope.run(b);
 
@@ -2424,11 +2424,11 @@ test("observation off gives ctx.obs.span undefined and no retained spans", () =>
 test("a throwing exporter does not fail the operation", () => {
   const op = operation({ label: "op", run: () => 42 });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       export: () => {
         throw new Error("sink");
       },
-    },
+    }),
   });
   expect(scope.run(op)).toBe(42);
 });
@@ -2442,7 +2442,7 @@ test("history is bounded and toggles independently of export and logging", () =>
       return 1;
     },
   });
-  const scope = createScope({ observe: { history: 2, log: (e) => void logs.push(e.message) } });
+  const scope = createScope({ observe: withTrace({ history: 2, log: (e) => void logs.push(e.message) }) });
 
   scope.run(op);
   scope.run(op);
@@ -2455,7 +2455,7 @@ test("history is bounded and toggles independently of export and logging", () =>
 test("observation on keeps the operation's returned value identity (behavior-neutral)", async () => {
   const promise = Promise.resolve(7);
   const op = operation({ label: "op", run: () => promise });
-  const scope = createScope({ observe: { export: () => undefined } });
+  const scope = createScope({ observe: withTrace({ export: () => undefined }) });
 
   const result = scope.run(op);
   expect(result).toBe(promise);
@@ -2465,11 +2465,11 @@ test("observation on keeps the operation's returned value identity (behavior-neu
 test("an async exporter that rejects is isolated (no unhandled rejection, op unaffected)", async () => {
   const op = operation({ label: "op", run: () => 1 });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       export: async () => {
         throw new Error("async-sink");
       },
-    },
+    }),
   });
   expect(scope.run(op)).toBe(1);
   await Promise.resolve();
@@ -2484,11 +2484,11 @@ test("a throwing logger does not fail the operation", () => {
     },
   });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       log: () => {
         throw new Error("log-sink");
       },
-    },
+    }),
   });
   expect(scope.run(op)).toBe(5);
 });
@@ -2507,7 +2507,7 @@ test("a bare log call is info; the four methods carry their level to the sink", 
       return 1;
     },
   });
-  createScope({ observe: { log: (entry) => void seen.push(entry) } }).run(op);
+  createScope({ observe: withTrace({ log: (entry) => void seen.push(entry) }) }).run(op);
   expect(seen.map((entry) => [entry.message, entry.level])).toEqual([
     ["bare", LEVELS.info],
     ["d", LEVELS.debug],
@@ -2530,7 +2530,7 @@ test("the config level drops every line below the threshold", () => {
     },
   });
   createScope({
-    observe: { level: LEVELS.warn, log: (entry) => void seen.push(entry.message) },
+    observe: withTrace({ level: LEVELS.warn, log: (entry) => void seen.push(entry.message) }),
   }).run(op);
   expect(seen).toEqual(["keep", "keep"]);
 });
@@ -2545,7 +2545,7 @@ test("a span for an operation whose setup throws is still closed and exported as
     },
     run: () => 1,
   });
-  const scope = createScope({ observe: { export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ export: (s) => void spans.push(s) }) });
 
   try {
     scope.run(op, { rawInput: 1 });
@@ -2576,7 +2576,7 @@ test("a manual child span does not consume a non-promise thenable's then", () =>
       return 42;
     },
   });
-  const scope = createScope({ observe: { export: () => undefined } });
+  const scope = createScope({ observe: withTrace({ export: () => undefined }) });
 
   scope.run(op);
 
@@ -2586,13 +2586,13 @@ test("a manual child span does not consume a non-promise thenable's then", () =>
 test("a sink returning a thenable whose then getter throws is isolated", () => {
   const op = operation({ label: "op", run: () => 3 });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       export: () => ({
         get then() {
           throw new Error("evil-then");
         },
       }),
-    },
+    }),
   });
   expect(scope.run(op)).toBe(3);
 });
@@ -2602,7 +2602,7 @@ test("a shared resource used by two operations links a used edge to each caller 
   const conn = resource({ label: "conn", factory: () => ({ id: 1 }) });
   const a = operation({ label: "a", depends: { conn }, run: ({ conn }) => conn.id });
   const b = operation({ label: "b", depends: { conn }, run: ({ conn }) => conn.id });
-  const scope = createScope({ observe: { export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ export: (s) => void spans.push(s) }) });
 
   scope.run(a);
   scope.run(b);
@@ -2622,7 +2622,7 @@ test("a shared resource used by two operations links a used edge to each caller 
 test("resource value identity is unchanged with observation on (no wrapping)", () => {
   const instance = { id: 1 };
   const conn = resource({ label: "conn", factory: () => instance });
-  const scope = createScope({ observe: { export: () => undefined } });
+  const scope = createScope({ observe: withTrace({ export: () => undefined }) });
   expect(scope.resolve(conn)).toBe(instance);
 });
 
@@ -2637,7 +2637,7 @@ test("an async resource build opens and closes a balanced span", async () => {
       return { id: 1 };
     },
   });
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   const p = scope.resolve(conn);
 
   gate.resolve();
@@ -4780,7 +4780,7 @@ test("scope.run runs an inline operation with no call: deps resolve and ctx.inpu
 
 test("a labelled inline run yields its name with a nested subflow under it", () => {
   const inner = operation({ label: "inner", run: () => "in" });
-  const scope = createScope({ observe: { history: 10 } });
+  const scope = createScope({ observe: withTrace({ history: 10 }) });
 
   const out = scope.run(operation({ label: "job", depends: { inner }, run: ({ inner }) => `out-${inner.run()}` }));
   expect(out).toBe("out-in");
@@ -4796,7 +4796,7 @@ test("a labelled inline run yields its name with a nested subflow under it", () 
 });
 
 test("an unlabeled inline run yields one span named inline", () => {
-  const plain = createScope({ observe: { history: 10 } });
+  const plain = createScope({ observe: withTrace({ history: 10 }) });
 
   plain.run(operation({ label: "inline", run: () => "x" }));
 
@@ -4832,7 +4832,7 @@ test("an inline run receives a preset resource through the deps it names", () =>
 
 test("the same inline config run twice shares nothing: two spans, two bodies", () => {
   let runs = 0;
-  const scope = createScope({ observe: { history: 10 } });
+  const scope = createScope({ observe: withTrace({ history: 10 }) });
   const cfg = operation({ label: "inline", run: () => ++runs });
 
   expect(scope.run(cfg)).toBe(1);

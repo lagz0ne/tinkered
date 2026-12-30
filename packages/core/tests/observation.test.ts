@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, operation, type Observe } from "@/index";
+import { withTrace, createScope, operation, type Observe } from "@/index";
 
 test("a manual child span exports its event", () => {
   const op = operation({
@@ -14,7 +14,7 @@ test("a manual child span exports its event", () => {
   });
   const spans: Observe.Span[] = [];
   let now = 0;
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   scope.run(op);
 
   expect(spans.length).toBe(1);
@@ -28,7 +28,7 @@ test("a manual child span that returns a value closes as ok", () => {
   });
   const spans: Observe.Span[] = [];
   let now = 0;
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
 
   expect(scope.run(op)).toBe(7);
   const step = spans.find((s) => s.name === "step");
@@ -47,7 +47,7 @@ test("a manual child span that throws closes as failed and rethrows", () => {
   });
   const spans: Observe.Span[] = [];
   let now = 0;
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   let thrown: unknown;
   try {
     scope.run(op);
@@ -70,7 +70,7 @@ test("an async child span closes as ok when its promise resolves", async () => {
   });
   const spans: Observe.Span[] = [];
   let now = 0;
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   const pending = scope.run(op) as Promise<number>;
   release(3);
 
@@ -88,7 +88,7 @@ test("an async child span closes as failed when its promise rejects", async () =
   });
   const spans: Observe.Span[] = [];
   let now = 0;
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void spans.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
   const pending = scope.run(op) as Promise<unknown>;
   await expect(pending).rejects.toBe(boom);
 
@@ -102,7 +102,7 @@ test("sibling spans carry distinct ids in call order", () => {
   let now = 0;
   const first = operation({ label: "first", run: () => 1 });
   const second = operation({ label: "second", run: () => 2 });
-  const scope = createScope({ observe: { clock: () => ++now, export: (s) => void more.push(s) } });
+  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void more.push(s) }) });
 
   scope.run(first);
   scope.run(second);
@@ -112,7 +112,7 @@ test("sibling spans carry distinct ids in call order", () => {
 
 test("a run retains its span in history", () => {
   const op = operation({ label: "op", run: () => 1 });
-  const scope = createScope({ observe: { history: 10 } });
+  const scope = createScope({ observe: withTrace({ history: 10 }) });
   scope.run(op);
 
   const spans = scope.spans();

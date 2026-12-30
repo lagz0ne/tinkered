@@ -1,7 +1,7 @@
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules,
+import { withTrace, withCapsules,
   createScope,
   capsule,
   isError,
@@ -147,7 +147,7 @@ test("two taps receive the same span, filter their own levels, and keep the larg
     },
   });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       export: (span) => {
         first.push(span);
       },
@@ -156,7 +156,7 @@ test("two taps receive the same span, filter their own levels, and keep the larg
       log: (line) => {
         info.push(line);
       },
-    },
+    }),
     capsules: withCapsules([
       capsule({
         label: "telemetry",
@@ -219,14 +219,14 @@ test("a throwing tap does not stop another tap", async () => {
   const spans: Observe.Span[] = [];
   const lines: Observe.Log[] = [];
   const scope = await createScope({
-    observe: {
+    observe: withTrace({
       export: () => {
         throw new Error("sink");
       },
       log: () => {
         throw new Error("sink");
       },
-    },
+    }),
     capsules: withCapsules([
       capsule({
         label: "telemetry",
@@ -286,7 +286,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
     },
   });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       export: (span) => {
         spans.push(span);
       },
@@ -294,7 +294,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
         lines.push(line);
       },
       history: 10,
-    },
+    }),
     capsules: withCapsules([
       capsule({
         label: "hooks",
@@ -645,7 +645,7 @@ test("an explicit nested namespace chooses its own observation setting", async (
     depends: { child },
     run: ({ child }) => child.run({ ns: loud }),
   });
-  const scope = createScope({ observe: { export: (span) => names.push(span.name) } });
+  const scope = createScope({ observe: withTrace({ export: (span) => names.push(span.name) }) });
 
   const value = scope.run(parent, { ns: quiet });
   await scope.close();

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, withCapsules, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe } from "@/main";
 
 // What an rpc definition takes at start, the names it gives, and what a remote call logs.
@@ -170,7 +170,7 @@ test("a remote fault logs a warning with its address; a refusal does not", async
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
@@ -200,7 +200,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   });
   const logs: Observe.Log[] = [];
   const scope = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([api({ remote: { call, watch: gone } as never })]),
   }).ready;
   closers.push(() => scope.close());

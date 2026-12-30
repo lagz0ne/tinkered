@@ -3,7 +3,7 @@ import type { Clock } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Observe } from "@/main";
 
 const { hook } = transport;
@@ -33,7 +33,7 @@ async function pair(
   extra: { onStart?: OnStart[]; observe?: Observe.Config; clock?: Clock.Test } = {},
 ) {
   const server = await createScope({
-    observe: extra.observe,
+    observe: withTrace(extra.observe),
     capsules: withCapsules([
       def({ serve: true, ...(extra.onStart ? { onStart: extra.onStart } : {}) }),
       memory.server({ services: [def] }),
@@ -182,7 +182,7 @@ test("parse checks both sides: the server cannot write a bad value; a client rea
   closers.push(() => s2.close());
   const strict = remoteData({ count }); // the same shape again: a new definition, its own cell
   const c2 = await createScope({
-    observe: { log: (l) => void lines.push(l.message) },
+    observe: withTrace({ log: (l) => void lines.push(l.message) }),
     capsules: withCapsules([memory.client({ peer: s2 }), strict({ read: memory.client })]),
   }).ready;
   closers.push(() => c2.close());
@@ -217,7 +217,7 @@ test("a bad value on the first read: start still ends; faults shows invalid, wit
   closers.push(() => s2.close());
   const strict = remoteData({ count: data({ initial: 0, parse: z.number() }) });
   const c2 = await createScope({
-    observe: { export: () => undefined },
+    observe: withTrace({ export: () => undefined }),
     capsules: withCapsules([memory.client({ peer: s2 }), strict({ read: memory.client })]),
   }).ready;
   closers.push(() => c2.close());
@@ -422,7 +422,7 @@ test("a remoteData fault carries the trace id of the read or push that brought i
   closers.push(() => server.close());
   const spans: Observe.Span[] = [];
   const client = await createScope({
-    observe: { export: (x) => void spans.push(x) },
+    observe: withTrace({ export: (x) => void spans.push(x) }),
     capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => client.close());

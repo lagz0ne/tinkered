@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -147,7 +147,7 @@ test("a fault carries the call's id as its ref, and the server logs the same id"
     },
   });
   const server = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([broken({ implement: { boom } }), memory.server({ services: [broken] })]),
   }).ready;
   closers.push(() => server.close());

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules,
+import { withTrace, keyedData, withCapsules,
   batch,
   capsule,
   createScope,
@@ -611,13 +611,13 @@ test("a write's signal carries its send span, and the reader's ask links it", as
   });
   const sent: Observe.Span[] = [];
   const server = await createScope({
-    observe: { export: (x) => void sent.push(x) },
+    observe: withTrace({ export: (x) => void sent.push(x) }),
     capsules: withCapsules([board({ serve: true }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const taken: Observe.Span[] = [];
   const tab = await createScope({
-    observe: { export: (x) => void taken.push(x) },
+    observe: withTrace({ export: (x) => void taken.push(x) }),
     capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
@@ -896,7 +896,7 @@ test("ten sets in a batch and one setMany on the server send what ten plain sets
   closers.push(() => server.close());
   const client = async () => {
     const scope = await createScope({
-      observe: { export: (x) => void taken.push(x) },
+      observe: withTrace({ export: (x) => void taken.push(x) }),
       capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
     }).ready;
     closers.push(() => scope.close());

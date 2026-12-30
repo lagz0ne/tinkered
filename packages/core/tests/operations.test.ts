@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, operation, tag } from "@/index";
+import { withTrace, createScope, data, operation, tag } from "@/index";
 
 const asNumber = (v: unknown): number => {
   if (typeof v !== "number") throw new Error("not a number");
@@ -52,7 +52,7 @@ test("an operation writes through a data controller edge", () => {
 
 test("a sync run retains its span in history before run returns", () => {
   const op = operation({ label: "op", run: () => 1 });
-  const scope = createScope({ observe: { history: 10 } });
+  const scope = createScope({ observe: withTrace({ history: 10 }) });
 
   expect(scope.run(op)).toBe(1);
   const spans = scope.spans();

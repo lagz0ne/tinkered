@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { operation, createScope, data, isError } from "@/index";
+import { withTrace, operation, createScope, data, isError } from "@/index";
 
 const first = data({ label: "first", initial: 1 });
 const second = data({ label: "second", initial: 2 });
@@ -107,7 +107,7 @@ test("opening and closing scopes makes no own verb functions", async () => {
 });
 
 test("a saved spans list keeps its entries when later runs replace the history", async () => {
-  const root = createScope({ observe: { history: 1 } });
+  const root = createScope({ observe: withTrace({ history: 1 }) });
   root.run(operation({ label: "first", run: () => 1 }));
   const spans = root.spans();
   root.run(operation({ label: "second", run: () => 2 }));

@@ -6,7 +6,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, capsule, createScope, data, operation, remoteData, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, capsule, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 type Task = { project: string; id: string; title: string };
@@ -121,7 +121,7 @@ async function boot(...held: string[]) {
 
   const client = async (initial: Initial) => {
     const scope = await createScope({
-      observe: { log: (entry) => void logs.push(entry) },
+      observe: withTrace({ log: (entry) => void logs.push(entry) }),
       capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client, initial }), after]),
     }).ready;
     closers.push(() => scope.close());

@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import { keyedResource, keyedData, withCapsules,
+import { withTrace, keyedResource, keyedData, withCapsules,
   batch,
   capsule,
   createScope,
@@ -655,7 +655,7 @@ test("an old entry that leaves again does not drop the new one", () => {
 test("a compute is a resource span with the keyed resource's label; a read with no change makes none", async () => {
   const spans: { name: string; kind: string; status: string | undefined }[] = [];
   const scope = createScope({
-    observe: { export: (s) => void spans.push({ name: s.name, kind: s.kind, status: s.status }) },
+    observe: withTrace({ export: (s) => void spans.push({ name: s.name, kind: s.kind, status: s.status }) }),
   });
   const { total } = counted();
   const reader = scope.resolve(total({ viewer: "a" }));
@@ -673,7 +673,7 @@ test("a compute is a resource span with the keyed resource's label; a read with 
 test("a failed compute closes its span as failed, with the cause", async () => {
   const spans: { status: string | undefined; error: unknown }[] = [];
   const scope = createScope({
-    observe: { export: (s) => void spans.push({ status: s.status, error: s.error }) },
+    observe: withTrace({ export: (s) => void spans.push({ status: s.status, error: s.error }) }),
   });
   const cause = new Error("no");
   const broken = keyedResource({
@@ -696,7 +696,7 @@ const seen = data({ label: "keyed.seen", initial: 0 });
 const counting = () => {
   const refused: string[] = [];
   const scope: Scope.Handle = createScope({
-    observe: {
+    observe: withTrace({
       export: (span) => {
         try {
           const count = scope.controller(seen);
@@ -706,7 +706,7 @@ const counting = () => {
           refused.push(`${span.name} in ${error.payload.resource}`);
         }
       },
-    },
+    }),
   });
   return { refused, scope };
 };
@@ -773,7 +773,7 @@ test("a span that ends inside a reader's build may not write: its export's write
 
 test("a compute on a session whose namespace has observe off makes no span", async () => {
   const spans: string[] = [];
-  const scope = createScope({ observe: { export: (s) => void spans.push(s.name) } });
+  const scope = createScope({ observe: withTrace({ export: (s) => void spans.push(s.name) }) });
   const { total } = counted();
   const quiet = scope.createSession({ ns: namespace({ observe: false }) });
 

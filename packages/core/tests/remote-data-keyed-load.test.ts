@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -407,7 +407,7 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
   closers.push(() => server.close());
   const logs: Observe.Log[] = [];
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());

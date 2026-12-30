@@ -3,7 +3,7 @@ import { inspect } from "node:util";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules,
+import { withTrace, withCapsules,
   createScope,
   capsule,
   namespace,
@@ -653,7 +653,7 @@ test("an observed origin carries the failed run's span id", async () => {
     },
   });
 
-  const scope = createScope({ observe: { history: 1 } });
+  const scope = createScope({ observe: withTrace({ history: 1 }) });
   scope.settle(op);
 
   expect(originOf(error)).toEqual({
@@ -711,7 +711,7 @@ test("resource raise stamps the resource ctx before a run receives it", async ()
   });
   const op = operation({ label: "caller", depends: { res }, run: ({ res }) => res() });
 
-  const scope = createScope({ observe: { history: 2 } });
+  const scope = createScope({ observe: withTrace({ history: 2 }) });
   const result = scope.settle(op);
   if (result.status !== "failed") throw result;
 

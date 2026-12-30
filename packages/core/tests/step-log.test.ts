@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 
-import { createScope, LEVELS, operation, resource, type Observe } from "@/index";
+import { withTrace, createScope, LEVELS, operation, resource, type Observe } from "@/index";
 
 test("an observed operation logs its label, elapsed time, outcome, level, and span", () => {
   const lines: Observe.Log[] = [];
   let now = 10;
   const op = operation({ label: "step", run: () => 7 });
   const scope = createScope({
-    observe: { history: 2, clock: () => now++, log: (line) => void lines.push(line) },
+    observe: withTrace({ history: 2, clock: () => now++, log: (line) => void lines.push(line) }),
   });
 
   expect(scope.run(op)).toBe(7);
@@ -35,7 +35,7 @@ test("a failed operation logs its failure at error level", () => {
   });
   let now = 30;
   const scope = createScope({
-    observe: { history: 1, clock: () => now++, log: (line) => void lines.push(line) },
+    observe: withTrace({ history: 1, clock: () => now++, log: (line) => void lines.push(line) }),
   });
 
   expect(() => scope.run(op)).toThrow(failure);
@@ -62,7 +62,7 @@ test("nested subflows log child before parent, once each", () => {
   });
 
   const scope = createScope({
-    observe: { history: 2, log: (line) => void lines.push(line) },
+    observe: withTrace({ history: 2, log: (line) => void lines.push(line) }),
   });
 
   expect(scope.run(parent)).toBe(3);
@@ -82,7 +82,7 @@ test("an info threshold drops ok step lines but keeps failed ones", () => {
     },
   });
   const scope = createScope({
-    observe: { history: 2, level: LEVELS.info, log: (line) => void lines.push(line) },
+    observe: withTrace({ history: 2, level: LEVELS.info, log: (line) => void lines.push(line) }),
   });
 
   scope.run(ok);
@@ -102,7 +102,7 @@ test("logging without observation keeps ctx.log but emits no step line", () => {
       return 1;
     },
   });
-  const scope = createScope({ observe: { log: (line) => void lines.push(line) } });
+  const scope = createScope({ observe: withTrace({ log: (line) => void lines.push(line) }) });
 
   expect(scope.run(op)).toBe(1);
 
@@ -113,7 +113,7 @@ test("logging without observation keeps ctx.log but emits no step line", () => {
 test("observing without a log sink preserves operation and resource spans", () => {
   const dep = resource({ label: "dep", factory: (_deps, _ctx) => 3 });
   const op = operation({ label: "step", depends: { dep }, run: ({ dep }) => dep });
-  const scope = createScope({ observe: { history: 2 } });
+  const scope = createScope({ observe: withTrace({ history: 2 }) });
   expect(scope.run(op)).toBe(3);
   expect(scope.spans().map((span) => [span.kind, span.status])).toEqual([
     ["resource", "ok"],
@@ -124,12 +124,12 @@ test("observing without a log sink preserves operation and resource spans", () =
 test("a throwing step log sink does not change the run result", () => {
   const op = operation({ label: "step", run: () => 4 });
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       history: 1,
       log: () => {
         throw new Error("sink");
       },
-    },
+    }),
   });
   expect(scope.run(op)).toBe(4);
   expect(scope.spans()[0].status).toBe("ok");

@@ -6,7 +6,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { withCapsules, createScope, data, isError, operation } from "@/main";
+import { withTrace, withCapsules, createScope, data, isError, operation } from "@/main";
 import type { Data } from "@/main";
 
 import { notesApi, notesBoard, notesSchemas, rows } from "./kit/late-contract";
@@ -55,7 +55,7 @@ async function pair() {
   }).ready;
   closers.push(() => server.close());
   const page = await createScope({
-    observe: { history: 100 },
+    observe: withTrace({ history: 100 }),
     capsules: withCapsules([
       memory.client({ peer: server }),
       notesApi({ remote: memory.client }),
