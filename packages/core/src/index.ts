@@ -5582,31 +5582,40 @@ export function createScope(
 
 export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.Starting;
 
+function startRootClose(
+  layer: Layer,
+  closed: Quiet<Scope.Result>,
+  lifetime: RootLifetime,
+  run: () => Promise<Scope.Result>,
+): Promise<Scope.Result> {
+  if (!lifetime.closing) {
+    lifetime.closing = closed.done;
+    layer.swept = true;
+    markSwept(layer);
+    beginClosing(layer);
+    ignoreRejection(
+      run().then((ended) => {
+        closed.wake(
+          layer.errors.length
+            ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
+            : ended,
+        );
+        layer.errors.length = 0;
+      }),
+    );
+  }
+  return closeWouldReenter(layer) ? ackClose(layer) : lifetime.closing;
+}
+
 function attachRootSignal(layer: Layer, plain: ScopeHandle, signal: AbortSignal): Scope.Handle {
   const closed = createQuiet<Scope.Result>();
   plain.closed = closed.done;
   const lifetime: RootLifetime = {};
   plain.close = (options = {}) => {
     lifetime.detach?.();
-    if (!lifetime.closing) {
-      lifetime.closing = closed.done;
-      layer.swept = true;
-      markSwept(layer);
-      beginClosing(layer);
-      ignoreRejection(
-        closeLayer(layer, !options.graceful, options.withData === true)
-          .then(() => layer.closing!)
-          .then((ended) => {
-            closed.wake(
-              layer.errors.length
-                ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
-                : ended,
-            );
-            layer.errors.length = 0;
-          }),
-      );
-    }
-    return closeWouldReenter(layer) ? ackClose(layer) : lifetime.closing;
+    return startRootClose(layer, closed, lifetime, () =>
+      closeLayer(layer, !options.graceful, options.withData === true).then(() => layer.closing!),
+    );
   };
   listenForStop(plain, signal, lifetime);
   return plain;
@@ -6648,7 +6657,7 @@ class HookCtx implements Capsule.Ctx {
       const chain = options?.ns === undefined ? this.ns : nsChainOf(options.ns);
       if (isData(unit)) return this.use(() => this.cellControl(unit, chain));
       if (isReader(unit)) {
-        return this.use(() => Capsules.reader(this.cellControl(Capsules.cellOf(unit), chain)));
+        return this.use(() => viewReader(this.cellControl(viewCellOf(unit), chain)));
       }
       try {
         return Promise.resolve(this.use(() => this.readResource(unit, chain)));
@@ -6679,7 +6688,7 @@ class HookCtx implements Capsule.Ctx {
     chain: readonly Namespace[] | undefined,
   ): Scope.DataController<unknown> {
     ensureOpen(this.layer);
-    Capsules.check(this.layer, target);
+    checkUnit(this.layer, target);
     const controller = dataController(this.layer, target, chain);
     if (this.flight === undefined) return controller;
     return {
@@ -7154,13 +7163,7 @@ function watchRootClose(
   return (options = {}) => {
     if (lifetime.stopStart?.()) options = { ...options, graceful: false };
     lifetime.detach?.();
-    if (!lifetime.closing) {
-      lifetime.closing = closed.done;
-
-      layer.swept = true;
-      markSwept(layer);
-      beginClosing(layer);
-
+    return startRootClose(layer, closed, lifetime, () => {
       const at = (index: number): Promise<Scope.Result> => {
         if (index >= closers.length) {
           return closeLayer(layer, !options.graceful, options.withData === true).then(
@@ -7186,20 +7189,8 @@ function watchRootClose(
           return next();
         })();
       };
-
-      ignoreRejection(
-        at(0).then((ended) => {
-          closed.wake(
-            layer.errors.length
-              ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
-              : ended,
-          );
-          layer.errors.length = 0;
-        }),
-      );
-    }
-
-    return closeWouldReenter(layer) ? ackClose(layer) : lifetime.closing;
+      return at(0);
+    });
   };
 }
 
@@ -7932,11 +7923,6 @@ class Capsules {
     return ns ? [ns] : root.ns;
   }
 
-  /** A namespace's bindings on a root: with an install's config when one named it. */
-  static tagsIn(root: Layer, key: Namespace): readonly Tag.Binding<unknown>[] {
-    return root.exts.placed?.get(key) ?? key.tags;
-  }
-
   /** Build a capsule's handle (ADR 0121): a binding itself, and a function that fills the config
    * and answers the binding a scope installs. Each export is copied onto both, the same object
    * (ADR 0057). Each op, resource, and cell is marked with the handle, so a scope can tell when its
@@ -8143,34 +8129,6 @@ class Capsules {
     return view;
   }
 
-  static cellOf(view: object): Data.Cell<unknown> {
-    return viewCells.get(view)!;
-  }
-
-  static reader<T>(control: Scope.DataController<T>): Data.Reader<T> {
-    let reader = viewReaders.get(control) as Data.Reader<T> | undefined;
-    if (reader === undefined) {
-      reader = { get: () => control.get(), watch: (listener) => control.watch(listener) };
-      viewReaders.set(control, reader as Data.Reader<unknown>);
-    }
-
-    return reader;
-  }
-
-  /** What one `depends` entry is checked under: a view is its own unit. An empty entry, such as
-   * `talk.point.controller` (a view has none), fails here, before any work. */
-  static unitOf(dep: Scope.Dependency | undefined, label: string, key: string): object {
-    if (dep === undefined) {
-      raise("InvalidDependency", {
-        label,
-        reason: `depends.${key} names no unit (a capsule export has no controller)`,
-      });
-    }
-
-    if (isReader(dep) || !isEdge(dep)) return dep;
-    return ((dep as { readonly target?: object }).target ?? dep) as object;
-  }
-
   /** One start-value record per installed capsule, and one under the handle a binding was filled
    * from, so `scope.resolve(mail)` reads what `mail({...})` returned (ADR 0121). Each record also
    * holds the capsule's line of `scope.capsules`, made now, before any start. A label taken
@@ -8280,53 +8238,6 @@ class Capsules {
     return (rec.opens = line);
   }
 
-  /** What `scope.capsules` reads on any layer: its root's lines, which the routes hold. */
-  static linesOf(layer: Layer): readonly Capsule.Record[] {
-    return layer.exts.lines ?? NO_LINES;
-  }
-
-  /** Check `unit` and its direct dependencies on first touch in a root (ADR 0121): an exported
-   * unit whose capsule the root does not install raises `CapsuleMissing` before any work. A pass
-   * is kept on the unit, so later runs under the same root skip the check. */
-  static check<U extends object & { readonly depends?: Scope.Depends }>(layer: Layer, unit: U): U {
-    return (unit as Exported).passed === layer.exts ? unit : Capsules.first(layer, unit);
-  }
-
-  /** The check on a unit's first touch under a root: {@link check} stays small enough to inline
-   * on the run path, and only a first touch pays for this walk. */
-  static first<U extends object & { readonly depends?: Scope.Depends }>(layer: Layer, unit: U): U {
-    const routes = layer.exts;
-    Capsules.need(routes, unit);
-
-    const depends = unit.depends;
-    if (depends !== undefined) {
-      for (const key of Object.keys(depends)) {
-        const dep = depends[key];
-        Capsules.need(
-          routes,
-          Capsules.unitOf(dep, (unit as unknown as { label: string }).label, key),
-        );
-      }
-    }
-    (unit as Exported).passed = routes;
-    return unit;
-  }
-
-  static need(routes: ExtRoutes, unit: object): void {
-    const owner = (unit as Exported).capsule;
-    if (owner === undefined || routes.recs?.has(owner)) return;
-    raise("CapsuleMissing", { unit: (unit as { label: string }).label, capsule: owner.label });
-  }
-
-  /** Check an inline's `depends` on its first run under a root; answer the routes it passed. */
-  static inline(layer: Layer, depends: Scope.Depends | undefined): ExtRoutes {
-    const routes = layer.exts;
-    if (depends === undefined) return routes;
-    if (depends === lastInlineDeps && routes === lastInlineRoutes) return routes;
-
-    return Capsules.inlineFirst(routes, depends);
-  }
-
   /** A worker run's root takes one `link` event, to the span in {@link capLinked}, as a
    * transport writes it (ADR 0076, 0196); `+sampled` is the flag's last digit. */
   static link(span: SpanImpl): void {
@@ -8339,38 +8250,6 @@ class Capsules {
       time: span.start,
       attributes: { traceparent: `00-${from.traceId}-${from.spanId}-0${+from.sampled}` },
     });
-  }
-
-  static inlineFirst(routes: ExtRoutes, depends: Scope.Depends): ExtRoutes {
-    if (inlinePassed.get(depends) !== routes) {
-      for (const key of Object.keys(depends)) {
-        const dep = depends[key];
-        Capsules.need(routes, Capsules.unitOf(dep, "inline", key));
-      }
-      inlinePassed.set(depends, routes);
-    }
-
-    lastInlineDeps = depends;
-    lastInlineRoutes = routes;
-    return routes;
-  }
-
-  /** Mark a span with its unit's capsule. A unit no capsule exports takes its parent span's, or,
-   * with no parent, the capsule whose hook runs it (#79). */
-  static mark(span: SpanImpl, unit: object | undefined, above: unknown): SpanImpl {
-    const owner = (Object(unit) as Exported).capsule?.label ?? above;
-    if (owner !== undefined) span.attributes.capsule = owner;
-
-    Capsules.link(span);
-
-    const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
-    if (facts === undefined) return span;
-
-    for (const { tag: key, value } of facts) {
-      if (!key.secret) span.attributes[key.label] = value;
-    }
-
-    return span;
   }
 }
 
