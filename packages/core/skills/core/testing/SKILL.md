@@ -136,11 +136,12 @@ The `memory` backend joins two scopes in one
 process. No socket, no port.
 
 ```ts no-check
+import { withRemoteDataServer } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 
 const server = await createScope({
   capsules: [
-    sea.board({ serve: true }),
+    sea.board({ serve: withRemoteDataServer() }),
     sea.api({ implement: seaOps }),
     memory.server({
       services: [sea.board, sea.api],

@@ -35,7 +35,7 @@
 - **slot key** — A config key whose tag holds a unit (a resource or operation handle), so the app picks the unit the library uses.
 - **data** — A mutable value cell that callers can read, watch, and write.
 - **mode (of data)** — What a cell holds: `"single"` is one value, the default; `"keyed"` is members under keys (ADR 0135).
-- **keyed cell** — A cell with `mode: "keyed"`. A write changes one member: `set(member)`, `delete(key)`. Its `key` function reads the key from a member (ADR 0135, 0138).
+- **keyed cell** — A cell made with `keyedData`. A write changes one member: `set(member)`, `delete(key)`. Its `key` function reads the key from a member (ADR 0135, 0138).
 - **member** — One entry of a keyed cell. It carries its key: the cell's `key` function reads it (ADR 0138). It is not a cell of its own.
 - **key (of a member)** — What names one member of a keyed cell: a string, or a flat object whose fields each hold a string, a finite number, a boolean or `null`. Each value is its own: `true` is not `"true"`. `undefined` is refused (ADR 0135, 0202).
 - **part (of a key)** — Some fields of an object key, such as `{ project }`. `where(part)` reads each member whose key holds them.

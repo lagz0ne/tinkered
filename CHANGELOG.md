@@ -9,6 +9,31 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.63.0
+
+A bundle leaves out keyed data, tracing and the
+remoteData server when the app does not use them.
+
+### To upgrade
+
+- Run `tinker upgrade --from 0.62.0` with the new CLI.
+- Wrap each inline run or settle object in
+  `operation(...)`. The codemod prints these places.
+
+### Changed
+
+- **Keyed cells**: `data({ mode: "keyed", ... })` is now
+  `keyedData({ ... })`.
+- **Keyed resources**: `resource({ config, ... })` is now
+  `keyedResource({ config, ... })`.
+- **Tracing**: wrap the `observe` object of `createScope`
+  in `withTrace(...)`.
+- **remoteData server**: `serve: true` is now
+  `serve: withRemoteDataServer()`.
+- **Inline runs**: `scope.run` and `scope.settle` take
+  a declared operation only.
+- `createScope({ capsules: [...] })` takes the list as before.
+
 ## 0.62.0
 
 Two parts of the command `tinker` are gone, because

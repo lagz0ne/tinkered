@@ -49,6 +49,7 @@ import {
   tag,
   type Data,
   type Resource,
+  keyedResource,
 } from "@tinkered/core";
 
 type Sink = { ingest: (batch: string) => void };
@@ -85,7 +86,7 @@ const seen = data<string[]>({
   label: "sink.seen",
   initial: [],
 });
-const sighted = resource({
+const sighted = keyedResource({
   label: "sink.sighted",
   config: { next: next.required },
   depends: (c) => ({

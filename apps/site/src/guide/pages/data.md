@@ -19,9 +19,8 @@ depends: { theme: theme.controller }
 ## Keyed
 
 ```ts
-const waves = data({
+const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   parse: wave,
   key: (w) => ({ room: w.room, id: w.id }),
 });

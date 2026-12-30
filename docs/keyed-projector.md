@@ -42,7 +42,7 @@ const loadTasks = operation({
     db.tasks(input.project),
 });
 
-board({ serve: true, load: { tasks: loadTasks } });
+board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } });
 ```
 
 - Its input says which fields a part must have.

@@ -20,7 +20,7 @@ reads it builds once, when the work ends
 (ADR 0207).
 
 ```ts
-import { batch, data, operation } from "@tinkered/core";
+import { batch, operation, keyedData } from "@tinkered/core";
 import { z } from "zod/mini";
 
 const line = z.object({
@@ -30,9 +30,8 @@ const line = z.object({
 });
 const spot = z.object({ room: z.string(), id: z.string() });
 
-const lines = data({
+const lines = keyedData({
   label: "chat.lines",
-  mode: "keyed",
   parse: line,
   key: (l) => ({ room: l.room, id: l.id }),
 });

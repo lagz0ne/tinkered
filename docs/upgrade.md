@@ -12,7 +12,21 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
-## To the next version
+## To 0.63.0
+
+Run this with the new CLI:
+
+```bash
+tinker upgrade --from 0.62.0
+```
+
+1. **Wrap each inline run.** Change
+   `scope.run({ ... })` to
+   `scope.run(operation({ ... }))`.
+   Do the same for `scope.settle`.
+2. **Run `tinker check --write`** and read the diff.
+
+## Older changes
 
 1. **Write the graph once.** `tinker.graph` is
    format 6. It has one `serve` line per address

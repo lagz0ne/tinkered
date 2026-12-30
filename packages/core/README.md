@@ -1011,8 +1011,7 @@ A keyed cell holds members under keys (ADR 0135 to 0138).
 Its `key` function reads the key from a member.
 
 ```ts
-const tasks = data({
-  mode: "keyed",
+const tasks = keyedData({
   parse: Task,
   key: (t) => ({ project: t.project, id: t.id }),
 });
@@ -1083,9 +1082,10 @@ decision 2). The store sorts and cuts. Core does not.
 
 ```ts
 import {
-  data,
   operation,
   remoteData,
+  keyedData,
+  withRemoteDataServer,
 } from "@tinkered/core";
 import { z } from "zod/mini";
 
@@ -1095,9 +1095,8 @@ type Task = {
   created: number;
 };
 
-const tasks = data({
+const tasks = keyedData({
   label: "tasks",
-  mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
 });
 const board = remoteData({ tasks });
@@ -1113,7 +1112,7 @@ const loadTasks = operation({
   run: async (_, { input }): Promise<Task[]> => [],
 });
 
-board({ serve: true, load: { tasks: loadTasks } });
+board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } });
 
 const newest = tasks.where(
   { project: "p1" },
@@ -1139,18 +1138,17 @@ A resource with a `config` builds a value from its sources (ADR 0150,
 values names a read.
 
 ```ts
-import { createScope, data, resource, tag } from "@tinkered/core";
+import { createScope, tag, keyedData, keyedResource } from "@tinkered/core";
 
 type Pr = { viewer: string; id: string; amount: number };
 
-const prs = data({
+const prs = keyedData({
   label: "prs",
-  mode: "keyed",
   key: (pr: Pr) => ({ viewer: pr.viewer, id: pr.id }),
 });
 const viewer = tag<string>({ label: "prs.viewer" });
 
-const total = resource({
+const total = keyedResource({
   label: "prs.total",
   config: { viewer: viewer.required },
   depends: (c) => ({

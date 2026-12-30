@@ -83,7 +83,7 @@ scope.resolve(ui.theme).get(); // "dark"
 ### Keep members under keys
 
 ```ts
-import { data, operation } from "@tinkered/core";
+import { operation, keyedData } from "@tinkered/core";
 import { z } from "zod/mini";
 
 const wave = z.object({
@@ -92,9 +92,8 @@ const wave = z.object({
   hue: z.number(),
 });
 
-const waves = data({
+const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   parse: wave,
   key: (w) => ({ room: w.room, id: w.id }),
 });
@@ -148,17 +147,16 @@ capsule's config is. Every reader of the same
 config shares one build.
 
 ```ts
-import { data, resource, tag } from "@tinkered/core";
+import { tag, keyedData, keyedResource } from "@tinkered/core";
 
-const waves = data({
+const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   key: (w: { room: string; id: string }) => w,
 });
 
 const room = tag<string>({ label: "sea.room" });
 
-const count = resource({
+const count = keyedResource({
   label: "sea.count",
   config: { room: room.required },
   depends: (c) => ({
@@ -219,26 +217,27 @@ and let the page read a `kind`, never bare rows.
 import {
   capsule,
   createScope,
-  data,
   remoteData,
   resource,
   tag,
+  keyedData,
+  keyedResource,
+  withRemoteDataServer,
 } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 
 type Mail = { box: string; id: string };
 
 // src/mail/units.ts
-const messages = data({
+const messages = keyedData({
   label: "mail.messages",
-  mode: "keyed",
   key: (m: Mail) => ({ box: m.box, id: m.id }),
 });
 const board = remoteData({ messages });
 const box = tag<string>({ label: "mail.box" });
 
 // what the page reads: loading, ready, or fault
-const inbox = resource({
+const inbox = keyedResource({
   label: "mail.inbox",
   config: { box: box.required },
   depends: (c) => {
@@ -281,7 +280,7 @@ export const warm = capsule({
 // cmds: the server, then a tab
 const server = await createScope({
   capsules: [
-    board({ serve: true }),
+    board({ serve: withRemoteDataServer() }),
     memory.server({ services: [board] }),
   ],
 }).ready;
@@ -489,7 +488,7 @@ Right: `list.update((items) => [...items, next])`.
 
 A reader of a single cell wakes on each change.
 For rows that change one at a time, use
-`mode: "keyed"` and read with `of` or `where`.
+`keyedData` and read with `of` or `where`.
 
 ## Completion
 
