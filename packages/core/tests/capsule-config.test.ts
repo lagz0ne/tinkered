@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules,
+import {
   createScope,
   capsule,
   isError,
@@ -66,7 +66,7 @@ test("a filled key binds its tag for a unit that reads it", async () => {
   });
   const mail = capsule({ label: "mail", config: { from } });
 
-  const scope = createScope({ capsules: withCapsules([mail({ from: "ops@example.com" })]) });
+  const scope = createScope({ capsules: [mail({ from: "ops@example.com" })] });
   await scope.ready;
 
   expect(scope.resolve(greeting)).toBe("hi ops@example.com");
@@ -78,7 +78,7 @@ test("a required key left out fails start with MissingConfig", () => {
   const mail = capsule({ label: "mail", config: { from } });
 
   // @ts-expect-error a required key is left out
-  const error = caught(() => createScope({ capsules: withCapsules([mail({})]) }));
+  const error = caught(() => createScope({ capsules: [mail({})] }));
 
   if (!isError(error, "MissingConfig")) throw error;
   expect(error.payload).toEqual({ label: "mail", key: "from" });
@@ -90,7 +90,7 @@ test("an uncalled capsule with a required key fails start the same way", () => {
   /** An install list that never filled the key: the type refuses it, so this reads the runtime. */
   const unfilled: Capsule.Binding<unknown> = mail;
 
-  const error = caught(() => createScope({ capsules: withCapsules([unfilled]) }));
+  const error = caught(() => createScope({ capsules: [unfilled] }));
 
   if (!isError(error, "MissingConfig")) throw error;
   expect(error.payload).toEqual({ label: "mail", key: "from" });
@@ -100,7 +100,7 @@ test("a key filled with undefined counts as missing", () => {
   const host = tag<string | undefined>({ label: "mail.host", default: "localhost" });
   const mail = capsule({ label: "mail", config: { host: host.required } });
 
-  const error = caught(() => createScope({ capsules: withCapsules([mail({ host: undefined })]) }));
+  const error = caught(() => createScope({ capsules: [mail({ host: undefined })] }));
 
   if (!isError(error, "MissingConfig")) throw error;
   expect(error.payload).toEqual({ label: "mail", key: "host" });
@@ -116,7 +116,7 @@ test("an optional key left out reads the tag's default; an optional edge reads a
   });
   const mail = capsule({ label: "mail", config: { port, level: level.optional } });
 
-  const scope = createScope({ capsules: withCapsules([mail({})]) });
+  const scope = createScope({ capsules: [mail({})] });
   await scope.ready;
 
   expect(scope.resolve(settings)).toEqual({ port: 25, level: { present: false } });
@@ -130,7 +130,7 @@ test("a capsule with no config is called with nothing, and installs uncalled too
   expect(events.config).toEqual({});
   expect(events().label).toBe("events");
 
-  const scope = createScope({ capsules: withCapsules([events]) });
+  const scope = createScope({ capsules: [events] });
   await scope.ready;
 
   expect(scope.resolve(events)).toEqual({ ok: true });
@@ -146,7 +146,7 @@ test("a tag.required key is filled like any other", async () => {
   });
   const mail = capsule({ label: "mail", config: { port: port.required } });
 
-  const scope = await createScope({ capsules: withCapsules([mail({ port: 8080 })]) }).ready;
+  const scope = await createScope({ capsules: [mail({ port: 8080 })] }).ready;
 
   expect(scope.run(read)).toBe(8080);
   await scope.close();
@@ -157,7 +157,7 @@ test("a tags binding on the root wins over the capsule's", async () => {
   const read = operation({ label: "read", depends: { port }, run: ({ port }) => port });
   const mail = capsule({ label: "mail", config: { port } });
 
-  const scope = await createScope({ tags: [port(8080)], capsules: withCapsules([mail({ port: 25 })]) }).ready;
+  const scope = await createScope({ tags: [port(8080)], capsules: [mail({ port: 25 })] }).ready;
 
   expect(scope.run(read)).toBe(8080);
   await scope.close();
@@ -174,7 +174,7 @@ test("a list key binds one tag per item, and all reads them in the call's order 
   });
   const auth = capsule({ label: "auth", config: { hook: hook.all } });
 
-  const scope = createScope({ capsules: withCapsules([auth({ hook: ["first", "second"] })]) });
+  const scope = createScope({ capsules: [auth({ hook: ["first", "second"] })] });
   await scope.ready;
 
   expect(scope.resolve(hook.all)).toEqual(["first", "second"]);
@@ -208,7 +208,7 @@ test("a list slot gives its ops in the cmd's order, to start and to depends (#11
     },
   });
 
-  const scope = await createScope({ capsules: withCapsules([items(), host({ items: [c, a, b] })]) }).ready;
+  const scope = await createScope({ capsules: [items(), host({ items: [c, a, b] })] }).ready;
   scope.run(read);
 
   expect(seen).toEqual({
@@ -222,19 +222,19 @@ test("an empty or left-out list key reads an empty list", async () => {
   const hook = tag<string>({ label: "auth.hook" });
   const auth = capsule({ label: "auth", config: { hook: hook.all } });
 
-  const empty = createScope({ capsules: withCapsules([auth({ hook: [] })]) });
+  const empty = createScope({ capsules: [auth({ hook: [] })] });
   await empty.ready;
   expect(empty.resolve(hook.all)).toEqual([]);
   await empty.close();
 
-  const left = createScope({ capsules: withCapsules([auth({})]) });
+  const left = createScope({ capsules: [auth({})] });
   await left.ready;
   expect(left.resolve(hook.all)).toEqual([]);
   await left.close();
 });
 
 test("a slot key holds a resource, and a unit reads the one the library resolved", async () => {
-  const scope = await createScope({ capsules: withCapsules([sync({ store: sqlite, migrate })]) }).ready;
+  const scope = await createScope({ capsules: [sync({ store: sqlite, migrate })] }).ready;
 
   expect(scope.run(whoami)).toBe("sqlite");
   await scope.close();
@@ -242,7 +242,7 @@ test("a slot key holds a resource, and a unit reads the one the library resolved
 
 test("a preset on the unit a slot holds reaches the unit that reads it", async () => {
   const scope = await createScope({
-    capsules: withCapsules([sync({ store: sqlite, migrate })]),
+    capsules: [sync({ store: sqlite, migrate })],
     presets: [preset(sqlite, (): Store => ({ id: "fake" }))],
   }).ready;
 
@@ -251,7 +251,7 @@ test("a preset on the unit a slot holds reaches the unit that reads it", async (
 });
 
 test("a slot key holds an operation, and the library runs the one it was handed", async () => {
-  const scope = createScope({ capsules: withCapsules([sync({ store: sqlite, migrate })]) });
+  const scope = createScope({ capsules: [sync({ store: sqlite, migrate })] });
   await scope.ready;
 
   expect(scope.resolve(sync)).toEqual({ store: { id: "sqlite" }, ran: "migrated" });
@@ -267,7 +267,7 @@ test("resolve reads the start value of the callable and of the copy alike", asyn
   });
   const filled = mail({ from: "ops@example.com" });
 
-  const scope = createScope({ capsules: withCapsules([filled]) });
+  const scope = createScope({ capsules: [filled] });
   await scope.ready;
 
   expect(scope.resolve(filled)).toEqual({ from: "ops@example.com" });
@@ -279,7 +279,7 @@ test("one library installed twice raises DuplicateCapsule", () => {
   const from = tag<string>({ label: "mail.from" });
   const mail = capsule({ label: "mail", config: { from } });
 
-  const error = caught(() => createScope({ capsules: withCapsules([mail({ from: "a" }), mail({ from: "b" })]) }));
+  const error = caught(() => createScope({ capsules: [mail({ from: "a" }), mail({ from: "b" })] }));
 
   if (!isError(error, "DuplicateCapsule")) throw error;
   expect(error.payload).toEqual({ label: "mail" });
@@ -296,7 +296,7 @@ test("a config tag's parse refuses a bad value at createScope", () => {
   const mail = capsule({ label: "mail", config: { port } });
 
   // @ts-expect-error a port is a number
-  const error = caught(() => createScope({ capsules: withCapsules([mail({ port: "eighty" })]) }));
+  const error = caught(() => createScope({ capsules: [mail({ port: "eighty" })] }));
 
   if (!isError(error, "DataValidationFailed")) throw error;
   if (!("label" in error.payload)) throw error;

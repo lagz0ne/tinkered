@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules, capsule, createScope, data, isStarting, operation, type Scope } from "@/index";
+import { capsule, createScope, data, isStarting, operation, type Scope } from "@/index";
 
 /** What the store holds once `start` opens it. */
 const opened = data<string>({ initial: "none" });
@@ -46,7 +46,7 @@ const broken = capsule({
 
 test("run before ready waits for start", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
 
   const early = app.run(read);
   gate.resolve();
@@ -56,7 +56,7 @@ test("run before ready waits for start", async () => {
 
 test("settle and session wait for start", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
 
   const settled = app.settle(read);
   const inSession = app.session((scope) => scope.run(read));
@@ -68,7 +68,7 @@ test("settle and session wait for start", async () => {
 
 test("sessions made during start wait, at any depth", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
   await using session = app.createSession();
   await using inner = session.createSession();
 
@@ -80,7 +80,7 @@ test("sessions made during start wait, at any depth", async () => {
 
 test("an operation's controller waits for start", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
 
   const control = app.controller(read);
   const early = control.run();
@@ -92,7 +92,7 @@ test("an operation's controller waits for start", async () => {
 
 test("ready gives the started handle: a sync op answers sync", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
   gate.resolve();
   const live = await app.ready;
 
@@ -101,7 +101,7 @@ test("ready gives the started handle: a sync op answers sync", async () => {
 
 test("a session made on the starting handle starts with it", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
   await using session = app.createSession();
 
   expect(isStarting(session)).toBe(true);
@@ -116,7 +116,7 @@ test("a session made on the starting handle starts with it", async () => {
 
 test("settled gives the handle ready gives, on the root and on a session made during start", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
   const session = app.createSession();
 
   gate.resolve();
@@ -131,7 +131,7 @@ test("settled gives the handle ready gives, on the root and on a session made du
 
 test("a close during start: settled is cancelled with the reason ready rejects with", async () => {
   gate = Promise.withResolvers();
-  const app = createScope({ capsules: withCapsules([store]) });
+  const app = createScope({ capsules: [store] });
   const ready = app.ready.then(
     () => "resolved",
     (error: unknown) => error,
@@ -147,7 +147,7 @@ test("a close during start: settled is cancelled with the reason ready rejects w
 });
 
 test("a session's ready rejects when start fails", async () => {
-  await using app = createScope({ capsules: withCapsules([broken]) });
+  await using app = createScope({ capsules: [broken] });
 
   await expect(app.createSession().ready).rejects.toThrow("start failed");
 });
@@ -155,16 +155,16 @@ test("a session's ready rejects when start fails", async () => {
 test("capsules that may be unset type as either handle", () => {
   const pick = (on: boolean): Scope.RootOptions["capsules"] => (on ? [store] : undefined);
 
-  expectTypeOf(createScope({ capsules: withCapsules(pick(true)) })).toEqualTypeOf<
+  expectTypeOf(createScope({ capsules: pick(true) })).toEqualTypeOf<
     Scope.Handle | Scope.Starting
   >();
-  expectTypeOf(createScope({ capsules: withCapsules([store]) })).toEqualTypeOf<Scope.Starting>();
+  expectTypeOf(createScope({ capsules: [store] })).toEqualTypeOf<Scope.Starting>();
   expectTypeOf(createScope()).toEqualTypeOf<Scope.Handle>();
 });
 
 test("the starting handle stays a promise after start", async () => {
   gate = Promise.withResolvers();
-  await using app = createScope({ capsules: withCapsules([store]) });
+  await using app = createScope({ capsules: [store] });
   gate.resolve();
   await app.ready;
 
@@ -180,14 +180,14 @@ test("a sync throw after start is a rejection on the starting handle", async () 
       throw new Error("sync fail");
     },
   });
-  await using app = createScope({ capsules: withCapsules([capsule({ label: "c", exports: { fails } })]) });
+  await using app = createScope({ capsules: [capsule({ label: "c", exports: { fails } })] });
   await app.ready;
 
   await expect(app.run(fails)).rejects.toThrow("sync fail");
 });
 
 test("after a failed start, a waiting run meets the closed scope", async () => {
-  await using app = createScope({ capsules: withCapsules([broken]) });
+  await using app = createScope({ capsules: [broken] });
 
   const early = app.run(read);
   const settled = app.settle(read);
@@ -199,7 +199,7 @@ test("after a failed start, a waiting run meets the closed scope", async () => {
 
 test("a close during start: a waiting run meets the closed scope", async () => {
   gate = Promise.withResolvers();
-  const app = createScope({ capsules: withCapsules([store]) });
+  const app = createScope({ capsules: [store] });
 
   const early = app.run(read);
   const settled = app.settle(read);
@@ -224,7 +224,7 @@ test("await using closes the scope at the end of the block", async () => {
 test("the starting handle has every member of a started root", async () => {
   gate = Promise.withResolvers();
   gate.resolve();
-  await using app = createScope({ capsules: withCapsules([store]), signal: new AbortController().signal });
+  await using app = createScope({ capsules: [store], signal: new AbortController().signal });
   /** tsc lists each RootHandle member here, so a new member must be added to the face too. */
   const members = {
     run: 1,

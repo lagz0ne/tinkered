@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, bytes, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, bytes, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe, RpcBody } from "@/main";
 
 // A key run where it is implemented (as tRPC createCaller), and the serve ops called directly.
@@ -66,7 +66,7 @@ async function here() {
   const spans: Observe.Span[] = [];
   const scope = await createScope({
     observe: withTrace({ export: (s) => void spans.push(s) }),
-    capsules: withCapsules([api({ implement: { echo, ticks, forever }, onStart: [gate] })]),
+    capsules: [api({ implement: { echo, ticks, forever }, onStart: [gate] })],
   }).ready;
   closers.push(() => scope.close());
   return { scope, spans };
@@ -148,7 +148,7 @@ test("a failed key here marks its span with the failed event and logs the cause"
         void events.push(...s.events.map((e) => `${e.name} ${JSON.stringify(e.attributes)}`)),
       log: (entry) => void logs.push(entry),
     }),
-    capsules: withCapsules([api({ implement: { echo, ticks, forever } })]),
+    capsules: [api({ implement: { echo, ticks, forever } })],
   }).ready;
   closers.push(() => scope.close());
 
@@ -215,14 +215,14 @@ test("stream: each push as a reply; a bad input, a refusal or a throw is one pus
 
 test("a scope that reads a definition remotely serves none of it", async () => {
   const scope = await createScope({
-    capsules: withCapsules([
+    capsules: [
       api({
         remote: {
           call: operation({ label: "c", run: async () => null }),
           watch: operation({ label: "w", run: async () => null }),
         } as never,
       }),
-    ]),
+    ],
   }).ready;
   closers.push(() => scope.close());
 
@@ -266,7 +266,7 @@ test("a bytes field's type is read without its parameters and in lower case", as
     input: transport.callInput,
     run: async (_, { input }) => (sent.push(input.body?.type), { ok: true as const, value: "ok" }),
   });
-  const scope = await createScope({ capsules: withCapsules([files({ remote: { call, watch: call } as never })]) })
+  const scope = await createScope({ capsules: [files({ remote: { call, watch: call } as never })] })
     .ready;
   closers.push(() => scope.close());
 

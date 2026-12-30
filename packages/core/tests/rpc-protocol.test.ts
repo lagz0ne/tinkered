@@ -2,7 +2,7 @@ import { createMemory, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, bytes, capsule, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, bytes, capsule, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe, RpcBody, Scope } from "@/main";
 
 // The protocol's own steps, through the memory transport: meta and renew on the client, the
@@ -67,11 +67,11 @@ async function serverOf(logs: Observe.Log[] = []) {
   });
   const server = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([
+    capsules: [
       carried,
       api({ implement: { echo, count, slow }, onStart: [gate] }),
       memory.server({ services: [api] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
 
@@ -97,10 +97,10 @@ async function clientOf(
     },
   });
   const tab = await createScope({
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer, meta: meta as never, renew: renew as never }),
       api({ remote: memory.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
 
@@ -144,7 +144,7 @@ test("a renew that says no, or throws, leaves the refusal as the answer", async 
 test("with no renew, a refusal is the answer, sent once", async () => {
   const { server, asked } = await serverOf();
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -178,10 +178,10 @@ test("a second refusal after a renew is the answer: no third send", async () => 
     run: (_, { input }) => (asked.push(input.meta.token ?? ""), input.refuse({ why: "no" })),
   });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       api({ implement: { echo, count, slow }, onStart: [never] }),
       memory.server({ services: [api] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const { tab, state } = await clientOf(server);
@@ -246,7 +246,7 @@ test("an address no server has is the server's missing on a call", async () => {
   const other = rpc({ gone: { input: z.null(), output: z.null() } });
   const { server } = await serverOf();
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), other({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), other({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -258,15 +258,15 @@ test("a second memory transport reaches its own server: two pairs in one scope",
   const other = createMemory();
   const ghost = rpc({ gone: { input: z.null(), output: z.null() } });
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { echo, count, slow } }), other.server({ services: [api] })]),
+    capsules: [api({ implement: { echo, count, slow } }), other.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([
+    capsules: [
       other.client({ peer: server }),
       api({ remote: other.client }),
       ghost({ remote: other.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
 
@@ -280,10 +280,10 @@ test("two client sets reach one memory server, as two sockets reach one URL", as
   const fresh = operation({ label: "fresh.meta", run: async () => ({ token: "fresh" }) });
   const { server } = await serverOf(); // the default memory server only
   const tab = await createScope({
-    capsules: withCapsules([
+    capsules: [
       signed.client({ peer: server, meta: fresh as never }),
       api({ remote: signed.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
 
@@ -294,7 +294,7 @@ test("a peer with no memory server is link, sent: false: nothing ran", async () 
   const bare = createScope({});
   closers.push(() => bare.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: bare }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: bare }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -310,7 +310,7 @@ test("a peer with no memory server is link, sent: false: nothing ran", async () 
 test("a closed peer is link with sent: false: nothing ran", async () => {
   const { server } = await serverOf();
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   await server.close();
@@ -340,7 +340,7 @@ test("a transport whose send throws is a bug: logged, failed on this side, never
   } as never;
   const tab = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([memory.client({ peer: bare }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: bare }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -363,10 +363,10 @@ test("a stream whose meta throws an AbortError, with no caller signal, is a bug:
   });
   const tab = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer: server, meta: meta as never }),
       api({ remote: memory.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
 
@@ -410,7 +410,7 @@ async function rawServer(services: readonly transport.Service[], strict = false)
   const logs: Observe.Log[] = [];
   const server = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([memory.server({ services, strict })]),
+    capsules: [memory.server({ services, strict })],
   }).ready;
   closers.push(() => server.close());
   return { server, logs };
@@ -482,7 +482,7 @@ test("two services with one address: the first wins with a warning, or strict fa
   ]);
 
   const strict = createScope({
-    capsules: withCapsules([memory.server({ services: [broken.quiet, shadow], strict: true })]),
+    capsules: [memory.server({ services: [broken.quiet, shadow], strict: true })],
   });
   const failed = await strict.ready.then(
     () => null,
@@ -503,14 +503,14 @@ test("a watch whose value the codec cannot carry pushes encode, and sends nothin
     run: (_, { input }) => void sent.push(input.key),
   });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       big({ implement: { ticks: count as never }, onStart: [spy] }),
       memory.server({ services: [big] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), big({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), big({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -547,7 +547,7 @@ test("plainRuns: the reply keys with no bytes and no hook, each with the app's o
     });
 
     const implement = { plain: echo, hooked: { run: echo, onStart: [start] }, count, file };
-    const scope = createScope({ capsules: withCapsules([mixed({ implement, ...more }), server]) });
+    const scope = createScope({ capsules: [mixed({ implement, ...more }), server] });
     closers.push(() => scope.close());
     await scope.ready;
 

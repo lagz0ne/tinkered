@@ -1,6 +1,16 @@
 import { getEventListeners } from "node:events";
 
-import { channel, createScope, data, LEVELS, operation, remoteData, rpc } from "@tinkered/core";
+import {
+  channel,
+  createScope,
+  withTrace,
+  data,
+  LEVELS,
+  operation,
+  remoteData,
+  rpc,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import type { Observe, Scope } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -112,7 +122,7 @@ async function serve(seen: string[] = []) {
 
 async function tab(url: string, extra: Record<string, unknown> = {}, observe?: Observe.Config) {
   const client = await createScope({
-    observe,
+    observe: withTrace(observe),
     capsules: [ws.client({ url, ...extra }), api({ remote: ws.client })],
   }).ready;
   closers.push(() => client.close());
@@ -385,8 +395,9 @@ test("remoteData over the socket reads a cell and its pushes", async () => {
     run: ({ c }) => c.set(c.get() + 1),
   });
   const transport = wsServer.server({ path: "/rpc", services: [board as never] });
-  const server: Scope.Handle = await createScope({ capsules: [board({ serve: true }), transport] })
-    .ready;
+  const server: Scope.Handle = await createScope({
+    capsules: [board({ serve: withRemoteDataServer() }), transport],
+  }).ready;
   closers.push(() => server.close());
   const door = server.resolve(transport);
   const bun = Bun.serve({

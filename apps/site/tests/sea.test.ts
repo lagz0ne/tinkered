@@ -1,4 +1,4 @@
-import { createScope } from "@tinkered/core";
+import { createScope, withRemoteDataServer } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vite-plus/test";
@@ -20,7 +20,7 @@ const serverClock = makeTestClock({ now: 50_000 });
 const backend = await createScope({
   clock: serverClock,
   capsules: [
-    sea.board({ serve: true }),
+    sea.board({ serve: withRemoteDataServer() }),
     sea.api({ implement: seaOps }),
     server.server({ path: "/rpc", services: [sea.board, sea.api] }),
   ],
@@ -153,7 +153,7 @@ test("a busy room holds 64 waves at most, and drops a wave a few seconds after i
   const clock = makeTestClock({ now: 50_000 });
   const host = await createScope({
     clock,
-    capsules: [sea.board({ serve: true }), sea.api({ implement: seaOps })],
+    capsules: [sea.board({ serve: withRemoteDataServer() }), sea.api({ implement: seaOps })],
   }).ready;
   const pressAt = (n: number) =>
     host.run(seaOps["wave.press"], { input: { room: "r", id: `w${n}`, x: n % 60, y: 0, hue: 7 } });

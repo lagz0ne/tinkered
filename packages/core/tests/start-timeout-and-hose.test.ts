@@ -1,7 +1,8 @@
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withTrace, withCapsules,
+import {
+  withTrace,
   createScope,
   capsule,
   isError,
@@ -30,7 +31,7 @@ test("a hanging inner start times out on the scope clock and closes with its lab
     clock,
     signal: new AbortController().signal,
     startTimeout: 25,
-    capsules: withCapsules([capsule({ label: "outer", hooks: { start: (event) => event.next() } }), hang]),
+    capsules: [capsule({ label: "outer", hooks: { start: (event) => event.next() } }), hang],
   });
   const ready = scope.ready.catch((error: unknown) => error);
 
@@ -51,7 +52,7 @@ test("start defaults to ten seconds and names an outer hook hanging after next",
   const scope = createScope({
     clock,
     signal: new AbortController().signal,
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "outer",
         hooks: {
@@ -63,7 +64,7 @@ test("start defaults to ten seconds and names an outer hook hanging after next",
         },
       }),
       capsule({ label: "inner", hooks: { start: (event) => event.next() } }),
-    ]),
+    ],
   });
   const ready = scope.ready.catch((error: unknown) => error);
 
@@ -88,7 +89,7 @@ test("a settled start cancels its timeout", async () => {
       },
     },
     startTimeout: 1,
-    capsules: withCapsules([capsule({ label: "done", hooks: { start: (event) => event.next() } })]),
+    capsules: [capsule({ label: "done", hooks: { start: (event) => event.next() } })],
   }).ready;
 
   clock.advance(10_000);
@@ -104,7 +105,7 @@ test("one start tap receives a span and misses work before the tap", async () =>
   const logs: string[] = [];
   const work = operation({ label: "work", run: () => 42 });
   const scope = await createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "telemetry",
         hooks: {
@@ -123,7 +124,7 @@ test("one start tap receives a span and misses work before the tap", async () =>
           },
         },
       }),
-    ]),
+    ],
   }).ready;
 
   const value = scope.run(work);
@@ -157,7 +158,7 @@ test("two taps receive the same span, filter their own levels, and keep the larg
         info.push(line);
       },
     }),
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "telemetry",
         hooks: {
@@ -178,7 +179,7 @@ test("two taps receive the same span, filter their own levels, and keep the larg
           },
         },
       }),
-    ]),
+    ],
   });
 
   await scope.ready;
@@ -227,7 +228,7 @@ test("a throwing tap does not stop another tap", async () => {
         throw new Error("sink");
       },
     }),
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "telemetry",
         hooks: {
@@ -244,7 +245,7 @@ test("a throwing tap does not stop another tap", async () => {
           },
         },
       }),
-    ]),
+    ],
   }).ready;
   const work = operation({ label: "work", run: () => 42 });
 
@@ -295,7 +296,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
       },
       history: 10,
     }),
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "hooks",
         governance: true,
@@ -306,7 +307,7 @@ test("a quiet namespace emits no spans or logs from its work and hooks", async (
           },
         },
       }),
-    ]),
+    ],
   });
 
   await scope.ready;
@@ -334,7 +335,7 @@ test("close cancels a hanging start and its timer with the close reason", async 
       },
     },
     startTimeout: 25,
-    capsules: withCapsules([capsule({ label: "hung", hooks: { start: () => new Promise<void>(() => {}) } })]),
+    capsules: [capsule({ label: "hung", hooks: { start: () => new Promise<void>(() => {}) } })],
   });
   const ready = scope.ready.catch((error: unknown) => error);
 
@@ -365,7 +366,7 @@ test.each([0, Infinity])("startTimeout %s leaves the start timer off", async (st
         return clock.sleep(ms, signal);
       },
     },
-    capsules: withCapsules([capsule({ label: "waiting", hooks: { start: () => start } })]),
+    capsules: [capsule({ label: "waiting", hooks: { start: () => start } })],
   });
 
   clock.advance(2 ** 31);
@@ -395,7 +396,7 @@ test("a finite start timeout is clamped to the largest timer delay", async () =>
   const scope = createScope({
     clock,
     startTimeout: 2 ** 31,
-    capsules: withCapsules([capsule({ label: "hung", hooks: { start: () => new Promise<void>(() => {}) } })]),
+    capsules: [capsule({ label: "hung", hooks: { start: () => new Promise<void>(() => {}) } })],
   });
   const ready = scope.ready.catch((error: unknown) => error);
 
@@ -408,7 +409,7 @@ test("a finite start timeout is clamped to the largest timer delay", async () =>
 
 test("a recovered inner start leaves ready and close successful", async () => {
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "recover",
         hooks: {
@@ -422,7 +423,7 @@ test("a recovered inner start leaves ready and close successful", async () => {
         },
       }),
       capsule({ label: "fail", hooks: { start: () => Promise.reject(new Error("inner")) } }),
-    ]),
+    ],
   });
 
   await scope.ready;
@@ -435,7 +436,7 @@ test("a tap called after ready raises a managed error", async () => {
   let tap!: (config: Observe.Config) => void;
   let error: unknown;
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "telemetry",
         hooks: {
@@ -445,7 +446,7 @@ test("a tap called after ready raises a managed error", async () => {
           },
         },
       }),
-    ]),
+    ],
   });
 
   await scope.ready;
@@ -478,7 +479,7 @@ test.each(["rejected", "thrown"])(
           return Promise.reject(error);
         },
       },
-      capsules: withCapsules([capsule({ label: "waiting", hooks: { start: () => start } })]),
+      capsules: [capsule({ label: "waiting", hooks: { start: () => start } })],
     });
     const ready = scope.ready.then(() => {
       settled = true;
@@ -512,7 +513,7 @@ test("close wins while a completed start still has ready pending", async () => {
         return clock.sleep(ms, signal);
       },
     },
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "completed",
         hooks: {
@@ -522,7 +523,7 @@ test("close wins while a completed start still has ready pending", async () => {
           },
         },
       }),
-    ]),
+    ],
   });
   const ready = scope.ready.then(
     () => {
@@ -567,7 +568,7 @@ test("closed drops a real start error after close has claimed startup (ADR 0165 
   const scope = createScope({
     clock,
     signal: new AbortController().signal,
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "late-failure",
         hooks: {
@@ -580,7 +581,7 @@ test("closed drops a real start error after close has claimed startup (ADR 0165 
           },
         },
       }),
-    ]),
+    ],
   });
 
   const closing = scope.close({ graceful: true });
@@ -609,7 +610,7 @@ test("closed drops a real start error after a start timeout (ADR 0165 d2)", asyn
     clock,
     signal: new AbortController().signal,
     startTimeout: 20,
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "late-failure",
         hooks: {
@@ -619,7 +620,7 @@ test("closed drops a real start error after a start timeout (ADR 0165 d2)", asyn
           },
         },
       }),
-    ]),
+    ],
   });
   const ready = scope.ready.catch((error: unknown) => error);
 
@@ -671,7 +672,7 @@ test("after a start timeout, an outer hook skips its after-work (ADR 0134)", asy
       },
     },
   });
-  const scope = createScope({ clock, startTimeout: 25, capsules: withCapsules([serve, slow]) });
+  const scope = createScope({ clock, startTimeout: 25, capsules: [serve, slow] });
   const ready = scope.ready.catch((error: unknown) => error);
 
   clock.advance(25);

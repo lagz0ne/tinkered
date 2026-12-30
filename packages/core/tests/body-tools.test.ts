@@ -1,12 +1,24 @@
 import { expect, test } from "vitest";
 
-import { withTrace, createScope, LEVELS, operation, originOf, resource, type Observe } from "@/index";
+import {
+  withTrace,
+  createScope,
+  LEVELS,
+  operation,
+  originOf,
+  resource,
+  type Observe,
+} from "@/index";
 
 test("a destructured operation logger stays the same and sends every level in order", () => {
   const records: Observe.Log[] = [];
   let now = 0;
   const scope = createScope({
-    observe: withTrace({ history: 1, clock: () => now++, log: (record) => void records.push(record) }),
+    observe: withTrace({
+      history: 1,
+      clock: () => now++,
+      log: (record) => void records.push(record),
+    }),
   });
   const op = operation({
     label: "logged",

@@ -6,7 +6,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { withTrace, withCapsules, createScope, withRemoteDataServer, data, isError, operation } from "@/main";
+import { withTrace, createScope, withRemoteDataServer, data, isError, operation } from "@/main";
 import type { Data } from "@/main";
 
 import { notesApi, notesBoard, notesSchemas, rows } from "./kit/late-contract";
@@ -47,20 +47,20 @@ const send = operation({
 async function pair() {
   const implement = { "notes.echo": echo, "notes.attach": attach };
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       notesBoard({ serve: withRemoteDataServer() }),
       notesApi({ implement }),
       memory.server({ services: [notesBoard, notesApi] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const page = await createScope({
     observe: withTrace({ history: 100 }),
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer: server }),
       notesApi({ remote: memory.client }),
       notesBoard({ read: memory.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => page.close());
 

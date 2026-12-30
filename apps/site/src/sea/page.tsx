@@ -28,7 +28,7 @@ const app = createScope({
 
 <water.View />`;
 
-const server = `sea.board({ serve: true }),
+const server = `sea.board({ serve: withRemoteDataServer() }),
 sea.api({ implement: seaOps }),`;
 
 function Code({ text }: { text: string }) {

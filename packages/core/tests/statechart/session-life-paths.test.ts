@@ -2,7 +2,7 @@
  * One block per model step. Each test asserts the ADR rule, so a failure shows the bug. */
 import { expect, test } from "vitest";
 
-import { withCapsules, capsule, createScope, operation, resource, type Scope } from "@/index";
+import { capsule, createScope, operation, resource, type Scope } from "@/index";
 
 function gate() {
   let release = (): void => undefined;
@@ -42,7 +42,7 @@ function rootWork(log: string[]) {
 
 test("CloseHookRunsOnce: a root close from a session's defer runs the close hook once (ADR 0104)", async () => {
   const log: string[] = [];
-  const root = createScope({ capsules: withCapsules([closeHook(log)]) });
+  const root = createScope({ capsules: [closeHook(log)] });
   await root.ready;
 
   // 0. Root open, session body runs. Its defer calls root.close().
@@ -73,7 +73,7 @@ test("CloseHookRunsOnce: a root close from a session's defer runs the close hook
 test("FirstModeWins: a session's defer keeps the app's graceful root close graceful (ADR 0029 d1)", async () => {
   const log: string[] = [];
   const hookWait = gate();
-  const root = createScope({ capsules: withCapsules([closeHook(log, hookWait.promise)]) });
+  const root = createScope({ capsules: [closeHook(log, hookWait.promise)] });
   await root.ready;
   root.resolve(rootWork(log));
 
@@ -103,7 +103,7 @@ test("FirstModeWins: a session's defer keeps the app's graceful root close grace
 
 test("HandleDeadAfterBody: a leaked session handle takes onClose after the body ended (ADR 0071 d1)", async () => {
   const log: string[] = [];
-  const root = createScope({ capsules: withCapsules([closeHook(log)]) });
+  const root = createScope({ capsules: [closeHook(log)] });
   await root.ready;
   const background = gate();
   const slow = operation({ label: "background", run: () => background.promise });

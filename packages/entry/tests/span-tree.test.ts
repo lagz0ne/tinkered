@@ -1,4 +1,4 @@
-import { createScope, operation } from "@tinkered/core";
+import { createScope, operation, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vitest";
 import { z } from "zod";
@@ -32,7 +32,7 @@ const profile = operation({
 test("a routed request's trace shows the row's operation, the request it sends, and the client it builds", async () => {
   const spans: Observe.Span[] = [];
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     tags: [httpBackend(async () => new Response("{}"))],
     capsules: [
       routes({ stop: new AbortController().signal, table: { "GET /users/{id}": profile } }),

@@ -1,7 +1,7 @@
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules, capsule, createScope, data, isError, namespace, operation, tag } from "@/main";
+import { capsule, createScope, data, isError, namespace, operation, tag } from "@/main";
 
 const caught = (fn: () => unknown): unknown => {
   try {
@@ -53,7 +53,7 @@ test("an install with { ns } binds its config in that namespace", async () => {
   const slack = namespace();
   const scope = await createScope({
     clock,
-    capsules: withCapsules([throttler({ gapMs: 100 }), throttler({ gapMs: 1000 }, { ns: slack })]),
+    capsules: [throttler({ gapMs: 100 }), throttler({ gapMs: 1000 }, { ns: slack })],
   }).ready;
 
   const runs = [
@@ -75,11 +75,11 @@ test("a slot's bare export runs in its holder's namespace", async () => {
   const slack = namespace();
   const scope = await createScope({
     clock,
-    capsules: withCapsules([
+    capsules: [
       throttler({ gapMs: 100 }),
       throttler({ gapMs: 1000 }, { ns: slack }),
       post({ throttle: throttler.runner }, { ns: slack }),
-    ]),
+    ],
   }).ready;
 
   const runs = [scope.run(send, { ns: slack }), scope.run(send, { ns: slack })];
@@ -93,7 +93,7 @@ test("a slot's bare export runs in its holder's namespace", async () => {
 test("a namespace with no install reads through to the default install", async () => {
   const clock = makeTestClock();
   const mail = namespace();
-  const scope = await createScope({ clock, capsules: withCapsules([throttler({ gapMs: 100 })]) }).ready;
+  const scope = await createScope({ clock, capsules: [throttler({ gapMs: 100 })] }).ready;
 
   const runs = [
     scope.run(throttler.runner, { ns: mail }),
@@ -107,7 +107,7 @@ test("a namespace with no install reads through to the default install", async (
 
 test("one install with { ns } leaves the root with no config", async () => {
   const slack = namespace();
-  const scope = await createScope({ capsules: withCapsules([throttler({ gapMs: 1000 }, { ns: slack })]) }).ready;
+  const scope = await createScope({ capsules: [throttler({ gapMs: 1000 }, { ns: slack })] }).ready;
 
   const result = await scope.settle(throttler.runner);
 
@@ -120,7 +120,7 @@ test("one install with { ns } leaves the root with no config", async () => {
 
 test("two installs with no namespace raise DuplicateCapsule", () => {
   const error = caught(() =>
-    createScope({ capsules: withCapsules([throttler({ gapMs: 100 }), throttler({ gapMs: 1000 })]) }),
+    createScope({ capsules: [throttler({ gapMs: 100 }), throttler({ gapMs: 1000 })] }),
   );
 
   if (!isError(error, "DuplicateCapsule")) throw error;
@@ -132,10 +132,10 @@ test("two installs in one namespace raise DuplicateCapsule", () => {
 
   const error = caught(() =>
     createScope({
-      capsules: withCapsules([
+      capsules: [
         throttler({ gapMs: 100 }, { ns: slack }),
         throttler({ gapMs: 1000 }, { ns: slack }),
-      ]),
+      ],
     }),
   );
 
@@ -166,7 +166,7 @@ test("an install's start hook loads and writes in its namespace", async () => {
   });
   const slack = namespace();
   const scope = await createScope({
-    capsules: withCapsules([greeter({ name: "root" }), greeter({ name: "slack" }, { ns: slack })]),
+    capsules: [greeter({ name: "root" }), greeter({ name: "slack" }, { ns: slack })],
   }).ready;
 
   expect(scope.resolve(greeter.greeting).get()).toBe("hi root");
@@ -192,7 +192,7 @@ test("a call reaches the run hooks of its namespace's install", async () => {
   const slack = namespace();
   const mail = namespace();
   const scope = await createScope({
-    capsules: withCapsules([audit({ name: "root" }), audit({ name: "slack" }, { ns: slack })]),
+    capsules: [audit({ name: "root" }), audit({ name: "slack" }, { ns: slack })],
   }).ready;
 
   await scope.run(ping);
@@ -220,7 +220,7 @@ test("a write reaches the write hooks of its namespace's install", async () => {
   });
   const slack = namespace();
   const scope = await createScope({
-    capsules: withCapsules([log({ name: "root" }), log({ name: "slack" }, { ns: slack })]),
+    capsules: [log({ name: "root" }), log({ name: "slack" }, { ns: slack })],
   }).ready;
 
   scope.controller(note).set("a");

@@ -1,7 +1,8 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withTrace,
+import {
+  withTrace,
   createScope,
   data,
   isError,

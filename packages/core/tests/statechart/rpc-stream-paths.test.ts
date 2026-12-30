@@ -6,7 +6,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, channel, createScope, operation, rpc, tag, transport } from "@/main";
+import { channel, createScope, operation, rpc, tag, transport } from "@/main";
 
 const closers: Array<() => unknown> = [];
 
@@ -33,11 +33,11 @@ const what = (error: unknown) => (api.fault.is(error) ? error.fault : String(err
 
 test("OwnStopIsNotFailed path: a caller's own signal ends a remote stream as failed", async () => {
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { open } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { open } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const stop = new AbortController();
@@ -60,7 +60,7 @@ test("OwnStopIsNotFailed path: a caller's own signal ends a remote stream as fai
 });
 
 test("a stream run here with a signal answers at once, and the signal ends it clean (ADR 0169)", async () => {
-  const tab = await createScope({ capsules: withCapsules([api({ implement: { open } })]) }).ready;
+  const tab = await createScope({ capsules: [api({ implement: { open } })] }).ready;
   closers.push(() => tab.close());
   const stop = new AbortController();
 
@@ -84,7 +84,7 @@ test("a stream run here with a signal answers at once, and the signal ends it cl
 });
 
 test("a stream that ends drops its listener on the caller's signal (ADR 0169)", async () => {
-  const tab = await createScope({ capsules: withCapsules([api({ implement: { open } })]) }).ready;
+  const tab = await createScope({ capsules: [api({ implement: { open } })] }).ready;
   closers.push(() => tab.close());
   const kept = new AbortController();
 
@@ -100,7 +100,7 @@ test("a stream that ends drops its listener on the caller's signal (ADR 0169)", 
 });
 
 test("a stream with a signal that already aborted runs nothing (ADR 0090, ADR 0169)", async () => {
-  const tab = await createScope({ capsules: withCapsules([api({ implement: { open } })]) }).ready;
+  const tab = await createScope({ capsules: [api({ implement: { open } })] }).ready;
   closers.push(() => tab.close());
 
   const seen: unknown[] = [];
@@ -125,7 +125,7 @@ test("a stream run here with tags answers at once, and its op reads the tags (AD
       });
     },
   });
-  const tab = await createScope({ capsules: withCapsules([named({ implement: { open } })]) }).ready;
+  const tab = await createScope({ capsules: [named({ implement: { open } })] }).ready;
   closers.push(() => tab.close());
 
   const seen: unknown[] = [];
@@ -148,17 +148,17 @@ test("a stream call's tags reach its lifecycle hooks, here and remote (ADR 0169 
     run: ({ who }) => void heard.push(who),
   });
   const server = await createScope({
-    capsules: withCapsules([named({ implement: { open } }), memory.server({ services: [named] })]),
+    capsules: [named({ implement: { open } }), memory.server({ services: [named] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer: server }),
       named({ remote: memory.client, onStart: [onStart] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
-  const here = await createScope({ capsules: withCapsules([named({ implement: { open }, onStart: [onStart] })]) })
+  const here = await createScope({ capsules: [named({ implement: { open }, onStart: [onStart] })] })
     .ready;
   closers.push(() => here.close());
 

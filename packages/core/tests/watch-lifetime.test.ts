@@ -5,7 +5,17 @@ import { runInNewContext } from "node:vm";
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { keyedResource, keyedData, withCapsules, createScope, data, isError, remoteData, withRemoteDataServer, resource, type Scope } from "@/main";
+import {
+  keyedResource,
+  keyedData,
+  createScope,
+  data,
+  isError,
+  remoteData,
+  withRemoteDataServer,
+  resource,
+  type Scope,
+} from "@/main";
 
 /** Bun exposes its own collector. Node needs the flag before creating a context. */
 const bun = (globalThis as { Bun?: { gc(force: boolean): void } }).Bun;
@@ -24,10 +34,10 @@ const part = board.tasks.where({ project: "A" });
 
 async function connect() {
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })]),
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
   }).ready;
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   return { tab, server };
 }

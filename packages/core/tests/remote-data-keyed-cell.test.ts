@@ -2,14 +2,17 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules,
+import {
+  withTrace,
+  keyedData,
   batch,
   capsule,
   createScope,
   data,
   isError,
   operation,
-  remoteData, withRemoteDataServer,
+  remoteData,
+  withRemoteDataServer,
   rpc,
   transport,
 } from "@/main";
@@ -99,10 +102,10 @@ async function boot(options: { refuse?: string } = {}) {
   });
 
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer(), onStart: [guard], onFinish: [finished] }),
       memory.server({ services: [board] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   await server.run(add, { input: task("p1", "a") });
@@ -110,10 +113,10 @@ async function boot(options: { refuse?: string } = {}) {
 
   const client = async () => {
     const scope = await createScope({
-      capsules: withCapsules([
+      capsules: [
         memory.client({ peer: server }),
         board({ read: memory.client, onStart: [clientGuard] }),
-      ]),
+      ],
     }).ready;
     closers.push(() => scope.close());
     return scope;
@@ -230,15 +233,15 @@ test("a keyed write that a later hook refuses signals no client", async () => {
     },
   });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer(), onStart: [count] }),
       refuser(),
       memory.server({ services: [board] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const part = tab.resolve(board.tasks.where({ project: "p1" }));
@@ -347,14 +350,14 @@ test("a part with a boolean or a null field is asked over the wire and comes bac
   });
   const crew = remoteData({ jobs });
   const server = await createScope({
-    capsules: withCapsules([crew({ serve: withRemoteDataServer() }), memory.server({ services: [crew] })]),
+    capsules: [crew({ serve: withRemoteDataServer() }), memory.server({ services: [crew] })],
   }).ready;
   closers.push(() => server.close());
   server.controller(jobs).set({ id: "a", done: true, owner: null });
   server.controller(jobs).set({ id: "b", done: false, owner: "kim" });
   server.controller(jobs).set({ id: "c", done: false, owner: "null" });
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), crew({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), crew({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -612,13 +615,13 @@ test("a write's signal carries its send span, and the reader's ask links it", as
   const sent: Observe.Span[] = [];
   const server = await createScope({
     observe: withTrace({ export: (x) => void sent.push(x) }),
-    capsules: withCapsules([board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })]),
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
   }).ready;
   closers.push(() => server.close());
   const taken: Observe.Span[] = [];
   const tab = await createScope({
     observe: withTrace({ export: (x) => void taken.push(x) }),
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const p1 = tab.resolve(board.tasks.where({ project: "p1" }));
@@ -728,10 +731,10 @@ test("a ready part that an ask refuses goes to fault, and keeps its members", as
 });
 
 test("a part no server serves is the server's missing, and waits as an answer does", async () => {
-  const server = await createScope({ capsules: withCapsules([memory.server({ services: [] })]) }).ready;
+  const server = await createScope({ capsules: [memory.server({ services: [] })] }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const state = tab.resolve(board.status(board.tasks.where({ project: "p1" })));
@@ -762,7 +765,7 @@ test("a part whose transport throws is a bug: failed on this side, and it waits"
     }),
   } as never;
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: bare }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: bare }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const state = tab.resolve(board.status(board.tasks.where({ project: "p1" })));
@@ -807,11 +810,11 @@ test("two boards with one cell name fail the server's start, and the fault names
   const admin = remoteData({ flows: cell("admin.flows") });
 
   const failed = await createScope({
-    capsules: withCapsules([
+    capsules: [
       approvals({ serve: withRemoteDataServer() }),
       admin({ serve: withRemoteDataServer() }),
       memory.server({ services: [approvals, admin] }),
-    ]),
+    ],
   }).ready.then(
     (scope) => scope.close(),
     (error: unknown) => error,
@@ -839,7 +842,7 @@ test("a clash names the cell by its label: an ask address finds its cell, no lab
     remoteData({ count: data({ initial: 1 }) }),
   ];
   const clash = async (capsules: NonNullable<Parameters<typeof createScope>[0]>["capsules"]) => {
-    const scope = createScope({ capsules: withCapsules(capsules) });
+    const scope = createScope({ capsules: capsules });
     const error = await scope.ready.then(
       () => null,
       (e: unknown) => e,
@@ -850,17 +853,23 @@ test("a clash names the cell by its label: an ask address finds its cell, no lab
   };
 
   expect(
-    await clash([keyed({ serve: withRemoteDataServer() }), memory.server({ services: [keyed, calls] })]),
+    await clash([
+      keyed({ serve: withRemoteDataServer() }),
+      memory.server({ services: [keyed, calls] }),
+    ]),
   ).toEqual({ address: "flows.ask", services: ["flows.rows", "rpc"] });
   expect(
-    await clash([...plain.map((b) => b({ serve: withRemoteDataServer() })), memory.server({ services: plain })]),
+    await clash([
+      ...plain.map((b) => b({ serve: withRemoteDataServer() })),
+      memory.server({ services: plain }),
+    ]),
   ).toEqual({ address: "count", services: ["remoteData", "remoteData"] });
 });
 
 test("a plain address cannot hide a keyed ask on the same board", async () => {
   const service = remoteData({ tasks, "tasks.ask": data({ initial: 0 }) });
   const failed = await createScope({
-    capsules: withCapsules([service({ serve: withRemoteDataServer() }), memory.server({ services: [service] })]),
+    capsules: [service({ serve: withRemoteDataServer() }), memory.server({ services: [service] })],
   }).ready.then(
     (scope) => scope.close(),
     (error: unknown) => error,
@@ -891,13 +900,16 @@ test("ten sets in a batch and one setMany on the server send what ten plain sets
     for (const row of page) items.set(row);
   };
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [guard] }), memory.server({ services: [board] })]),
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   const client = async () => {
     const scope = await createScope({
       observe: withTrace({ export: (x) => void taken.push(x) }),
-      capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
     }).ready;
     closers.push(() => scope.close());
     return scope;

@@ -1,5 +1,5 @@
 import { exits } from "@tinkered/cli/test";
-import { createScope } from "@tinkered/core";
+import { createScope, withRemoteDataServer } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { makeTestClock, makeTestRandom, memory } from "@tinkered/core/testing";
 import * as fc from "fast-check";
@@ -41,7 +41,7 @@ const openSea = async () => {
     clock,
     capsules: [
       exits({ file }),
-      sea.board({ serve: true }),
+      sea.board({ serve: withRemoteDataServer() }),
       sea.api({ implement: seaOps }),
       memory.server({ services: [sea.board, sea.api] }),
     ],

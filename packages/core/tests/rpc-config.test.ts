@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe } from "@/main";
 
 // What an rpc definition takes at start, the names it gives, and what a remote call logs.
@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 const startOf = (capsules: never[]) =>
-  createScope({ capsules: withCapsules(capsules) }).ready.then(
+  createScope({ capsules: capsules }).ready.then(
     (scope) => (closers.push(() => scope.close()), null),
     (e: unknown) => e,
   );
@@ -143,7 +143,7 @@ test("a remote fault logs a warning with its address; a refusal does not", async
   const api = rpc(contracts, { label: "todo" });
   const logs: Observe.Log[] = [];
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       api({
         implement: {
           echo: operation({
@@ -166,12 +166,12 @@ test("a remote fault logs a warning with its address; a refusal does not", async
         ],
       }),
       memory.server({ services: [api] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -201,7 +201,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   const logs: Observe.Log[] = [];
   const scope = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([api({ remote: { call, watch: gone } as never })]),
+    capsules: [api({ remote: { call, watch: gone } as never })],
   }).ready;
   closers.push(() => scope.close());
 
@@ -230,7 +230,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
     },
   });
   const tab = await createScope({
-    capsules: withCapsules([api({ remote: { call, watch: unsent } as never })]),
+    capsules: [api({ remote: { call, watch: unsent } as never })],
   }).ready;
   closers.push(() => tab.close());
   const never = await (async () => {
@@ -245,7 +245,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
     },
   });
   const other = await createScope({
-    capsules: withCapsules([api({ remote: { call, watch: refusedWatch } as never })]),
+    capsules: [api({ remote: { call, watch: refusedWatch } as never })],
   }).ready;
   closers.push(() => other.close());
   const passed = await (async () => {

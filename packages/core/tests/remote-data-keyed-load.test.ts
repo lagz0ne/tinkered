@@ -2,7 +2,16 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, resource, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  createScope,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  resource,
+  transport,
+} from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -116,10 +125,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer(), load: { tasks: loadTasks }, onStart: [guard] }),
       memory.server({ services: [board] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
 
@@ -130,7 +139,7 @@ async function boot() {
 
   const client = async () => {
     const scope = await createScope({
-      capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
     }).ready;
     closers.push(() => scope.close());
     return scope;
@@ -373,14 +382,14 @@ test("a load runs in a session of its own, closed when it returns", async () => 
     run: (_, { input }) => [task(input.project, "a")],
   });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 
@@ -399,16 +408,16 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
     run: (_, { input }) => db.read(input.project),
   });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const logs: Observe.Log[] = [];
   const tab = await createScope({
     observe: withTrace({ log: (entry) => void logs.push(entry) }),
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   const late = db.slow();

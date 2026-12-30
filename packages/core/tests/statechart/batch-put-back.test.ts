@@ -2,7 +2,7 @@
  * paths come from the `family` model and from random watchers. */
 import { expect, test } from "vitest";
 
-import { keyedResource, batch, createScope, data, resource, type Data } from "@/main";
+import { keyedResource, batch, createScope, data, type Data } from "@/main";
 
 const PAGE_VIEW = (page: Data.Cell<number>) =>
   keyedResource({

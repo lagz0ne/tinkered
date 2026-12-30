@@ -3,7 +3,8 @@ import { inspect } from "node:util";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withTrace, withCapsules,
+import {
+  withTrace,
   createScope,
   capsule,
   namespace,
@@ -311,7 +312,14 @@ test("settle on a tagged sync call returns its Result directly when it ended in 
 
 test("scope settle accepts a typed inline call without making it async", async () => {
   const scope = createScope();
-  const result = scope.settle(operation({ label: "inline", run: (_deps, { input }) => input + 1 }), { input: 2 });
+  const result = scope.settle(
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      run: (_deps, { input }) => input + 1,
+    }),
+    { input: 2 },
+  );
   expectTypeOf(result).toEqualTypeOf<RunResult<number>>();
   expect(result).toEqual({ status: "success", value: 3 });
   await scope.close();
@@ -320,14 +328,24 @@ test("scope settle accepts a typed inline call without making it async", async (
 test("scope settle on a tagged inline config: a Result in place, a native promise when it waits (ADR 0072)", async () => {
   const scope = createScope();
   const direct = scope.settle(
-    operation({ label: "inline", depends: { zone }, run: ({ zone }, { input }) => `${zone}:${input}` }),
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      depends: { zone },
+      run: ({ zone }, { input }) => `${zone}:${input}`,
+    }),
     { input: 2, tags: zone("away") },
   );
   expectTypeOf(direct).toEqualTypeOf<RunResult<string> | Promise<RunResult<string>>>();
   expect(direct).toEqual({ status: "success", value: "away:2" });
 
   const waits = scope.settle(
-    operation({ label: "inline", depends: { zone }, run: async ({ zone }, { input }) => `${zone}:${input}` }),
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      depends: { zone },
+      run: async ({ zone }, { input }) => `${zone}:${input}`,
+    }),
     { input: 3, tags: zone("away") },
   );
   expect(Promise.resolve(waits)).toBe(waits);
@@ -754,14 +772,14 @@ test("an empty ctx raise gets its origin from the run it reaches", async () => {
 
 test("extension raise stamps the start ctx", async () => {
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "start",
         hooks: {
           start: (event) => event.raise("StartFailed", {}),
         },
       }),
-    ]),
+    ],
   });
   let error: unknown;
   try {

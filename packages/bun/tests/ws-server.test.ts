@@ -8,6 +8,7 @@ import {
   operation,
   rpc,
   transport,
+  withTrace,
 } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
@@ -79,7 +80,7 @@ async function boot(options: Record<string, unknown> = {}, more: unknown[] = [])
   const logs: Observe.Log[] = [];
   const server = wsServer.server({ path: "/rpc", services: [api as never], ...options });
   const scope = await createScope({
-    observe: { export: (s) => void spans.push(s.name), log: (l) => void logs.push(l) },
+    observe: withTrace({ export: (s) => void spans.push(s.name), log: (l) => void logs.push(l) }),
     capsules: [api({ implement: { greet, forever, done, wait } }), server, ...(more as never[])],
   }).ready;
 

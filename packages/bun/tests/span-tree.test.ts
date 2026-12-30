@@ -1,4 +1,4 @@
-import { createScope, operation, rpc } from "@tinkered/core";
+import { createScope, operation, rpc, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -44,7 +44,7 @@ test("a call's trace: the tab's operation and its send, then the server's serve 
   const sent: Observe.Span[] = [];
   const socket = ws.server({ path: "/rpc", services: [api] });
   const app = await createScope({
-    observe: { export: (span) => void served.push(span) },
+    observe: withTrace({ export: (span) => void served.push(span) }),
     capsules: [
       serve({ port: 0, websocket: socket }),
       api({ implement: { greet: greetHere } }),
@@ -54,7 +54,7 @@ test("a call's trace: the tab's operation and its send, then the server's serve 
   closers.push(() => app.close());
   const at = app.resolve(serve.url).get()!;
   const tab = await createScope({
-    observe: { export: (span) => void sent.push(span) },
+    observe: withTrace({ export: (span) => void sent.push(span) }),
     capsules: [wsClient.client({ url: `ws://${at.host}/rpc` }), api({ remote: wsClient.client })],
   }).ready;
   closers.push(() => tab.close());

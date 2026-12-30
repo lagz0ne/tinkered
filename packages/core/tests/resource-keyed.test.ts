@@ -1,6 +1,9 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withTrace, keyedResource, keyedData, withCapsules,
+import {
+  withTrace,
+  keyedResource,
+  keyedData,
   batch,
   capsule,
   createScope,
@@ -546,7 +549,11 @@ test("a key error names the keyed resource and the key", () => {
   const scope = seeded();
   const { total } = counted();
   const flag = tag<unknown>({ label: "keyed.flag2" });
-  const odd = keyedResource({ label: "keyed.odd2", config: { flag: flag.required }, factory: () => 0 });
+  const odd = keyedResource({
+    label: "keyed.odd2",
+    config: { flag: flag.required },
+    factory: () => 0,
+  });
 
   const missing = caught(() => scope.resolve(total({ viewer: undefined })));
   const invalid = caught(() => scope.resolve(odd({ flag: viewer.required })));
@@ -582,7 +589,7 @@ test("a tag, an operation and a controller in depends are delivered fixed", () =
 
 test("a capsule's cell export is a watched source", async () => {
   const shared = capsule({ label: "keyed.cap", exports: { rate } });
-  const scope = await createScope({ capsules: withCapsules([shared]) }).ready;
+  const scope = await createScope({ capsules: [shared] }).ready;
   const viaView = keyedResource({
     label: "keyed.view",
     config: {},
@@ -655,7 +662,9 @@ test("an old entry that leaves again does not drop the new one", () => {
 test("a compute is a resource span with the keyed resource's label; a read with no change makes none", async () => {
   const spans: { name: string; kind: string; status: string | undefined }[] = [];
   const scope = createScope({
-    observe: withTrace({ export: (s) => void spans.push({ name: s.name, kind: s.kind, status: s.status }) }),
+    observe: withTrace({
+      export: (s) => void spans.push({ name: s.name, kind: s.kind, status: s.status }),
+    }),
   });
   const { total } = counted();
   const reader = scope.resolve(total({ viewer: "a" }));
@@ -803,7 +812,7 @@ test("a keyed read in a tag slot reaches the operation as its reader, and types 
     config: { count: read.required },
     exports: { show },
   });
-  const app = await createScope({ capsules: withCapsules([feature({ count: total({ viewer: "ada" }) })]) }).ready;
+  const app = await createScope({ capsules: [feature({ count: total({ viewer: "ada" }) })] }).ready;
 
   expect(await app.run(feature.show)).toBe(0);
 });

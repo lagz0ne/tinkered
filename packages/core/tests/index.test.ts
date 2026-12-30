@@ -2,7 +2,8 @@ import { makeTestClock, preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules,
+import {
+  withTrace,
   createScope,
   type Data,
   data,
@@ -2358,7 +2359,9 @@ test("resolving an operation with a subflow yields a parent-linked span tree", (
     run: ({ inner }) => inner.run({ rawInput: 9 }),
   });
 
-  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
+  const scope = createScope({
+    observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }),
+  });
   expect(scope.run(outer)).toBe(10);
 
   const outerSpan = spans.find((s) => s.name === "outer");
@@ -2390,7 +2393,9 @@ test("two interleaved async operations link each leaf span to its own parent", a
       return leaf.run({ rawInput: 2 });
     },
   });
-  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
+  const scope = createScope({
+    observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }),
+  });
   const pa = scope.run(a);
   const pb = scope.run(b);
 
@@ -2442,7 +2447,9 @@ test("history is bounded and toggles independently of export and logging", () =>
       return 1;
     },
   });
-  const scope = createScope({ observe: withTrace({ history: 2, log: (e) => void logs.push(e.message) }) });
+  const scope = createScope({
+    observe: withTrace({ history: 2, log: (e) => void logs.push(e.message) }),
+  });
 
   scope.run(op);
   scope.run(op);
@@ -2637,7 +2644,9 @@ test("an async resource build opens and closes a balanced span", async () => {
       return { id: 1 };
     },
   });
-  const scope = createScope({ observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }) });
+  const scope = createScope({
+    observe: withTrace({ clock: () => ++now, export: (s) => void spans.push(s) }),
+  });
   const p = scope.resolve(conn);
 
   gate.resolve();
@@ -2885,9 +2894,9 @@ test("an operation preset gets empty deps under a run hook too", async () => {
   const greet = operation({ label: "greet", depends: { count }, run: ({ count }) => count + 1 });
   const scope = await createScope({
     presets: [preset(greet, (deps) => Object.keys(deps).length)],
-    capsules: withCapsules([
+    capsules: [
       capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } }),
-    ]),
+    ],
   }).ready;
 
   expect(scope.run(greet)).toBe(0);
@@ -2947,7 +2956,7 @@ test("presets and extensions take the same authored shape: nested lists and fals
     });
   const scope = createScope({
     presets: [null, [preset(count, 5), flags.debug && preset(count, 9)]],
-    capsules: withCapsules([mark("a"), [undefined, [mark("b")]], flags.debug && mark("never")]),
+    capsules: [mark("a"), [undefined, [mark("b")]], flags.debug && mark("never")],
   });
 
   await scope.ready;
@@ -4750,13 +4759,18 @@ test("scope.run runs an inline operation with deps and ctx", () => {
   const scope = createScope({ tags: [zone("eu")] });
 
   const out = scope.run(
-    operation({ label: "inline", depends: { count, store, zone }, run: ({ count, store, zone }, ctx) => ({
+    operation({
+      label: "inline",
+      input: (raw: unknown): { name: string } => raw as { name: string },
+      depends: { count, store, zone },
+      run: ({ count, store, zone }, ctx) => ({
         count,
         store,
         zone,
         input: ctx.input,
         raw: ctx.rawInput,
-      }) }),
+      }),
+    }),
     { input: row },
   );
   expect(out.count).toBe(3);
@@ -4769,11 +4783,17 @@ test("scope.run runs an inline operation with deps and ctx", () => {
 test("scope.run runs an inline operation with no call: deps resolve and ctx.input is void", () => {
   const count = data({ initial: 21, parse: asNumber });
   const scope = createScope();
-  const doubled = scope.run(operation({ label: "inline", depends: { count }, run: ({ count }, ctx) => {
-      const input: void = ctx.input;
-      expect(input).toBe(undefined);
-      return count * 2;
-    } }));
+  const doubled = scope.run(
+    operation({
+      label: "inline",
+      depends: { count },
+      run: ({ count }, ctx) => {
+        const input: void = ctx.input;
+        expect(input).toBe(undefined);
+        return count * 2;
+      },
+    }),
+  );
   const value: number = doubled;
   expect(value).toBe(42);
 });
@@ -4782,7 +4802,9 @@ test("a labelled inline run yields its name with a nested subflow under it", () 
   const inner = operation({ label: "inner", run: () => "in" });
   const scope = createScope({ observe: withTrace({ history: 10 }) });
 
-  const out = scope.run(operation({ label: "job", depends: { inner }, run: ({ inner }) => `out-${inner.run()}` }));
+  const out = scope.run(
+    operation({ label: "job", depends: { inner }, run: ({ inner }) => `out-${inner.run()}` }),
+  );
   expect(out).toBe("out-in");
 
   const spans = scope.spans();
@@ -4811,12 +4833,17 @@ test("a forced close aborts an in-flight inline sleep: defer sees cancelled, clo
   const clk = makeTestClock({ now: 0 });
   let end: string | undefined;
   const scope = createScope({ clock: clk });
-  const done = scope.run(operation({ label: "inline", run: (_deps, { clock, signal, defer }) => {
-      defer((e) => {
-        end = e.status;
-      });
-      return clock.sleep(10_000, signal);
-    } }));
+  const done = scope.run(
+    operation({
+      label: "inline",
+      run: (_deps, { clock, signal, defer }) => {
+        defer((e) => {
+          end = e.status;
+        });
+        return clock.sleep(10_000, signal);
+      },
+    }),
+  );
 
   const result = await scope.close();
   expect(result.status).toBe("cancelled");
@@ -4827,7 +4854,9 @@ test("a forced close aborts an in-flight inline sleep: defer sees cancelled, clo
 test("an inline run receives a preset resource through the deps it names", () => {
   const store = resource({ label: "store", factory: () => ({ id: "real" }) });
   const scope = createScope({ presets: [preset(store, () => ({ id: "fake" }))] });
-  expect(scope.run(operation({ label: "inline", depends: { store }, run: ({ store }) => store.id }))).toBe("fake");
+  expect(
+    scope.run(operation({ label: "inline", depends: { store }, run: ({ store }) => store.id })),
+  ).toBe("fake");
 });
 
 test("the same inline config run twice shares nothing: two spans, two bodies", () => {
@@ -4965,7 +4994,7 @@ test("ready waits for an async start", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
   let settled = false;
   const waiting = scope.ready.then(() => {
     settled = true;
@@ -4989,7 +5018,7 @@ test("a rejected start rejects ready and fails the scope", async () => {
       start: () => Promise.reject(boom),
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   await expect(scope.ready).rejects.toBe(boom);
 
@@ -5019,7 +5048,7 @@ test("start hooks nest: the first registered runs outermost", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([a, b]) });
+  const scope = createScope({ capsules: [a, b] });
 
   await scope.ready;
 
@@ -5044,7 +5073,7 @@ test("a start that skips next still runs the inner starts, in install order", as
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([outer, inner]) });
+  const scope = createScope({ capsules: [outer, inner] });
 
   await scope.ready;
 
@@ -5067,7 +5096,7 @@ test("resolve(ext) fails with NotResolved before ready", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   try {
     scope.resolve(ext);
@@ -5097,7 +5126,7 @@ test("resolve(ext) reads the start value once ready", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   release();
   await scope.ready;
@@ -5122,7 +5151,7 @@ test("a close hook wraps the structural close", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   await scope.ready;
 
@@ -5145,7 +5174,7 @@ test("ctx.defer registered in start runs at close with the settled end", async (
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   await scope.ready;
 
@@ -5167,7 +5196,7 @@ test("ctx.signal aborts on a forced close", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   await scope.ready;
   await scope.close();
@@ -5182,7 +5211,7 @@ test("a session after ready has an already-resolved ready", async () => {
       start: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   await scope.ready;
 
@@ -5204,7 +5233,7 @@ test("resolve of an extension that is not installed throws NotResolved", async (
       start: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([installed]) });
+  const scope = createScope({ capsules: [installed] });
 
   await scope.ready;
   try {
@@ -5231,7 +5260,7 @@ test("a resolve hook wraps a cell read: before, next, after", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([wrap]) });
+  const scope = createScope({ capsules: [wrap] });
 
   await scope.ready;
 
@@ -5249,7 +5278,7 @@ test("a resolve hook that skips next short-circuits with a substitute", async ()
       resolve: () => 42,
     },
   });
-  const scope = createScope({ capsules: withCapsules([deny]) });
+  const scope = createScope({ capsules: [deny] });
 
   await scope.ready;
 
@@ -5284,7 +5313,7 @@ test("two resolve hooks nest in registration order", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([a, b]) });
+  const scope = createScope({ capsules: [a, b] });
 
   await scope.ready;
   scope.resolve(cell);
@@ -5306,7 +5335,7 @@ test("a resolve hook also wraps tag and resource reads", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([count]) });
+  const scope = createScope({ capsules: [count] });
 
   await scope.ready;
 
@@ -5337,7 +5366,7 @@ test("resolve(ext) bypasses the resolve chain", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([base, count]) });
+  const scope = createScope({ capsules: [base, count] });
 
   await scope.ready;
   scope.resolve(base);
@@ -5358,7 +5387,7 @@ test("a session read bypasses the resolve chain", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([count]) });
+  const scope = createScope({ capsules: [count] });
 
   await scope.ready;
   const session = scope.createSession();
@@ -5384,7 +5413,7 @@ test("a run hook wraps a declared operation call: before, next, after", async ()
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([wrap]) }).ready;
+  const scope = await createScope({ capsules: [wrap] }).ready;
 
   const value: number = scope.run(triple);
   expect(value).toBe(3);
@@ -5408,7 +5437,7 @@ test("a run hook that skips next refuses the call and the body never runs", asyn
       run: () => "denied",
     },
   });
-  const scope = await createScope({ capsules: withCapsules([deny]) }).ready;
+  const scope = await createScope({ capsules: [deny] }).ready;
 
   expect(scope.run(op)).toBe("denied");
   expect(calls).toBe(0);
@@ -5442,7 +5471,7 @@ test("two run hooks nest in registration order", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([a, b]) });
+  const scope = createScope({ capsules: [a, b] });
 
   await scope.ready;
   await scope.run(op);
@@ -5463,7 +5492,7 @@ test("a run hook sees an inline config too", async () => {
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([count]) }).ready;
+  const scope = await createScope({ capsules: [count] }).ready;
 
   const value: number = scope.run(operation({ label: "inline", run: () => 7 }));
   expect(value).toBe(7);
@@ -5492,7 +5521,7 @@ test("a run hook passes the call through to the operation unchanged", async () =
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([pass]) }).ready;
+  const scope = await createScope({ capsules: [pass] }).ready;
 
   expect(scope.run(double, { rawInput: 21 })).toBe(42);
   expect(seenInput).toBe(21);
@@ -5510,7 +5539,7 @@ test("a tagged call opens its child session under the run hook", async () => {
       run: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([pass]) });
+  const scope = createScope({ capsules: [pass] });
 
   await scope.ready;
 
@@ -5531,7 +5560,7 @@ test("a session run from an extended scope passes through the run hook", async (
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([count]) }).ready;
+  const scope = await createScope({ capsules: [count] }).ready;
 
   const session = scope.createSession();
   expect(session.run(op)).toBe("ran");
@@ -5555,7 +5584,7 @@ test("a write hook wraps controller(cell).set: before, next, after", async () =>
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([wrap]) });
+  const scope = createScope({ capsules: [wrap] });
 
   await scope.ready;
   let fires = 0;
@@ -5580,7 +5609,7 @@ test("a write hook that skips next refuses the write: value and watchers unchang
       write: () => undefined,
     },
   });
-  const scope = createScope({ capsules: withCapsules([deny]) });
+  const scope = createScope({ capsules: [deny] });
 
   await scope.ready;
   let fires = 0;
@@ -5619,7 +5648,7 @@ test("two write hooks nest in registration order", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([a, b]) });
+  const scope = createScope({ capsules: [a, b] });
 
   await scope.ready;
   scope.controller(cell).set(1);
@@ -5642,7 +5671,7 @@ test("update(fn) runs through the chain with the computed value", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   scope.controller(cell).update((n) => n + 5);
@@ -5662,7 +5691,7 @@ test("the wrapped cell controller is cached per cell", async () => {
       write: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
 
@@ -5680,7 +5709,7 @@ test("a cached write controller still rejects controller(cell) after close", asy
       write: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   scope.controller(cell);
@@ -5705,7 +5734,7 @@ test("resource and operation controllers from the extended handle stay plain", a
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([count]) });
+  const scope = createScope({ capsules: [count] });
 
   await scope.ready;
 
@@ -5717,7 +5746,7 @@ test("resource and operation controllers from the extended handle stay plain", a
 
 test("an operation controller from the extended handle stays plain", async () => {
   const op = operation({ label: "op", run: () => "ran" });
-  const scope = await createScope({ capsules: withCapsules([]) }).ready;
+  const scope = await createScope({ capsules: [] }).ready;
   expect(scope.controller(op).run()).toBe("ran");
   await scope.close();
 });
@@ -5735,7 +5764,7 @@ test("a session write from an extended scope passes through the write hook", asy
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([count]) });
+  const scope = createScope({ capsules: [count] });
 
   await scope.ready;
   const session = scope.createSession();
@@ -5764,7 +5793,7 @@ test("a dependency controller write passes through the layer's write hook", asyn
     depends: { c: cell.controller },
     run: ({ c }) => c.set(5),
   });
-  const scope = createScope({ capsules: withCapsules([count]) });
+  const scope = createScope({ capsules: [count] });
 
   await scope.ready;
   await scope.run(bump);
@@ -5790,7 +5819,7 @@ test("two session hooks nest in registration order and both see success", async 
         },
       },
     });
-  const scope = createScope({ capsules: withCapsules([track("a"), track("b")]) });
+  const scope = createScope({ capsules: [track("a"), track("b")] });
 
   await scope.ready;
   await scope.session(() => 1);
@@ -5812,7 +5841,7 @@ test("createSession plus an explicit close runs the chain: graceful success, for
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   const graceful = scope.createSession();
@@ -5836,7 +5865,7 @@ test("session(fn) reports the close Result: success, a failed run, a forced clos
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   await scope.session(() => 1);
@@ -5879,7 +5908,7 @@ test("a tagged call runs the session chain once", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
 
@@ -5902,7 +5931,7 @@ test("a session created under a session is wrapped", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   await scope.session(async (outer) => {
@@ -5945,7 +5974,7 @@ test("an operation depending on an extension receives the start value after read
     depends: { origin: ext },
     run: ({ origin }) => origin.connect(),
   });
-  const scope = await createScope({ capsules: withCapsules([ext]) }).ready;
+  const scope = await createScope({ capsules: [ext] }).ready;
 
   expect(scope.run(use)).toBe(7);
   await scope.close();
@@ -5968,7 +5997,7 @@ test("running an operation on a pending extension dependency waits for start", a
     depends: { origin: ext },
     run: ({ origin }) => origin.connect(),
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
 
   const early = scope.run(use);
   const control = scope.controller(use).run();
@@ -5996,7 +6025,7 @@ test("an operation depending on an extension reads the start value", async () =>
       return origin.connect();
     },
   });
-  const scope = await createScope({ capsules: withCapsules([ext]) }).ready;
+  const scope = await createScope({ capsules: [ext] }).ready;
 
   expect(scope.run(use)).toBe(7);
   await scope.close();
@@ -6020,7 +6049,7 @@ test("a session hook that skips next still lets the session run and close", asyn
       session: async () => ({ status: "success" }) as const,
     },
   });
-  const scope = createScope({ capsules: withCapsules([skim, skip]) });
+  const scope = createScope({ capsules: [skim, skip] });
 
   await scope.ready;
 
@@ -6037,7 +6066,7 @@ test("a throwing session hook rejects the session with its error", async () => {
       session: () => Promise.reject(boom),
     },
   });
-  const scope = createScope({ capsules: withCapsules([bad]) });
+  const scope = createScope({ capsules: [bad] });
 
   await scope.ready;
   await expect(scope.session(() => 1)).rejects.toBe(boom);
@@ -6056,7 +6085,7 @@ test("a session felled by a forced parent close still settles next() as cancelle
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   scope.createSession();
@@ -6077,7 +6106,7 @@ test("a session felled by a graceful parent close still settles next() as succes
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
 
   await scope.ready;
   scope.createSession();

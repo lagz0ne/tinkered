@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { withCapsules, createScope, data, capsule, operation } from "@/index";
+import { createScope, data, capsule, operation } from "@/index";
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
@@ -16,7 +16,7 @@ test("a call signal stops a run hook before it can start the body", async () => 
   const reason = new Error("steer");
   const events: string[] = [];
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "gate",
         governance: true,
@@ -27,7 +27,7 @@ test("a call signal stops a run hook before it can start the body", async () => 
           },
         },
       }),
-    ]),
+    ],
   });
   const work = operation({ label: "work", run: () => events.push("body") });
 
@@ -46,7 +46,7 @@ test("a call signal stops a session hook before it can start the body", async ()
   const reason = new Error("steer");
   const events: string[] = [];
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "gate",
         hooks: {
@@ -56,7 +56,7 @@ test("a call signal stops a session hook before it can start the body", async ()
           },
         },
       }),
-    ]),
+    ],
   });
   const work = operation({ label: "work", run: () => events.push("body") });
 
@@ -74,7 +74,7 @@ test("a signalled run keeps hook access alive through graceful close", async () 
   const gate = deferred();
   const value = data({ initial: "ready" });
   const scope = await createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "gate",
         governance: true,
@@ -88,10 +88,12 @@ test("a signalled run keeps hook access alive through graceful close", async () 
           },
         },
       }),
-    ]),
+    ],
   }).ready;
 
-  const running = scope.settle(operation({ label: "inline", run: () => "done" }), { signal: stop.signal });
+  const running = scope.settle(operation({ label: "inline", run: () => "done" }), {
+    signal: stop.signal,
+  });
   const closing = scope.close({ graceful: true });
   gate.resolve();
 
@@ -104,7 +106,7 @@ test("a write hook shares the call signal with its active body", async () => {
   const reason = new Error("stop in write hook");
   const count = data({ initial: 0 });
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "stop-write",
         governance: true,
@@ -116,11 +118,15 @@ test("a write hook shares the call signal with its active body", async () => {
           },
         },
       }),
-    ]),
+    ],
   });
 
   const result = await scope.settle(
-    operation({ label: "inline", depends: { count: count.controller }, run: ({ count }) => count.set(1) }),
+    operation({
+      label: "inline",
+      depends: { count: count.controller },
+      run: ({ count }) => count.set(1),
+    }),
     { signal: stop.signal },
   );
 

@@ -1,4 +1,12 @@
-import { createScope, data, operation, remoteData, rpc } from "@tinkered/core";
+import {
+  createScope,
+  data,
+  operation,
+  remoteData,
+  rpc,
+  withTrace,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import type { Observe, Scope } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
@@ -42,9 +50,11 @@ test("strict: false: two services with one address, the first wins and start war
   const add = operation({ label: "add", input: z.null(), run: async () => null });
   const lines: string[] = [];
   const scope = await createScope({
-    observe: { log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`) },
+    observe: withTrace({
+      log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
+    }),
     capsules: [
-      board({ serve: true }),
+      board({ serve: withRemoteDataServer() }),
       api({ implement: { "todo.add": add } }),
       memory.server({ services: [board, api], strict: false }),
     ],
@@ -68,7 +78,7 @@ test("two services with one address fail start, naming the address and both", as
   const add = operation({ label: "add", input: z.null(), run: async () => null });
   expect(
     await startError([
-      board({ serve: true }),
+      board({ serve: withRemoteDataServer() }),
       api({ implement: { "todo.add": add } }),
       memory.server({ services: [board, api] }),
     ]),
@@ -81,7 +91,7 @@ test("two services with one address fail start, naming the address and both", as
 test("no service has the address: the server answers null (404); the client gets missing", async () => {
   const board = remoteData({ todos: data({ initial: [] as string[] }) });
   const server = await createScope({
-    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
   }).ready;
   closers.push(() => server.close());
 
@@ -116,9 +126,9 @@ test("30 definitions × 3 keys and one rpc with 30 keys: each call reaches its o
   );
   const spans: Observe.Span[] = [];
   const server = await createScope({
-    observe: { export: (x) => void spans.push(x) },
+    observe: withTrace({ export: (x) => void spans.push(x) }),
     capsules: [
-      ...boards.map((b) => b({ serve: true })),
+      ...boards.map((b) => b({ serve: withRemoteDataServer() })),
       api({ implement: implement as never }),
       memory.server({ services: [...boards, api] }),
     ],
@@ -156,8 +166,8 @@ test("one shared stream carries keys of two definitions; each is routed to its o
   });
   const server = await createScope({
     capsules: [
-      board({ serve: true }),
-      prefs({ serve: true }),
+      board({ serve: withRemoteDataServer() }),
+      prefs({ serve: withRemoteDataServer() }),
       memory.server({ services: [board, prefs] }),
     ],
   }).ready;

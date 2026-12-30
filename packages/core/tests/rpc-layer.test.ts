@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, operation, resource, rpc } from "@/main";
+import { createScope, operation, resource, rpc } from "@/main";
 
 // The implementation runs in its own layer, so a session-target resource (a transaction) ends
 // with the implementation's own result: committed on success, rolled back on a throw. The
@@ -41,11 +41,11 @@ const api = rpc({
 });
 
 const server = await createScope({
-  capsules: withCapsules([api({ implement: { ok, boom } }), memory.server({ services: [api] })]),
+  capsules: [api({ implement: { ok, boom } }), memory.server({ services: [api] })],
 }).ready;
 
 const client = await createScope({
-  capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+  capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
 }).ready;
 
 afterAll(async () => {

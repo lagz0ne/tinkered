@@ -4,7 +4,14 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
+import {
+  keyedData,
+  createScope,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 import type { Scope } from "@/main";
 
 const { hook } = transport;
@@ -129,7 +136,10 @@ function flaky(server: Scope.Handle) {
 async function boot() {
   const app = makeServer();
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [app.guard] }), memory.server({ services: [board] })]),
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [app.guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   server.run(app.add, { input: task("p1", "a") });
@@ -137,7 +147,7 @@ async function boot() {
 
   const link = flaky(server);
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: link.peer }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: link.peer }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 

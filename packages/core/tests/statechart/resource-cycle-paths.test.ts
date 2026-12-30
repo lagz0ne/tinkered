@@ -4,7 +4,7 @@
  * keeps (ADR 0063 d4) and the one order it changes (ADR 0063, as built). */
 import { expect, test } from "vitest";
 
-import { withCapsules,
+import {
   capsule,
   createScope,
   isError,
@@ -194,7 +194,7 @@ test("DependentFinishesFirst: a run borrows a client whose build fails; the rele
     },
   });
 
-  const scope = await createScope({ capsules: withCapsules([lender]) }).ready;
+  const scope = await createScope({ capsules: [lender] }).ready;
   const running = scope.run(operation({ label: "task", run: async () => 1 }));
   scope.release(pool);
   fail();
@@ -240,7 +240,7 @@ test("a release does not wait for a borrowed client that was never built (ADR 00
     },
   });
 
-  const scope = await createScope({ capsules: withCapsules([lender]) }).ready;
+  const scope = await createScope({ capsules: [lender] }).ready;
   release = () => scope.release(pool);
   await scope.run(operation({ label: "task", run: async () => 1 }));
   await scope.close();

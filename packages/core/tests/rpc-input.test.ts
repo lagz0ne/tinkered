@@ -3,7 +3,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, isError, operation, rpc } from "@/main";
+import { createScope, isError, operation, rpc } from "@/main";
 import type { Data, Errors } from "@/main";
 
 const closers: Array<() => unknown> = [];
@@ -33,11 +33,11 @@ test("DataValidationFailed's type names both payloads: a data check's and an rpc
 
 test("an rpc call with bad input fails with its address and issues, not label and cause (#55)", async () => {
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { "note.add": add } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { "note.add": add } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => client.close());
 
@@ -56,11 +56,11 @@ test("an rpc call with bad input fails with its address and issues, not label an
  */
 test("an rpc call with bad input rejects with DataValidationFailed, on either side, and is no fault (#102)", async () => {
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { "note.add": add } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { "note.add": add } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => client.close());
 

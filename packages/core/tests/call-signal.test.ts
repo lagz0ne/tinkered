@@ -3,7 +3,7 @@ import { getEventListeners } from "node:events";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules,
+import {
   createScope,
   data,
   capsule,
@@ -39,7 +39,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
     run: () => events.push("body"),
   });
   const scope = createScope({
-    capsules: withCapsules([
+    capsules: [
       capsule({
         label: "calls",
         governance: true,
@@ -50,7 +50,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
           },
         },
       }),
-    ]),
+    ],
   });
 
   expect(await scope.settle(work, { rawInput: "start", signal: stop.signal })).toEqual({
@@ -230,10 +230,14 @@ test("a call signal gives sync inline work its own session resource lifetime, no
   const parentValue = scope.resolve(local);
 
   const running = scope.settle(
-    operation({ label: "inline", depends: { count: count.controller, local }, run: ({ count, local }) => {
+    operation({
+      label: "inline",
+      depends: { count: count.controller, local },
+      run: ({ count, local }) => {
         count.set(2);
         return local;
-      } }),
+      },
+    }),
     { signal: stop.signal },
   );
   expectTypeOf(running).toEqualTypeOf<RunResult<{}> | Promise<RunResult<{}>>>();
@@ -246,7 +250,9 @@ test("a call signal gives sync inline work its own session resource lifetime, no
   expect(events).toEqual(["closed"]);
 
   stop.abort();
-  expect(scope.run(operation({ label: "inline", run: () => scope.resolve(local) }))).toBe(parentValue);
+  expect(scope.run(operation({ label: "inline", run: () => scope.resolve(local) }))).toBe(
+    parentValue,
+  );
   await scope.close();
 });
 

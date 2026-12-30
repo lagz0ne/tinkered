@@ -1,4 +1,4 @@
-import { channel, createScope, operation, rpc, transport } from "@tinkered/core";
+import { channel, createScope, operation, rpc, transport, withTrace } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -112,7 +112,7 @@ const sse = (body: BodyInit) =>
 async function tabOf(url: string, extra: Record<string, unknown> = {}) {
   const names: string[] = [];
   const client = await createScope({
-    observe: { export: (s) => void names.push(s.name) },
+    observe: withTrace({ export: (s) => void names.push(s.name) }),
     capsules: [http.client({ url, ...extra }), api({ remote: http.client })],
   }).ready;
   closers.push(() => client.close());

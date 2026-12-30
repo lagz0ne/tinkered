@@ -1,4 +1,4 @@
-import { capsule, createScope, data, isError, operation, withCapsules } from "@tinkered/core";
+import { capsule, createScope, data, isError, operation } from "@tinkered/core";
 import { type ReactNode, Suspense } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
@@ -55,7 +55,7 @@ function Panel(props: { readonly title: string }): ReactNode {
 const talk = capsule({ label: "talk", exports: { said, say, Panel } });
 
 test("a component a capsule exports renders from the handle, bound to the capsule's own cells", async () => {
-  const scope = createScope({ capsules: withCapsules([talk]) });
+  const scope = createScope({ capsules: [talk] });
   const screen = await render(
     <Suspense>
       <ScopeProvider scope={scope}>
@@ -74,7 +74,7 @@ test("a component a capsule exports renders from the handle, bound to the capsul
 });
 
 test("the exported component keeps each session's data apart", async () => {
-  const scope = createScope({ capsules: withCapsules([talk]) });
+  const scope = createScope({ capsules: [talk] });
   const screen = await render(
     <Suspense>
       <ScopeProvider scope={scope}>

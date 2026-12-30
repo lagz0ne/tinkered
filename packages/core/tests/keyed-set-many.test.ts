@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 
-import { keyedData, batch, createScope, data, isError } from "@/index";
+import { keyedData, batch, createScope, isError } from "@/index";
 
 /** `setMany` writes many members of a keyed cell as one write (ADR 0211). */
 
@@ -131,7 +131,11 @@ test("setMany with a member that does not parse throws as set does and writes no
 
 test("setMany with a member whose key is not a key throws InvalidKey and writes no member", () => {
   const items = createScope().controller(
-    keyedData({ label: "many.numbers", mode: "keyed", key: (row: { n: number }) => ({ n: row.n }) }),
+    keyedData({
+      label: "many.numbers",
+      mode: "keyed",
+      key: (row: { n: number }) => ({ n: row.n }),
+    }),
   );
 
   let thrown: unknown;

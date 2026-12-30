@@ -2,7 +2,7 @@ import { getEventListeners } from "node:events";
 
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules, createScope, data, capsule, operation, resource, type Scope } from "@/index";
+import { createScope, data, capsule, operation, resource, type Scope } from "@/index";
 
 const count = data({ label: "count", initial: 0 });
 
@@ -32,7 +32,7 @@ test("a rejected start rejects ready only after its forced cleanup ends", async 
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([piece]) });
+  const scope = createScope({ capsules: [piece] });
   const ready = scope.ready.catch((cause: unknown) => {
     events.push("ready");
     return cause;
@@ -73,7 +73,7 @@ test("a rejected start runs every close hook through the current handle", async 
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([first, second]) });
+  const scope = createScope({ capsules: [first, second] });
   const close = scope.close.bind(scope);
   scope.close = async (options) => {
     events.push("handle:before");
@@ -119,7 +119,7 @@ test("close cancels a pending start, joins the hooks already running, and drops 
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([piece]) });
+  const scope = createScope({ capsules: [piece] });
   const ready = scope.ready.catch((cause: unknown) => {
     events.push("ready");
     return cause;
@@ -160,7 +160,7 @@ test("a stop before a start error wins: closed is cancelled after cleanup (ADR 0
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   const ready = expect(scope.ready).rejects.toBe(stop.signal.reason);
   await cleanupStarted.promise;
   expect(await Promise.race([scope.closed, Promise.resolve("pending")])).toBe("pending");
@@ -189,7 +189,7 @@ test("a stop during start waits for running hooks, then ends the start", async (
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   stop.abort();
 
   scope.controller(count).set(2);
@@ -229,7 +229,7 @@ test("a stop during start skips the after-work of every hook", async () => {
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([serve, db]) });
+  const scope = createScope({ signal: stop.signal, capsules: [serve, db] });
   stop.abort();
   held.release();
 
@@ -250,7 +250,7 @@ test("a root stopped before it starts runs no start hook", async () => {
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
 
   await expect(scope.ready).rejects.toBe(stop.signal.reason);
   expect((await scope.closed).status).toBe("cancelled");
@@ -277,7 +277,7 @@ test("a close during start skips the after-work of every hook", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([serve, db]) });
+  const scope = createScope({ capsules: [serve, db] });
   const closed = scope.close();
   held.release();
 
@@ -308,7 +308,7 @@ test("a stop lets in-flight work finish without aborting its ctx signal", async 
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   await scope.ready;
 
   const running = scope.run(run);
@@ -333,7 +333,7 @@ test("a stop after a manual close does not run close hooks again", async () => {
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   await scope.ready;
 
   const ended = await scope.close();
@@ -373,7 +373,7 @@ test("a stop joins an object run hook through its cleanup", async () => {
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   await scope.ready;
 
   const running = Promise.resolve(scope.run(task));
@@ -450,7 +450,7 @@ test("closed waits for close hooks' after-work and keeps core's Result", async (
       },
     },
   });
-  const scope = createScope({ signal: new AbortController().signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: new AbortController().signal, capsules: [piece] });
   await scope.ready;
 
   const closing = scope.close();
@@ -474,7 +474,7 @@ test("closed counts a close hook throw after next as a teardown error", async ()
       },
     },
   });
-  const scope = createScope({ signal: new AbortController().signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: new AbortController().signal, capsules: [piece] });
   await scope.ready;
   const ended = await scope.close({ graceful: true });
 
@@ -512,7 +512,7 @@ test("closed keeps close-hook and resource cleanup errors together", async () =>
       return 7;
     },
   });
-  const scope = createScope({ signal: new AbortController().signal, capsules: withCapsules([first, last]) });
+  const scope = createScope({ signal: new AbortController().signal, capsules: [first, last] });
   await scope.ready;
 
   scope.resolve(owned);
@@ -547,7 +547,7 @@ test.each([false, true])(
         },
       },
     });
-    const scope = createScope({ signal: new AbortController().signal, capsules: withCapsules([piece, inner]) });
+    const scope = createScope({ signal: new AbortController().signal, capsules: [piece, inner] });
     await scope.ready;
 
     const cleaned: string[] = [];
@@ -578,7 +578,7 @@ test("the root drops its stop listener before any close hook runs", async () => 
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   await scope.ready;
 
   expect(getEventListeners(stop.signal, "abort")).toHaveLength(1);
@@ -608,7 +608,7 @@ test("a signal close runs every close hook gracefully through the current handle
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([first, second]) });
+  const scope = createScope({ signal: stop.signal, capsules: [first, second] });
   const close = scope.close.bind(scope);
   scope.close = (options) => {
     modes.push(options ?? {});
@@ -624,7 +624,7 @@ test("a signal close runs every close hook gracefully through the current handle
 
 test("only a root given a signal has closed and sessions take no signal", async () => {
   const plain = createScope();
-  const extended = createScope({ capsules: withCapsules([capsule({ label: "plain" })]) });
+  const extended = createScope({ capsules: [capsule({ label: "plain" })] });
   const root = createScope({ signal: new AbortController().signal });
 
   expectTypeOf(plain).not.toHaveProperty("closed");
@@ -647,7 +647,7 @@ test("a stop, then a close during start, leaves no teardown error", async () => 
     label: "held",
     hooks: { start: () => held.promise },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
   stop.abort();
   const closing = scope.close();
   held.release();
@@ -668,7 +668,7 @@ test("a hook that catches next() after a stop does not keep the start", async ()
       },
     },
   });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([piece]) });
+  const scope = createScope({ signal: stop.signal, capsules: [piece] });
 
   await expect(scope.ready).rejects.toBe(stop.signal.reason);
   expect((await scope.closed).status).toBe("cancelled");
@@ -687,7 +687,7 @@ test("a hook that drops next() gets no unhandled rejection from a stop", async (
     },
   });
   const inner = capsule({ label: "inner", hooks: { start: () => undefined } });
-  const scope = createScope({ signal: stop.signal, capsules: withCapsules([dropper, inner]) });
+  const scope = createScope({ signal: stop.signal, capsules: [dropper, inner] });
   stop.abort();
   held.release();
 

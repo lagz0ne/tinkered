@@ -1,4 +1,4 @@
-import { capsule, createScope, data, operation, withCapsules } from "@tinkered/core";
+import { capsule, createScope, data, operation } from "@tinkered/core";
 import { Suspense } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
@@ -16,7 +16,7 @@ const clearPoint = operation({
 const talk = capsule({ label: "talk", exports: { point, clearPoint } });
 
 test("useData reads a capsule's cell export and re-renders when the owner's op writes", async () => {
-  const scope = createScope({ capsules: withCapsules([talk]) });
+  const scope = createScope({ capsules: [talk] });
 
   function Point(): React.ReactElement {
     return <p>point:{useData(talk.point) ?? "none"}</p>;

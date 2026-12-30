@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { withCapsules, capsule, createScope, data, operation, type Capsule } from "@/index";
+import { capsule, createScope, data, operation, type Capsule } from "@/index";
 
 const sent = data<number>({ label: "flush.sent", initial: 0 });
 
@@ -21,7 +21,7 @@ type CloseHook = NonNullable<Capsule.Hooks["close"]>;
 /** Start a scope with the store and one capsule that has this close hook. */
 async function started(close: CloseHook) {
   const hooked = capsule({ label: "flush.hooked", hooks: { close } });
-  return createScope({ capsules: withCapsules([store(), hooked()]) }).ready;
+  return createScope({ capsules: [store(), hooked()] }).ready;
 }
 
 /** Close gracefully, and say how many sends the watcher saw and how the close ended. */

@@ -1,7 +1,8 @@
 import { expectTypeOf, test } from "vitest";
 
 import * as core from "@/index";
-import { keyedData,
+import {
+  keyedData,
   capsule,
   createScope,
   data,

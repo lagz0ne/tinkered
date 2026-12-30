@@ -7,6 +7,8 @@ import {
   rpc,
   tag,
   transport,
+  withTrace,
+  withRemoteDataServer,
 } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { afterEach, expect, test } from "vite-plus/test";
@@ -115,10 +117,10 @@ async function boot(ttl: number) {
   const signedWs = createWs();
   const spans: Observe.Span[] = [];
   const server = await createScope({
-    observe: { export: (x) => void spans.push(x) },
+    observe: withTrace({ export: (x) => void spans.push(x) }),
     capsules: [
       auth({ implement: { "auth.status": status, "auth.refresh": refresh } }),
-      board({ serve: true, onStart: [bearer] }),
+      board({ serve: withRemoteDataServer(), onStart: [bearer] }),
       api({ onStart: [bearer], implement: { "note.add": add } }),
       publicWs.server({ path: "/public", services: [auth] }),
       signedWs.server({ path: "/api", services: [board, api] }),
@@ -187,7 +189,7 @@ async function client(url: string, sid: string) {
   const signedWs = createWs();
   const spans: Observe.Span[] = [];
   const scope = await createScope({
-    observe: { export: (x) => void spans.push(x) },
+    observe: withTrace({ export: (x) => void spans.push(x) }),
     capsules: [
       publicWs.client({ url: `${url}/public`, headers }),
       auth({ remote: publicWs.client }),

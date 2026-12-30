@@ -1,6 +1,6 @@
 import { memory } from "@tinkered/core/testing";
 
-import { withCapsules, createScope } from "@/main";
+import { createScope } from "@/main";
 
 import { backendKit } from "./kit/backend";
 
@@ -9,7 +9,7 @@ import { backendKit } from "./kit/backend";
 backendKit("memory", () => ({
   serve: async (capsules, services) => {
     const scope = await createScope({
-      capsules: withCapsules([...(capsules as never[]), memory.server({ services: services as never })]),
+      capsules: [...(capsules as never[]), memory.server({ services: services as never })],
     }).ready;
     return { scope: scope as never, at: scope };
   },

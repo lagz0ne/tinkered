@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { withCapsules, createScope, capsule, isError, operation, resource } from "@/index";
+import { createScope, capsule, isError, operation, resource } from "@/index";
 
 test("a session hook that throws before next still lets the body run and rethrows the hook error", async () => {
   const boom = new Error("sync-hook-boom");
@@ -14,7 +14,7 @@ test("a session hook that throws before next still lets the body run and rethrow
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([bad]) });
+  const scope = createScope({ capsules: [bad] });
   await scope.ready;
   const thrown = await scope
     .session(() => {
@@ -45,7 +45,7 @@ test("two session hooks see each ordered end in turn", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([track("one"), track("two")]) });
+  const scope = createScope({ capsules: [track("one"), track("two")] });
   await scope.ready;
   await scope.session(() => 7);
 
@@ -238,7 +238,7 @@ test("a wrapped session body that throws sync still drains cleanups then reports
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
 
   const thrown = await scope
@@ -272,7 +272,7 @@ test("three session hooks nest in registration order", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([hook("a"), hook("b"), hook("c")]) });
+  const scope = createScope({ capsules: [hook("a"), hook("b"), hook("c")] });
   await scope.ready;
   await scope.session(() => 1);
 
@@ -293,7 +293,7 @@ test("a close hook sees the settled end", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
   await scope.ready;
   await scope.close({ graceful: true });
 
@@ -307,7 +307,7 @@ test("a graceful close through hooks settles success", async () => {
       close: (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([ext]) });
+  const scope = createScope({ capsules: [ext] });
   await scope.ready;
   const result = await scope.close({ graceful: true });
   expect(result.status).toBe("success");
@@ -333,7 +333,7 @@ test("a failing body with a failing cleanup reports both causes", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
   const thrown = await scope
     .session((s) => {
@@ -358,7 +358,7 @@ test("a session that ends cancelled rejects with its reason", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
   const child = scope.createSession();
 
@@ -381,7 +381,7 @@ test("session hooks wrap sessions nested two deep", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
   await scope.session((s) => s.session(() => 1));
 
@@ -482,7 +482,7 @@ test("a wrapped session cut by a forced close rejects", async () => {
       session: async (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
 
   const running = scope.session(() => gate);
@@ -523,7 +523,7 @@ test("a clean body with a failing cleanup still reports the cleanup", async () =
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
   const thrown = await scope
     .session((s) => {

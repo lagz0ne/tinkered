@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, bytes, createScope, operation, rpc } from "@/main";
+import { bytes, createScope, operation, rpc } from "@/main";
 import type { RpcBody } from "@/main";
 
 // A bytes field: the contract library's own field, marked by `bytes` with its limits.
@@ -37,11 +37,11 @@ const plain = operation({ label: "plain.here", input: z.null(), run: () => null 
 
 async function pair() {
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { put, plain } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { put, plain } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
 

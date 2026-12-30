@@ -1,4 +1,4 @@
-import { createScope, operation } from "@tinkered/core";
+import { createScope, operation, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod/mini";
@@ -118,7 +118,7 @@ test("an early reply streams while its op runs; the op's span ends after the bod
     },
   });
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /stream": stream } })],
   }).ready;
   const answer = app.resolve(routes).fetch;
@@ -169,7 +169,7 @@ test("an op that replies early and then fails keeps its reply", async () => {
     },
   });
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /late": late } })],
   }).ready;
 

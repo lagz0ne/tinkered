@@ -4,7 +4,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, channel, createScope, operation, resource, rpc, tag, transport } from "@/main";
+import { withTrace, channel, createScope, operation, resource, rpc, tag, transport } from "@/main";
 import type { Observe } from "@/main";
 
 const { callInput, hook, lifecycle } = transport;
@@ -67,10 +67,10 @@ const here = {
 async function pair(server: Config, client: Config, observe?: Observe.Config) {
   const impl = await createScope({
     ...(observe ? { observe: withTrace(observe) } : {}),
-    capsules: withCapsules([api(server), memory.server({ services: [api] })]),
+    capsules: [api(server), memory.server({ services: [api] })],
   }).ready;
   const callers = await createScope({
-    capsules: withCapsules([memory.client({ peer: impl }), api(client)]),
+    capsules: [memory.client({ peer: impl }), api(client)],
   }).ready;
   closers.push(
     () => callers.close(),
@@ -813,10 +813,10 @@ test("F2: each side checks an output once, and again only after a hook that may 
   });
   const checksOf = async (server: Parameters<typeof counted>[0]) => {
     const impl = await createScope({
-      capsules: withCapsules([counted(server), memory.server({ services: [counted] })]),
+      capsules: [counted(server), memory.server({ services: [counted] })],
     }).ready;
     const callers = await createScope({
-      capsules: withCapsules([memory.client({ peer: impl }), counted({ remote: memory.client })]),
+      capsules: [memory.client({ peer: impl }), counted({ remote: memory.client })],
     }).ready;
     closers.push(
       () => impl.close(),

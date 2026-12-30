@@ -1,4 +1,4 @@
-import { operation } from "@tinkered/core";
+import { operation, withRemoteDataServer } from "@tinkered/core";
 
 import { api, board, list } from "@/notes";
 import type { Notes } from "@/notes";
@@ -30,6 +30,6 @@ const ops = { "notes.add": add, "notes.remove": remove } as const;
 /** The server's one line: serves the list and answers the calls, each behind the app's guards. */
 export const notesServer = (options: { guard: Notes.Guards }) =>
   [
-    board({ serve: true, onStart: options.guard }),
+    board({ serve: withRemoteDataServer(), onStart: options.guard }),
     api({ implement: ops, onStart: options.guard }),
   ] as const;

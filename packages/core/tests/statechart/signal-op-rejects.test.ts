@@ -5,7 +5,7 @@ import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, channel, createScope, isError, operation, rpc } from "@/main";
+import { channel, createScope, isError, operation, rpc } from "@/main";
 
 test("bug 28: the caller's signal ends the loop clean when the op rejects on the stop (ADR 0169 d2)", async () => {
   const api = rpc({ ticks: { mode: "stream", input: z.null(), output: z.number() } });
@@ -21,10 +21,10 @@ test("bug 28: the caller's signal ends the loop clean when the op rejects on the
     },
   });
   const server = await createScope({
-    capsules: withCapsules([api({ implement: { ticks } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { ticks } }), memory.server({ services: [api] })],
   }).ready;
   const client = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   const stop = new AbortController();
   const got: number[] = [];
@@ -59,7 +59,7 @@ test("bug 28: a value sent after the caller's signal does not arrive (ADR 0169 d
       out.send(2);
     },
   });
-  const scope = await createScope({ capsules: withCapsules([api({ implement: { ticks } })]) }).ready;
+  const scope = await createScope({ capsules: [api({ implement: { ticks } })] }).ready;
   const stop = new AbortController();
   const got: number[] = [];
 
@@ -88,7 +88,7 @@ test("bug 28: the caller's signal ends the loop while the op still works (ADR 01
       said.push("the op ends");
     },
   });
-  const scope = await createScope({ capsules: withCapsules([api({ implement: { ticks } })]) }).ready;
+  const scope = await createScope({ capsules: [api({ implement: { ticks } })] }).ready;
   const stop = new AbortController();
 
   // 1. The stream gives 1. 2. The loop waits for more. 3. The caller's signal aborts.
@@ -117,7 +117,7 @@ test("bug 28: a value sent after a forced close does not arrive (ADR 0133 d1)", 
       out.send(2);
     },
   });
-  const scope = await createScope({ capsules: withCapsules([api({ implement: { ticks } })]) }).ready;
+  const scope = await createScope({ capsules: [api({ implement: { ticks } })] }).ready;
   const got: number[] = [];
 
   // 1. The stream gives 1. 2. You close, forced. 3. The op sends 2 on its way out.

@@ -1,4 +1,4 @@
-import { createScope, namespace, operation } from "@tinkered/core";
+import { createScope, namespace, operation, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vitest";
 import { z } from "zod";
@@ -132,7 +132,7 @@ test("an early reply streams while its op runs; the op's span ends after the bod
     },
   });
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /stream": stream } })],
   }).ready;
   const answer = app.resolve(routes).fetch;
@@ -178,7 +178,7 @@ test("an op that replies early and then fails keeps its reply", async () => {
     },
   });
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /late": late } })],
   }).ready;
 
@@ -322,7 +322,7 @@ const traced = operation({ label: "trace.echo", run: () => ({ ok: true }) });
 test("a request with a valid traceparent gives a route span that is its child", async () => {
   const spans: Observe.Span[] = [];
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /echo": traced } })],
   }).ready;
 
@@ -341,7 +341,7 @@ test("a request with a valid traceparent gives a route span that is its child", 
 test("a missing or malformed traceparent starts a fresh trace; the request still answers 200", async () => {
   const spans: Observe.Span[] = [];
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /echo": traced } })],
   }).ready;
   const fetch = app.resolve(routes).fetch;
@@ -382,7 +382,7 @@ test("a row bound to a quiet namespace makes no span, even when it fails", async
   });
   const loud = operation({ label: "loud", run: () => ({ ok: true }) });
   const app = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     tags: [routes.ns({ op: hushed, ns: namespace({ observe: false }) })],
     capsules: [
       routes({
@@ -491,7 +491,7 @@ test("the root's close waits for a dropped reply's cancel; a failed cancel is a 
     },
   });
   const app = await createScope({
-    observe: { log: (line) => void lines.push(line.message) },
+    observe: withTrace({ log: (line) => void lines.push(line.message) }),
     capsules: [routes({ stop: new AbortController().signal, table: { "GET /many": many } })],
   }).ready;
   const response = await app.resolve(routes).fetch(new Request("http://t/many"), app);

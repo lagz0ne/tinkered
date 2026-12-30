@@ -1,7 +1,16 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { keyedData, batch, createScope, data, isError, operation, type Data, type Scope } from "@/index";
+import {
+  keyedData,
+  batch,
+  createScope,
+  data,
+  isError,
+  operation,
+  type Data,
+  type Scope,
+} from "@/index";
 
 type Task = { project: string; id: string; title: string };
 
@@ -433,7 +442,7 @@ test("a preset seeds the members", () => {
 test("the types refuse no key, an initial, and a part field not in the key", () => {
   const ok = () => data({ initial: 0 });
   // @ts-expect-error a keyed cell needs a key
-  const noKey = () => data({ mode: "keyed", parse: asTask });
+  const noKey = () => keyedData({ parse: asTask });
   const withInitial = () =>
     // @ts-expect-error a keyed cell starts empty
     keyedData({ mode: "keyed", key: (t: Task) => t.id, initial: [] });

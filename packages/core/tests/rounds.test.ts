@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 
-import { keyedResource, keyedData, batch, createScope, data, isError, namespace, operation, resource } from "@/main";
+import {
+  keyedResource,
+  keyedData,
+  batch,
+  createScope,
+  data,
+  isError,
+  namespace,
+  operation,
+  resource,
+} from "@/main";
 
 /** The error `fn` raised, so a test reads it the way a caller does. */
 const caught = (fn: () => unknown): unknown => {

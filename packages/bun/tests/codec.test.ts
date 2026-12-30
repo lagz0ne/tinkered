@@ -1,4 +1,4 @@
-import { createScope, rpc } from "@tinkered/core";
+import { createScope, rpc, withTrace } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -44,7 +44,9 @@ test("decode on the client: a reply it cannot read is decode, side client (not l
   closers.push(() => proxy.stop(true));
   const lines: string[] = [];
   const client = await createScope({
-    observe: { log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`) },
+    observe: withTrace({
+      log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
+    }),
     capsules: [
       wsClient.client({ url: `ws://localhost:${proxy.port}/api` }),
       api({ remote: wsClient.client }),

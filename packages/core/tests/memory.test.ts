@@ -2,7 +2,7 @@ import { createMemory, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, channel, createScope, operation, resource, rpc, transport } from "@/main";
+import { withTrace, channel, createScope, operation, resource, rpc, transport } from "@/main";
 import type { Observe } from "@/main";
 
 // The memory transport: each request in its own server session, in the caller's trace, with
@@ -80,15 +80,15 @@ async function pair(headers?: Record<string, string>) {
   const spans: Observe.Span[] = [];
   const server = await createScope({
     observe: withTrace({ export: (s) => void spans.push(s) }),
-    capsules: withCapsules([api({ implement: { who, count, heard, open } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { who, count, heard, open } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
     observe: withTrace({ export: (s) => void spans.push(s) }),
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer: server, ...(headers ? { headers } : {}) }),
       api({ remote: memory.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => tab.close());
 
@@ -199,7 +199,7 @@ test("the transports' names: each createMemory is its own", () => {
 test("a client needs its peer, and a server its services", async () => {
   const fails = (capsules: unknown[]) => {
     try {
-      return createScope({ capsules: withCapsules(capsules as never) }).ready.then(
+      return createScope({ capsules: capsules as never }).ready.then(
         () => null,
         (e: unknown) => e,
       );
@@ -222,13 +222,13 @@ test("two services with one address fail the start; strict: false lets the first
   const shadow = rpc({ who: { input: z.null(), output: z.null() } });
   const both = (strict?: boolean) =>
     createScope({
-      capsules: withCapsules([
+      capsules: [
         api({ implement: { who, count, heard, open } }),
         shadow({
           implement: { who: operation({ label: "shadow", input: z.null(), run: () => null }) },
         }),
         memory.server({ services: [api, shadow], ...(strict === undefined ? {} : { strict }) }),
-      ]),
+      ],
     }).ready;
 
   const failed = await both().then(

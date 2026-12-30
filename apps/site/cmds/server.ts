@@ -1,5 +1,5 @@
 import { http, serve, ws } from "@tinkered/bun";
-import { createScope } from "@tinkered/core";
+import { createScope, withRemoteDataServer } from "@tinkered/core";
 
 import { defineMain } from "~/base/main";
 import { observeServerPanics } from "~/base/panics.server";
@@ -73,7 +73,7 @@ export default defineMain(async ({ env, args, signal, stdout, stderr, exit }) =>
       // The guide: the server holds the pages; the page asks for them by rpc.
       guide.api({ implement: guideOps }),
       // The shared sea: each room's waves in memory; a press is a call.
-      sea.board({ serve: true }),
+      sea.board({ serve: withRemoteDataServer() }),
       sea.api({ implement: seaOps }),
       rpc,
       socket,

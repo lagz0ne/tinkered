@@ -1,5 +1,5 @@
 import { exits } from "@tinkered/cli/test";
-import { createScope, type Observe, withCapsules } from "@tinkered/core";
+import { createScope, type Observe } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 import { devtools } from "@tinkered/devtools";
 import { expect, test } from "vite-plus/test";
@@ -41,7 +41,7 @@ test("step 6: devtools shows each span, by capsule", async () => {
   const trail = audit({ of: mailer.send });
   const scope = await createScope({
     clock,
-    capsules: withCapsules([
+    capsules: [
       exits({ file: process.env.TINKER_EXITS }),
       trace,
       trail,
@@ -51,7 +51,7 @@ test("step 6: devtools shows each span, by capsule", async () => {
       mailer,
       greeter,
       members,
-    ]),
+    ],
   }).ready;
 
   await scope.run(members.join, { input: { email: "ana@x.io" } });

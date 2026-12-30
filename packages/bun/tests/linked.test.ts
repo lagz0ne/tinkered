@@ -6,6 +6,7 @@ import {
   resource,
   rpc,
   transport,
+  withTrace,
 } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { shortcuts } from "@tinkered/core/linked";
@@ -95,7 +96,7 @@ async function boot(way: Way, alone = false, maxBody?: number) {
     ? wsServer.server({ path: "/rpc", services: [api as never] })
     : wsServer.server({ server: web });
   const scope = await createScope({
-    observe: { export: (s) => void spans.push(s.name), log: (l) => void logs.push(l) },
+    observe: withTrace({ export: (s) => void spans.push(s.name), log: (l) => void logs.push(l) }),
     capsules: [
       shortcuts(linkedAs(way)),
       serve({ port: 0, websocket: socket, handlers: alone ? [] : [web] }),
@@ -272,7 +273,7 @@ test("a traced call keeps its caller's trace on the linked path", async () => {
       services: [api as never],
     });
     const scope = await createScope({
-      observe: { export: (s) => void (s.name === "greet.here" && ids.add(s.traceId)) },
+      observe: withTrace({ export: (s) => void (s.name === "greet.here" && ids.add(s.traceId)) }),
       capsules: [
         shortcuts(linkedAs(way)),
         serve({ port: 0, handlers: [web] }),

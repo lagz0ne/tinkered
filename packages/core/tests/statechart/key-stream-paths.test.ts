@@ -3,7 +3,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
+import { createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
 
 const { hook } = transport;
 
@@ -33,13 +33,16 @@ test("RefusedEndsAsking: a refused plain key does not open its stream again by i
     },
   });
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [guard] }), memory.server({ services: [board] })]),
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
 
   // 0. The stream opens.  1. The server refuses it.
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   await until(() => tab.resolve(board.faults).get().count?.fault === "refused");

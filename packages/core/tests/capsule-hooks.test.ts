@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { keyedData, withCapsules, createScope, data, capsule, isError, isEventFor, operation } from "@/index";
+import { keyedData, createScope, data, capsule, isError, isEventFor, operation } from "@/index";
 
 const asNumber = (v: unknown): number => {
   if (typeof v !== "number") throw new Error("not a number");
@@ -28,7 +28,7 @@ test("a write chain skips a capsule with no write hook", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([plain, spy]) });
+  const scope = createScope({ capsules: [plain, spy] });
   await scope.ready;
   scope.controller(cell).set(4);
 
@@ -47,7 +47,7 @@ test("a write chain that skips still refuses when the writer denies", async () =
       write: () => undefined,
     },
   });
-  const scope = createScope({ capsules: withCapsules([plain, deny]) });
+  const scope = createScope({ capsules: [plain, deny] });
   await scope.ready;
 
   scope.controller(cell).set(2);
@@ -72,7 +72,7 @@ test("three write hooks nest in registration order", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([hook("a"), hook("b"), hook("c")]) });
+  const scope = createScope({ capsules: [hook("a"), hook("b"), hook("c")] });
   await scope.ready;
   scope.controller(cell).set(1);
 
@@ -97,7 +97,7 @@ test("three resolve hooks nest in registration order", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([hook("a"), hook("b"), hook("c")]) });
+  const scope = createScope({ capsules: [hook("a"), hook("b"), hook("c")] });
   await scope.ready;
   expect(scope.resolve(cell)).toBe(7);
 
@@ -107,14 +107,14 @@ test("three resolve hooks nest in registration order", async () => {
 
 test("a scope with no resolve hooks reads straight through", async () => {
   const cell = data({ initial: 3, parse: asNumber });
-  const scope = createScope({ capsules: withCapsules([capsule({ label: "plain" })]) });
+  const scope = createScope({ capsules: [capsule({ label: "plain" })] });
   await scope.ready;
   expect(scope.resolve(cell)).toBe(3);
   await scope.close();
 });
 
 test("a session chain is installed only when a hook exists", async () => {
-  const plain = createScope({ capsules: withCapsules([capsule({ label: "plain" })]) });
+  const plain = createScope({ capsules: [capsule({ label: "plain" })] });
   await plain.ready;
   expect(await plain.session(() => 5)).toBe(5);
   await plain.close();
@@ -126,7 +126,7 @@ test("a session chain is installed only when a hook exists", async () => {
     },
   });
 
-  const wrapped = createScope({ capsules: withCapsules([spy]) });
+  const wrapped = createScope({ capsules: [spy] });
   await wrapped.ready;
   expect(await wrapped.session(() => 6)).toBe(6);
   await wrapped.close();
@@ -149,7 +149,7 @@ test("three run hooks nest in registration order", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([hook("a"), hook("b"), hook("c")]) });
+  const scope = createScope({ capsules: [hook("a"), hook("b"), hook("c")] });
   await scope.ready;
   await scope.run(op);
 
@@ -172,7 +172,7 @@ test("two close hooks nest in reverse install order", async () => {
       },
     });
 
-  const scope = createScope({ capsules: withCapsules([hook("a"), hook("b")]) });
+  const scope = createScope({ capsules: [hook("a"), hook("b")] });
   await scope.ready;
   await scope.close({ graceful: true });
 
@@ -180,11 +180,11 @@ test("two close hooks nest in reverse install order", async () => {
 });
 
 test("a scope with no close hooks closes straight through", async () => {
-  const scope = createScope({ capsules: withCapsules([capsule({ label: "plain" })]) });
+  const scope = createScope({ capsules: [capsule({ label: "plain" })] });
   await scope.ready;
   expect((await scope.close({ graceful: true })).status).toBe("success");
 
-  const forced = createScope({ capsules: withCapsules([capsule({ label: "plain" })]) });
+  const forced = createScope({ capsules: [capsule({ label: "plain" })] });
   await forced.ready;
   expect((await forced.close()).status).toBe("cancelled");
 });
@@ -201,7 +201,7 @@ test("a forced close with a close hook still settles cancelled", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([hook]) });
+  const scope = createScope({ capsules: [hook] });
   await scope.ready;
 
   const result = await scope.close();
@@ -225,7 +225,7 @@ test("a close chain runs past a capsule with no close hook", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([plain, closer]) });
+  const scope = createScope({ capsules: [plain, closer] });
   await scope.ready;
   await scope.close({ graceful: true });
 
@@ -248,7 +248,7 @@ test("a resolve chain runs past a capsule with no resolve hook", async () => {
     },
   });
 
-  const scope = createScope({ capsules: withCapsules([plain, wrap]) });
+  const scope = createScope({ capsules: [plain, wrap] });
   await scope.ready;
 
   expect(scope.resolve(cell)).toBe(5);
@@ -265,7 +265,7 @@ test("a run hook that asks which op it wraps changes that op only", async () => 
       run: (event) => (isEventFor(event, press) ? event.next() + event.input.x : event.next()),
     },
   });
-  const scope = createScope({ capsules: withCapsules([twice]) });
+  const scope = createScope({ capsules: [twice] });
   await scope.ready;
 
   const out = [await scope.run(press, { input: { x: 2 } }), await scope.run(tick)];
@@ -286,7 +286,7 @@ test("a run event gives a raw call's input as the op parses it", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
 
   await scope.run(press, { rawInput: 3 });
@@ -301,7 +301,7 @@ test("a run event's input refuses a bad raw input as the op does", async () => {
     governance: true,
     hooks: { run: (event) => event.input },
   });
-  const scope = createScope({ capsules: withCapsules([reader]) });
+  const scope = createScope({ capsules: [reader] });
   await scope.ready;
 
   const failed = await scope.run(press, { rawInput: "three" }).then(
@@ -321,10 +321,19 @@ test("a run event of an inline run gives the caller's input", async () => {
     governance: true,
     hooks: { run: (event) => event.input },
   });
-  const scope = createScope({ capsules: withCapsules([reader]) });
+  const scope = createScope({ capsules: [reader] });
   await scope.ready;
 
-  const out = await scope.run(operation({ label: "inline", run: (_, { input }) => input }), { input: 5 });
+  const out = await scope.run(
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => asNumber(raw),
+      run: (_, { input }) => input,
+    }),
+    {
+      input: 5,
+    },
+  );
 
   expect(out).toBe(5);
   await scope.close();
@@ -343,7 +352,7 @@ test("a run event of a run with no call has no input", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: withCapsules([spy]) });
+  const scope = createScope({ capsules: [spy] });
   await scope.ready;
 
   await scope.run(tick);
@@ -368,7 +377,7 @@ test("a start hook sets one member of a keyed cell through load, as its type say
       },
     },
   });
-  const scope = await createScope({ capsules: withCapsules([seed]) }).ready;
+  const scope = await createScope({ capsules: [seed] }).ready;
 
   expect(scope.controller(rows).of({ id: "a" }).get()).toEqual({ id: "a", name: "Ann" });
   await scope.close();

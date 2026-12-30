@@ -1,4 +1,11 @@
-import { createScope, data, operation, remoteData, transport } from "@tinkered/core";
+import {
+  createScope,
+  operation,
+  remoteData,
+  transport,
+  keyedData,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 import { afterEach, describe, expect, test } from "vitest";
@@ -14,9 +21,8 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
-  mode: "keyed",
   parse: Task,
   key: (t) => ({ project: t.project, id: t.id }),
 });
@@ -66,7 +72,7 @@ async function boot(kind: "memory" | "ws", options: { refuse?: string } = {}) {
   const wire = wsServer.server({ path: "/api", services: [board] });
   const server = await createScope({
     capsules: [
-      board({ serve: true, onStart: [guard], onFinish: [finished] }),
+      board({ serve: withRemoteDataServer(), onStart: [guard], onFinish: [finished] }),
       wire,
       memory.server({ services: [board] }),
     ],

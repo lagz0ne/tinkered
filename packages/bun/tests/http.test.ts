@@ -1,4 +1,12 @@
-import { channel, createScope, data, operation, remoteData, rpc } from "@tinkered/core";
+import {
+  channel,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  rpc,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -129,7 +137,10 @@ test("a watch over SSE sees each write of the board", async () => {
     depends: { list: todos.controller },
     run: async ({ list }, { input }) => list.set([...list.get(), input]),
   });
-  const { scope: server, url } = await serverOf([board as never], [board({ serve: true })]);
+  const { scope: server, url } = await serverOf(
+    [board as never],
+    [board({ serve: withRemoteDataServer() })],
+  );
   const client = await createScope({
     capsules: [http.client({ url }), board({ read: http.client })],
   }).ready;

@@ -1,4 +1,4 @@
-import { createScope, withCapsules } from "@tinkered/core";
+import { createScope } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vite-plus/test";
 
@@ -6,7 +6,7 @@ import { basic } from "./index";
 
 test("a child session changes its own count without changing the root's count", async () => {
   const app = basic({ region: "eu" });
-  const root = await createScope({ capsules: withCapsules([app]) }).ready;
+  const root = await createScope({ capsules: [app] }).ready;
   await root.run(app.setCount, { input: 21 });
 
   const inChild = await root.session(async (child) => {
@@ -21,7 +21,7 @@ test("a child session changes its own count without changing the root's count", 
 
 test("the install's config reaches its operations", async () => {
   const app = basic({ region: "eu" });
-  const root = await createScope({ capsules: withCapsules([app]) }).ready;
+  const root = await createScope({ capsules: [app] }).ready;
   await root.run(app.setCount, { input: 21 });
 
   expect(await root.run(app.where)).toBe("eu:21");
@@ -30,7 +30,7 @@ test("the install's config reaches its operations", async () => {
 
 test("the count goes out as a read view: get and watch, no set", async () => {
   const app = basic({ region: "eu" });
-  const root = await createScope({ capsules: withCapsules([app]) }).ready;
+  const root = await createScope({ capsules: [app] }).ready;
   const count = root.resolve(app.count);
 
   expect(count.get()).toBe(0);
@@ -40,7 +40,7 @@ test("the count goes out as a read view: get and watch, no set", async () => {
 
 test("reading the store again keeps its rows", async () => {
   const app = basic({ region: "eu" });
-  const root = await createScope({ capsules: withCapsules([app]) }).ready;
+  const root = await createScope({ capsules: [app] }).ready;
   root.resolve(app.store).add("first");
 
   expect(root.resolve(app.store).size()).toBe(1);
@@ -49,7 +49,7 @@ test("reading the store again keeps its rows", async () => {
 
 test("stamp reads the clock supplied by the root", async () => {
   const app = basic({ region: "eu" });
-  const root = await createScope({ clock: makeTestClock({ now: 7 }), capsules: withCapsules([app]) }).ready;
+  const root = await createScope({ clock: makeTestClock({ now: 7 }), capsules: [app] }).ready;
 
   expect(await root.run(app.stamp)).toBe(7);
   await root.close();

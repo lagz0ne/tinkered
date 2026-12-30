@@ -118,13 +118,13 @@ const files = {
   "cmds/host.ts": [
     `import { http, serve } from "@tinkered/bun";`,
     `import { pages } from "@tinkered/bun/pages";`,
-    `import { createScope } from "@tinkered/core";`,
+    `import { createScope, withTrace } from "@tinkered/core";`,
     ``,
     `import { api, db, ops } from "@/mail";`,
     ``,
     `const web = http.server({ path: "/rpc", services: [api] });`,
     `const app = await createScope({`,
-    `  observe: { export: ({ name }) => console.log("run " + name) },`,
+    `  observe: withTrace({ export: ({ name }) => console.log("run " + name) }),`,
     `  capsules: [`,
     `    serve({ port: 0, pages, handlers: [web] }),`,
     `    db,`,
@@ -245,7 +245,10 @@ test.each(kinds)(
       ".env": "WORD=red\n",
       "tinker.json": JSON.stringify({ build: { server: ["cmds/host.ts"], ...more } }),
       "cmds/host.ts": [
-        files["cmds/host.ts"].replace("{ createScope }", "{ createScope, data }"),
+        files["cmds/host.ts"].replace(
+          "{ createScope, withTrace }",
+          "{ createScope, withTrace, data }",
+        ),
         `const seen = data({ label: "seen", initial: 1 });`,
         `console.log("seen " + createScope().resolve(seen) + " " + process.env.WORD);`,
         `process.exit(0);`,

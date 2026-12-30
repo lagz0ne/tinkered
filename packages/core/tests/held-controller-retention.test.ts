@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 
 import { expect, test } from "vitest";
 
-import { withCapsules, createScope, data, capsule } from "@/index";
+import { createScope, data, capsule } from "@/index";
 
 /** Bun has no `--expose-gc`; its own `Bun.gc(true)` runs a full collection. */
 const bun = (globalThis as { Bun?: { gc(force: boolean): void } }).Bun;
@@ -110,7 +110,7 @@ test("a session closed under a session hook keeps the last write of a controller
     },
   });
 
-  const root = createScope({ capsules: withCapsules([reader]) });
+  const root = createScope({ capsules: [reader] });
   const session = root.createSession();
   const held = session.controller(cell);
 

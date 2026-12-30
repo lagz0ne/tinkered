@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 
-import { withTrace, keyedResource, keyedData, createScope, data, isError, operation, resource, tag } from "@/main";
+import {
+  withTrace,
+  keyedResource,
+  keyedData,
+  createScope,
+  data,
+  isError,
+  operation,
+  resource,
+  tag,
+} from "@/main";
 
 type Task = { project: string; id: string; done: boolean };
 
@@ -83,7 +93,9 @@ function thrownBy(call: () => void): unknown {
 
 test("a resource with config is keyed, follows its source, ends, and is a span an op can read", async () => {
   const spans: string[] = [];
-  const scope = createScope({ observe: withTrace({ export: (s) => void spans.push(`${s.kind} ${s.name}`) }) });
+  const scope = createScope({
+    observe: withTrace({ export: (s) => void spans.push(`${s.kind} ${s.name}`) }),
+  });
   const list = scope.controller(tasks);
   list.set({ project: "p", id: "1", done: false });
 

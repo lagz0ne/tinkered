@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { withTrace, withCapsules, capsule, createScope, operation } from "@/main";
+import { withTrace, capsule, createScope, operation } from "@/main";
 
 // #79: a span of a unit that no capsule exports takes its capsule from its parent span.
 
@@ -33,7 +33,7 @@ const job = capsule({
 });
 
 test("a private unit's span names the capsule of the span that ran it", async () => {
-  const scope = createScope({ capsules: withCapsules([job()]), observe: withTrace({ history: 50 }) });
+  const scope = createScope({ capsules: [job()], observe: withTrace({ history: 50 }) });
   await scope.ready;
   await scope.run(job.kick);
 
@@ -60,7 +60,7 @@ test("an exported unit keeps its own capsule under another capsule's span", asyn
     run: ({ other }) => other.run(),
   });
   const host = capsule({ label: "host", exports: { relay } });
-  const scope = createScope({ capsules: withCapsules([near(), host()]), observe: withTrace({ history: 50 }) });
+  const scope = createScope({ capsules: [near(), host()], observe: withTrace({ history: 50 }) });
   await scope.ready;
   await scope.run(host.relay);
 

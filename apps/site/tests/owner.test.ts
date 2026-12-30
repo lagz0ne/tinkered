@@ -1,4 +1,4 @@
-import { createScope, data, remoteData } from "@tinkered/core";
+import { createScope, data, remoteData, withRemoteDataServer } from "@tinkered/core";
 import { afterEach, expect, test } from "vite-plus/test";
 
 const closers: (() => Promise<void>)[] = [];
@@ -26,7 +26,9 @@ test("the passed cell is only a shape: each definition makes its own cell", asyn
   const two = remoteData({ todos });
 
   expect(one.todos).not.toBe(two.todos);
-  const scope = createScope({ capsules: [one({ serve: true }), two({ serve: true })] });
+  const scope = createScope({
+    capsules: [one({ serve: withRemoteDataServer() }), two({ serve: withRemoteDataServer() })],
+  });
   await scope.ready;
   closers.push(async () => void (await scope.close()));
   expect([scope.resolve(one.todos).get(), scope.resolve(two.todos).get()]).toEqual([["a"], ["a"]]);

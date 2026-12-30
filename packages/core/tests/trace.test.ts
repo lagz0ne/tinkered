@@ -3,7 +3,16 @@ import { execFileSync } from "node:child_process";
 import { makeTestClock, makeTestRandom } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withTrace, withCapsules, createScope, capsule, namespace, operation, resource, tag, type Observe } from "@/index";
+import {
+  withTrace,
+  createScope,
+  capsule,
+  namespace,
+  operation,
+  resource,
+  tag,
+  type Observe,
+} from "@/index";
 
 const readSpan = operation({ label: "readSpan", run: (_deps, ctx) => ctx.obs.span });
 
@@ -59,18 +68,23 @@ test("importing core draws no random values; the id stream seeds on the first ob
 
 test("a root span has nonzero W3C ids before its body runs", async () => {
   const scope = createScope({ observe: withTrace({ history: 10 }) });
-  scope.run(operation({ label: "inline", run: (_deps, { obs }) => {
-      expect(obs.span).toMatchObject({
-        parentId: undefined,
-        parentSpanId: undefined,
-        sampled: true,
-        end: undefined,
-      });
-      expect(obs.span?.traceId).toMatch(/^[0-9a-f]{32}$/);
-      expect(obs.span?.traceId).not.toBe("0".repeat(32));
-      expect(obs.span?.spanId).toMatch(/^[0-9a-f]{16}$/);
-      expect(obs.span?.spanId).not.toBe("0".repeat(16));
-    } }));
+  scope.run(
+    operation({
+      label: "inline",
+      run: (_deps, { obs }) => {
+        expect(obs.span).toMatchObject({
+          parentId: undefined,
+          parentSpanId: undefined,
+          sampled: true,
+          end: undefined,
+        });
+        expect(obs.span?.traceId).toMatch(/^[0-9a-f]{32}$/);
+        expect(obs.span?.traceId).not.toBe("0".repeat(32));
+        expect(obs.span?.spanId).toMatch(/^[0-9a-f]{16}$/);
+        expect(obs.span?.spanId).not.toBe("0".repeat(16));
+      },
+    }),
+  );
   await scope.close();
 });
 
@@ -120,8 +134,13 @@ test("span JSON keeps public fields, ids, attributes, and events without interna
       },
     });
 
-    const scope = createScope({ clock: makeTestClock({ now: 100 }), observe: withTrace({ history: 10 }) });
-    const result = scope.settle(operation({ label: "parent", depends: { child }, run: ({ child }) => child.run() }));
+    const scope = createScope({
+      clock: makeTestClock({ now: 100 }),
+      observe: withTrace({ history: 10 }),
+    });
+    const result = scope.settle(
+      operation({ label: "parent", depends: { child }, run: ({ child }) => child.run() }),
+    );
 
     const span = scope.spans().find((span) => span.name === "child")!;
     expect(JSON.parse(JSON.stringify(span))).toStrictEqual({
@@ -145,8 +164,14 @@ test("span JSON keeps public fields, ids, attributes, and events without interna
 });
 
 test("a seeded random replays trace and span ids", async () => {
-  const first = createScope({ random: makeTestRandom({ seed: 42 }), observe: withTrace({ history: 10 }) });
-  const second = createScope({ random: makeTestRandom({ seed: 42 }), observe: withTrace({ history: 10 }) });
+  const first = createScope({
+    random: makeTestRandom({ seed: 42 }),
+    observe: withTrace({ history: 10 }),
+  });
+  const second = createScope({
+    random: makeTestRandom({ seed: 42 }),
+    observe: withTrace({ history: 10 }),
+  });
   for (let n = 0; n < 2; n++) {
     const a = first.run(readSpan)!;
     const b = second.createSession().run(readSpan)!;
@@ -249,7 +274,10 @@ test("user random reads do not change seeded trace and child span ids", async ()
 });
 
 test("seeded ids use generator bits in every hex position and stay nonzero", async () => {
-  const scope = createScope({ random: makeTestRandom({ seed: 0 }), observe: withTrace({ history: 128 }) });
+  const scope = createScope({
+    random: makeTestRandom({ seed: 0 }),
+    observe: withTrace({ history: 128 }),
+  });
   const traces: string[] = [];
   const spans: string[] = [];
 
@@ -280,7 +308,12 @@ test("observation off leaves the ambient random stream untouched", async () => {
 
   expect(child.run(readSpan)).toBeUndefined();
 
-  child.run(operation({ label: "inline", run: (_deps, { obs }) => obs.child("manual", (span) => expect(span).toBeUndefined()) }));
+  child.run(
+    operation({
+      label: "inline",
+      run: (_deps, { obs }) => obs.child("manual", (span) => expect(span).toBeUndefined()),
+    }),
+  );
 
   expect(random.uuid()).toBe(untouched.uuid());
   await scope.close();
@@ -293,7 +326,7 @@ test("a session copies its remote trace seed and child sessions inherit it", asy
       session: (event) => event.next(),
     },
   });
-  const scope = await createScope({ observe: withTrace({ history: 20 }), capsules: withCapsules(hook) }).ready;
+  const scope = await createScope({ observe: withTrace({ history: 20 }), capsules: hook }).ready;
 
   const given = { ...seed };
   const session = scope.createSession({ trace: given });
@@ -324,7 +357,9 @@ test("a seeded subflow uses its local caller as parent and keeps the sampled fla
   const scope = createScope({ observe: withTrace({ history: 10 }) });
   const session = scope.createSession({ trace: seed });
 
-  const child = session.run(operation({ label: "parent", depends: { readSpan }, run: ({ readSpan }) => readSpan.run() }))!;
+  const child = session.run(
+    operation({ label: "parent", depends: { readSpan }, run: ({ readSpan }) => readSpan.run() }),
+  )!;
 
   const parent = scope.spans().find((span) => span.name === "parent")!;
   expect(child).toMatchObject({

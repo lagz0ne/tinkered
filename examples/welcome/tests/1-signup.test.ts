@@ -1,5 +1,5 @@
 import { exits } from "@tinkered/cli/test";
-import { createScope, withCapsules } from "@tinkered/core";
+import { createScope } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { mail } from "@/mail";
@@ -13,7 +13,7 @@ test("step 1: a new member gets a welcome letter", async () => {
   const greeter = welcome({ send: mailer.send });
   const members = signup({ on: [greeter.greet] });
   const scope = await createScope({
-    capsules: withCapsules([exits({ file: process.env.TINKER_EXITS }), memory, mailer, greeter, members]),
+    capsules: [exits({ file: process.env.TINKER_EXITS }), memory, mailer, greeter, members],
   }).ready;
 
   const answer = await scope.run(members.join, { input: { email: "ana@x.io" } });

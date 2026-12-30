@@ -1,4 +1,4 @@
-import { createScope, type Observe, withCapsules } from "@tinkered/core";
+import { createScope, type Observe } from "@tinkered/core";
 import { devtools } from "@tinkered/devtools";
 
 import { audit } from "@/audit";
@@ -23,7 +23,7 @@ const members = signup({ on: [greeter.greet] });
 const trail = audit({ of: mailer.send });
 
 const scope = await createScope({
-  capsules: withCapsules([trace, trail, pace, smtp, queue, mailer, greeter, members]),
+  capsules: [trace, trail, pace, smtp, queue, mailer, greeter, members],
 }).ready;
 
 for (const email of ["ana@x.io", "bo@x.io", "cy@x.io"]) {

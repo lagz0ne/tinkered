@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { withTrace, withCapsules, capsule, createScope, data, isError, operation, type Observe } from "@/index";
+import { withTrace, capsule, createScope, data, isError, operation, type Observe } from "@/index";
 
 const cell = data({ label: "probe.cell", initial: 0 });
 
@@ -34,8 +34,11 @@ test("a capsule's start and close are spans by its label; a run and a log in sta
     },
   });
   const scope = await createScope({
-    observe: withTrace({ export: (span) => void spans.push(span), log: (line) => void logs.push(line) }),
-    capsules: withCapsules([probe]),
+    observe: withTrace({
+      export: (span) => void spans.push(span),
+      log: (line) => void logs.push(line),
+    }),
+    capsules: [probe],
   }).ready;
 
   await scope.close();
@@ -64,7 +67,7 @@ test("an inner start that throws fails the outer start span too, as a parent spa
   });
   const scope = createScope({
     observe: withTrace({ export: (span) => void spans.push(span) }),
-    capsules: withCapsules([outer, inner]),
+    capsules: [outer, inner],
   });
 
   const failed = await scope.ready.then(
@@ -95,7 +98,7 @@ test("an op span names the capsules whose run hook saw it, outer first", async (
   });
   const scope = await createScope({
     observe: withTrace({ export: (span) => void spans.push(span) }),
-    capsules: withCapsules([outer, audit]),
+    capsules: [outer, audit],
   }).ready;
 
   scope.run(shared);
@@ -123,7 +126,7 @@ test("a run whose hook never reached the body is marked replaced, read when the 
   });
   const scope = await createScope({
     observe: withTrace({ export: (span) => void spans.push(span) }),
-    capsules: withCapsules([probe]),
+    capsules: [probe],
   }).ready;
 
   const replaced: unknown = scope.run(mine);
@@ -143,7 +146,7 @@ test("a label taken again in one scope gets its index; the first keeps its label
   const make = () => capsule({ label: "pool", hooks: { start: ({ next }) => next() } });
   const scope = await createScope({
     observe: withTrace({ export: (span) => void spans.push(span) }),
-    capsules: withCapsules([make(), make(), make()]),
+    capsules: [make(), make(), make()],
   }).ready;
 
   await scope.close();
@@ -159,7 +162,7 @@ test("a label taken again in one scope gets its index; the first keeps its label
 test("the index skips a label another capsule already has", async () => {
   const make = (label: string) => capsule({ label });
   const scope = await createScope({
-    capsules: withCapsules([make("pool")(), make("pool")(), make("pool[2]")()]),
+    capsules: [make("pool")(), make("pool")(), make("pool[2]")()],
   }).ready;
 
   await scope.close();

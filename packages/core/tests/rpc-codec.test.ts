@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, withCapsules, createScope, operation, rpc } from "@/main";
+import { withTrace, createScope, operation, rpc } from "@/main";
 
 // A value or a text the codec cannot handle is its own fault: encode or decode, with the side.
 
@@ -36,7 +36,7 @@ async function pair() {
         void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
         (traces[`server ${l.message}`] = l.span?.traceId)),
     }),
-    capsules: withCapsules([api({ implement: { big, echo } }), memory.server({ services: [api] })]),
+    capsules: [api({ implement: { big, echo } }), memory.server({ services: [api] })],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
@@ -46,7 +46,7 @@ async function pair() {
         void (lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
         (traces[`client ${l.message}`] = l.span?.traceId)),
     }),
-    capsules: withCapsules([memory.client({ peer: server }), api({ remote: memory.client })]),
+    capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => client.close());
 
@@ -124,7 +124,7 @@ test("F40: a Core kind (DataValidationFailed, from a bad output) does not cross:
     run: async () => ({ n: "not a number" }) as never,
   });
   const server = await createScope({
-    capsules: withCapsules([wrong({ implement: { bad } }), memory.server({ services: [wrong] })]),
+    capsules: [wrong({ implement: { bad } }), memory.server({ services: [wrong] })],
   }).ready;
   closers.push(() => server.close());
   const text = await server.run(memory.server.serve, {

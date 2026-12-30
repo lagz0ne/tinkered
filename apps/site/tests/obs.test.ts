@@ -1,4 +1,4 @@
-import { createScope, LEVELS } from "@tinkered/core";
+import { createScope, LEVELS, withTrace, withRemoteDataServer } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { afterEach, expect, test } from "vite-plus/test";
 
@@ -21,10 +21,10 @@ const recorder = () => {
   return {
     spans,
     logs,
-    observe: {
+    observe: withTrace({
       export: (s: Observe.Span) => void spans.push(s),
       log: (l: Observe.Log) => void logs.push(l),
-    },
+    }),
   };
 };
 
@@ -36,7 +36,7 @@ async function boot() {
   const server = await createScope({
     observe: srv.observe,
     capsules: [
-      board({ serve: true, onStart: [signedIn] }),
+      board({ serve: withRemoteDataServer(), onStart: [signedIn] }),
       api({
         onStart: [signedIn],
         implement: {

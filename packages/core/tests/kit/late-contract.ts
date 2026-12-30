@@ -1,4 +1,4 @@
-import { keyedData, bytes, data, remoteData, resource, rpc } from "@/main";
+import { keyedData, bytes, remoteData, resource, rpc } from "@/main";
 import type { RpcBody } from "@/main";
 
 import { late } from "./late";

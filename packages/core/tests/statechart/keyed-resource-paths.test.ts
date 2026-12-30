@@ -9,7 +9,7 @@
  */
 import { expect, test } from "vitest";
 
-import { keyedResource, createScope, data, resource, tag } from "@/main";
+import { keyedResource, createScope, data, tag } from "@/main";
 
 const key = tag<string>({ label: "sc.key" });
 

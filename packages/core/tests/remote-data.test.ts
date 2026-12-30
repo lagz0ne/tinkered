@@ -3,7 +3,16 @@ import type { Clock } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 import type { Observe } from "@/main";
 
 const { hook } = transport;
@@ -34,15 +43,15 @@ async function pair(
 ) {
   const server = await createScope({
     observe: withTrace(extra.observe),
-    capsules: withCapsules([
+    capsules: [
       def({ serve: withRemoteDataServer(), ...(extra.onStart ? { onStart: extra.onStart } : {}) }),
       memory.server({ services: [def] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
     clock: extra.clock,
-    capsules: withCapsules([memory.client({ peer: server }), def({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), def({ read: memory.client })],
   }).ready;
   closers.push(() => client.close());
 
@@ -112,19 +121,19 @@ test("two definitions in one app: each key is its own address", async () => {
   const board = remoteData({ todos });
   const prefs = remoteData({ theme });
   const server = await createScope({
-    capsules: withCapsules([
+    capsules: [
       board({ serve: withRemoteDataServer() }),
       prefs({ serve: withRemoteDataServer() }),
       memory.server({ services: [board, prefs] }),
-    ]),
+    ],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    capsules: withCapsules([
+    capsules: [
       memory.client({ peer: server }),
       board({ read: memory.client }),
       prefs({ read: memory.client }),
-    ]),
+    ],
   }).ready;
   closers.push(() => client.close());
 
@@ -177,13 +186,13 @@ test("parse checks both sides: the server cannot write a bad value; a client rea
   const lines: string[] = [];
   const older = remoteData({ count: loose });
   const s2 = await createScope({
-    capsules: withCapsules([older({ serve: withRemoteDataServer() }), memory.server({ services: [older] })]),
+    capsules: [older({ serve: withRemoteDataServer() }), memory.server({ services: [older] })],
   }).ready;
   closers.push(() => s2.close());
   const strict = remoteData({ count }); // the same shape again: a new definition, its own cell
   const c2 = await createScope({
     observe: withTrace({ log: (l) => void lines.push(l.message) }),
-    capsules: withCapsules([memory.client({ peer: s2 }), strict({ read: memory.client })]),
+    capsules: [memory.client({ peer: s2 }), strict({ read: memory.client })],
   }).ready;
   closers.push(() => c2.close());
   await s2.run(put, { input: 2 });
@@ -212,13 +221,13 @@ test("a bad value on the first read: start still ends; faults shows invalid, wit
   });
   const older = remoteData({ count: loose });
   const s2 = await createScope({
-    capsules: withCapsules([older({ serve: withRemoteDataServer() }), memory.server({ services: [older] })]),
+    capsules: [older({ serve: withRemoteDataServer() }), memory.server({ services: [older] })],
   }).ready;
   closers.push(() => s2.close());
   const strict = remoteData({ count: data({ initial: 0, parse: z.number() }) });
   const c2 = await createScope({
     observe: withTrace({ export: () => undefined }),
-    capsules: withCapsules([memory.client({ peer: s2 }), strict({ read: memory.client })]),
+    capsules: [memory.client({ peer: s2 }), strict({ read: memory.client })],
   }).ready;
   closers.push(() => c2.close());
 
@@ -249,7 +258,9 @@ test("faults, not errors: a refusal is a value; a throw is `failed`, its text in
   const failure = async (onStart: OnStart[]) => {
     const { client } = await pair(board, {
       onStart,
-      observe: { log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`) },
+      observe: withTrace({
+        log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
+      }),
     });
     await client.ready; // a fault never fails start
     const e = client.resolve(board.faults).get().todos;
@@ -361,11 +372,14 @@ test("one invalidate names a plain key and a keyed part: each asks again", async
     },
   });
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [gate] }), memory.server({ services: [board] })]),
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [gate] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => client.close());
   const reader = client.resolve(board.tasks.where({ project: "p1" }));
@@ -417,13 +431,16 @@ test("a remoteData fault carries the trace id of the read or push that brought i
     run: async (_, { input }) => input.refuse({ signIn: true }),
   });
   const server = await createScope({
-    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [refuse] }), memory.server({ services: [board] })]),
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [refuse] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   const spans: Observe.Span[] = [];
   const client = await createScope({
     observe: withTrace({ export: (x) => void spans.push(x) }),
-    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => client.close());
   const error = client.resolve(board.faults).get().todos;
@@ -445,11 +462,11 @@ test("an unkeyed write in a session reaches the root's own cell, and its watcher
     run: ({ c }) => c.set(c.get() + 1),
   });
   const server = await createScope({
-    capsules: withCapsules([plain({ serve: withRemoteDataServer() }), memory.server({ services: [plain] })]),
+    capsules: [plain({ serve: withRemoteDataServer() }), memory.server({ services: [plain] })],
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: withCapsules([memory.client({ peer: server }), plain({ read: memory.client })]),
+    capsules: [memory.client({ peer: server }), plain({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());
   await tick();

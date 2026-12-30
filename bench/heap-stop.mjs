@@ -2,7 +2,7 @@
 // A "stop" = one stream its reader leaves, or one keyed part a reader joins and leaves.
 // The tab root and one caller signal live through every stop, as a browser tab does.
 // Runs on Node: there `AbortSignal.any` keeps a record per call on a long-lived source.
-const { channel, createScope, data, operation, remoteData, rpc } =
+const { channel, createScope, keyedData, operation, remoteData, rpc, withRemoteDataServer } =
   await import("../packages/core/dist/index.mjs");
 
 const { memory } = await import("../packages/core/dist/testing.mjs");
@@ -27,9 +27,8 @@ const open = operation({
 
 const api = rpc({ open: { mode: "stream", input: any, output: any } });
 
-const tasks = data({
+const tasks = keyedData({
   label: "tasks",
-  mode: "keyed",
   key: (task) => ({ project: task.project, id: task.id }),
 });
 
@@ -38,7 +37,7 @@ const board = remoteData({ tasks });
 const server = await createScope({
   capsules: [
     api({ implement: { open } }),
-    board({ serve: true }),
+    board({ serve: withRemoteDataServer() }),
     memory.server({ services: [api, board] }),
   ],
 }).ready;

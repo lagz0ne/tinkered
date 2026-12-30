@@ -1,4 +1,13 @@
-import { capsule, data, isError, operation, resource, tag, type Operation } from "@tinkered/core";
+import {
+  capsule,
+  data,
+  isError,
+  keyedData,
+  keyedResource,
+  operation,
+  tag,
+  type Operation,
+} from "@tinkered/core";
 import { z } from "zod/mini";
 
 import { values, type Ui } from "./contract";
@@ -63,9 +72,8 @@ const reads = data({ label: "worklist.reads", initial: 0 });
 /** The number of the newest read that settled: an answer waits for it to reach `reads`. */
 const landed = data({ label: "worklist.landed", initial: 0 });
 
-const forms = data<Worklist.Form, Worklist.Target>({
+const forms = keyedData<Worklist.Form, Worklist.Target>({
   label: "worklist.forms",
-  mode: "keyed",
   key: (form) => ({ id: form.id, action: form.action }),
 });
 
@@ -591,7 +599,7 @@ export const worklist = capsule({
  * The list and forms shared by the views and the agent in this scope. A view reads it from
  * this entry, so a second view draws from the same public reads (K4).
  */
-export const parts = resource({
+export const parts = keyedResource({
   label: "worklist.parts",
   config: {},
   depends: {
