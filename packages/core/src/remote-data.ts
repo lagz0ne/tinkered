@@ -348,7 +348,12 @@ type StartEvent = Omit<Capsule.Events["start"], "config"> & { readonly config: S
 /** The steps every remoteData capsule runs. */
 type ServerSteps = {
   serveStart: (def: Def, event: StartEvent) => unknown;
-  watch: (own: Served, key: string, out: { send: Push; closed: AbortSignal }, ask: Ask | null) => Promise<void>;
+  watch: (
+    own: Served,
+    key: string,
+    out: { send: Push; closed: AbortSignal },
+    ask: Ask | null,
+  ) => Promise<void>;
   answerPart: (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => unknown;
   changed: (own: Served, key: string, members: readonly Data.Key[] | undefined) => void;
   dirtyOn: (own: Served, key: string, dirty: Data.Key) => void;
@@ -400,150 +405,151 @@ export type RemoteDataServerPlugin = {
 };
 
 const makeServerSteps = () =>
-  resource<ServerSteps>({
+  resource<Record<string, never>, ServerSteps>({
     label: "remoteData.serverSteps",
     target: "scope",
     factory: () => {
-    /** Serve: the app writes the cells; this root holds them. */
-    const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
-      const controls = (cells: Cells) =>
-        Object.fromEntries(def.keys.map((key) => [key, load(cells[key]!, meta)] as const));
-      const roots = controls(def.cells);
-      const copies = controls(def.made);
-      for (const key of def.keys) {
-        const now = roots[key]!.get();
-        if (def.keyed.has(key)) {
-          (copies[key] as unknown as Keyed).adopt(now as readonly unknown[]);
-        } else copies[key]!.set(now);
-      }
-
-      const loads = config.load.present ? config.load.value : {};
-      // The load parses the part as its own raw input: it reads only the fields it takes. The
-      // ask's signal gives it a session of its own, closed when it returns.
-      const loadPart = (key: string, part: Data.Key, signal: AbortSignal) => {
-        const op = loads[key];
-        return (
-          op && Promise.resolve(run(op, { rawInput: part, signal } as never, sending as never))
-        );
-      };
-      load(def.state, meta).set({
-        roots,
-        copies,
-        watchers: new Map(),
-        parts: new Map(),
-        pass: new Map(),
-        loads,
-        load: loadPart,
-      });
-      return next();
-    };
-
-    /** Join before the first push. A keyed stream signals at once. A plain stream
-     * sends the current value after the watch operation returns to rpc. */
-    const watch = async (
-      own: Served,
-      key: string,
-      out: { send: Push; closed: AbortSignal },
-      ask: Ask | null,
-    ) => {
-      const at = ask ? partSlot(key, ask) : key;
-      if (ask) own.parts.set(at, ask);
-
-      const set = own.watchers.get(at) ?? new Map<Push, () => void>();
-      own.watchers.set(at, set);
-      const ended = new Promise<void>((done) => {
-        const end = () => {
-          if (set.delete(out.send) && set.size === 0) {
-            own.watchers.delete(at);
-            own.parts.delete(at);
-          }
-          done();
-        };
-        set.set(out.send, end);
-        if (out.closed.aborted) end();
-        else out.closed.addEventListener("abort", end, { once: true });
-      });
-      out.send(ask ?? (await own.roots[key]!.get()));
-      return ended;
-    };
-
-    /** A keyed key's ask, as rpc runs it: the members of the part from its load, or in the
-     * root's cell now. A load may give more than the part: only the part's members go out. */
-    const answerPart = (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => {
-      const loaded = own.load(
-        key,
-        ask.window ? { ...Object(ask.part), ...ask.window } : ask.part,
-        signal,
-      );
-      if (loaded) {
-        const keyOf = def.cells[key]!.keyed!.key;
-        return loaded.then((members) =>
-          (members as readonly unknown[]).filter((m) => holds(ask, keyOf(m))),
-        );
-      }
-
-      // Core does not sort: a window needs the store's load (ADR 0139 2).
-      if (ask.window) raise("MissingConfig", { label: name, key: "load" });
-      const root = own.roots[key] as unknown as Keyed;
-      if (ask.read === "where") return root.where(ask.part as never).get();
-
-      const member = root.of(ask.part).get();
-      return member === undefined ? [] : [member];
-    };
-
-    /** Sends each reader of this pass one signal: the one member it must ask for, or, when more
-     * than one share of its part is dirty, its whole part (ADR 0138 11). */
-    const flush = (own: Served) => {
-      const pass = own.pass;
-      const sent = own.sent;
-      own.pass = new Map();
-      own.sent = undefined;
-      for (const [push, { at, dirty }] of pass) {
-        if (!own.watchers.get(at)?.has(push)) continue; // it left during the pass
-
-        push(dirty, sent);
-      }
-    };
-
-    /** Marks a share of one reader's part dirty in this pass; the pass ends at the next
-     * microtask, so the writes of one call make one pass. */
-    const mark = (own: Served, at: string, dirty: Ask) => {
-      for (const push of own.watchers.get(at)!.keys()) {
-        if (!own.pass.size) queueMicrotask(() => flush(own));
-        const pass = own.pass.get(push);
-        if (!pass) own.pass.set(push, { at, dirty });
-        else if (partSlot("", pass.dirty) !== partSlot("", dirty)) pass.dirty = own.parts.get(at)!;
-      }
-    };
-
-    /**
-     * A write on a served keyed cell marks each member it changed dirty for each reader that
-     * holds it: a lookup of matching slots. A change that names no member (a preset, a whole
-     * list) marks every part of the key dirty.
-     */
-    const changed = (own: Served, key: string, members: readonly Data.Key[] | undefined) => {
-      const prefix = `${key}\u0000`;
-      if (!members) {
-        for (const [at, whole] of own.parts) if (at.startsWith(prefix)) mark(own, at, whole);
-        return;
-      }
-
-      for (const part of members) {
-        for (const at of readTexts(name, part, own.parts, prefix)) {
-          if (own.parts.has(at)) mark(own, at, { read: "of", part });
+      /** Serve: the app writes the cells; this root holds them. */
+      const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
+        const controls = (cells: Cells) =>
+          Object.fromEntries(def.keys.map((key) => [key, load(cells[key]!, meta)] as const));
+        const roots = controls(def.cells);
+        const copies = controls(def.made);
+        for (const key of def.keys) {
+          const now = roots[key]!.get();
+          if (def.keyed.has(key)) {
+            (copies[key] as unknown as Keyed).adopt(now as readonly unknown[]);
+          } else copies[key]!.set(now);
         }
-      }
-    };
 
-    /** `invalidate` on a serving root: each reader whose part shares a member with the dirty
-     * part gets a signal for that share. */
-    const dirtyOn = (own: Served, key: string, dirty: Data.Key) => {
-      for (const [at, part] of own.parts) {
-        const share = at.startsWith(`${key}\u0000`) ? narrowed(part, dirty) : undefined;
-        if (share) mark(own, at, share);
-      }
-    };
+        const loads = config.load.present ? config.load.value : {};
+        // The load parses the part as its own raw input: it reads only the fields it takes. The
+        // ask's signal gives it a session of its own, closed when it returns.
+        const loadPart = (key: string, part: Data.Key, signal: AbortSignal) => {
+          const op = loads[key];
+          return (
+            op && Promise.resolve(run(op, { rawInput: part, signal } as never, sending as never))
+          );
+        };
+        load(def.state, meta).set({
+          roots,
+          copies,
+          watchers: new Map(),
+          parts: new Map(),
+          pass: new Map(),
+          loads,
+          load: loadPart,
+        });
+        return next();
+      };
 
+      /** Join before the first push. A keyed stream signals at once. A plain stream
+       * sends the current value after the watch operation returns to rpc. */
+      const watch = async (
+        own: Served,
+        key: string,
+        out: { send: Push; closed: AbortSignal },
+        ask: Ask | null,
+      ) => {
+        const at = ask ? partSlot(key, ask) : key;
+        if (ask) own.parts.set(at, ask);
+
+        const set = own.watchers.get(at) ?? new Map<Push, () => void>();
+        own.watchers.set(at, set);
+        const ended = new Promise<void>((done) => {
+          const end = () => {
+            if (set.delete(out.send) && set.size === 0) {
+              own.watchers.delete(at);
+              own.parts.delete(at);
+            }
+            done();
+          };
+          set.set(out.send, end);
+          if (out.closed.aborted) end();
+          else out.closed.addEventListener("abort", end, { once: true });
+        });
+        out.send(ask ?? (await own.roots[key]!.get()));
+        return ended;
+      };
+
+      /** A keyed key's ask, as rpc runs it: the members of the part from its load, or in the
+       * root's cell now. A load may give more than the part: only the part's members go out. */
+      const answerPart = (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => {
+        const loaded = own.load(
+          key,
+          ask.window ? { ...Object(ask.part), ...ask.window } : ask.part,
+          signal,
+        );
+        if (loaded) {
+          const keyOf = def.cells[key]!.keyed!.key;
+          return loaded.then((members) =>
+            (members as readonly unknown[]).filter((m) => holds(ask, keyOf(m))),
+          );
+        }
+
+        // Core does not sort: a window needs the store's load (ADR 0139 2).
+        if (ask.window) raise("MissingConfig", { label: name, key: "load" });
+        const root = own.roots[key] as unknown as Keyed;
+        if (ask.read === "where") return root.where(ask.part as never).get();
+
+        const member = root.of(ask.part).get();
+        return member === undefined ? [] : [member];
+      };
+
+      /** Sends each reader of this pass one signal: the one member it must ask for, or, when more
+       * than one share of its part is dirty, its whole part (ADR 0138 11). */
+      const flush = (own: Served) => {
+        const pass = own.pass;
+        const sent = own.sent;
+        own.pass = new Map();
+        own.sent = undefined;
+        for (const [push, { at, dirty }] of pass) {
+          if (!own.watchers.get(at)?.has(push)) continue; // it left during the pass
+
+          push(dirty, sent);
+        }
+      };
+
+      /** Marks a share of one reader's part dirty in this pass; the pass ends at the next
+       * microtask, so the writes of one call make one pass. */
+      const mark = (own: Served, at: string, dirty: Ask) => {
+        for (const push of own.watchers.get(at)!.keys()) {
+          if (!own.pass.size) queueMicrotask(() => flush(own));
+          const pass = own.pass.get(push);
+          if (!pass) own.pass.set(push, { at, dirty });
+          else if (partSlot("", pass.dirty) !== partSlot("", dirty)) {
+            pass.dirty = own.parts.get(at)!;
+          }
+        }
+      };
+
+      /**
+       * A write on a served keyed cell marks each member it changed dirty for each reader that
+       * holds it: a lookup of matching slots. A change that names no member (a preset, a whole
+       * list) marks every part of the key dirty.
+       */
+      const changed = (own: Served, key: string, members: readonly Data.Key[] | undefined) => {
+        const prefix = `${key}\u0000`;
+        if (!members) {
+          for (const [at, whole] of own.parts) if (at.startsWith(prefix)) mark(own, at, whole);
+          return;
+        }
+
+        for (const part of members) {
+          for (const at of readTexts(name, part, own.parts, prefix)) {
+            if (own.parts.has(at)) mark(own, at, { read: "of", part });
+          }
+        }
+      };
+
+      /** `invalidate` on a serving root: each reader whose part shares a member with the dirty
+       * part gets a signal for that share. */
+      const dirtyOn = (own: Served, key: string, dirty: Data.Key) => {
+        for (const [at, part] of own.parts) {
+          const share = at.startsWith(`${key}\u0000`) ? narrowed(part, dirty) : undefined;
+          if (share) mark(own, at, share);
+        }
+      };
 
       return { serveStart, watch, answerPart, changed, dirtyOn };
     },
@@ -595,6 +601,7 @@ const REMOTE_SERVER_RT: RemoteServerRt = {
       if (!held || !served.loads[key]) return;
       const members = mine.step(write.value as readonly unknown[]);
       if (!members) return;
+
       write.next();
       const at = served.roots[key] as unknown as Keyed;
       for (const member of members) {
@@ -612,6 +619,7 @@ const REMOTE_SERVER_RT: RemoteServerRt = {
         return;
       }
       const list = value as readonly unknown[];
+
       const control = served.roots[key] as unknown as Keyed;
       if (served.loads[key]) return s.changed(served, key, control.step(list));
       s.changed(served, key, control.adopt(list));
@@ -660,6 +668,7 @@ const REMOTE_SERVER_RT: RemoteServerRt = {
         const key = keyOf.get(cell);
         if (key === undefined) return next();
         const held = load(later, meta).get();
+
         if (hold(held, served, key, load(cell, meta) as never, { value, next })) return;
         if (rooting.has(cell)) return next();
         batch(() => {
@@ -1165,7 +1174,6 @@ const steps = resource({
       return next();
     };
 
-
     return {
       invalidateRead: (def: Def, key: string, dirty: Data.Key) =>
         Promise.all([...askersOf(def.made[key])].map((ask) => ask(dirty))),
@@ -1173,8 +1181,6 @@ const steps = resource({
     };
   },
 });
-
-type Steps = Awaited<ReturnType<(typeof steps)["factory"]>>;
 
 /**
  * A definition takes plain `data` cells, by key, as a short way to give each shape (initial,
@@ -1247,7 +1253,11 @@ export function remoteData<const D extends Cells>(cells: D) {
   });
   const firstKeyed = [...keyed][0];
   const states: Data.Keyed<Stated, { readonly at: string }> = firstKeyed
-    ? (cells[firstKeyed]!.keyed as unknown as { make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K> }).make({
+    ? (
+        cells[firstKeyed]!.keyed as unknown as {
+          make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
+        }
+      ).make({
         label: `${name}.states`,
         mode: "keyed",
         key: (s: Stated) => ({ at: s.at }),
@@ -1366,10 +1376,12 @@ export function remoteData<const D extends Cells>(cells: D) {
           raise("MissingConfig", { label: name, key: "serve | read" });
         }
         const start = event as unknown as StartEvent;
+
         if (config.serve.present) {
           const plugin = config.serve.value;
           const build =
-            srvBuilds.get(plugin) ?? plugin[remoteServerSym].build(def, routes, state, later, keyOf, stamp);
+            srvBuilds.get(plugin) ??
+            plugin[remoteServerSym].build(def, routes, state, later, keyOf, stamp);
           const s = await load(build.steps, meta);
           load(ownSrv, meta).set({ build, steps: s });
           return s.serveStart(def, start);
@@ -1394,16 +1406,21 @@ export function remoteData<const D extends Cells>(cells: D) {
     },
   });
 
+  /** The server half of an install that serves, built once per plugin. */
+  const serverBuildOf = (serve: Config<D>["serve"]) => {
+    if (!serve) return undefined;
+    const built =
+      srvBuilds.get(serve) ?? serve[remoteServerSym].build(def, routes, state, later, keyOf, stamp);
+    srvBuilds.set(serve, built);
+    return built;
+  };
+
   /** One call installs two capsules: the wire (rpc), then the cells (this one). */
   const install = ({ retry, onStart, onSuccess, onError, onFinish, ...job }: Config<D>) => {
-    const srvBuild = job.serve
-      ? job.serve[remoteServerSym].build(def, routes, state, later, keyOf, stamp)
-      : undefined;
-    if (job.serve && srvBuild) srvBuilds.set(job.serve, srvBuild);
+    const srvBuild = serverBuildOf(job.serve);
+
     const starts =
-      "load" in job && job.load && srvBuild
-        ? [srvBuild.fitsPart, ...(onStart ?? [])]
-        : onStart;
+      "load" in job && job.load && srvBuild ? [srvBuild.fitsPart, ...(onStart ?? [])] : onStart;
     const hooks = Object.fromEntries(
       Object.entries({ retry, onStart: starts, onSuccess, onError, onFinish }).filter(([, v]) => v),
     );
