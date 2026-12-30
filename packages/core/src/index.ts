@@ -3342,69 +3342,37 @@ function materialize(layer: Layer): void {
 
 /** A tagged session before it owns anything. The prototype supplies only immutable defaults;
  * its services and bindings are retained from this call, never borrowed from a sibling. */
-class TaggedFrame {
-  declare up: Layer;
-  declare tags: LayerTags | undefined;
-  declare ns: readonly Namespace[] | undefined;
-  declare caller: RunState | undefined;
-  declare cells: Layer | undefined;
-  declare leave: undefined;
-  declare obs: Obs;
-  declare trace: Observe.Trace | undefined;
-  declare clock: Clock.Handle;
-  declare random: Random.Handle;
-  declare exts: ExtRoutes;
-  declare stack: TaggedFrame | undefined;
-  declare lazy: boolean;
-  declare watched: boolean;
-  declare children: Set<Layer>;
-  declare nodes: Map<object, NodeState>;
-  declare presets: Map<unknown, unknown> | undefined;
-  declare pending: number;
-  declare quiet: Quiet | undefined;
-  declare hooks: DeferEntry[];
-  declare holds: number;
-  declare aborted: boolean;
-  declare reason: unknown;
-  declare abort: AbortController | undefined;
-  declare cancelled: boolean;
-  declare swept: boolean;
-  declare bodyEnd: Promise<Scope.Outcome> | undefined;
-  declare bodyDone: Scope.Outcome | undefined;
-  declare failed: { cause: unknown } | undefined;
-  declare childError: { cause: unknown } | undefined;
-  declare errors: unknown[];
-  declare closed: boolean;
-  declare closing: Promise<Scope.Result> | undefined;
-  declare lastTarget: object | undefined;
-  declare lastController: unknown;
-  declare ctx: Resource.Ctx | undefined;
-  constructor(
-    up: Layer,
-    tags: Scope.Bindings,
-    ns: readonly Namespace[] | undefined,
-    caller: RunState | undefined,
-    previous: TaggedFrame | undefined,
-  ) {
-    this.up = up;
-    this.tags = seedTags(tags);
-    this.ns = ns;
-    this.caller = caller;
+type TaggedFrame = Layer & {
+  stack: TaggedFrame | undefined;
+  lazy: boolean;
+};
 
-    this.obs = up.obs;
-    this.trace = up.trace;
-    this.clock = up.clock;
-    this.random = up.random;
-    this.exts = up.exts;
-
-    this.stack = previous;
-    this.lazy = true;
-  }
-  /** A frame is in its parent's session. Read only when a span opens, so a tagged call with no
-   * tap does no work for it. */
+const taggedProto = {
   get sessionId(): number | undefined {
-    return this.up.sessionId;
-  }
+    return (this as unknown as Layer).up!.sessionId;
+  },
+};
+
+function makeTaggedFrame(
+  up: Layer,
+  tags: Scope.Bindings,
+  ns: readonly Namespace[] | undefined,
+  caller: RunState | undefined,
+  previous: TaggedFrame | undefined,
+): TaggedFrame {
+  const f = Object.create(taggedProto) as TaggedFrame;
+  f.up = up;
+  f.tags = seedTags(tags);
+  f.ns = ns;
+  f.caller = caller;
+  f.obs = up.obs;
+  f.trace = up.trace;
+  f.clock = up.clock;
+  f.random = up.random;
+  f.exts = up.exts;
+  f.stack = previous;
+  f.lazy = true;
+  return f;
 }
 
 /** The untouched-frame shortcut saves allocation; the full idle path gives the same outcome. */
@@ -3443,7 +3411,7 @@ function runTaggedFrame<T, I>(
   try {
     ensureRunning(layer, caller);
     initTaggedFrame();
-    child = new TaggedFrame(layer, tags, chain, caller, previous);
+    child = makeTaggedFrame(layer, tags, chain, caller, previous);
     activeTagged = child;
     /** Growing a clean child here changes only cost; swept children need the parent's end state. */
     if (layer.swept) materialize(child);
@@ -3938,34 +3906,31 @@ class ResourceCtx implements Resource.Ctx {
 const raiseUnstamped: Resource.Ctx["raise"] = (kind, payload) =>
   raiseFrom(undefined, kind, payload);
 
-class EmptyCtx implements Resource.Ctx {
-  readonly ns: readonly Namespace[] | undefined;
-  readonly label = "";
-  readonly obs = OFF_OBS;
-  readonly log = noop;
-  readonly clock: Clock.Handle;
-  readonly random: Random.Handle;
-  private layer: Layer;
-  constructor(owner: Layer, chain?: readonly Namespace[]) {
-    this.ns = chain;
-    this.layer = owner;
-    this.clock = owner.clock;
-    this.random = owner.random;
-  }
-  readonly defer = (): void => {
-    raise("Disposed", { reason: "resource factory declared no ctx" });
+const deferNoCtx = (): void => {
+  raise("Disposed", { reason: "resource factory declared no ctx" });
+};
+
+function makeEmptyCtx(owner: Layer, ns?: readonly Namespace[]): Resource.Ctx {
+  return {
+    ns,
+    label: "",
+    obs: OFF_OBS,
+    log: noop,
+    clock: owner.clock,
+    random: owner.random,
+    defer: deferNoCtx,
+    raise: raiseUnstamped,
+    get closing() {
+      return closingOf(owner);
+    },
+    get signal() {
+      return signalOf(owner);
+    },
   };
-  readonly raise = raiseUnstamped;
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
-  }
 }
 
 function emptyCtxFor(owner: Layer, chain: readonly Namespace[] | undefined): Resource.Ctx {
-  return chain?.length ? new EmptyCtx(owner, chain) : (owner.ctx ??= new EmptyCtx(owner));
+  return chain?.length ? makeEmptyCtx(owner, chain) : (owner.ctx ??= makeEmptyCtx(owner));
 }
 
 /** Read what a capsule's `start` returned: the root's routes hold one record per installed
@@ -6591,274 +6556,248 @@ function runStartChain(
 /** Run access uses the run's trace and borrow set. Other hooks own their cleanup at their
  * session; root start and close use the root. Reads bypass the root-only resolve onion. `load`,
  * `run`, and `settle` reach units from this context only (ADR 0121). */
-class HookCtx implements Capsule.Ctx {
-  declare readonly ns: readonly Namespace[] | undefined;
-  declare protected layer: Layer;
-  declare private ext: Capsule.Binding;
-  declare private rec: ExtRec | undefined;
-  declare private flight: HookRun | undefined;
-  declare private loader: Capsule.Load | undefined;
-  declare private runner: Capsule.Run | undefined;
-  declare private settles: Capsule.Settle | undefined;
-  declare private opener: Capsule.Session | undefined;
-  declare private clean: Resource.Ctx["defer"] | undefined;
-  declare private raiser: Resource.Ctx["raise"] | undefined;
-  declare private logs: Observe.Logger | undefined;
-  /** A start or close hook's own span (ADR 0187): it parents the hook's runs and logs while open. */
-  declare private own: SpanImpl | undefined;
-  constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun, own?: SpanImpl) {
-    this.layer = owner;
-    this.ext = ext;
-    this.ns = chain;
-    this.flight = run;
-    this.own = own;
-  }
+type HookOverrides = {
+  invoke?: (
+    base: (
+      op: Operation.Handle<unknown, unknown>,
+      call: Scope.Invocation<unknown> | undefined,
+      caller: RunState | undefined,
+      from?: SpanImpl,
+    ) => unknown,
+    op: Operation.Handle<unknown, unknown>,
+    call: Scope.Invocation<unknown> | undefined,
+    caller: RunState | undefined,
+    from?: SpanImpl,
+  ) => unknown;
+  readResource?: (target: Resource.Handle<unknown>, chain: readonly Namespace[] | undefined) => unknown;
+};
 
-  /** The capsule's name on this root: its label, or `label[n]` when taken again (ADR 0187). */
-  get label(): string {
-    return this.record.line.label;
-  }
-  get clock(): Clock.Handle {
-    return this.layer.clock;
-  }
-  get random(): Random.Handle {
-    return this.layer.random;
-  }
-  get config(): Capsule.ConfigOf<Scope.Config> {
-    return this.record.config as Capsule.ConfigOf<Scope.Config>;
-  }
-  /** This capsule's record on the root: found once per event. */
-  private get record(): ExtRec {
-    return (this.rec ??= cap_recordOf(this.layer, this.ext));
-  }
-  /** Hook tools can precede input parsing. Only `next()` admits the input; both contexts share
-   * the same span and ordered cleanup list once a body starts. */
-  private get ctx(): OperationCtx<unknown> | undefined {
-    const run = this.flight;
-    if (run === undefined) return undefined;
-    return (run.ctx ??= new OperationCtx(
-      run.layer,
-      { label: run.label, input: undefined },
-      run.call,
-      run.span,
-      this.ns,
-    ));
-  }
-  private use<T>(fn: () => T): T {
-    return this.flight === undefined ? fn() : withHookAccess(this.flight, fn);
-  }
-  get load(): Capsule.Load {
-    return (this.loader ??= ((
-      unit: Resource.Handle<unknown> | Data.Cell<unknown> | Data.View<unknown>,
-      meta: Capsule.Meta,
-      options?: Capsule.LoadOptions,
-    ): unknown => {
-      cap_note(this.record, unit, meta);
-      const chain = options?.ns === undefined ? this.ns : nsChainOf(options.ns);
-      if (isData(unit)) return this.use(() => this.cellControl(unit, chain));
-      if (isReader(unit)) {
-        return this.use(() => viewReader(this.cellControl(viewCellOf(unit), chain)));
-      }
-      try {
-        return Promise.resolve(this.use(() => this.readResource(unit, chain)));
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }) as Capsule.Load);
-  }
-  /** A resource's value as this hook reaches it: built on first read, held for a run's life. */
-  protected readResource(
-    target: Resource.Handle<unknown>,
-    chain: readonly Namespace[] | undefined,
-  ): unknown {
-    const run = this.flight;
-    if (run === undefined) {
-      if (this.layer.closed) return resolveHeld(this.layer, target, undefined);
-      return resourceController(this.layer, target, undefined, chain).resolve();
-    }
+function makeHookCtx(
+  layer: Layer,
+  ext: Capsule.Binding,
+  ns: readonly Namespace[] | undefined = layer.ns,
+  flight?: HookRun,
+  own?: SpanImpl,
+  over?: HookOverrides,
+): Capsule.Ctx {
+  let rec: ExtRec | undefined;
+  let loader: Capsule.Load | undefined;
+  let runner: Capsule.Run | undefined;
+  let settles: Capsule.Settle | undefined;
+  let opener: Capsule.Session | undefined;
+  let clean: Resource.Ctx["defer"] | undefined;
+  let raiser: Resource.Ctx["raise"] | undefined;
+  let logs: Observe.Logger | undefined;
 
-    const selected: SelectedResource = (owner, target, state) =>
-      addBorrow(instanceOf(owner, target, state), (run.held ??= createBorrows()));
-    const value = resourceSlot(this.layer, target, run.span, chain, selected);
-    return resourceState(this.layer, target, chain)?.ready ?? value;
-  }
-  /** Not named `cell`: a write event's own `cell` field would hide it. */
-  private cellControl(
+  const record = () => (rec ??= cap_recordOf(layer, ext));
+  const ctxOf = () =>
+    flight === undefined
+      ? undefined
+      : (flight.ctx ??= new OperationCtx(
+          flight.layer,
+          { label: flight.label, input: undefined },
+          flight.call,
+          flight.span,
+          ns,
+        ));
+  const use = <T>(fn: () => T): T => (flight === undefined ? fn() : withHookAccess(flight, fn));
+
+  const readResource =
+    over?.readResource ??
+    ((target: Resource.Handle<unknown>, chain: readonly Namespace[] | undefined): unknown => {
+      if (flight === undefined) {
+        if (layer.closed) return resolveHeld(layer, target, undefined);
+        return resourceController(layer, target, undefined, chain).resolve();
+      }
+      const selected: SelectedResource = (owner, target, state) =>
+        addBorrow(instanceOf(owner, target, state), (flight.held ??= createBorrows()));
+      const value = resourceSlot(layer, target, flight.span, chain, selected);
+      return resourceState(layer, target, chain)?.ready ?? value;
+    });
+
+  const cellControl = (
     target: Data.Cell<unknown>,
     chain: readonly Namespace[] | undefined,
-  ): Scope.DataController<unknown> {
-    ensureOpen(this.layer);
-    checkUnit(this.layer, target);
-    const controller = dataController(this.layer, target, chain);
-    if (this.flight === undefined) return controller;
+  ): Scope.DataController<unknown> => {
+    ensureOpen(layer);
+    checkUnit(layer, target);
+    const controller = dataController(layer, target, chain);
+    if (flight === undefined) return controller;
     return {
-      get: () => this.use(() => controller.get()),
-      set: (value) => this.use(() => controller.set(value)),
-      update: (fn) => this.use(() => controller.update(fn)),
-      watch: (listener) => this.use(() => controller.watch(listener)),
+      get: () => use(() => controller.get()),
+      set: (value) => use(() => controller.set(value)),
+      update: (fn) => use(() => controller.update(fn)),
+      watch: (listener) => use(() => controller.watch(listener)),
     };
-  }
-  /** Run straight through the run path, as a controller's `run` would, without making one. */
-  protected invoke(
-    op: Operation.Handle<unknown, unknown>,
-    call: Scope.Invocation<unknown> | undefined,
-    caller: RunState | undefined,
-    from?: SpanImpl,
-  ): unknown {
-    const flight = this.flight;
-    if (flight === undefined) return this.dispatch(op, call, caller, from);
-    return withHookAccess(flight, () => this.dispatch(op, call, caller));
-  }
-  /** The run path a controller's `run` takes, for this hook's owner and namespace. `from` is the
-   * start or close span of a worker run: the run goes on after the hook, so it is the root of a
-   * new trace that links `from` (ADR 0196). */
-  private dispatch(
-    op: Operation.Handle<unknown, unknown>,
-    call: Scope.Invocation<unknown> | undefined,
-    caller: RunState | undefined,
-    from?: SpanImpl,
-  ): unknown {
-    const layer = this.layer;
-    const own = from === undefined && this.own?.end === undefined ? this.own : undefined;
-    const span = this.flight?.span ?? own;
+  };
 
-    capCurrent = this.ext.label;
+  const dispatch = (
+    op: Operation.Handle<unknown, unknown>,
+    call: Scope.Invocation<unknown> | undefined,
+    caller: RunState | undefined,
+    from?: SpanImpl,
+  ): unknown => {
+    const activeOwn = from === undefined && own?.end === undefined ? own : undefined;
+    const span = flight?.span ?? activeOwn;
+    capCurrent = ext.label;
     capLinked = from;
     try {
       const runs = layer.exts.run === undefined ? null : cap_hooksFor(layer.exts, "run", op);
-      if (runs === null) return runOnce(layer, op, span, this.ns, caller, false, call);
-      return runHookCall(layer, op, span, this.ns, caller, op, runs, call);
+      if (runs === null) return runOnce(layer, op, span, ns, caller, false, call);
+      return runHookCall(layer, op, span, ns, caller, op, runs, call);
     } finally {
       capCurrent = capLinked = undefined;
     }
-  }
-  get run(): Capsule.Run {
-    return (this.runner ??= ((
-      op: Operation.Handle<unknown, unknown>,
-      call: Scope.Invocation<unknown>,
-      meta: Capsule.Meta,
-    ): Promise<unknown> => {
-      cap_note(this.record, op, meta);
-      try {
-        const from = meta.role === "worker" ? this.own : undefined;
-        return Promise.resolve(this.invoke(op, call, this.ctx, from));
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }) as Capsule.Run);
-  }
-  get settle(): Capsule.Settle {
-    return (this.settles ??= ((
-      op: Operation.Handle<unknown, unknown>,
-      call: Scope.Invocation<unknown>,
-      meta: Capsule.Meta,
-    ): Promise<unknown> => {
-      cap_note(this.record, op, meta);
-      return Promise.resolve(
-        settleRun(this.layer, () => this.invoke(op, call, RECOVERED), call.signal),
-      );
-    }) as Capsule.Settle);
-  }
-  get session(): Capsule.Session {
-    return (this.opener ??= (options, meta) => {
-      const line = cap_opens(this.record, meta);
-      const handle = this.use(() => openSession(this.layer, this.reach(options)));
-      line.opened++;
-      return handle;
-    });
-  }
-  /** A session's options with this hook's namespace and trace filled in where the caller named
-   * none; a run hook's trace parents the session's spans on the run's span. */
-  private reach(options: Scope.Options): Scope.Options {
-    const span = this.flight?.span;
-    const trace =
-      options.trace !== undefined || span === undefined
-        ? options.trace
-        : { traceId: span.traceId, parentSpanId: span.spanId, sampled: span.sampled };
-    return { ...options, ns: options.ns ?? this.ns, trace };
-  }
-  get defer(): Resource.Ctx["defer"] {
-    return (
-      this.ctx?.defer ?? (this.clean ??= (fn) => addDefer(this.layer, { fn, owned: undefined }))
-    );
-  }
-  get obs(): Observe.Ctx {
-    return this.ctx?.obs ?? obsCtx(this.layer, this.own);
-  }
-  /** A hook's lines carry its capsule's label; a run hook's also sit on its run's span. */
-  get log(): Observe.Logger {
-    return this.layer.obs.log
-      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span ?? this.own, this.ns, this.label))
-      : noop;
-  }
-  get raise(): Resource.Ctx["raise"] {
-    return (this.raiser ??= (kind, payload) => raiseFrom(this.ctx ?? this, kind, payload));
-  }
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
-  }
-}
+  };
 
-/** The close hook's event (ADR 0121, X3): `load` reads only units already built on the root,
- * and raises `Disposed` once the hook called `next()`, which releases them. */
-class CloseEvent extends HookCtx {
-  declare readonly kind: "close";
-  declare readonly options: Scope.CloseOptions;
-  declare readonly next: () => Promise<Scope.Result>;
-  declare private released: boolean;
-  constructor(
-    owner: Layer,
-    ext: Capsule.Binding,
-    options: Scope.CloseOptions,
-    next: () => Promise<Scope.Result>,
-    own: SpanImpl | undefined,
-  ) {
-    super(owner, ext, cap_chainOf(owner, ext), undefined, own);
-    this.kind = "close";
-    this.options = options;
-    this.released = false;
-    this.next = () => {
-      this.released = true;
-      return next();
-    };
-  }
-
-  /**
-   * A graceful close hook's run, before `next()`, is the owner's own last work (#78): as a Go
-   * `Shutdown` hook or a Spring `@PreDestroy` uses its parts before they stop. It enters as a
-   * hook does, so the closing root takes it; outside calls stay refused. A forced close stops
-   * work now (ADR 0028), and after `next()` the root is released: both raise `Disposed`.
-   */
-  protected override invoke(
+  const baseInvoke = (
     op: Operation.Handle<unknown, unknown>,
     call: Scope.Invocation<unknown> | undefined,
     caller: RunState | undefined,
     from?: SpanImpl,
-  ): unknown {
-    if (this.released || !this.options.graceful) scopeClosed();
+  ): unknown =>
+    flight === undefined
+      ? dispatch(op, call, caller, from)
+      : withHookAccess(flight, () => dispatch(op, call, caller));
 
-    const previous = activeHookOwner;
-    activeHookOwner = this.layer;
-    try {
-      return super.invoke(op, call, caller, from);
-    } finally {
-      activeHookOwner = previous;
-    }
-  }
+  const invoke = over?.invoke
+    ? (
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown> | undefined,
+        caller: RunState | undefined,
+        from?: SpanImpl,
+      ) => over.invoke!(baseInvoke, op, call, caller, from)
+    : baseInvoke;
 
-  protected override readResource(
-    target: Resource.Handle<unknown>,
-    chain: readonly Namespace[] | undefined,
-  ): unknown {
-    if (this.released) raise("Disposed", { reason: "unit is released" });
+  const self: Capsule.Ctx = {
+    ns,
+    get label() {
+      return record().line.label;
+    },
+    get clock() {
+      return layer.clock;
+    },
+    get random() {
+      return layer.random;
+    },
+    get config() {
+      return record().config as Capsule.ConfigOf<Scope.Config>;
+    },
+    get load() {
+      return (loader ??= ((
+        unit: Resource.Handle<unknown> | Data.Cell<unknown> | Data.View<unknown>,
+        meta: Capsule.Meta,
+        options?: Capsule.LoadOptions,
+      ): unknown => {
+        cap_note(record(), unit, meta);
+        const chain = options?.ns === undefined ? ns : nsChainOf(options.ns);
+        if (isData(unit)) return use(() => cellControl(unit, chain));
+        if (isReader(unit)) return use(() => viewReader(cellControl(viewCellOf(unit), chain)));
+        try {
+          return Promise.resolve(use(() => readResource(unit, chain)));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }) as Capsule.Load);
+    },
+    get run() {
+      return (runner ??= ((
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown>,
+        meta: Capsule.Meta,
+      ): Promise<unknown> => {
+        cap_note(record(), op, meta);
+        try {
+          const from = meta.role === "worker" ? own : undefined;
+          return Promise.resolve(invoke(op, call, ctxOf(), from));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }) as Capsule.Run);
+    },
+    get settle() {
+      return (settles ??= ((
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown>,
+        meta: Capsule.Meta,
+      ): Promise<unknown> => {
+        cap_note(record(), op, meta);
+        return Promise.resolve(
+          settleRun(layer, () => invoke(op, call, RECOVERED), call.signal),
+        );
+      }) as Capsule.Settle);
+    },
+    get session() {
+      return (opener ??= (options, meta) => {
+        const line = cap_opens(record(), meta);
+        const span = flight?.span;
+        const trace =
+          options.trace !== undefined || span === undefined
+            ? options.trace
+            : { traceId: span.traceId, parentSpanId: span.spanId, sampled: span.sampled };
+        const handle = use(() => openSession(layer, { ...options, ns: options.ns ?? ns, trace }));
+        line.opened++;
+        return handle;
+      });
+    },
+    get defer() {
+      return ctxOf()?.defer ?? (clean ??= (fn) => addDefer(layer, { fn, owned: undefined }));
+    },
+    get obs() {
+      return ctxOf()?.obs ?? obsCtx(layer, own);
+    },
+    get log() {
+      return layer.obs.log
+        ? (logs ??= logFor(layer.obs, flight?.span ?? own, ns, record().line.label))
+        : noop;
+    },
+    get raise() {
+      return (raiser ??= (kind, payload) => raiseFrom(ctxOf() ?? self, kind, payload));
+    },
+    get closing() {
+      return closingOf(layer);
+    },
+    get signal() {
+      return signalOf(layer);
+    },
+  };
+  return self;
+}
 
-    const built = resourceState(this.layer, target, chain);
-    if (built?.built === undefined) raise("Disposed", { reason: "unit is not built" });
-    return built.ready ?? built.built.value;
-  }
+function makeCloseEvent(
+  layer: Layer,
+  ext: Capsule.Binding,
+  options: Scope.CloseOptions,
+  next: () => Promise<Scope.Result>,
+  own: SpanImpl | undefined,
+): Capsule.CloseEvent {
+  let released = false;
+  const base = makeHookCtx(layer, ext, cap_chainOf(layer, ext), undefined, own, {
+    invoke(baseInvoke, op, call, caller, from) {
+      if (released || !options.graceful) scopeClosed();
+      const previous = activeHookOwner;
+      activeHookOwner = layer;
+      try {
+        return baseInvoke(op, call, caller, from);
+      } finally {
+        activeHookOwner = previous;
+      }
+    },
+    readResource(target, chain) {
+      if (released) raise("Disposed", { reason: "unit is released" });
+      const built = resourceState(layer, target, chain);
+      if (built?.built === undefined) raise("Disposed", { reason: "unit is not built" });
+      return built.ready ?? built.built.value;
+    },
+  });
+  return Object.assign(base, {
+    kind: "close" as const,
+    options,
+    next: () => {
+      released = true;
+      return next();
+    },
+  });
 }
 
 type Verb = (...args: unknown[]) => unknown;
@@ -6914,89 +6853,67 @@ export function isStarting(scope: Scope.Handle | Scope.Starting): scope is Scope
  * replaced `close` lands where a failed start calls it (ADR 0085). A class, so every face
  * shares one V8 shape.
  */
-class StartingFace {
-  readonly [startingSym] = true;
-  declare readonly ready: Promise<Scope.Handle>;
-  declare readonly settled: Promise<Scope.StartOutcome<Scope.Handle>>;
-  declare protected target: Scope.Handle;
-  declare private gate: Gate;
-  declare private closer: Scope.Handle["close"] | undefined;
-  constructor(target: Scope.Handle, ready: Promise<Scope.Handle>, gate: Gate) {
-    this.target = target;
-    this.ready = ready;
-    this.settled = settledAs(gate, target);
-    this.gate = gate;
-    this.closer = undefined;
+function makeStartingFace(
+  target: Scope.Handle,
+  ready: Promise<Scope.Handle>,
+  gate: Gate,
+  withClosed = false,
+): Scope.Starting {
+  let closer: Scope.Handle["close"] | undefined;
+  const face: Record<PropertyKey, unknown> = {
+    [startingSym]: true,
+    ready,
+    settled: settledAs(gate, target),
+    run: (...args: unknown[]) => later(gate, target, "run", args),
+    settle: (...args: unknown[]) => later(gate, target, "settle", args),
+    session: (...args: unknown[]) => later(gate, target, "session", args),
+    createSession(options?: Scope.Options) {
+      const made = target.createSession(options);
+      const started = gate.ready.then(() => made);
+      ignoreRejection(started);
+      return makeStartingFace(made, started, gate);
+    },
+    controller(...args: unknown[]) {
+      const control = (target.controller as Verb)(...args) as Record<"run" | "settle", Verb>;
+      if (!isOperation(args[0])) return control;
+      return {
+        run: (...call: unknown[]) => later(gate, control, "run", call),
+        settle: (...call: unknown[]) => later(gate, control, "settle", call),
+      };
+    },
+    resolve: (...args: unknown[]) => (target.resolve as Verb)(...args),
+    onClose: (fn: () => void | PromiseLike<void>) => target.onClose(fn),
+    spans: () => target.spans(),
+    idle: () => target.idle(),
+    get release() {
+      return target.release;
+    },
+    get releaseNs() {
+      return target.release;
+    },
+    get capsules() {
+      return target.capsules;
+    },
+    get id() {
+      return target.id;
+    },
+    get close() {
+      return Object.hasOwn(target, "close")
+        ? target.close
+        : (closer ??= target.close.bind(target));
+    },
+    set close(close: Scope.Handle["close"]) {
+      target.close = close;
+    },
+    [Symbol.asyncDispose]: () => target[Symbol.asyncDispose](),
+  };
+  if (withClosed) {
+    Object.defineProperty(face, "closed", {
+      enumerable: true,
+      get: () => (target as Scope.RootHandle).closed,
+    });
   }
-  run(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "run", args);
-  }
-  settle(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "settle", args);
-  }
-  session(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "session", args);
-  }
-  createSession(options?: Scope.Options): StartingFace {
-    const made = this.target.createSession(options);
-    const started = this.gate.ready.then(() => made);
-    ignoreRejection(started);
-    return new StartingFace(made, started, this.gate);
-  }
-  controller(...args: unknown[]): unknown {
-    const control = (this.target.controller as Verb)(...args) as Record<"run" | "settle", Verb>;
-    if (!isOperation(args[0])) return control;
-
-    const gate = this.gate;
-    return {
-      run: (...call: unknown[]) => later(gate, control, "run", call),
-      settle: (...call: unknown[]) => later(gate, control, "settle", call),
-    };
-  }
-  resolve(...args: unknown[]): unknown {
-    return (this.target.resolve as Verb)(...args);
-  }
-  onClose(fn: () => void | PromiseLike<void>): void {
-    this.target.onClose(fn);
-  }
-  spans(): readonly Observe.Span[] {
-    return this.target.spans();
-  }
-  idle(): Promise<void> {
-    return this.target.idle();
-  }
-  get release(): Scope.Handle["release"] {
-    return this.target.release;
-  }
-  get releaseNs(): Scope.Handle["releaseNs"] {
-    return this.release;
-  }
-  get capsules(): readonly Capsule.Record[] {
-    return this.target.capsules;
-  }
-  get id(): number | undefined {
-    return this.target.id;
-  }
-  /** A root's `close` is its own closure; a session's is a method, so bind it to the session. */
-  get close(): Scope.Handle["close"] {
-    const target = this.target;
-    if (!Object.hasOwn(target, "close")) return (this.closer ??= target.close.bind(target));
-
-    return target.close;
-  }
-  set close(close: Scope.Handle["close"]) {
-    this.target.close = close;
-  }
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.target[Symbol.asyncDispose]();
-  }
-}
-
-/** The face of a root given a `signal`: only it has `closed`. */
-class SignalFace extends StartingFace {
-  get closed(): Promise<Scope.Result> {
-    return (this.target as Scope.RootHandle).closed;
-  }
+  return face as unknown as Scope.Starting;
 }
 
 /** A root given `capsules` gets its starting face (ADR 0128); a root given none returns as is. */
@@ -7012,8 +6929,7 @@ function startingHandle(
   });
   const gate: Gate = { open: false, ready, settled: root.settled };
   ignoreRejection(ready);
-  const Face = "closed" in root ? SignalFace : StartingFace;
-  return new Face(root, gate.ready, gate) as unknown as Scope.Starting;
+  return makeStartingFace(root, gate.ready, gate, "closed" in root);
 }
 
 /** A child session of `up`. Under `session` hooks it runs their chain (ADR 0051): the layer's
@@ -7189,7 +7105,7 @@ function watchRootClose(
           try {
             const own = cap_span(layer, cap_recordOf(layer, closer), "close");
             try {
-              await closer.hooks.close!(new CloseEvent(layer, closer, options, next, own));
+              await closer.hooks.close!(makeCloseEvent(layer, closer, options, next, own));
             } catch (error) {
               closeSpan(layer.obs, own, "failed", error);
               throw error;
@@ -7373,7 +7289,7 @@ let taggedFrameInit = false;
 function initTaggedFrame(): void {
   if (!taggedFrameInit) {
     taggedFrameInit = true;
-    Object.assign(TaggedFrame.prototype, FRAME_STATE);
+    Object.assign(taggedProto, FRAME_STATE);
   }
 }
 
@@ -7513,7 +7429,7 @@ function stepRunHook<T, I>(
       if (index >= run.reached) run.reached = index + 1;
       return stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
     };
-    return ext.hooks!.run!(new RunEvent(run, ext, chain, op, call, next));
+    return ext.hooks!.run!(makeRunEvent(run, ext, chain, op, call, next));
   } finally {
     exitHookAccess(previous);
   }
@@ -7620,37 +7536,32 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
   chain: readonly Namespace[] | undefined,
   own?: SpanImpl,
 ): Capsule.Ctx & D {
-  return Object.assign(new HookCtx(owner, ext, chain, undefined, own), detail);
+  return Object.assign(makeHookCtx(owner, ext, chain, undefined, own), detail);
 }
 
 /** A run event has its own class with direct field writes: reading only the call and `next`
  * makes no access functions. Every other event but close comes from {@link hookEvent}. */
-class RunEvent extends HookCtx {
-  declare readonly kind: "run";
-  declare readonly target: Capsule.Details["run"]["target"];
-  declare readonly call: Scope.Invocation<unknown> | undefined;
-  declare readonly next: () => unknown;
-  constructor(
-    run: HookRun,
-    ext: Capsule.Binding,
-    chain: readonly Namespace[] | undefined,
-    op: Capsule.Details["run"]["target"],
-    call: Scope.Invocation<unknown> | undefined,
-    next: () => unknown,
-  ) {
-    super(run.layer, ext, chain, run);
-
-    this.kind = "run";
-    this.target = op;
-    this.call = call;
-    this.next = next;
-  }
-  /** On the prototype: an event that never asks pays nothing, and its shape stays the same. */
-  get input(): unknown {
-    const { target: op, call } = this;
-    const given = call?.input;
-    return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
-  }
+function makeRunEvent(
+  run: HookRun,
+  ext: Capsule.Binding,
+  chain: readonly Namespace[] | undefined,
+  op: Capsule.Details["run"]["target"],
+  call: Scope.Invocation<unknown> | undefined,
+  next: () => unknown,
+): Capsule.RunEvent {
+  const base = makeHookCtx(run.layer, ext, chain, run);
+  return Object.defineProperties(
+    Object.assign(base, { kind: "run" as const, target: op, call, next }),
+    {
+      input: {
+        enumerable: true,
+        get() {
+          const given = call?.input;
+          return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
+        },
+      },
+    },
+  ) as unknown as Capsule.RunEvent;
 }
 
 /** THE bucket selector (ADR 0059): layers near→far; at each layer the ns chain in order, then
