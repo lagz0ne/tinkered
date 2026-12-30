@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -142,7 +142,7 @@ test("a session hook reads its own held write after next", async () => {
       },
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   const session = root.createSession();
   const held = session.controller(draft);
   held.set(4);
@@ -166,7 +166,7 @@ test("a session hook reads an ancestor's write made after the session closed", a
       },
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   const session = root.createSession();
   const held = session.controller(draft);
 
@@ -256,7 +256,7 @@ test("a session hook reads the session's cells and tags after next", async () =>
       },
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   await root.session({ tags: [zone("eu")] }, (scope) => {
     scope.controller(draft).set(5);
   });
@@ -283,7 +283,7 @@ test("a session hook reads the cell in the namespace its resolve names after nex
       },
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   const session = root.createSession();
   session.controller(draft, { ns: alice }).set(3);
   session.controller(draft).set(4);
@@ -309,7 +309,7 @@ test("a session hook cannot write a cell or read a resource after next", async (
       },
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   await root.session((scope) => scope.resolve(db));
 
   for (const error of errors) if (!isError(error, "Disposed")) throw error;
@@ -324,7 +324,7 @@ test("a hooked session's reads throw once its hooks return", async () => {
       session: async (event) => event.next(),
     },
   });
-  const root = createScope({ capsules: [reader] });
+  const root = createScope({ capsules: withCapsules([reader]) });
   const session = root.createSession();
   session.controller(draft).set(2);
 

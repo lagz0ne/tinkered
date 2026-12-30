@@ -6,7 +6,7 @@ import { makeTestClock, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Scope } from "@/main";
 
 const { hook } = transport;
@@ -58,7 +58,7 @@ afterEach(async () => {
 /** A peer of `server` for a tab. While `link.down`, it is a closed scope, as a server that went
  * away. */
 async function linkTo(server: Scope.Handle) {
-  const gone = await createScope({ capsules: [] }).ready;
+  const gone = await createScope({ capsules: withCapsules([]) }).ready;
   await gone.close();
   const link = { down: false };
   const peer: Scope.Handle = {
@@ -71,10 +71,10 @@ async function linkTo(server: Scope.Handle) {
 /** A server with p1/a and p2/b, and a tab on a test clock that reaches it through `link`. */
 async function boot() {
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, onStart: [started], onFinish: [ended] }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   server.controller(tasks).set({ project: "p1", id: "a", title: "a" });
@@ -84,7 +84,7 @@ async function boot() {
   const clock = makeTestClock();
   const tab = await createScope({
     clock,
-    capsules: [memory.client({ peer }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
   return { server, tab, clock, link };

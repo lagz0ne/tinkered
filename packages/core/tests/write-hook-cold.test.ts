@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, isError } from "@/index";
+import { withCapsules, createScope, data, capsule, isError } from "@/index";
 
 test("a closed scope refuses a write before a stopping hook runs", async () => {
   const count = data({ label: "count", initial: 0 });
@@ -14,7 +14,7 @@ test("a closed scope refuses a write before a stopping hook runs", async () => {
       },
     },
   });
-  const root = createScope({ capsules: [stop] });
+  const root = createScope({ capsules: withCapsules([stop]) });
   await root.ready;
   const controller = root.controller(count);
 

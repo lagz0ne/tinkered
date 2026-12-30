@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 // ADR 0129 decision 2: units carry tags as fixed facts.
-import { capsule, createScope, data, operation, resource, tag } from "@/index";
+import { withCapsules, capsule, createScope, data, operation, resource, tag } from "@/index";
 
 const effect = tag<"db" | "net" | "fs" | "clock">({ label: "tinker.effect" });
 const raises = tag<readonly string[]>({ label: "tinker.raises" });
@@ -99,7 +99,7 @@ test("each tag lands on the unit's span; a secret tag does not", async () => {
 
 test("a run hook reads the op's tags", async () => {
   const { breaks, faults } = faultsCheck();
-  const live = await createScope({ capsules: [faults] }).ready;
+  const live = await createScope({ capsules: withCapsules([faults]) }).ready;
 
   await live.settle(sloppy);
 
@@ -119,7 +119,7 @@ test("an inline op has no tags", async () => {
       },
     },
   });
-  const live = await createScope({ capsules: [watch] }).ready;
+  const live = await createScope({ capsules: withCapsules([watch]) }).ready;
 
   live.run({ run: () => 1 });
 

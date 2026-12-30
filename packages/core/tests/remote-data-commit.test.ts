@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, resource } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, resource } from "@/main";
 import type { Scope } from "@/main";
 
 // On a board with a load, the store is the truth: a set in a session reaches the tabs only once
@@ -89,14 +89,14 @@ async function boot(withLoad: boolean) {
     },
   });
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board(withLoad ? { serve: true, load: { lines: load } } : { serve: true }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
   const reader = tab.resolve(board.lines.where({ work: "w" }));

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, isError, operation, resource, tag } from "@/index";
+import { withCapsules, createScope, data, capsule, isError, operation, resource, tag } from "@/index";
 
 /** ADR 0072: a tagged call comes back as a value when its child session ended in place, and as
  * a native promise when the session must wait. One test per case on the wait list. */
@@ -126,7 +126,7 @@ test("wait: a failure rejects through a promise", async () => {
 test("wait: a session hook wraps the tagged call once", async () => {
   let seen = 0;
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "hook",
         hooks: {
@@ -136,7 +136,7 @@ test("wait: a session hook wraps the tagged call once", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   await scope.ready;
   const op = operation({ label: "one", run: () => 1 });

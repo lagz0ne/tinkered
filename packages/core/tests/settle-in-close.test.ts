@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -85,7 +85,7 @@ async function drained(withHook: boolean, send = sendOne) {
   status.length = 0;
 
   const scope = await createScope({
-    capsules: [...(withHook ? [pass()] : []), sink(), worker({ inner: sink.take, sender: send })],
+    capsules: withCapsules([...(withHook ? [pass()] : []), sink(), worker({ inner: sink.take, sender: send })]),
   }).ready;
 
   const view = scope.resolve(sink.got);
@@ -146,8 +146,8 @@ test("the settle window is bound to its scope: a closing scope refuses another s
   });
   const asker = capsule({ label: "near", config: { ask: ask.required }, exports: { outer } });
 
-  const closing = await createScope({ capsules: [keeper()] }).ready;
-  const open = await createScope({ capsules: [asker({ ask: probe })] }).ready;
+  const closing = await createScope({ capsules: withCapsules([keeper()]) }).ready;
+  const open = await createScope({ capsules: withCapsules([asker({ ask: probe })]) }).ready;
   const closed = closing.close({ graceful: true });
 
   const answer = await open.run(asker.outer);

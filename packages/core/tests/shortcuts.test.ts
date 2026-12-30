@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { capsule, createScope, namespace, operation, tag, transport } from "@tinkered/core";
+import { capsule, createScope, namespace, operation, tag, transport, withCapsules } from "@tinkered/core";
 import type { Capsule } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -148,7 +148,7 @@ async function boot(file: Linked = linked, capsules: Capsule.Binding = shortcuts
   at.exec("create table notes (id integer primary key, name text)");
   const scope = await createScope({
     tags: [db(at)],
-    capsules: [capsules],
+    capsules: withCapsules([capsules]),
   }).ready;
   closers.push(() => scope.close());
 
@@ -441,7 +441,7 @@ test("a server in the scope reads the addresses the graph lists; none when it li
       },
     });
 
-    const scope = createScope({ capsules: [shortcuts(file), server] });
+    const scope = createScope({ capsules: withCapsules([shortcuts(file), server]) });
     closers.push(() => scope.close());
     await scope.ready;
     return seen;

@@ -3,7 +3,7 @@ import { getEventListeners } from "node:events";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -39,7 +39,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
     run: () => events.push("body"),
   });
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "calls",
         governance: true,
@@ -50,7 +50,7 @@ test("an already aborted call starts no body and leaves its caller alive", async
           },
         },
       }),
-    ],
+    ]),
   });
 
   expect(await scope.settle(work, { rawInput: "start", signal: stop.signal })).toEqual({

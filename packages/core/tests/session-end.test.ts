@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -151,7 +151,7 @@ test("a leaked handle is disposed once the body returned: resolve raises Dispose
 for (const hooked of [false, true]) {
   test(`a leaked handle is disposed while a graceful close drains the session's work: hooked=${hooked}`, async () => {
     const passThrough = capsule({ label: "pass", hooks: { session: (event) => event.next() } });
-    const root = createScope({ capsules: hooked ? [passThrough] : [] });
+    const root = createScope({ capsules: withCapsules(hooked ? [passThrough] : []) });
     await root.ready;
     const cell = data({ label: "cell", initial: 0 });
     let release = (): void => undefined;

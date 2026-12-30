@@ -1,7 +1,7 @@
 /// <reference lib="es2024.promise" />
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -212,7 +212,7 @@ test("closing refuses new calls before a waiting root close hook resumes", async
   const named = namespace();
   const work = operation({ label: "work", run: () => 1 });
   const root = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "wait",
         hooks: {
@@ -222,7 +222,7 @@ test("closing refuses new calls before a waiting root close hook resumes", async
           },
         },
       }),
-    ],
+    ]),
   });
 
   await root.ready;
@@ -266,9 +266,9 @@ test("graceful close refuses new calls before run hooks start", async () => {
   const active = operation({ label: "active", run: () => finish.promise });
   const later = operation({ label: "later", run: () => 7 });
   const root = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({ label: "run hook", governance: true, hooks: { run: (event) => event.next() } }),
-    ],
+    ]),
   }).ready;
 
   const saved = root.controller(later);
@@ -288,7 +288,7 @@ test("graceful close refuses new calls before run hooks start", async () => {
 test("graceful close refuses new sessions through session hooks", async () => {
   const finish = gate();
   const root = createScope({
-    capsules: [capsule({ label: "session hook", hooks: { session: (event) => event.next() } })],
+    capsules: withCapsules([capsule({ label: "session hook", hooks: { session: (event) => event.next() } })]),
   });
   await root.ready;
   const running = root.run({ run: () => finish.promise });
@@ -401,13 +401,13 @@ for (const mode of ["root stop", "root close", "session close"]) {
     const stop = new AbortController();
     const root = await createScope({
       signal: stop.signal,
-      capsules: [
+      capsules: withCapsules([
         capsule({
           label: "helper hooks",
           governance: true,
           hooks: { run: (event) => event.next() },
         }),
-      ],
+      ]),
     }).ready;
     const session = root.createSession();
 
@@ -578,7 +578,7 @@ for (const named of [false, true]) {
     const ns = namespace();
     const owned = resource({ label: "draining parent", factory: () => 1 });
     const root = createScope({
-      capsules: [
+      capsules: withCapsules([
         capsule({
           label: "wait before close",
           hooks: {
@@ -588,7 +588,7 @@ for (const named of [false, true]) {
             },
           },
         }),
-      ],
+      ]),
     });
 
     await root.ready;
@@ -641,7 +641,7 @@ for (const hooked of [false, true]) {
       const save = operation({ label: "saved helper", run: () => 1 });
       let saved = () => 0;
       const root = await createScope({
-        capsules: hooked
+        capsules: withCapsules(hooked
           ? [
               capsule({
                 label: "saved helper hooks",
@@ -649,7 +649,7 @@ for (const hooked of [false, true]) {
                 hooks: { run: (event) => event.next() },
               }),
             ]
-          : [],
+          : []),
       }).ready;
 
       await root.run({
@@ -827,9 +827,9 @@ for (const hooked of [false, true]) {
       const entered = Promise.withResolvers<Scope.Handle>();
       const cause = new Error("body failed");
       const root = createScope({
-        capsules: hooked
+        capsules: withCapsules(hooked
           ? [capsule({ label: "body handle hook", hooks: { session: (event) => event.next() } })]
-          : undefined,
+          : undefined),
       });
       await root.ready;
 

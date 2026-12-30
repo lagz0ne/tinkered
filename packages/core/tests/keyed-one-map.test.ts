@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { capsule, createScope, data, namespace } from "@/index";
+import { withCapsules, capsule, createScope, data, namespace } from "@/index";
 import { preset } from "@/testing";
 
 /** A keyed cell has one map of its members, and its newest value holds it (ADR 0227). */
@@ -211,7 +211,7 @@ test("a write that a hook refuses leaves each member as it was", () => {
       },
     },
   });
-  const items = createScope({ capsules: [guard()] }).controller(rows);
+  const items = createScope({ capsules: withCapsules([guard()]) }).controller(rows);
   items.setMany([row("x"), row("y")]);
   closed = true;
 

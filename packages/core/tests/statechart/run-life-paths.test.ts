@@ -2,7 +2,7 @@
  * One block per model step. Each test asserts the ADR rule, so a failure shows the bug. */
 import { expect, test } from "vitest";
 
-import { capsule, createScope, operation, resource } from "@/index";
+import { withCapsules, capsule, createScope, operation, resource } from "@/index";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -43,7 +43,7 @@ test("ClosingFiresWhenStopped: a call stopped by its signal keeps its closing si
     governance: true,
     hooks: { run: (event) => event.next() },
   });
-  const root = createScope({ capsules: [hook] });
+  const root = createScope({ capsules: withCapsules([hook]) });
   await root.ready;
 
   // 0. Outer's run hook runs. 1. The hook calls next(). 2. Outer calls inner with a signal.

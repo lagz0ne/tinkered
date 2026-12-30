@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -71,7 +71,7 @@ test("a capsule's run and write hooks see only its exports and its govern record
       },
     },
   });
-  const scope = await createScope({ capsules: [mail()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([mail()]) }).ready;
 
   scope.run(send, { input: { to: "a@b" } });
   scope.run(sign, {});
@@ -108,7 +108,7 @@ test("a run hook never sees the op in its capsule's config slot (ADR 0187 5b)", 
       },
     },
   });
-  const scope = await createScope({ capsules: [greeter({ say: shout })] }).ready;
+  const scope = await createScope({ capsules: withCapsules([greeter({ say: shout })]) }).ready;
 
   const said = scope.run(greeter.greet);
 
@@ -135,7 +135,7 @@ test("governance: true sees every op, and isEventFor gives the op's own input an
       },
     },
   });
-  const scope = await createScope({ capsules: [watch()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([watch()]) }).ready;
 
   scope.run(ping, { input: { at: 7 } });
   scope.run(other, {});
@@ -178,7 +178,7 @@ test("a false isEventFor narrows nothing: an op of the same shape reaches the ne
       },
     },
   });
-  const scope = await createScope({ capsules: [twins()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([twins()]) }).ready;
 
   scope.run(twinA, { input: { n: 1 } });
   scope.run(twinB, { input: { n: 2 } });
@@ -202,7 +202,7 @@ test("isEventFor on a hook that governs one op keeps the event on its false bran
       },
     },
   });
-  const scope = await createScope({ capsules: [one()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([one()]) }).ready;
 
   scope.run(twinA, { input: { n: 1 } });
 
@@ -227,7 +227,7 @@ test("an exported cell governed through its capsule's view matches the cell itse
       },
     },
   });
-  const scope = await createScope({ capsules: [lib(), spy()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([lib(), spy()]) }).ready;
 
   scope.controller(tally).set(3);
 

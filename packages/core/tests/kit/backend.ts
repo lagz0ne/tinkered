@@ -7,7 +7,7 @@ import {
   remoteData,
   rpc,
   tag,
-  transport,
+  transport, withCapsules,
 } from "@tinkered/core";
 import type { Capsule, Scope } from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
@@ -136,13 +136,13 @@ export function backendKit<S>(name: string, make: () => Backend<S>): void {
     const client = async () => {
       const { capsule, remote } = backend.link(server.at);
       const scope = await createScope({
-        capsules: [
+        capsules: withCapsules([
           capsule,
           api({ remote }),
           gone({ remote }),
           loose({ remote }),
           board({ read: remote }),
-        ],
+        ]),
       }).ready;
       closers.push(() => scope.close());
       return scope;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, namespace, operation, originOf, resource, tag } from "@/index";
+import { withCapsules, createScope, data, capsule, namespace, operation, originOf, resource, tag } from "@/index";
 
 const zone = tag({ label: "frame-zone", default: "root" });
 const tags = [zone("call")];
@@ -256,7 +256,7 @@ test("session hooks read the first write after next and run hooks fire once", as
   const cell = data({ initial: 1 });
   const events: string[] = [];
   const root = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "observe-first-use",
         governance: true,
@@ -273,7 +273,7 @@ test("session hooks read the first write after next and run hooks fire once", as
           },
         },
       }),
-    ],
+    ]),
   });
 
   await root.ready;

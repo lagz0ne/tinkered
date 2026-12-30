@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -28,7 +28,7 @@ for (const wait of ["before", "after"]) {
     const gate = deferred();
     const events: string[] = [];
     const scope = await createScope({
-      capsules: [
+      capsules: withCapsules([
         capsule({
           label: "wait",
           governance: true,
@@ -42,7 +42,7 @@ for (const wait of ["before", "after"]) {
             },
           },
         }),
-      ],
+      ]),
     }).ready;
     const task = operation({ label: "task", run: () => events.push("body") });
 
@@ -71,7 +71,7 @@ for (const wait of ["before", "after"]) {
     const aborted = deferred();
     const events: string[] = [];
     const scope = await createScope({
-      capsules: [
+      capsules: withCapsules([
         capsule({
           label: "wait",
           governance: true,
@@ -88,7 +88,7 @@ for (const wait of ["before", "after"]) {
             },
           },
         }),
-      ],
+      ]),
     }).ready;
     const task = operation({ label: "task", run: () => events.push("body") });
 
@@ -118,7 +118,7 @@ test("a hook load holds its resource through release and run cleanup", async () 
     },
   });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "hold",
         governance: true,
@@ -136,7 +136,7 @@ test("a hook load holds its resource through release and run cleanup", async () 
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   scope.resolve(value);
 
@@ -159,7 +159,7 @@ test("run access follows the session owner and inherited or explicit namespace c
   const readZone = operation({ label: "read zone", depends: { zone }, run: ({ zone }) => zone });
   const seen: unknown[] = [];
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "write",
         governance: true,
@@ -172,7 +172,7 @@ test("run access follows the session owner and inherited or explicit namespace c
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const session = scope.createSession({ ns: east });
   const task = operation({ label: "task", depends: { count }, run: ({ count }) => count });
@@ -194,7 +194,7 @@ test("tagged events use the actual child and fire each hook once", async () => {
   const readZone = operation({ label: "read zone", depends: { zone }, run: ({ zone }) => zone });
   const seen: Promise<string>[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "child",
         governance: true,
@@ -217,7 +217,7 @@ test("tagged events use the actual child and fire each hook once", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   const task = operation({ label: "task", depends: { cell }, run: ({ cell }) => cell });
 
@@ -239,7 +239,7 @@ test("write and resolve events bind access and cleanup to their owner", async ()
   const readZone = operation({ label: "read zone", depends: { zone }, run: ({ zone }) => zone });
   const seen: Promise<string>[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "access",
         governance: true,
@@ -260,7 +260,7 @@ test("write and resolve events bind access and cleanup to their owner", async ()
           },
         },
       }),
-    ],
+    ]),
   });
 
   const session = scope.createSession();
@@ -285,7 +285,7 @@ test("a write event reads another cell through its controller", async () => {
   const other = data({ label: "other", initial: 7 });
   const seen: unknown[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "read other",
         governance: true,
@@ -296,7 +296,7 @@ test("a write event reads another cell through its controller", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   await scope.ready;
 
@@ -326,8 +326,8 @@ test("start and close events share only their own root resource", async () => {
       },
     },
   });
-  const a = createScope({ capsules: [shared] });
-  const b = createScope({ capsules: [shared] });
+  const a = createScope({ capsules: withCapsules([shared]) });
+  const b = createScope({ capsules: withCapsules([shared]) });
   await Promise.all([a.ready, b.ready]);
 
   a.resolve(shared).count = 2;
@@ -353,7 +353,7 @@ test("hook-started actions share the active trace and run cleanup", async () => 
   const ran: Promise<number>[] = [];
   const scope = await createScope({
     observe: { history: 10 },
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "trace",
         governance: true,
@@ -373,7 +373,7 @@ test("hook-started actions share the active trace and run cleanup", async () => 
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(scope.run(outer)).toBe(3);
@@ -401,7 +401,7 @@ test("a dropped hook-started action keeps its failure on the owner", async () =>
   });
   const outer = operation({ label: "outer", run: () => 3 });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "drop",
         governance: true,
@@ -412,7 +412,7 @@ test("a dropped hook-started action keeps its failure on the owner", async () =>
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(scope.run(outer)).toBe(3);
@@ -430,7 +430,7 @@ test("a hook can settle a child failure without failing its owner", async () => 
   const outer = operation({ label: "outer", run: () => 3 });
   const settled: Promise<unknown>[] = [];
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "settle",
         governance: true,
@@ -441,7 +441,7 @@ test("a hook can settle a child failure without failing its owner", async () => 
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(scope.run(outer)).toBe(3);
@@ -458,7 +458,7 @@ test("an event union narrows its payload by kind", async () => {
     return event.next();
   };
   const scope = await createScope({
-    capsules: [capsule({ label: "events", governance: true, hooks: { run: hook, resolve: hook } })],
+    capsules: withCapsules([capsule({ label: "events", governance: true, hooks: { run: hook, resolve: hook } })]),
   }).ready;
 
   expect(scope.run(operation({ label: "task", run: () => 3 }))).toBe(3);
@@ -474,7 +474,7 @@ test("saved controllers stay usable through a waiting hook and its graceful clea
   const child = operation({ label: "child", depends: { cell }, run: ({ cell }) => cell });
   const task = operation({ label: "task", run: () => 7 });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "continue",
         governance: true,
@@ -501,7 +501,7 @@ test("saved controllers stay usable through a waiting hook and its graceful clea
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   const running = Promise.resolve(scope.run(task));
@@ -519,7 +519,7 @@ test("a saved operation settle returns cancellation when its waiting hook is for
   const child = operation({ label: "child", run: () => 3 });
   const task = operation({ label: "task", run: () => 7 });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "settle after abort",
         governance: true,
@@ -533,7 +533,7 @@ test("a saved operation settle returns cancellation when its waiting hook is for
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   const running = Promise.resolve(scope.run(task));
@@ -550,7 +550,7 @@ test("a saved operation settle returns failed Disposed after its hook ends", asy
   const task = operation({ label: "task", run: () => 7 });
   const saved: Capsule.Settle[] = [];
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "settle after hook",
         governance: true,
@@ -562,7 +562,7 @@ test("a saved operation settle returns failed Disposed after its hook ends", asy
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   scope.run(task);
@@ -594,7 +594,7 @@ test("concurrent and repeated closes join the same root hook once", async () => 
       },
     },
   });
-  const a = createScope({ capsules: [shared] });
+  const a = createScope({ capsules: withCapsules([shared]) });
   await a.ready;
 
   const closing = a.close({ graceful: true });
@@ -602,7 +602,7 @@ test("concurrent and repeated closes join the same root hook once", async () => 
   gate.resolve();
 
   expect(await joined).toBe(await closing);
-  const b = createScope({ capsules: [shared] });
+  const b = createScope({ capsules: withCapsules([shared]) });
   await b.ready;
 
   expect(await a.close()).toBe(await closing);
@@ -615,7 +615,7 @@ test("a hook that returns a substitute still joins its started body", async () =
   const gate = deferred();
   const events: string[] = [];
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "substitute",
         governance: true,
@@ -626,7 +626,7 @@ test("a hook that returns a substitute still joins its started body", async () =
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const task = operation({
     label: "task",
@@ -679,7 +679,7 @@ test("a hook can refuse raw input before its parser runs", async () => {
     run: () => "body",
   });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "refuse",
         governance: true,
@@ -690,7 +690,7 @@ test("a hook can refuse raw input before its parser runs", async () => {
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   expect(scope.run(task, { rawInput: "invalid" })).toBe("refused");
   expect((await scope.close({ graceful: true })).status).toBe("success");
@@ -699,7 +699,7 @@ test("a hook can refuse raw input before its parser runs", async () => {
 test("catching a body's panic in its hook does not erase the owned failure", async () => {
   const cause = new Error("body failed");
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "catch",
         governance: true,
@@ -714,7 +714,7 @@ test("catching a body's panic in its hook does not erase the owned failure", asy
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const task = operation({
     label: "task",
@@ -731,7 +731,7 @@ test("an unreturned body keeps its span open and records its failure", async () 
   const cause = new Error("body failed");
   const scope = await createScope({
     observe: { history: 5 },
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "substitute",
         governance: true,
@@ -742,7 +742,7 @@ test("an unreturned body keeps its span open and records its failure", async () 
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const task = operation({
     label: "task",
@@ -767,7 +767,7 @@ test("a next called while the run's defer still works runs that defer one time",
   let defers = 0;
   let again: () => unknown = () => undefined;
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "late next",
         governance: true,
@@ -779,7 +779,7 @@ test("a next called while the run's defer still works runs that defer one time",
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const task = operation({
     label: "task",
@@ -803,7 +803,7 @@ test("a next called while the run's defer still works runs that defer one time",
 
 test("a saved event raise keeps one run in the failure path after next", async () => {
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "saved raise",
         governance: true,
@@ -815,7 +815,7 @@ test("a saved event raise keeps one run in the failure path after next", async (
           },
         },
       }),
-    ],
+    ]),
   }).ready;
   const task = operation({ label: "task", run: () => 3 });
   expect(scope.settle(task)).toMatchObject({

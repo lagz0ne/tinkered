@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, test } from "vitest";
 
 // ADR 0177: a marker is a tag with `on`. It is a fact for the unit kinds it names.
-import { capsule, createScope, data, operation, resource, tag, type Tag } from "@/index";
+import { withCapsules, capsule, createScope, data, operation, resource, tag, type Tag } from "@/index";
 
 type Move = { table: string; to: string };
 
@@ -46,7 +46,7 @@ const queue = capsule({ label: "queue", exports: { claim, requests, store } });
 test("a hook reads the marker of the operation that runs, by the marker itself", async () => {
   const w = world();
   const q = queue();
-  const app = await createScope({ capsules: [w, q] }).ready;
+  const app = await createScope({ capsules: withCapsules([w, q]) }).ready;
 
   await app.run(q.claim);
 

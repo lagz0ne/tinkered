@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { capsule, createScope, operation, resource, tag, type Observe, type Scope } from "@/index";
+import { withCapsules, capsule, createScope, operation, resource, tag, type Observe, type Scope } from "@/index";
 
 const hint = tag<string>({ label: "hint" });
 
@@ -15,7 +15,7 @@ async function tapped(): Promise<{ scope: Scope.Handle; spans: Observe.Span[] }>
     label: "devtools",
     hooks: { start: ({ tap }) => tap({ export: (span) => void spans.push(span) }) },
   });
-  const scope = await createScope({ capsules: [devtools()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([devtools()]) }).ready;
   return { scope, spans };
 }
 
@@ -83,7 +83,7 @@ test("a session hook sees, at open and at close, the id its session's spans carr
       },
     },
   });
-  const scope = await createScope({ capsules: [devtools()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([devtools()]) }).ready;
   const session = scope.createSession();
 
   session.run(step);

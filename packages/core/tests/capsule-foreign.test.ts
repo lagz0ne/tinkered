@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import { capsule, createScope, data, operation, type Data, type Operation } from "@/index";
+import { withCapsules, capsule, createScope, data, operation, type Data, type Operation } from "@/index";
 
 const draft = data({ label: "talk.draft", initial: "" });
 
@@ -47,7 +47,7 @@ test("F3 a frozen foreign export is copied as is: the capsule does not change it
 });
 
 test("F4 a scope installs a capsule with a foreign export, and its units still work", async () => {
-  const scope = createScope({ capsules: [talk] });
+  const scope = createScope({ capsules: withCapsules([talk]) });
   await scope.ready;
 
   scope.controller(draft).set("hi");

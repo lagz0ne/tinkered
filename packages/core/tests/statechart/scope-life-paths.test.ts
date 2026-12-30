@@ -4,7 +4,7 @@
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { capsule, createScope } from "@/index";
+import { withCapsules, capsule, createScope } from "@/index";
 
 const turns = async (n = 20): Promise<void> => {
   for (let i = 0; i < n; i++) await Promise.resolve();
@@ -50,7 +50,7 @@ test("FirstCauseRejectsReady + SignalClosedCancelled path: a start error after t
   const startBug = new Error("start bug");
 
   // 1. the scope starts
-  const scope = createScope({ signal: stop.signal, capsules: [c1.unit, c2.unit] });
+  const scope = createScope({ signal: stop.signal, capsules: withCapsules([c1.unit, c2.unit]) });
   const ready = scope.ready.then(
     () => "resolved",
     (error: unknown) => error,
@@ -86,7 +86,7 @@ test("SignalForcesClose path: the app calls close({ graceful }) after the stop s
   const sigint = new Error("SIGINT");
 
   // 1. the scope starts
-  const scope = createScope({ signal: stop.signal, capsules: [c1.unit, c2.unit] });
+  const scope = createScope({ signal: stop.signal, capsules: withCapsules([c1.unit, c2.unit]) });
   const ready = scope.ready.then(
     () => "resolved",
     (error: unknown) => error,
@@ -136,7 +136,7 @@ test("chart state 'failed, StartTimeout, after the stop signal': the start times
     clock,
     startTimeout: 50,
     signal: stop.signal,
-    capsules: [c1.unit, c2.unit],
+    capsules: withCapsules([c1.unit, c2.unit]),
   });
   const ready = scope.ready.then(
     () => "resolved",
@@ -172,7 +172,7 @@ test("FirstErrorWins path: a start error before the stop signal fails the start"
   const startBug = new Error("start bug");
 
   // 1. the scope starts
-  const scope = createScope({ signal: stop.signal, capsules: [c1.unit, c2.unit] });
+  const scope = createScope({ signal: stop.signal, capsules: withCapsules([c1.unit, c2.unit]) });
   const ready = scope.ready.then(
     () => "resolved",
     (error: unknown) => error,
@@ -209,7 +209,7 @@ test("ClosedFollowsFirstCause path: a start error after close() leaves closed ca
   // 1. the scope starts
   const scope = createScope({
     signal: new AbortController().signal,
-    capsules: [c1.unit, c2.unit],
+    capsules: withCapsules([c1.unit, c2.unit]),
   });
   await turns();
   // 2. the app calls close()
@@ -241,7 +241,7 @@ test("control: the stop signal alone during start follows ADR 0134 decision 2", 
   const c2 = listener("capsule 2", log, open);
   const sigint = new Error("SIGINT");
 
-  const scope = createScope({ signal: stop.signal, capsules: [c1.unit, c2.unit] });
+  const scope = createScope({ signal: stop.signal, capsules: withCapsules([c1.unit, c2.unit]) });
   const ready = scope.ready.then(
     () => "resolved",
     (error: unknown) => error,

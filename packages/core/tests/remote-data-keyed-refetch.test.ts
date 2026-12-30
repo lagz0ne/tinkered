@@ -5,7 +5,7 @@ import { makeTestClock, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, isError, operation, remoteData, transport } from "@/main";
+import { withCapsules, createScope, data, isError, operation, remoteData, transport } from "@/main";
 import type { Data, RpcHooks, Scope } from "@/main";
 
 const { hook } = transport;
@@ -70,10 +70,10 @@ async function boot(
   });
 
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, load: { tasks: loadTasks }, onStart: [guard] }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
 
@@ -88,7 +88,7 @@ async function boot(
         return clock.sleep(ms, signal);
       },
     },
-    capsules: [
+    capsules: withCapsules([
       memory.client({ peer: server }),
       board({
         read: memory.client,
@@ -102,7 +102,7 @@ async function boot(
           },
         }),
       }),
-    ],
+    ]),
   }).ready;
   closers.push(() => tab.close());
 

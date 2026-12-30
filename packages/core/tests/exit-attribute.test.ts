@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { capsule, createScope, operation, transport, type Observe, type Scope } from "@/main";
+import { withCapsules, capsule, createScope, operation, transport, type Observe, type Scope } from "@/main";
 
 const found = operation({ label: "found", run: async () => ({ kind: "found", id: 1 }) });
 
@@ -23,7 +23,7 @@ async function observed(hooked: boolean): Promise<{ scope: Scope.Handle; spans: 
       ...(hooked ? { run: ({ next }: { next: () => unknown }) => next() } : {}),
     },
   });
-  const scope = await createScope({ capsules: [devtools()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([devtools()]) }).ready;
   return { scope, spans };
 }
 

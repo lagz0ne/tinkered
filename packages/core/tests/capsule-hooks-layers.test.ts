@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, namespace, operation, tag } from "@/index";
+import { withCapsules, createScope, data, capsule, namespace, operation, tag } from "@/index";
 
 test("a tagged run invokes its hook once with the original call", async () => {
   const zone = tag({ label: "zone", default: "base" });
   const op = operation({ label: "op", depends: { zone }, run: ({ zone }) => zone });
   const seen: unknown[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "spy",
         governance: true,
@@ -18,7 +18,7 @@ test("a tagged run invokes its hook once with the original call", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   const call = { tags: zone("west") };
 
@@ -36,7 +36,7 @@ test("a subflow run invokes its hook once", async () => {
   });
   const seen: string[] = [];
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "spy",
         governance: true,
@@ -47,7 +47,7 @@ test("a subflow run invokes its hook once", async () => {
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(scope.run(parent)).toBe(3);
@@ -60,7 +60,7 @@ test("a tagged run in a session invokes its hook once", async () => {
   const op = operation({ label: "op", depends: { zone }, run: ({ zone }) => zone });
   const seen: unknown[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "spy",
         governance: true,
@@ -71,7 +71,7 @@ test("a tagged run in a session invokes its hook once", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   const call = { tags: zone("west") };
 
@@ -84,7 +84,7 @@ test("an inline run in a session invokes its hook with the inline config", async
   const inline = { run: () => 4 };
   const seen: unknown[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "spy",
         governance: true,
@@ -95,7 +95,7 @@ test("an inline run in a session invokes its hook with the inline config", async
           },
         },
       }),
-    ],
+    ]),
   });
 
   expect(await scope.session((session) => session.run(inline))).toBe(4);
@@ -118,7 +118,7 @@ test("a run hook that skips next stops a subflow with its substitute", async () 
     run: ({ child }) => child.run(),
   });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "deny",
         governance: true,
@@ -127,7 +127,7 @@ test("a run hook that skips next stops a subflow with its substitute", async () 
             "label" in event.target && event.target.label === "child" ? "denied" : event.next(),
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(scope.run(parent)).toBe("denied");
@@ -151,7 +151,7 @@ test("a run hook that throws stops a subflow before its body", async () => {
     run: ({ child }) => child.run(),
   });
   const scope = await createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "deny",
         governance: true,
@@ -162,7 +162,7 @@ test("a run hook that throws stops a subflow before its body", async () => {
           },
         },
       }),
-    ],
+    ]),
   }).ready;
 
   expect(() => scope.run(parent)).toThrow(cause);
@@ -193,7 +193,7 @@ test("an async run hook keeps a dropped subflow's rejection on the scope", async
       run: async (event) => event.next(),
     },
   });
-  const scope = createScope({ capsules: [gate] });
+  const scope = createScope({ capsules: withCapsules([gate]) });
   await scope.ready;
 
   expect(await scope.run(drop)).toBe("dropped");
@@ -205,7 +205,7 @@ test("a namespaced write invokes its hook once", async () => {
   const east = namespace();
   const seen: unknown[] = [];
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "spy",
         governance: true,
@@ -216,7 +216,7 @@ test("a namespaced write invokes its hook once", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
 
   scope.controller(cell, { ns: east }).set(2);
@@ -248,7 +248,7 @@ test("two run hooks keep registration order on a subflow", async () => {
         },
       },
     });
-  const scope = await createScope({ capsules: [hook("a"), hook("b")] }).ready;
+  const scope = await createScope({ capsules: withCapsules([hook("a"), hook("b")]) }).ready;
 
   expect(scope.run(parent)).toBe(3);
   expect(order).toEqual(["a:before", "b:before", "b:after", "a:after"]);
@@ -277,7 +277,7 @@ test("two hooks keep registration order on a child layer", async () => {
         },
       },
     });
-  const scope = await createScope({ capsules: [hook("a"), hook("b")] }).ready;
+  const scope = await createScope({ capsules: withCapsules([hook("a"), hook("b")]) }).ready;
   const session = scope.createSession();
 
   expect(session.run(op)).toBe(5);

@@ -1,7 +1,7 @@
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { withCapsules, capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Observe } from "@/main";
 
 /** ADR 0196: a worker run from a start or close hook is the root of its own trace, with a
@@ -45,7 +45,7 @@ const parentText = (span: Observe.Span) =>
 test("a worker run from a start hook opens a new trace, with no parent", async () => {
   const seen = recorder();
 
-  const scope = await createScope({ observe: seen.observe, capsules: [pump()] }).ready;
+  const scope = await createScope({ observe: seen.observe, capsules: withCapsules([pump()]) }).ready;
   await scope.close();
 
   const start = seen.named("pump.start");
@@ -57,7 +57,7 @@ test("a worker run from a start hook opens a new trace, with no parent", async (
 test("that root links the start span once and keeps its capsule", async () => {
   const seen = recorder();
 
-  const scope = await createScope({ observe: seen.observe, capsules: [pump()] }).ready;
+  const scope = await createScope({ observe: seen.observe, capsules: withCapsules([pump()]) }).ready;
   await scope.close();
 
   const start = seen.named("pump.start");
@@ -72,7 +72,7 @@ test("the link carries the start span's sampled flag", async () => {
   const seen = recorder();
   const trace = { traceId: "a".repeat(32), parentSpanId: "b".repeat(16), sampled: false };
 
-  const scope = await createScope({ observe: seen.observe, trace, capsules: [pump()] }).ready;
+  const scope = await createScope({ observe: seen.observe, trace, capsules: withCapsules([pump()]) }).ready;
   await scope.close();
 
   const start = seen.named("pump.start");
@@ -93,7 +93,7 @@ test("a setup, handler or state run from a start hook stays a child of it, as it
     },
   });
 
-  const scope = await createScope({ observe: seen.observe, capsules: [warmer()] }).ready;
+  const scope = await createScope({ observe: seen.observe, capsules: withCapsules([warmer()]) }).ready;
   await scope.close();
 
   const start = seen.named("warmer.start");
@@ -117,7 +117,7 @@ test("a worker run from a close hook is a root that links the close span", async
     },
   });
 
-  const scope = await createScope({ observe: seen.observe, capsules: [flush()] }).ready;
+  const scope = await createScope({ observe: seen.observe, capsules: withCapsules([flush()]) }).ready;
   await scope.close({ graceful: true });
 
   const run = seen.named("pump.warm");
@@ -140,7 +140,7 @@ test("a worker run that a run hook starts stays a child of the run it is in, wit
     },
   });
 
-  const scope = await createScope({ observe: seen.observe, capsules: [relay()] }).ready;
+  const scope = await createScope({ observe: seen.observe, capsules: withCapsules([relay()]) }).ready;
   await scope.run(kick);
   await scope.close();
 
@@ -165,12 +165,12 @@ test("remoteData's stream runs link its start even after the start span ended, e
     run: (_, { input }) => void opened.push(input.key),
   });
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [opens] }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true, onStart: [opens] }), memory.server({ services: [board] })]),
   }).ready;
   const seen = recorder();
   const tab = await createScope({
     observe: seen.observe,
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   const state = tab.resolve(board.status(board.tasks.where({ project: "p1" })));
   const stop = state.watch(() => undefined);

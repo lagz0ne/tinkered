@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, isError, operation, resource, type Resource } from "@/index";
+import { withCapsules, createScope, data, capsule, isError, operation, resource, type Resource } from "@/index";
 
 const asNumber = (v: unknown): number => {
   if (typeof v !== "number") throw new Error("not a number");
@@ -401,7 +401,7 @@ test("a failing start fails the scope with its cause", async () => {
       start: () => Promise.reject(cause),
     },
   });
-  const scope = createScope({ capsules: [ext] });
+  const scope = createScope({ capsules: withCapsules([ext]) });
   const thrown = await scope.ready.then(
     () => undefined,
     (error: unknown) => error,

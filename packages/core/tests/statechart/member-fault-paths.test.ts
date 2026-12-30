@@ -6,7 +6,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 
 const { hook } = transport;
 
@@ -71,13 +71,13 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   for (const id of ["a", "b", "c"]) server.run(add, { input: issue(id) });
 
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
 

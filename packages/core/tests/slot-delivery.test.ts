@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -123,7 +123,7 @@ test("scope.resolve and a start hook's config read the handle as bound", async (
       }),
     },
   });
-  const scope = createScope({ capsules: [lib({ store: sqlite })] });
+  const scope = createScope({ capsules: withCapsules([lib({ store: sqlite })]) });
   await scope.ready;
 
   expect(scope.resolve(store)).toBe(sqlite);

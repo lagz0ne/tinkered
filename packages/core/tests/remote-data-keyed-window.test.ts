@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData } from "@/main";
 import type { Data, Scope } from "@/main";
 
 // A window in a keyed read (ADR 0139 2): the store sorts and cuts, Core passes the window.
@@ -63,10 +63,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
 
@@ -81,7 +81,7 @@ async function boot() {
 
   const client = async () => {
     const scope = await createScope({
-      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+      capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
     }).ready;
     closers.push(() => scope.close());
     return scope;
@@ -129,7 +129,7 @@ test("a write in the part asks the window again: a new member comes in, the olde
 
 test("a serving root lists no members for a window, before and after a write", async () => {
   const server = await createScope({
-    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const top = server.resolve(board.tasks.where({ project: "p1" }, newest));
@@ -261,12 +261,12 @@ test("a board with no load cannot sort: a window fails", async () => {
   });
   const served = remoteData({ items });
   const server = await createScope({
-    capsules: [served({ serve: true }), memory.server({ services: [served] })],
+    capsules: withCapsules([served({ serve: true }), memory.server({ services: [served] })]),
   }).ready;
   closers.push(() => server.close());
   server.controller(items).set(task("p1", "a", 1));
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), served({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), served({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
 
@@ -296,14 +296,14 @@ test("a window field may hold a boolean or null, and load gets it (#129)", async
     },
   });
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       flagged({ serve: true, load: { items: load } }),
       memory.server({ services: [flagged] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), flagged({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), flagged({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
 

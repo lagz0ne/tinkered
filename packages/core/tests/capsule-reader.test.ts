@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -51,7 +51,7 @@ test("R2 a unit that depends on the view gets get and watch, and sees the owner'
       return point;
     },
   });
-  const scope = await createScope({ capsules: [talk] }).ready;
+  const scope = await createScope({ capsules: withCapsules([talk]) }).ready;
 
   const reader = scope.resolve(follow) as Data.Reader<string | null>;
   expect(Object.keys(reader).sort()).toEqual(["get", "watch"]);
@@ -78,7 +78,7 @@ test("R3b a depends that names the missing controller fails at first touch, befo
     depends: { point: talk.point.controller },
     run: () => work.push("ran"),
   });
-  const scope = await createScope({ capsules: [talk] }).ready;
+  const scope = await createScope({ capsules: withCapsules([talk]) }).ready;
 
   const error = caught(() => scope.run(clearFromWork));
 
@@ -96,7 +96,7 @@ test("R4 the raw cell keeps full power, as today", async () => {
     depends: { point: point.controller },
     run: ({ point }) => point.set("raw"),
   });
-  const scope = await createScope({ capsules: [talk] }).ready;
+  const scope = await createScope({ capsules: withCapsules([talk]) }).ready;
 
   scope.run(clearRaw);
 
@@ -116,7 +116,7 @@ test("R5 the view still needs its capsule: CapsuleMissing", () => {
 });
 
 test("R6 scope.resolve on the view answers the same reader each time", () => {
-  const scope = createScope({ capsules: [talk] });
+  const scope = createScope({ capsules: withCapsules([talk]) });
 
   const one = scope.resolve(talk.point);
   const two = scope.resolve(talk.point);
@@ -144,14 +144,14 @@ test("R7 a hook's load of the view answers a reader, never a controller", async 
     },
   });
 
-  const scope = createScope({ capsules: [talk, watcher] });
+  const scope = createScope({ capsules: withCapsules([talk, watcher]) });
   await scope.ready;
 
   expect(seen).toEqual([["get", "watch"], "a", null]);
 });
 
 test("R8 a family member reads through the view in its namespace", () => {
-  const scope = createScope({ capsules: [talk] });
+  const scope = createScope({ capsules: withCapsules([talk]) });
   const room = namespace();
   scope.controller(point, { ns: room }).set("in room");
 
@@ -169,7 +169,7 @@ test("R9 a resource on the view rebuilds when the cell is released, as on the ce
       return point.get();
     },
   });
-  const scope = createScope({ capsules: [talk] });
+  const scope = createScope({ capsules: withCapsules([talk]) });
 
   expect(scope.resolve(follow)).toBe("a");
   scope.release(point);
@@ -193,7 +193,7 @@ test("R10 a raw controller edge on an exported cell still needs its capsule", ()
 
 test("R11 an inline run that names the view's controller fails before its body", async () => {
   const work: string[] = [];
-  const scope = await createScope({ capsules: [talk] }).ready;
+  const scope = await createScope({ capsules: withCapsules([talk]) }).ready;
 
   const error = caught(() =>
     scope.run({

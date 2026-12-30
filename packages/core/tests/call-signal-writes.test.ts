@@ -5,7 +5,7 @@
  */
 import { expect, test } from "vitest";
 
-import { capsule, createScope, data, operation, tag } from "@/main";
+import { withCapsules, capsule, createScope, data, operation, tag } from "@/main";
 
 /** A cell and the op that counts in it, made apart for each test: a capsule claims its own. */
 function units(name: string) {
@@ -34,7 +34,7 @@ test("a start-hook run with a signal writes where the root reads (#86)", async (
       },
     },
   });
-  const scope = createScope({ capsules: [mail()] });
+  const scope = createScope({ capsules: withCapsules([mail()]) });
   await scope.ready;
 
   expect(scope.resolve(mail.tries).get()).toBe(1);
@@ -109,7 +109,7 @@ test("a call with only a signal runs no session hook; one with tags does (ADR 01
       },
     },
   });
-  const scope = createScope({ capsules: [watch()] });
+  const scope = createScope({ capsules: withCapsules([watch()]) });
   await scope.ready;
 
   await scope.run(pump, { signal: new AbortController().signal });

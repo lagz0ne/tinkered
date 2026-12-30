@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -262,7 +262,7 @@ test("named calls keep the real layer lifecycle and extension registry", async (
       }),
   });
 
-  const scope = await createScope({ capsules: [readyValue] }).ready;
+  const scope = await createScope({ capsules: withCapsules([readyValue]) }).ready;
 
   expect(scope.run(readExtension, { ns: named })).toBe(42);
   const waiting = scope.run(waitForAbort, { ns: named });
@@ -292,7 +292,7 @@ test("a tagged subflow in a named run uses session hooks", async () => {
     run: ({ child }) => child.run({ tags: [marker(1)] }),
   });
 
-  const scope = createScope({ capsules: [spy] });
+  const scope = createScope({ capsules: withCapsules([spy]) });
   await scope.ready;
   expect(await scope.run(parent, { ns: namespace() })).toBe(1);
   expect(sessions).toBe(1);
@@ -311,7 +311,7 @@ test("pass-through extensions preserve namespaces for writes and resolves", asyn
 
   const named = namespace();
   const cell = data({ label: "cell", initial: 0, parse: asNumber });
-  const scope = createScope({ capsules: [pass] });
+  const scope = createScope({ capsules: withCapsules([pass]) });
   await scope.ready;
 
   const defaultSeen: number[] = [];

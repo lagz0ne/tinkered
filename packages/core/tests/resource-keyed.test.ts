@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import {
+import { withCapsules,
   batch,
   capsule,
   createScope,
@@ -582,7 +582,7 @@ test("a tag, an operation and a controller in depends are delivered fixed", () =
 
 test("a capsule's cell export is a watched source", async () => {
   const shared = capsule({ label: "keyed.cap", exports: { rate } });
-  const scope = await createScope({ capsules: [shared] }).ready;
+  const scope = await createScope({ capsules: withCapsules([shared]) }).ready;
   const viaView = resource({
     label: "keyed.view",
     config: {},
@@ -803,7 +803,7 @@ test("a keyed read in a tag slot reaches the operation as its reader, and types 
     config: { count: read.required },
     exports: { show },
   });
-  const app = await createScope({ capsules: [feature({ count: total({ viewer: "ada" }) })] }).ready;
+  const app = await createScope({ capsules: withCapsules([feature({ count: total({ viewer: "ada" }) })]) }).ready;
 
   expect(await app.run(feature.show)).toBe(0);
 });

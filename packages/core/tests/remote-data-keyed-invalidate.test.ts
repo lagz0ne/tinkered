@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Data, Scope } from "@/main";
 
 const { hook } = transport;
@@ -83,10 +83,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, onStart: [guard], onSuccess: [late] }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   const set = (...list: Task[]) => server.run(items, { input: { set: list, gone: [] } });
@@ -97,7 +97,7 @@ async function boot() {
 
   const client = async () => {
     const scope = await createScope({
-      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+      capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
     }).ready;
     closers.push(() => scope.close());
     return scope;

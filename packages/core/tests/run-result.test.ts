@@ -3,7 +3,7 @@ import { inspect } from "node:util";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   capsule,
   namespace,
@@ -754,14 +754,14 @@ test("an empty ctx raise gets its origin from the run it reaches", async () => {
 
 test("extension raise stamps the start ctx", async () => {
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "start",
         hooks: {
           start: (event) => event.raise("StartFailed", {}),
         },
       }),
-    ],
+    ]),
   });
   let error: unknown;
   try {

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -116,10 +116,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, load: { tasks: loadTasks }, onStart: [guard] }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
 
@@ -130,7 +130,7 @@ async function boot() {
 
   const client = async () => {
     const scope = await createScope({
-      capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+      capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
     }).ready;
     closers.push(() => scope.close());
     return scope;
@@ -373,14 +373,14 @@ test("a load runs in a session of its own, closed when it returns", async () => 
     run: (_, { input }) => [task(input.project, "a")],
   });
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
 
@@ -399,16 +399,16 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
     run: (_, { input }) => db.read(input.project),
   });
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
   const logs: Observe.Log[] = [];
   const tab = await createScope({
     observe: { log: (entry) => void logs.push(entry) },
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
   const late = db.slow();

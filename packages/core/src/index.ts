@@ -791,8 +791,10 @@ export declare namespace Scope {
     random?: Random.Handle;
     /** The libraries this root installs (ADR 0121): each capsule is called to fill its config
      * first. Their hooks are middleware on the root only (ADR 0050); sessions inherit them. */
-    capsules?: Many<Capsule.Installable>;
+    capsules?: CapsulePlugin;
   };
+
+  export type CapsulePlugin = { readonly list: Many<Capsule.Installable> };
 
   export type RootOptions = Options & {
     /** Scope-clock milliseconds, default 10 000; 0 or Infinity disables the timer (ADR 0119). */
@@ -1367,6 +1369,11 @@ export function capsule<
   } & ReservedCheck<E>,
 ): Capsule.Handle<C, E, T> {
   return Capsules.handle(def) as Capsule.Handle<C, E, T>;
+}
+
+/** Explicit capsule plugin for `createScope({ capsules: withCapsules(...) })`: keeps `capsule()` pure metadata so library modules do not pull in the scope runtime. */
+export function withCapsules(list: Scope.Many<Capsule.Installable>): Scope.CapsulePlugin {
+  return { [capsuleRtSym]: CAPSULE_RT, list } as Scope.CapsulePlugin;
 }
 
 /** Refuses, in the type, an export under a name the handle keeps for itself. */
@@ -5625,14 +5632,14 @@ export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.S
   const { startTimeout = 10_000, capsules, signal } = options ?? {};
   if (!(startTimeout >= 0)) raise("BadStartTimeout", { timeout: startTimeout });
 
-  const exts = readMany(capsules);
+  const exts = capsules === undefined ? [] : readMany(capsules.list);
   if (exts.length === 0) {
     const layer = makeRootLayer(options);
     const plain = new ScopeHandle(layer);
     const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
     return startingHandle(root, capsules);
   }
-  const rt = (exts[0] as unknown as { [capsuleRtSym]: CapsuleRuntime })[capsuleRtSym];
+  const rt = (capsules as unknown as { [capsuleRtSym]: CapsuleRuntime })[capsuleRtSym];
   return rt.install(options, exts, signal, startTimeout, capsules, (opts) => {
     const layer = makeRootLayer(opts);
     return { layer, plain: new ScopeHandle(layer) };
@@ -7953,7 +7960,6 @@ class Capsules {
     ): Capsule.Binding => {
       const binding = {
         [capsuleSym]: true as const,
-        [capsuleRtSym]: CAPSULE_RT,
         label,
         hooks,
         ...shown,
@@ -7972,7 +7978,6 @@ class Capsules {
     };
     const handle = Object.assign(fill, {
       [capsuleSym]: true as const,
-      [capsuleRtSym]: CAPSULE_RT,
       label,
       hooks,
       config: config ?? NO_VALUES,

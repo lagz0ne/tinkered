@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 // remoteData at its edges: the names it keeps, the config it takes, a dropped link, the logs.
@@ -24,7 +24,7 @@ const until = async (ok: () => boolean, ms = 3000) => {
 };
 
 const startOf = (capsules: unknown[]) =>
-  createScope({ capsules: capsules as never }).ready.then(
+  createScope({ capsules: withCapsules(capsules as never) }).ready.then(
     (scope) => (closers.push(() => scope.close()), null),
     (e: unknown) => e,
   );
@@ -84,12 +84,12 @@ async function pair(cell = data({ initial: 1 }), logs: Observe.Log[] = []) {
     run: () => void opens++,
   });
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [count] }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true, onStart: [count] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
     observe: { log: (entry) => void logs.push(entry) },
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
   closers.push(() => client.close());
   const bump = operation({
@@ -127,12 +127,12 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
     run: ({ c }) => c.set("two" as never),
   });
   const server2 = await createScope({
-    capsules: [served({ serve: true }), memory.server({ services: [served] })],
+    capsules: withCapsules([served({ serve: true }), memory.server({ services: [served] })]),
   }).ready;
   closers.push(() => server2.close());
   const reader: Scope.Handle = await createScope({
     observe: { log: (entry) => void logs.push(entry) },
-    capsules: [memory.client({ peer: server2 }), read({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server2 }), read({ read: memory.client })]),
   }).ready;
   closers.push(() => reader.close());
   await tick();
@@ -169,12 +169,12 @@ const reading = async (answered: () => void = () => undefined) => {
   });
 
   const server = await createScope({
-    capsules: [board({ serve: true, onSuccess: [land] }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true, onSuccess: [land] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   await server.run(fill);
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
 
   const row = tab.resolve(board.rows.of("a"));

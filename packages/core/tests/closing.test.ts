@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
+import { withCapsules,
   createScope,
   data,
   capsule,
@@ -91,7 +91,7 @@ test("an idle session close aborts its resource and session hook closing signals
       },
     },
   });
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
   const session = scope.createSession();
   const closing = session.resolve(sessionClosing);
@@ -116,7 +116,7 @@ test("a close hook's first closing read is already aborted", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
 
   const ended = scope.close({ graceful: true });
@@ -136,7 +136,7 @@ test("closed settles when a session cleanup makes the first root close", async (
       },
     },
   });
-  const root = createScope({ signal: new AbortController().signal, capsules: [piece] });
+  const root = createScope({ signal: new AbortController().signal, capsules: withCapsules([piece]) });
   await root.ready;
   const session = root.createSession();
   session.onClose(() => root.close({ graceful: true }).then(() => undefined));
@@ -156,7 +156,7 @@ test("closed settles when a session cleanup makes the first root close", async (
 
 test("a root without a stop signal closes from a session cleanup", async () => {
   const piece = capsule({ label: "reentrant-without-stop" });
-  const root = createScope({ capsules: [piece] });
+  const root = createScope({ capsules: withCapsules([piece]) });
   await root.ready;
   const session = root.createSession();
   session.onClose(() => root.close({ graceful: true }).then(() => undefined));
@@ -281,7 +281,7 @@ test("a parent's closing fires in its child before a close hook waits", async ()
       },
     },
   });
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
   const child = scope.createSession();
   const owned = child.resolve(layerSignals);
@@ -315,7 +315,7 @@ test("the first closing read after a parent starts closing is already aborted", 
     },
   });
 
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
 
   scope.createSession();
@@ -329,7 +329,7 @@ test("the first closing read in a session under a stopped call is already aborte
   const resume = gate();
   const stop = new AbortController();
   const { piece, last } = sessionEvents();
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
 
   const result = scope.settle(outer, { input: resume.promise, signal: stop.signal });
@@ -344,7 +344,7 @@ test("the first closing read in a session under a stopped call is already aborte
 test("a session that running work opens under a closing root reads an aborted closing", async () => {
   const resume = gate();
   const { piece, last } = sessionEvents();
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
 
   const work = scope.run({
@@ -374,7 +374,7 @@ test("a tagged call that ends at once aborts the closing signal its hook read", 
       },
     },
   });
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
 
   scope.run(operation({ label: "quick", run: () => 1 }), { tags: [mark("quick")] });
@@ -395,7 +395,7 @@ test("a write hook that refuses in a tagged call reads a closing signal that end
       },
     },
   });
-  const scope = createScope({ capsules: [guard] });
+  const scope = createScope({ capsules: withCapsules([guard]) });
   await scope.ready;
 
   scope.run(
@@ -512,7 +512,7 @@ test("run, resolve, and write hooks read their owner's closing signal", async ()
     },
   });
 
-  const scope = createScope({ capsules: [piece] });
+  const scope = createScope({ capsules: withCapsules([piece]) });
   await scope.ready;
   scope.resolve(counts);
   scope.controller(counts).set(1);

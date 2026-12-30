@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
+import { withCapsules, createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -62,21 +62,21 @@ async function boot() {
     run: ({ items, id }, { input }) => (items.set(input), id.present ? id.value : "none"),
   });
   const server = await createScope({
-    capsules: [
+    capsules: withCapsules([
       board({ serve: true, onStart: [guard] }),
       api({ implement: { add } }),
       memory.server({ services: [board, api] }),
-    ],
+    ]),
   }).ready;
   closers.push(() => server.close());
 
   const client = async () => {
     const scope = await createScope({
-      capsules: [
+      capsules: withCapsules([
         memory.client({ peer: server }),
         board({ read: memory.client }),
         api({ remote: memory.client }),
-      ],
+      ]),
     }).ready;
     closers.push(() => scope.close());
     return scope;
@@ -148,11 +148,11 @@ test("a fault carries the call's id as its ref, and the server logs the same id"
   });
   const server = await createScope({
     observe: { log: (entry) => void logs.push(entry) },
-    capsules: [broken({ implement: { boom } }), memory.server({ services: [broken] })],
+    capsules: withCapsules([broken({ implement: { boom } }), memory.server({ services: [broken] })]),
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), broken({ remote: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), broken({ remote: memory.client })]),
   }).ready;
   closers.push(() => tab.close());
 

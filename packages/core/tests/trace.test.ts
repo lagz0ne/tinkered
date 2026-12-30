@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { makeTestClock, makeTestRandom } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { createScope, capsule, namespace, operation, resource, tag, type Observe } from "@/index";
+import { withCapsules, createScope, capsule, namespace, operation, resource, tag, type Observe } from "@/index";
 
 const readSpan = operation({ label: "readSpan", run: (_deps, ctx) => ctx.obs.span });
 
@@ -301,7 +301,7 @@ test("a session copies its remote trace seed and child sessions inherit it", asy
       session: (event) => event.next(),
     },
   });
-  const scope = await createScope({ observe: { history: 20 }, capsules: hook }).ready;
+  const scope = await createScope({ observe: { history: 20 }, capsules: withCapsules(hook) }).ready;
 
   const given = { ...seed };
   const session = scope.createSession({ trace: given });

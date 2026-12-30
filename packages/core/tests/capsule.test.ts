@@ -2,7 +2,7 @@ import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
 import * as core from "@/index";
-import {
+import { withCapsules,
   capsule,
   createScope,
   data,
@@ -82,7 +82,7 @@ test("I1 load, run and settle in a hook use that hook's own owner and namespace"
       },
     },
   });
-  const scope = createScope({ capsules: [probe()] });
+  const scope = createScope({ capsules: withCapsules([probe()]) });
   await scope.ready;
   const session = scope.createSession({ ns: east });
 
@@ -107,7 +107,7 @@ test("I1b a hook's run is a child span of the hook's own run, in the same trace"
       },
     },
   });
-  const scope = createScope({ capsules: [probe()], observe: { history: 10 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 10 } });
   await scope.ready;
 
   await Promise.resolve(scope.run(request));
@@ -143,7 +143,7 @@ test("I1c aborting the outer run aborts a run the hook started", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [probe()] });
+  const scope = createScope({ capsules: withCapsules([probe()]) });
   await scope.ready;
   const stop = new AbortController();
 
@@ -170,7 +170,7 @@ test("I1d X1: load(cell) in a session hook gives each session its own controller
       },
     },
   });
-  const scope = createScope({ capsules: [probe()] });
+  const scope = createScope({ capsules: withCapsules([probe()]) });
   await scope.ready;
 
   const a = scope.createSession({ tags: [zone("a")] });
@@ -193,7 +193,7 @@ test("I2 a second load adds no record line and keeps the first meta", async () =
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
 
   expect(scope.capsules[0]?.loaded).toEqual([{ unit: "db.pool", role: "setup", explain: "first" }]);
@@ -222,7 +222,7 @@ test("I3 a close-hook load reads a built unit until next releases it, then Dispo
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
   const built = scope.resolve(pool);
 
@@ -250,7 +250,7 @@ test("I3b a close-hook load of a unit never built raises Disposed and builds not
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
 
   await scope.close({ graceful: true });
@@ -302,7 +302,7 @@ test("I5 start runs in capsules order, close in reverse, and a skipped next stil
         },
       },
     });
-  const scope = createScope({ capsules: [step("a", false), step("b", true)] });
+  const scope = createScope({ capsules: withCapsules([step("a", false), step("b", true)]) });
   await scope.ready;
 
   const end = await scope.close({ graceful: true });
@@ -343,7 +343,7 @@ test("N1 two sessions settle one exported op in a run hook at the same tick, eac
       },
     },
   });
-  const scope = createScope({ capsules: [mcp()] });
+  const scope = createScope({ capsules: withCapsules([mcp()]) });
   await scope.ready;
   const a = scope.createSession({ tags: [caller("a")] });
   const b = scope.createSession({ tags: [caller("b")] });
@@ -387,7 +387,7 @@ test("N2 a close hook loads a built resource, calls next, then load raises Dispo
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
   const built = scope.resolve(pool);
 
@@ -414,7 +414,7 @@ test("a tagged call on a unit with no capsule opens no session", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [audit] });
+  const scope = createScope({ capsules: withCapsules([audit]) });
   await scope.ready;
 
   const result = await scope.settle(absent.op, { tags: [mark("a")] });
@@ -450,7 +450,7 @@ test("N3 two runs first-touch an export with no capsule at one tick: both Capsul
 });
 
 test("A02 a required key filled with undefined: MissingConfig", () => {
-  const error = caught(() => createScope({ capsules: [mail({ smtpUrl: undefined })] }));
+  const error = caught(() => createScope({ capsules: withCapsules([mail({ smtpUrl: undefined })]) }));
 
   if (!isError(error, "MissingConfig")) throw error;
   expect(error.payload).toEqual({ label: "mail", key: "smtpUrl" });
@@ -467,7 +467,7 @@ test("A03 config.x in a hook has the tag's default filled", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [mailer({ smtpUrl: "smtp://x" })] });
+  const scope = createScope({ capsules: withCapsules([mailer({ smtpUrl: "smtp://x" })]) });
   await scope.ready;
 
   expect(seen).toEqual(["smtp://x", "noreply@example.com"]);
@@ -485,7 +485,7 @@ test("A05 load(resource) answers its value", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
 
   expect(seen).toEqual([{ open: true }]);
@@ -508,7 +508,7 @@ test("A06 run(op, options, meta) answers what scope.run answers, with one span l
       },
     },
   });
-  const scope = await createScope({ capsules: [calc()], observe: { history: 10 } }).ready;
+  const scope = await createScope({ capsules: withCapsules([calc()]), observe: { history: 10 } }).ready;
   const hookSpans = scope.spans().map((span) => span.name);
 
   expect(seen).toEqual([scope.run(add, { input: 2 })]);
@@ -541,7 +541,7 @@ test("A07 MCP shape: two sessions settle one tool through a run hook; each sees 
       },
     },
   });
-  const scope = createScope({ capsules: [mcp()] });
+  const scope = createScope({ capsules: withCapsules([mcp()]) });
   await scope.ready;
   const a = scope.createSession({ tags: [caller("a")] });
   const b = scope.createSession({ tags: [caller("b")] });
@@ -573,7 +573,7 @@ test("A08 load twice: one record line, the first meta kept", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [telemetry()] });
+  const scope = createScope({ capsules: withCapsules([telemetry()]) });
   await scope.ready;
 
   expect(scope.resolve(queue)).toBe(2);
@@ -600,7 +600,7 @@ test("A09 a close hook loads a built resource before next; after release, Dispos
       },
     },
   });
-  const scope = createScope({ capsules: [thread()] });
+  const scope = createScope({ capsules: withCapsules([thread()]) });
   await scope.ready;
   const built = scope.resolve(queue);
 
@@ -617,7 +617,7 @@ test("A10 a secret: true tag hides its whole value in the record", async () => {
   const store = tag<Resource.Handle<{ open: boolean }>>({ label: "db.store" });
   const db = capsule({ label: "db", config: { login, host, store } });
   const scope = createScope({
-    capsules: [db({ login: { user: "u", pass: "p" }, host: "localhost", store: pool })],
+    capsules: withCapsules([db({ login: { user: "u", pass: "p" }, host: "localhost", store: pool })]),
   });
 
   expect(scope.capsules[0]?.config).toEqual({
@@ -647,7 +647,7 @@ test("A12 an export named label raises ReservedExport", () => {
 
 test("A13 a span of an exported unit carries capsule", async () => {
   const scope = createScope({
-    capsules: [mail({ smtpUrl: "smtp://x" })],
+    capsules: withCapsules([mail({ smtpUrl: "smtp://x" })]),
     observe: { history: 10 },
   });
   await scope.ready;
@@ -672,7 +672,7 @@ test("A15 a preset on a loaded unit wins", async () => {
     },
   });
   const scope = createScope({
-    capsules: [db()],
+    capsules: withCapsules([db()]),
     presets: [preset(pool, () => ({ real: false }))],
   });
   await scope.ready;
@@ -706,7 +706,7 @@ test("A17 with mail installed the same op runs, and runs again", async () => {
     depends: { enqueue: mail.enqueue },
     run: ({ enqueue }) => enqueue.run(),
   });
-  const scope = await createScope({ capsules: [mail({ smtpUrl: "smtp://x" })] }).ready;
+  const scope = await createScope({ capsules: withCapsules([mail({ smtpUrl: "smtp://x" })]) }).ready;
 
   expect(scope.run(notify)).toBe("queued via smtp://x");
   expect(scope.run(notify)).toBe("queued via smtp://x");
@@ -729,7 +729,7 @@ test("A19 a hook-only capsule runs its session hook and has an empty record", as
       },
     },
   });
-  const scope = createScope({ capsules: [router()] });
+  const scope = createScope({ capsules: withCapsules([router()]) });
   await scope.ready;
 
   await scope.session(() => "inside");
@@ -756,7 +756,7 @@ test("A20 start hooks run in capsules order; close hooks in reverse", async () =
         },
       },
     });
-  const scope = createScope({ capsules: [step("a"), step("b"), step("c")] });
+  const scope = createScope({ capsules: withCapsules([step("a"), step("b"), step("c")]) });
   await scope.ready;
 
   await scope.close();
@@ -778,7 +778,7 @@ test("the record exists before start with config and exports, and is live", asyn
       },
     },
   });
-  const scope = createScope({ capsules: [mailer({ smtpUrl: "smtp://x" })] });
+  const scope = createScope({ capsules: withCapsules([mailer({ smtpUrl: "smtp://x" })]) });
 
   expect(scope.capsules).toEqual([
     {
@@ -801,7 +801,7 @@ test("the record exists before start with config and exports, and is live", asyn
 test("Q7a a binding is a depends entry that delivers its start value", async () => {
   const db = capsule({ label: "db", hooks: { start: () => ({ url: "sqlite://" }) } });
   const read = operation({ label: "read", depends: { db }, run: ({ db }) => db.url });
-  const scope = await createScope({ capsules: [db()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([db()]) }).ready;
 
   expect(scope.run(read)).toBe("sqlite://");
   await scope.close();
@@ -810,7 +810,7 @@ test("Q7a a binding is a depends entry that delivers its start value", async () 
 test("Q7b scope.resolve answers a binding's start value, through the binding or its handle", async () => {
   const db = capsule({ label: "db", hooks: { start: () => ({ url: "sqlite://" }) } });
   const installed = db();
-  const scope = createScope({ capsules: [installed] });
+  const scope = createScope({ capsules: withCapsules([installed]) });
   await scope.ready;
 
   expect(scope.resolve(installed)).toEqual({ url: "sqlite://" });
@@ -845,7 +845,7 @@ test("A21 an exported tag is bound per call by the capsule; each session reads i
     },
   });
   const serving = { role: "handler", explain: "Serves one request" } as const;
-  const scope = await createScope({ capsules: [http()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([http()]) }).ready;
   const a = scope.createSession();
   const b = scope.createSession();
 
@@ -890,7 +890,7 @@ test("A22 a hook run in an unobserved namespace leaves no span or log for the ta
       },
     },
   });
-  const scope = createScope({ capsules: [telemetry()] });
+  const scope = createScope({ capsules: withCapsules([telemetry()]) });
   await scope.ready;
   expect(await Promise.all(flushes)).toEqual(["flushed"]);
   expect([spans, logs]).toEqual([[], []]);
@@ -928,7 +928,7 @@ for (const [kind, make] of [
       },
     });
     const plain = createScope();
-    const scope = createScope({ capsules: [router()] });
+    const scope = createScope({ capsules: withCapsules([router()]) });
     await scope.ready;
 
     const settled = plain.settle(jump);
@@ -963,7 +963,7 @@ test("I3c a close-hook load once next() is called raises Disposed, while the clo
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
   const running = Promise.resolve(scope.run(slow));
 
@@ -1000,7 +1000,7 @@ test("I3d on a root with an ambient ns, a close hook loads a namespace resource 
       },
     },
   });
-  const scope = createScope({ ns: [space], capsules: [tel] });
+  const scope = createScope({ ns: [space], capsules: withCapsules([tel]) });
   await scope.ready;
   const built = scope.resolve(queue);
 
@@ -1040,7 +1040,7 @@ test("I2b load, run and settle each write their record line when called, even wh
       },
     },
   });
-  const scope = createScope({ capsules: [db()] });
+  const scope = createScope({ capsules: withCapsules([db()]) });
   await scope.ready;
 
   expect(failures).toEqual(["Error: no pool", "Error: boom", "failed"]);
@@ -1099,7 +1099,7 @@ test("A16c an op slot holds mail.send with no mail: a plain or tags call raises 
     depends: { send: slot },
     run: ({ send }) => send.run({ tags: [zone("east")] }),
   });
-  const scope = createScope({ capsules: [router()], tags: [slot(mail.send)] });
+  const scope = createScope({ capsules: withCapsules([router()]), tags: [slot(mail.send)] });
   await scope.ready;
 
   const results = await Promise.all([
@@ -1134,7 +1134,7 @@ test("A16d with a run hook, an op slot holding mail.send with no mail: CapsuleMi
     depends: { send: slot },
     run: ({ send }) => send.run(),
   });
-  const scope = createScope({ capsules: [audit()], tags: [slot(mail.send)] });
+  const scope = createScope({ capsules: withCapsules([audit()]), tags: [slot(mail.send)] });
   await scope.ready;
 
   const result = await Promise.resolve(scope.settle(plain));
@@ -1203,7 +1203,7 @@ function sinkCapsule(quiet: boolean) {
 
 test("A24a a quiet load and run in start leave no span or log for the tap", async () => {
   const { sink, seen } = sinkCapsule(true);
-  const scope = createScope({ capsules: [sink()] });
+  const scope = createScope({ capsules: withCapsules([sink()]) });
   await scope.ready;
 
   expect(seen).toEqual([]);
@@ -1212,7 +1212,7 @@ test("A24a a quiet load and run in start leave no span or log for the tap", asyn
 
 test("A24b the same load and run without the option are seen as before", async () => {
   const { sink, seen } = sinkCapsule(false);
-  const scope = createScope({ capsules: [sink()] });
+  const scope = createScope({ capsules: withCapsules([sink()]) });
   await scope.ready;
 
   expect(seen).toEqual(["span sink.queue", "log flushed", "span sink.flush", "log sink.flush"]);
@@ -1221,7 +1221,7 @@ test("A24b the same load and run without the option are seen as before", async (
 
 test("A24c a quiet load still writes its record line", async () => {
   const { sink } = sinkCapsule(true);
-  const scope = createScope({ capsules: [sink()] });
+  const scope = createScope({ capsules: withCapsules([sink()]) });
   await scope.ready;
 
   expect(scope.capsules[0]?.loaded).toEqual([
@@ -1242,7 +1242,7 @@ test("A25a a capsule's fixed tags bind on the root, so a unit reads them with no
   const telemetry = {
     server: capsule({ label: "telemetry", tags: [side("server"), key("k-123")] }),
   };
-  const scope = await createScope({ capsules: [telemetry.server()] }).ready;
+  const scope = await createScope({ capsules: withCapsules([telemetry.server()]) }).ready;
 
   expect(scope.run(readSide)).toBe("server");
   expect(scope.capsules[0]?.tags).toEqual({
@@ -1266,8 +1266,8 @@ test("A25b a tag bound twice follows the root list rule: the later capsule, then
   const first = capsule({ label: "first", tags: [side("first")] });
   const second = capsule({ label: "second", tags: [side("second")] });
 
-  const two = await createScope({ capsules: [first(), second()] }).ready;
-  const withCmd = await createScope({ capsules: [first(), second()], tags: [side("cmd")] }).ready;
+  const two = await createScope({ capsules: withCapsules([first(), second()]) }).ready;
+  const withCmd = await createScope({ capsules: withCapsules([first(), second()]), tags: [side("cmd")] }).ready;
   await Promise.all([two.ready, withCmd.ready]);
 
   expect(two.run(readSide)).toBe("second");
@@ -1321,7 +1321,7 @@ test("B1 every hook kind's log line carries attributes.capsule", async () => {
     },
   });
   const scope = createScope({
-    capsules: [loud()],
+    capsules: withCapsules([loud()]),
     observe: {
       history: 10,
       log: (line) => {
@@ -1365,7 +1365,7 @@ test("S1a a start hook opens 3 sessions, each with its own tag; the line counts 
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
 
   expect(opened.map((s) => s.resolve(requestId))).toEqual(["a", "b", "c"]);
@@ -1403,7 +1403,7 @@ test("S1b two sessions opened at the same tick do not share tags", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
 
   expect(answers).toEqual(["a", "b"]);
@@ -1424,7 +1424,7 @@ test("S1c after root close a hook session() raises Disposed and the count stays"
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
   await scope.close();
 
@@ -1446,7 +1446,7 @@ test("S1d the session line exists only after the first call", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
 
   expect(scope.capsules[0]?.loaded).toEqual([]);
@@ -1479,7 +1479,7 @@ test("S1e a session opened in a run hook is a child of that run's session and jo
       },
     },
   });
-  const scope = createScope({ capsules: [probe()], observe: { history: 20 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 20 } });
   await scope.ready;
   const outer = scope.createSession({ tags: [zone("outer")] });
 
@@ -1521,7 +1521,7 @@ test("S1f root close closes a session a hook opened and never closed, as it clos
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
   const control = scope.createSession();
   await control.resolve(perRequest);
@@ -1544,7 +1544,7 @@ test("S1h a close hook session() raises Disposed before next, and the line shows
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
 
   await scope.close();
@@ -1565,7 +1565,7 @@ test("S1i a first session() call that fails still writes the line, with opened 0
       },
     },
   });
-  const scope = createScope({ capsules: [server()] });
+  const scope = createScope({ capsules: withCapsules([server()]) });
   await scope.ready;
   await scope.close();
 
@@ -1597,7 +1597,7 @@ test("S1j every session hook runs on a session a hook opened, as on a createSess
       },
     },
   });
-  const scope = createScope({ capsules: [watch(), server()] });
+  const scope = createScope({ capsules: withCapsules([watch(), server()]) });
   await scope.ready;
 
   await scope.createSession({ tags: [requestId("b")] }).close();
@@ -1627,7 +1627,7 @@ test("S1k two requests at the same tick each open a session from their run hook;
       },
     },
   });
-  const scope = createScope({ capsules: [probe()] });
+  const scope = createScope({ capsules: withCapsules([probe()]) });
   await scope.ready;
   const a = scope.createSession({ tags: [zone("A")] });
   const b = scope.createSession({ tags: [zone("B")] });
@@ -1661,7 +1661,7 @@ test("S1l a caller's options.trace wins over the hook's trace", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [probe()], observe: { history: 20 } });
+  const scope = createScope({ capsules: withCapsules([probe()]), observe: { history: 20 } });
   await scope.ready;
 
   await Promise.resolve(scope.run(request));
@@ -1690,7 +1690,7 @@ test("S1m with no options.ns a hook session reads through the hook's ns; a calle
       },
     },
   });
-  const scope = createScope({ capsules: [probe()] });
+  const scope = createScope({ capsules: withCapsules([probe()]) });
   await scope.ready;
 
   await Promise.resolve(scope.run(request, { ns: east }));
@@ -1715,7 +1715,7 @@ test("S2b a left-out defaulted key reads its default in a hook and in a unit", a
       },
     },
   });
-  const scope = await createScope({ capsules: [mailer({ smtpUrl: "smtp://x" })] }).ready;
+  const scope = await createScope({ capsules: withCapsules([mailer({ smtpUrl: "smtp://x" })]) }).ready;
 
   expect(seen).toEqual(["noreply@example.com", "noreply@example.com"]);
   expect(scope.run(readFrom)).toBe("noreply@example.com");

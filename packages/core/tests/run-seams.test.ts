@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, capsule, isError, operation, resource, tag } from "@/index";
+import { withCapsules, createScope, capsule, isError, operation, resource, tag } from "@/index";
 
 /** Seams the run side must keep; each one failed under a surviving mutant of the run-side cuts. */
 const zone = tag<string>({ label: "zone", default: "base" });
@@ -93,7 +93,7 @@ test(".all reads a handful of bindings across layers, nearest layer first, each 
 test("a closed scope with session hooks refuses a new session", async () => {
   let seen = 0;
   const scope = createScope({
-    capsules: [
+    capsules: withCapsules([
       capsule({
         label: "hook",
         hooks: {
@@ -103,7 +103,7 @@ test("a closed scope with session hooks refuses a new session", async () => {
           },
         },
       }),
-    ],
+    ]),
   });
   await scope.ready;
   await scope.close();

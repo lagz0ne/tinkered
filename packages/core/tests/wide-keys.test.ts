@@ -3,7 +3,7 @@ import { setImmediate as settle } from "node:timers/promises";
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { createScope, data, remoteData } from "@/main";
+import { withCapsules, createScope, data, remoteData } from "@/main";
 
 type Row = Record<string, number>;
 const rows = data({ mode: "keyed", key: (row: Row) => row });
@@ -39,10 +39,10 @@ test.each([3, 31, 32, 33, 64])(
 test("wide remote writes update a field in the last word of the key", async () => {
   const board = remoteData({ rows });
   const server = await createScope({
-    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+    capsules: withCapsules([board({ serve: true }), memory.server({ services: [board] })]),
   }).ready;
   const tab = await createScope({
-    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+    capsules: withCapsules([memory.client({ peer: server }), board({ read: memory.client })]),
   }).ready;
 
   const part = tab.resolve(board.rows.where({ f63: 63 }));
