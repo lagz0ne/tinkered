@@ -69,7 +69,7 @@ const plainNames = (code) => code.replace(/-[\w-]{8}\.mjs/g, ".mjs");
 const gzipOf = (url) => gzipSync(plainNames(readFileSync(new URL(url), "utf8"))).length;
 const runtimeSize = [...visited].reduce((size, url) => size + gzipOf(url), 0);
 
-// ADR 0130: rpc, remoteData and the protocol joined Core in their own chunk. The package says it
+// ADR 0130: rpc, remoteData, withRemoteDataServer and the protocol joined Core in their own chunk. The package says it
 // has no side effects, so an app that uses neither drops that chunk: the core cap stays as it was.
 const corePkg = JSON.parse(readFileSync(new URL("../packages/core/package.json", import.meta.url)));
 
@@ -205,7 +205,7 @@ console.log("core entries: main loads no testing; all three testing helpers work
 // those values name needs a name in the entry, or the declaration build fails with TS2883
 // ("cannot be named without a reference to 'Answer'"). So a small package of such exports builds
 // its types against Core as npm ships it: the built `.d.mts` files, by Core's TypeScript 7.
-const consumerCode = `import { bytes, capsule, channel, data, keyedData, operation, remoteData, rpc } from "@tinkered/core";
+const consumerCode = `import { bytes, capsule, channel, data, keyedData, operation, remoteData, withRemoteDataServer, rpc } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
 import { z } from "zod";
 
@@ -247,7 +247,7 @@ export const browser = (options: { via: Via }) =>
   [board({ read: options.via }), api({ remote: options.via })] as const;
 export const server = (options: { guard: Guards }) =>
   [
-    board({ serve: true, onStart: options.guard }),
+    board({ serve: withRemoteDataServer(), onStart: options.guard }),
     api({
       implement: { "notes.add": { run: add, onStart: options.guard }, "notes.ticks": ticks },
     }),

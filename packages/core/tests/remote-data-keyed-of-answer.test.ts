@@ -1,7 +1,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { keyedData, withCapsules, createScope, data, remoteData } from "@/main";
+import { keyedData, withCapsules, createScope, data, remoteData, withRemoteDataServer } from "@/main";
 
 // A set on the server makes each reader of its part ask for one member (ADR 0137). The answer
 // for that one member finds its slot by key: it does not walk every member of the part.
@@ -42,7 +42,7 @@ const until = async (ok: () => boolean) => {
 
 test("one member's answer does not walk the keys of the other members of its part", async () => {
   const server = await createScope({
-    capsules: withCapsules([board({ serve: true }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const items = server.controller(rows);

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, resource, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -117,7 +117,7 @@ async function boot() {
 
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, load: { tasks: loadTasks }, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks }, onStart: [guard] }),
       memory.server({ services: [board] }),
     ]),
   }).ready;
@@ -374,7 +374,7 @@ test("a load runs in a session of its own, closed when it returns", async () => 
   });
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, load: { tasks: loadTasks } }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
     ]),
   }).ready;
@@ -400,7 +400,7 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
   });
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, load: { tasks: loadTasks } }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
     ]),
   }).ready;

@@ -9,7 +9,7 @@ import { withTrace, keyedData, withCapsules,
   data,
   isError,
   operation,
-  remoteData,
+  remoteData, withRemoteDataServer,
   rpc,
   transport,
 } from "@/main";
@@ -100,7 +100,7 @@ async function boot(options: { refuse?: string } = {}) {
 
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, onStart: [guard], onFinish: [finished] }),
+      board({ serve: withRemoteDataServer(), onStart: [guard], onFinish: [finished] }),
       memory.server({ services: [board] }),
     ]),
   }).ready;
@@ -231,7 +231,7 @@ test("a keyed write that a later hook refuses signals no client", async () => {
   });
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, onStart: [count] }),
+      board({ serve: withRemoteDataServer(), onStart: [count] }),
       refuser(),
       memory.server({ services: [board] }),
     ]),
@@ -347,7 +347,7 @@ test("a part with a boolean or a null field is asked over the wire and comes bac
   });
   const crew = remoteData({ jobs });
   const server = await createScope({
-    capsules: withCapsules([crew({ serve: true }), memory.server({ services: [crew] })]),
+    capsules: withCapsules([crew({ serve: withRemoteDataServer() }), memory.server({ services: [crew] })]),
   }).ready;
   closers.push(() => server.close());
   server.controller(jobs).set({ id: "a", done: true, owner: null });
@@ -612,7 +612,7 @@ test("a write's signal carries its send span, and the reader's ask links it", as
   const sent: Observe.Span[] = [];
   const server = await createScope({
     observe: withTrace({ export: (x) => void sent.push(x) }),
-    capsules: withCapsules([board({ serve: true }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const taken: Observe.Span[] = [];
@@ -808,8 +808,8 @@ test("two boards with one cell name fail the server's start, and the fault names
 
   const failed = await createScope({
     capsules: withCapsules([
-      approvals({ serve: true }),
-      admin({ serve: true }),
+      approvals({ serve: withRemoteDataServer() }),
+      admin({ serve: withRemoteDataServer() }),
       memory.server({ services: [approvals, admin] }),
     ]),
   }).ready.then(
@@ -850,17 +850,17 @@ test("a clash names the cell by its label: an ask address finds its cell, no lab
   };
 
   expect(
-    await clash([keyed({ serve: true }), memory.server({ services: [keyed, calls] })]),
+    await clash([keyed({ serve: withRemoteDataServer() }), memory.server({ services: [keyed, calls] })]),
   ).toEqual({ address: "flows.ask", services: ["flows.rows", "rpc"] });
   expect(
-    await clash([...plain.map((b) => b({ serve: true })), memory.server({ services: plain })]),
+    await clash([...plain.map((b) => b({ serve: withRemoteDataServer() })), memory.server({ services: plain })]),
   ).toEqual({ address: "count", services: ["remoteData", "remoteData"] });
 });
 
 test("a plain address cannot hide a keyed ask on the same board", async () => {
   const service = remoteData({ tasks, "tasks.ask": data({ initial: 0 }) });
   const failed = await createScope({
-    capsules: withCapsules([service({ serve: true }), memory.server({ services: [service] })]),
+    capsules: withCapsules([service({ serve: withRemoteDataServer() }), memory.server({ services: [service] })]),
   }).ready.then(
     (scope) => scope.close(),
     (error: unknown) => error,
@@ -891,7 +891,7 @@ test("ten sets in a batch and one setMany on the server send what ten plain sets
     for (const row of page) items.set(row);
   };
   const server = await createScope({
-    capsules: withCapsules([board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [guard] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const client = async () => {

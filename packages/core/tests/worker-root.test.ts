@@ -1,7 +1,7 @@
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withTrace, keyedData, withCapsules, capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, capsule, createScope, data, operation, remoteData, withRemoteDataServer, resource, transport } from "@/main";
 import type { Observe } from "@/main";
 
 /** ADR 0196: a worker run from a start or close hook is the root of its own trace, with a
@@ -165,7 +165,7 @@ test("remoteData's stream runs link its start even after the start span ended, e
     run: (_, { input }) => void opened.push(input.key),
   });
   const server = await createScope({
-    capsules: withCapsules([board({ serve: true, onStart: [opens] }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [opens] }), memory.server({ services: [board] })]),
   }).ready;
   const seen = recorder();
   const tab = await createScope({

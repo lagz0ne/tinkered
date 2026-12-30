@@ -6,7 +6,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, capsule, createScope, data, operation, remoteData, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, capsule, createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 type Task = { project: string; id: string; title: string };
@@ -112,7 +112,7 @@ async function boot(...held: string[]) {
 
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, load: { tasks: load }, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), load: { tasks: load }, onStart: [guard] }),
       memory.server({ services: [board] }),
     ]),
   }).ready;
@@ -139,7 +139,7 @@ const watch = <T>(scope: Scope.Handle, read: Data.Read<T>) => {
 };
 
 test("only a reading root takes initial: a serving root's config with it does not type-check", () => {
-  type Served = { serve: true; initial: { me: string } };
+  type Served = { serve: ReturnType<typeof withRemoteDataServer>; initial: { me: string } };
 
   expectTypeOf<{ read: typeof memory.client; initial: { me: string } }>().toExtend<Config>();
   expectTypeOf<Served>().not.toExtend<Config>();

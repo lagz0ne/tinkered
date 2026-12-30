@@ -4,7 +4,7 @@ import { keyedData,
   data,
   execution,
   operation,
-  remoteData,
+  remoteData, withRemoteDataServer,
   rpc,
   tag,
   transport, withCapsules,
@@ -127,7 +127,7 @@ export function backendKit<S>(name: string, make: () => Backend<S>): void {
     const server = await backend.serve(
       [
         api({ implement: ops, onStart: [guard] }),
-        board({ serve: true, load: { items: loadItems } }),
+        board({ serve: withRemoteDataServer(), load: { items: loadItems } }),
       ],
       [api, board],
     );

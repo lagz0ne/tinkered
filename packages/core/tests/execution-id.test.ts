@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, execution, operation, remoteData, withRemoteDataServer, rpc, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -63,7 +63,7 @@ async function boot() {
   });
   const server = await createScope({
     capsules: withCapsules([
-      board({ serve: true, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
       api({ implement: { add } }),
       memory.server({ services: [board, api] }),
     ]),

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { withTrace, keyedData, withCapsules, createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 // remoteData at its edges: the names it keeps, the config it takes, a dropped link, the logs.
@@ -58,7 +58,7 @@ test("a definition takes one job: serve or read, not both and not neither", asyn
   expect(await startOf([board({} as never)])).toMatchObject({
     payload: { label: "remoteData", key: "implement | remote" },
   });
-  expect(await startOf([board({ serve: true, read: memory.client } as never)])).toMatchObject(
+  expect(await startOf([board({ serve: withRemoteDataServer(), read: memory.client } as never)])).toMatchObject(
     missing,
   );
 });
@@ -84,7 +84,7 @@ async function pair(cell = data({ initial: 1 }), logs: Observe.Log[] = []) {
     run: () => void opens++,
   });
   const server = await createScope({
-    capsules: withCapsules([board({ serve: true, onStart: [count] }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer(), onStart: [count] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
@@ -127,7 +127,7 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
     run: ({ c }) => c.set("two" as never),
   });
   const server2 = await createScope({
-    capsules: withCapsules([served({ serve: true }), memory.server({ services: [served] })]),
+    capsules: withCapsules([served({ serve: withRemoteDataServer() }), memory.server({ services: [served] })]),
   }).ready;
   closers.push(() => server2.close());
   const reader: Scope.Handle = await createScope({
@@ -169,7 +169,7 @@ const reading = async (answered: () => void = () => undefined) => {
   });
 
   const server = await createScope({
-    capsules: withCapsules([board({ serve: true, onSuccess: [land] }), memory.server({ services: [board] })]),
+    capsules: withCapsules([board({ serve: withRemoteDataServer(), onSuccess: [land] }), memory.server({ services: [board] })]),
   }).ready;
   closers.push(() => server.close());
   await server.run(fill);
