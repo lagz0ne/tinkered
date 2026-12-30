@@ -20,13 +20,18 @@ export default defineConfig([
     /** Rename Core's private fields (core/size-build); `build/private-fields.ts` says why it is safe. */
     plugins: [privateFields()],
     outputOptions: {
-      comments: { annotation: false },
+      comments: { annotation: true },
       /** rpc and remoteData get their own chunk, so an app that skips them drops it (ADR 0130). */
       codeSplitting: {
         groups: [
           {
+            name: "remote-data",
+            test: /src[\\/]remote-data\.ts$/,
+            includeDependenciesRecursively: false,
+          },
+          {
             name: "rpc",
-            test: /src[\\/](rpc|remote-data)[\w-]*\.ts$/,
+            test: /src[\\/]rpc[\w-]*\.ts$/,
             includeDependenciesRecursively: false,
           },
         ],
