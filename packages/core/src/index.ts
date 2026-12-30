@@ -4857,7 +4857,8 @@ function drainInstances(
 /** Two ticks after the last work ends, so work that a chain of two `then`s on it starts is joined
  * too: that is how long `Promise.all` over the work itself takes. */
 async function joinPending(layer: Layer): Promise<void> {
-  while (layer.pending) await (layer.quiet ??= createQuiet()).done;
+  // eslint-disable-next-line unicorn/no-single-promise-in-promise-methods -- Promise.all adds the second tick.
+  while (layer.pending) await Promise.all([(layer.quiet ??= createQuiet()).done]);
 }
 
 /** Drain a layer's `defer`s in reverse registration order (LIFO, ADR 0026), awaiting each before the
