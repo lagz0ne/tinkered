@@ -121,8 +121,8 @@ test("an inline op has no tags", async () => {
   });
   const live = await createScope({ capsules: withCapsules([watch]) }).ready;
 
-  live.run({ run: () => 1 });
+  live.run(operation({ label: "inline", run: () => 1 }));
 
-  expect(kinds).toEqual([undefined]);
+  expect(kinds).toEqual([[]]);
   await live.close();
 });

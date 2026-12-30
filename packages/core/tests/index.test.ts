@@ -4750,16 +4750,13 @@ test("scope.run runs an inline operation with deps and ctx", () => {
   const scope = createScope({ tags: [zone("eu")] });
 
   const out = scope.run(
-    {
-      depends: { count, store, zone },
-      run: ({ count, store, zone }, ctx) => ({
+    operation({ label: "inline", depends: { count, store, zone }, run: ({ count, store, zone }, ctx) => ({
         count,
         store,
         zone,
         input: ctx.input,
         raw: ctx.rawInput,
-      }),
-    },
+      }) }),
     { input: row },
   );
   expect(out.count).toBe(3);
@@ -4772,14 +4769,11 @@ test("scope.run runs an inline operation with deps and ctx", () => {
 test("scope.run runs an inline operation with no call: deps resolve and ctx.input is void", () => {
   const count = data({ initial: 21, parse: asNumber });
   const scope = createScope();
-  const doubled = scope.run({
-    depends: { count },
-    run: ({ count }, ctx) => {
+  const doubled = scope.run(operation({ label: "inline", depends: { count }, run: ({ count }, ctx) => {
       const input: void = ctx.input;
       expect(input).toBe(undefined);
       return count * 2;
-    },
-  });
+    } }));
   const value: number = doubled;
   expect(value).toBe(42);
 });
@@ -4788,11 +4782,7 @@ test("a labelled inline run yields its name with a nested subflow under it", () 
   const inner = operation({ label: "inner", run: () => "in" });
   const scope = createScope({ observe: { history: 10 } });
 
-  const out = scope.run({
-    label: "job",
-    depends: { inner },
-    run: ({ inner }) => `out-${inner.run()}`,
-  });
+  const out = scope.run(operation({ label: "job", depends: { inner }, run: ({ inner }) => `out-${inner.run()}` }));
   expect(out).toBe("out-in");
 
   const spans = scope.spans();
@@ -4808,7 +4798,7 @@ test("a labelled inline run yields its name with a nested subflow under it", () 
 test("an unlabeled inline run yields one span named inline", () => {
   const plain = createScope({ observe: { history: 10 } });
 
-  plain.run({ run: () => "x" });
+  plain.run(operation({ label: "inline", run: () => "x" }));
 
   const only = plain.spans();
   expect(only.length).toBe(1);
@@ -4821,14 +4811,12 @@ test("a forced close aborts an in-flight inline sleep: defer sees cancelled, clo
   const clk = makeTestClock({ now: 0 });
   let end: string | undefined;
   const scope = createScope({ clock: clk });
-  const done = scope.run({
-    run: (_deps, { clock, signal, defer }) => {
+  const done = scope.run(operation({ label: "inline", run: (_deps, { clock, signal, defer }) => {
       defer((e) => {
         end = e.status;
       });
       return clock.sleep(10_000, signal);
-    },
-  });
+    } }));
 
   const result = await scope.close();
   expect(result.status).toBe("cancelled");
@@ -4839,13 +4827,13 @@ test("a forced close aborts an in-flight inline sleep: defer sees cancelled, clo
 test("an inline run receives a preset resource through the deps it names", () => {
   const store = resource({ label: "store", factory: () => ({ id: "real" }) });
   const scope = createScope({ presets: [preset(store, () => ({ id: "fake" }))] });
-  expect(scope.run({ depends: { store }, run: ({ store }) => store.id })).toBe("fake");
+  expect(scope.run(operation({ label: "inline", depends: { store }, run: ({ store }) => store.id }))).toBe("fake");
 });
 
 test("the same inline config run twice shares nothing: two spans, two bodies", () => {
   let runs = 0;
   const scope = createScope({ observe: { history: 10 } });
-  const cfg = { run: () => ++runs };
+  const cfg = operation({ label: "inline", run: () => ++runs });
 
   expect(scope.run(cfg)).toBe(1);
   expect(scope.run(cfg)).toBe(2);
@@ -4916,7 +4904,7 @@ test("a tagged inline run behaves the same: the flow sees the tags", async () =>
   const zone = tag<string>({ label: "zone", default: "base" });
   const scope = createScope({ tags: [zone("eu")] });
   const out: string = await scope.run(
-    { depends: { zone }, run: ({ zone }) => zone },
+    operation({ label: "inline", depends: { zone }, run: ({ zone }) => zone }),
     { tags: [zone("us")] },
   );
   expect(out).toBe("us");
@@ -5477,7 +5465,7 @@ test("a run hook sees an inline config too", async () => {
   });
   const scope = await createScope({ capsules: withCapsules([count]) }).ready;
 
-  const value: number = scope.run({ run: () => 7 });
+  const value: number = scope.run(operation({ label: "inline", run: () => 7 }));
   expect(value).toBe(7);
   expect(calls).toBe(1);
   await scope.close();

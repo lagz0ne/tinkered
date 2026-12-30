@@ -1057,16 +1057,10 @@ test("A16b a scope without mail runs an inline op on a mail export: CapsuleMissi
   const scope = createScope({});
 
   const onOp = caught(() =>
-    scope.run({
-      depends: { e: mail.enqueue },
-      run: () => work.push("enqueue body"),
-    }),
+    scope.run(operation({ label: "inline", depends: { e: mail.enqueue }, run: () => work.push("enqueue body") })),
   );
   const onCell = caught(() =>
-    scope.run({
-      depends: { o: mail.outbox },
-      run: () => work.push("outbox body"),
-    }),
+    scope.run(operation({ label: "inline", depends: { o: mail.outbox }, run: () => work.push("outbox body") })),
   );
 
   if (!isError(onOp, "CapsuleMissing")) throw onOp;

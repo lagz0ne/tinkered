@@ -32,15 +32,15 @@ test("importing core draws no random values; the id stream seeds on the first ob
             assert.ok(allowed, "random values are not allowed in global scope");
             return getRandomValues(words);
           };
-          const { createScope } = await import(process.argv[1]);
+          const { createScope, operation } = await import(process.argv[1]);
           const off = createScope();
-          assert.equal(off.run({ run: () => 42 }), 42);
+          assert.equal(off.run(operation({ label: "a", run: () => 42 })), 42);
           await off.close();
           const observed = createScope({ observe: { history: 10 } });
           allowed = true;
-          const first = observed.run({ run: (_deps, { obs }) => obs.span });
+          const first = observed.run(operation({ label: "b", run: (_deps, { obs }) => obs.span }));
           allowed = false;
-          const second = observed.run({ run: (_deps, { obs }) => obs.span });
+          const second = observed.run(operation({ label: "c", run: (_deps, { obs }) => obs.span }));
           for (const span of [first, second]) {
             assert.match(span.traceId, /^[0-9a-f]{32}$/);
             assert.match(span.spanId, /^[0-9a-f]{16}$/);
@@ -59,8 +59,7 @@ test("importing core draws no random values; the id stream seeds on the first ob
 
 test("a root span has nonzero W3C ids before its body runs", async () => {
   const scope = createScope({ observe: { history: 10 } });
-  scope.run({
-    run: (_deps, { obs }) => {
+  scope.run(operation({ label: "inline", run: (_deps, { obs }) => {
       expect(obs.span).toMatchObject({
         parentId: undefined,
         parentSpanId: undefined,
@@ -71,8 +70,7 @@ test("a root span has nonzero W3C ids before its body runs", async () => {
       expect(obs.span?.traceId).not.toBe("0".repeat(32));
       expect(obs.span?.spanId).toMatch(/^[0-9a-f]{16}$/);
       expect(obs.span?.spanId).not.toBe("0".repeat(16));
-    },
-  });
+    } }));
   await scope.close();
 });
 
@@ -123,11 +121,7 @@ test("span JSON keeps public fields, ids, attributes, and events without interna
     });
 
     const scope = createScope({ clock: makeTestClock({ now: 100 }), observe: { history: 10 } });
-    const result = scope.settle({
-      label: "parent",
-      depends: { child },
-      run: ({ child }) => child.run(),
-    });
+    const result = scope.settle(operation({ label: "parent", depends: { child }, run: ({ child }) => child.run() }));
 
     const span = scope.spans().find((span) => span.name === "child")!;
     expect(JSON.parse(JSON.stringify(span))).toStrictEqual({
@@ -286,9 +280,7 @@ test("observation off leaves the ambient random stream untouched", async () => {
 
   expect(child.run(readSpan)).toBeUndefined();
 
-  child.run({
-    run: (_deps, { obs }) => obs.child("manual", (span) => expect(span).toBeUndefined()),
-  });
+  child.run(operation({ label: "inline", run: (_deps, { obs }) => obs.child("manual", (span) => expect(span).toBeUndefined()) }));
 
   expect(random.uuid()).toBe(untouched.uuid());
   await scope.close();
@@ -332,11 +324,7 @@ test("a seeded subflow uses its local caller as parent and keeps the sampled fla
   const scope = createScope({ observe: { history: 10 } });
   const session = scope.createSession({ trace: seed });
 
-  const child = session.run({
-    label: "parent",
-    depends: { readSpan },
-    run: ({ readSpan }) => readSpan.run(),
-  })!;
+  const child = session.run(operation({ label: "parent", depends: { readSpan }, run: ({ readSpan }) => readSpan.run() }))!;
 
   const parent = scope.spans().find((span) => span.name === "parent")!;
   expect(child).toMatchObject({

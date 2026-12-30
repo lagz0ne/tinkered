@@ -1,3 +1,4 @@
+import { operation } from "@/main";
 import { execFileSync } from "node:child_process";
 
 import { expect, test } from "vitest";

@@ -61,7 +61,7 @@ test("wait: a child session opened by the body", async () => {
   expect(await out).toBe(1);
 
   try {
-    grand!.run({ run: () => 1 });
+    grand!.run(operation({ label: "inline", run: () => 1 }));
     expect.unreachable();
   } catch (error) {
     if (!isError(error, "Disposed")) throw error;

@@ -139,24 +139,19 @@ test("settle recovers only the panic it receives, not one swallowed earlier", as
     },
   });
   const scope = createScope();
-  const kept = scope.run({
-    depends: { leaf },
-    run: ({ leaf }) => {
+  const kept = scope.run(operation({ label: "inline", depends: { leaf }, run: ({ leaf }) => {
       try {
         leaf.run();
       } catch (error) {
         if (error !== swallowed) throw error;
       }
       return "kept";
-    },
-  });
+    } }));
 
   expect(kept).toBe("kept");
-  const settled = scope.settle({
-    run: () => {
+  const settled = scope.settle(operation({ label: "inline", run: () => {
       throw received;
-    },
-  });
+    } }));
   expect(settled).toMatchObject({ status: "failed", error: received });
   expect(await scope.close({ graceful: true })).toMatchObject({
     status: "failed",
@@ -177,11 +172,9 @@ test("a caught panic after an earlier failure leaves the first failure as the la
   await expect(scope.resolve(broken)).rejects.toBe(first);
 
   expect(() =>
-    scope.run({
-      run: () => {
+    scope.run(operation({ label: "inline", run: () => {
         throw later;
-      },
-    }),
+      } })),
   ).toThrow(later);
   expect(await scope.close({ graceful: true })).toMatchObject({ status: "failed", error: first });
 });
@@ -234,12 +227,9 @@ test("a caught panic in an inline run fails the scope it ran in", async () => {
   const cause = new Error("inline bug");
   const scope = createScope();
   expect(() =>
-    scope.run({
-      label: "inline",
-      run: () => {
+    scope.run(operation({ label: "inline", run: () => {
         throw cause;
-      },
-    }),
+      } })),
   ).toThrow(cause);
   expect(await scope.close({ graceful: true })).toEqual({
     status: "failed",

@@ -324,7 +324,7 @@ test("a run event of an inline run gives the caller's input", async () => {
   const scope = createScope({ capsules: withCapsules([reader]) });
   await scope.ready;
 
-  const out = await scope.run({ run: (_, { input }) => input }, { input: 5 });
+  const out = await scope.run(operation({ label: "inline", run: (_, { input }) => input }), { input: 5 });
 
   expect(out).toBe(5);
   await scope.close();

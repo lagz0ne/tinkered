@@ -26,7 +26,7 @@ test("each span in a session carries that session's id; a root span carries none
   const { scope, spans } = await tapped();
   const [a, b] = [scope.createSession(), scope.createSession()];
 
-  scope.run({ label: "top", run: () => 0 });
+  scope.run(operation({ label: "top", run: () => 0 }));
   a.run(step);
   b.run(step);
 

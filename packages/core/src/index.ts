@@ -1590,6 +1590,7 @@ export function operation<
 }): Operation.Handle<R, I> {
   const base = {
     [operationSym]: true,
+    [opRtSym]: OP_RT,
     label: config.label,
     tags: readMany(config.tags),
     input: config.input,
@@ -1831,6 +1832,15 @@ type ExtRoutes = {
 const capsuleRtSym = Symbol("capRt");
 const resRtSym = Symbol("resRt");
 const builtRtSym = Symbol("builtRt");
+const opRtSym = Symbol("opRt");
+type OperationRuntime = {
+  ctrl: typeof operationController;
+  run: typeof startRun;
+};
+const OP_RT: OperationRuntime = {
+  ctrl: operationController,
+  run: startRun,
+};
 type ResourceRuntime = {
   ctrl: typeof resourceController;
   resolve: typeof resolveResource;
@@ -2102,7 +2112,7 @@ function ensureAccepting(layer: Layer): void {
 /** Only call entry uses the body's or caller's live ownership. Release still uses
  * ensureAccepting without this access, so it cannot tear down helpers during a drain. */
 function ensureRunning(layer: Layer, caller?: RunState): void {
-  const live = caller === RECOVERED ? OperationControl.settling === layer : caller?.live;
+  const live = caller === RECOVERED ? opSettling === layer : caller?.live;
   if (!layer.closed && (live || (layer.bodyEnd !== undefined && layer.bodyDone === undefined))) {
     return;
   }
@@ -2472,7 +2482,7 @@ function resolveControllerEdge(
     const rec = nodeState(layer, target);
     return (rec.controller ??= dataController(layer, target, chain));
   }
-  if (isOperation(target)) return operationController(layer, target, up, chain, caller);
+  if (isOperation(target)) return (target as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(layer, target, up, chain, caller);
   raise("InvalidDependency", { label: "edge", reason: "unknown controller target" });
 }
 
@@ -2529,7 +2539,7 @@ function resolveDep(
   const unit = isTag(dep) ? dep.required : dep;
   if (isEdge(unit)) return resolveEdge(layer, unit, up, chain, caller);
   if (isData(unit)) return readCell(layer, unit, chain);
-  if (isOperation(unit)) return operationController(layer, unit, up, chain, caller);
+  if (isOperation(unit)) return (unit as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(layer, unit, up, chain, caller);
   if (isResource(unit))
     return (unit as unknown as { [resRtSym]: ResourceRuntime })[resRtSym].slot(
       layer,
@@ -2895,12 +2905,13 @@ type RunState = OperationCtx<unknown> | typeof RECOVERED;
 
 /** Callers may destructure the own `run` field. The settle closure is made on the first `settle`
  * read and kept. */
+let opSettling: Layer | undefined = undefined;
 class OperationControl<T, I> {
   /** The layer of a live run whose `settle` call is entering (#81). A settle hands its failure
    * to the caller as a value, but its call is still that run's work: it passes
    * {@link ensureRunning} in a graceful close, as its `run` does. Bound to that one layer, so a
    * call into another scope is still refused. */
-  static settling: Layer | undefined;
+
   /** `declare`: assigned once in the constructor, so the build emits no field that is written twice. */
   declare readonly run: (call?: Scope.Invocation<I>) => unknown;
   declare private layer: Layer;
@@ -2929,14 +2940,14 @@ class OperationControl<T, I> {
     return (this.settler ??= (call) => {
       const { layer, target, parent, chain, owner } = this;
       const signal = call?.signal;
-      OperationControl.settling = owner !== RECOVERED && owner?.live ? layer : undefined;
+      opSettling = owner !== RECOVERED && owner?.live ? layer : undefined;
       try {
         const out = startRun(layer, target, parent, chain, RECOVERED, target, call);
         return settledValue(layer, out, signal);
       } catch (error) {
         return failedRun(layer, error, signal);
       } finally {
-        OperationControl.settling = undefined;
+        opSettling = undefined;
       }
     });
   }
@@ -5312,7 +5323,7 @@ function controllerNs(
       undefined,
       chain,
     );
-  return operationController(layer, target, undefined, chain);
+  return (target as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(layer, target, undefined, chain);
 }
 
 /** Run an inline config (ADR 0037): a throwaway `Operation.Handle` through the operation
@@ -5440,14 +5451,6 @@ class ScopeHandle implements Scope.Handle {
   }
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.OwnedCall<I>): T | Promise<Awaited<T>>;
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.CallArgs<I>): T;
-  run<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.OwnedInlineCall<I>
-  ): R | Promise<Awaited<R>>;
-  run<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.InlineCall<I>
-  ): R;
   run(op: unknown, call?: Scope.Invocation<unknown>): unknown {
     return this.start(op, undefined, call);
   }
@@ -5459,9 +5462,7 @@ class ScopeHandle implements Scope.Handle {
   ): unknown {
     const layer = this.layer;
     ensureRunning(layer);
-    return isOperation(op)
-      ? startRun(layer, op, undefined, layer.ns, caller, op, call)
-      : runInline(layer, op as Scope.Inline<Scope.Depends, unknown, unknown>, call, caller);
+    return (op as unknown as { [opRtSym]: OperationRuntime })[opRtSym].run(layer, op as Operation.Handle<unknown, unknown>, undefined, layer.ns, caller, op as Operation.Handle<unknown, unknown>, call);
   }
   /** `settle` runs with the caller RECOVERED. */
   settle<T, I>(
@@ -5469,14 +5470,6 @@ class ScopeHandle implements Scope.Handle {
     ...call: Scope.OwnedCall<I>
   ): RunResult<Awaited<T>> | Promise<RunResult<Awaited<T>>>;
   settle<T, I>(op: Operation.Handle<T, I>, ...call: Scope.CallArgs<I>): Scope.Settled<T>;
-  settle<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.OwnedInlineCall<I>
-  ): RunResult<Awaited<R>> | Promise<RunResult<Awaited<R>>>;
-  settle<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.InlineCall<I>
-  ): Scope.Settled<R>;
   settle(op: unknown, call?: Scope.Invocation<unknown>): unknown {
     const layer = this.layer;
     const signal = call?.signal;

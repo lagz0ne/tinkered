@@ -311,7 +311,7 @@ test("settle on a tagged sync call returns its Result directly when it ended in 
 
 test("scope settle accepts a typed inline call without making it async", async () => {
   const scope = createScope();
-  const result = scope.settle({ run: (_deps, { input }) => input + 1 }, { input: 2 });
+  const result = scope.settle(operation({ label: "inline", run: (_deps, { input }) => input + 1 }), { input: 2 });
   expectTypeOf(result).toEqualTypeOf<RunResult<number>>();
   expect(result).toEqual({ status: "success", value: 3 });
   await scope.close();
@@ -320,14 +320,14 @@ test("scope settle accepts a typed inline call without making it async", async (
 test("scope settle on a tagged inline config: a Result in place, a native promise when it waits (ADR 0072)", async () => {
   const scope = createScope();
   const direct = scope.settle(
-    { depends: { zone }, run: ({ zone }, { input }) => `${zone}:${input}` },
+    operation({ label: "inline", depends: { zone }, run: ({ zone }, { input }) => `${zone}:${input}` }),
     { input: 2, tags: zone("away") },
   );
   expectTypeOf(direct).toEqualTypeOf<RunResult<string> | Promise<RunResult<string>>>();
   expect(direct).toEqual({ status: "success", value: "away:2" });
 
   const waits = scope.settle(
-    { depends: { zone }, run: async ({ zone }, { input }) => `${zone}:${input}` },
+    operation({ label: "inline", depends: { zone }, run: async ({ zone }, { input }) => `${zone}:${input}` }),
     { input: 3, tags: zone("away") },
   );
   expect(Promise.resolve(waits)).toBe(waits);
@@ -370,7 +370,7 @@ test("settle on a generic operation assigns to a Result or a promise of one", as
 
 test("scope settle keeps an unknown-typed inline a Result or a promise of one", async () => {
   const scope = createScope();
-  const result = scope.settle({ run: (): unknown => "sync" });
+  const result = scope.settle(operation({ label: "inline", run: (): unknown => "sync" }));
   expectTypeOf(result).toEqualTypeOf<RunResult<unknown> | Promise<RunResult<unknown>>>();
   expect(result).toEqual({ status: "success", value: "sync" });
   await scope.close();
@@ -454,7 +454,7 @@ test("a tagged settle failure does not bubble through a graceful parent close", 
 test("settle returns a closed-scope error rather than throwing", async () => {
   const scope = createScope();
   await scope.close();
-  const result = scope.settle({ run: () => 1 });
+  const result = scope.settle(operation({ label: "inline", run: () => 1 }));
   expect(result).toMatchObject({ status: "failed", kind: "error", error: { kind: "Disposed" } });
 });
 
