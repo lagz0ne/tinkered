@@ -14,10 +14,10 @@ import { callsIn } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls that make a unit from an object of options. */
-const makers = new Set(["operation", "resource", "capsule"]);
+const makers = new Set(["operation", "resource", "keyedResource", "capsule"]);
 
 /** The Core calls whose answer is a unit: a spread of it copies that unit's fields. */
-const unitCalls = new Set([...makers, "data", "remoteData"]);
+const unitCalls = new Set([...makers, "data", "keyedData", "remoteData"]);
 
 /** The name a spread starts at: `route` in `...route` and in `...route.depends`. */
 function rootOf(node: Expression): Expression {

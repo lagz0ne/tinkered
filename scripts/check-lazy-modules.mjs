@@ -193,12 +193,16 @@ function isExecutable(node) {
 function coreCall(call, target) {
   if (!ts.isCallExpression(call)) return undefined;
   const symbol = target(call.expression);
-  if (!["operation", "resource", "capsule", "extension"].includes(symbol?.name)) return undefined;
+  if (!["operation", "resource", "keyedResource", "capsule", "extension"].includes(symbol?.name)) {
+    return undefined;
+  }
   return symbol.declarations?.some(
     (declaration) =>
       packageName(realPath(declaration.getSourceFile().fileName)) === "@tinkered/core",
   )
-    ? symbol.name
+    ? symbol.name === "keyedResource"
+      ? "resource"
+      : symbol.name
     : undefined;
 }
 
@@ -1446,7 +1450,12 @@ async function prove() {
     },
   );
 
-  cases.unshift(...extraCases(outsideImport));
+  // 0.63.0 removed inline runs and settles; keep only the declared-operation cases.
+  cases.unshift(
+    ...extraCases(outsideImport).filter(
+      (test) => !test.name.startsWith("inline-") || test.name.endsWith("-declared"),
+    ),
+  );
 
   try {
     await symlink(

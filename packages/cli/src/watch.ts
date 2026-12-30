@@ -8,7 +8,7 @@ import { callsIn } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls whose code may hold a watch: the unit owns it and ends it (#83). */
-const units = new Set(["operation", "resource", "capsule"]);
+const units = new Set(["operation", "resource", "keyedResource", "capsule"]);
 
 /** The calls that read one part of a keyed cell. */
 const partKinds = new Set(["of", "where"]);

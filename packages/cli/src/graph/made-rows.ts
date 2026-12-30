@@ -5,12 +5,13 @@ import type {
   ObjectLiteralExpression,
 } from "typescript-api/ast";
 import {
+  isIdentifier,
   isObjectLiteralExpression,
   isPropertyAssignment,
   isSpreadAssignment,
 } from "typescript-api/ast/is";
 
-import { labelOf } from "@/exits";
+import { coreImports, labelOf } from "@/exits";
 import { isStringLiteralLike, memberName } from "@/typed";
 import type { Typed } from "@/typed";
 
@@ -89,7 +90,16 @@ function textOf(property: ObjectLiteralElementLike) {
  * The mode of a cell remoteData takes, as its call writes it: `keyed`, `plain` (another mode
  * written as a string, or no mode and no spread), or `?` when the call does not say.
  */
+/** Whether a cell call is keyedData(...), the keyed form since 0.63.0. */
+function madeByKeyedData(call: CallExpression): boolean {
+  if (!isIdentifier(call.expression) || coreName(call) !== "data") return false;
+  const local = call.expression.text;
+  const item = coreImports(call.expression.getSourceFile()).find(({ name }) => name.text === local);
+  return item !== undefined && (item.propertyName ?? item.name).text === "keyedData";
+}
+
 function modeOf({ call }: Unit) {
+  if (madeByKeyedData(call)) return "keyed";
   const [options] = call.arguments;
   if (!options) return "plain";
 

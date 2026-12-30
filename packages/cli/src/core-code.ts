@@ -37,7 +37,10 @@ export function ownSymbol(checker: Typed.Checker, node: Node) {
 /** Core's own name for what an expression names: `watch` in `rows.watch`, `resource`. */
 export function coreName(checker: Typed.Checker, node: Expression) {
   const symbol = ownSymbol(checker, isPropertyAccessExpression(node) ? node.name : node);
-  return isCoreSymbol(symbol) ? symbol?.name : undefined;
+  const name = isCoreSymbol(symbol) ? symbol?.name : undefined;
+  if (name === "keyedData") return "data";
+  if (name === "keyedResource") return "resource";
+  return name;
 }
 
 /** A handle's declaration when it is a `const`. A handle of any other kind is not resolved. */
