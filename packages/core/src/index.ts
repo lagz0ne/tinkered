@@ -1368,7 +1368,7 @@ export function capsule<
     readonly hooks?: Capsule.Hooks<T, C, [V] extends [false] ? E[keyof E] | G[keyof G] : never>;
   } & ReservedCheck<E>,
 ): Capsule.Handle<C, E, T> {
-  return Capsules.handle(def) as Capsule.Handle<C, E, T>;
+  return cap_handle(def) as Capsule.Handle<C, E, T>;
 }
 
 /** Explicit capsule plugin for `createScope({ capsules: withCapsules(...) })`: keeps `capsule()` pure metadata so library modules do not pull in the scope runtime. */
@@ -3039,6 +3039,20 @@ function endWork(layer: Layer): void {
 }
 
 /** Resource builds already own node state; scope and capsule handles already have full layers. */
+function holdDefer(layer: Layer, leave: () => void): () => void {
+  if (layer.closed) {
+    leave();
+    return noop;
+  }
+  const hook: DeferEntry = { fn: leave, owned: undefined };
+  addDefer(layer, hook);
+  return () => {
+    if (layer.closed) return;
+    removeDefer(layer, hook);
+    leave();
+  };
+}
+
 function addDefer(layer: Layer, entry: DeferEntry): void {
   if (layer.hooks === NO_DEFERS) layer.hooks = [];
   layer.hooks.push(entry);
@@ -5842,7 +5856,7 @@ function extendHandle(
   }
 
   const routes = layer.exts;
-  const recs = (routes.recs = Capsules.records(extended, exts));
+  const recs = (routes.recs = cap_records(extended, exts));
   routes.lines = exts.map((ext) => recs.get(ext)!.line);
   const { close: closing = [], resolve: resolvers } = routes;
   const closers = closing.toReversed();
@@ -5889,7 +5903,7 @@ function runHookCall<T, I>(
   ensureRunning(layer, caller);
   checkUnit(layer, target);
   const chain = call?.ns === undefined ? inherited : nsChainOf(call.ns);
-  const hooks = Capsules.inNs(layer, runs, chain);
+  const hooks = cap_inNs(layer, runs, chain);
   if (!hasCallSession(call) || streamKeys.has(target)) {
     return runHookChain(layer, target, up, chain, caller, hookTarget, hooks, call);
   }
@@ -6500,11 +6514,11 @@ function runStartChain(
 
     pending.add(ext);
     try {
-      const rec = Capsules.recordOf(layer, ext);
-      const own = Capsules.span(layer, rec, "start");
+      const rec = cap_recordOf(layer, ext);
+      const own = cap_span(layer, rec, "start");
       try {
         rec.value = await ext.hooks.start!(
-          hookEvent({ kind: "start", next, tap }, layer, ext, Capsules.chainOf(layer, ext), own),
+          hookEvent({ kind: "start", next, tap }, layer, ext, cap_chainOf(layer, ext), own),
         );
       } catch (error) {
         closeSpan(layer.obs, own, "failed", error);
@@ -6615,7 +6629,7 @@ class HookCtx implements Capsule.Ctx {
   }
   /** This capsule's record on the root: found once per event. */
   private get record(): ExtRec {
-    return (this.rec ??= Capsules.recordOf(this.layer, this.ext));
+    return (this.rec ??= cap_recordOf(this.layer, this.ext));
   }
   /** Hook tools can precede input parsing. Only `next()` admits the input; both contexts share
    * the same span and ordered cleanup list once a body starts. */
@@ -6639,7 +6653,7 @@ class HookCtx implements Capsule.Ctx {
       meta: Capsule.Meta,
       options?: Capsule.LoadOptions,
     ): unknown => {
-      Capsules.note(this.record, unit, meta);
+      cap_note(this.record, unit, meta);
       const chain = options?.ns === undefined ? this.ns : nsChainOf(options.ns);
       if (isData(unit)) return this.use(() => this.cellControl(unit, chain));
       if (isReader(unit)) {
@@ -6711,7 +6725,7 @@ class HookCtx implements Capsule.Ctx {
     capCurrent = this.ext.label;
     capLinked = from;
     try {
-      const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", op);
+      const runs = layer.exts.run === undefined ? null : cap_hooksFor(layer.exts, "run", op);
       if (runs === null) return runOnce(layer, op, span, this.ns, caller, false, call);
       return runHookCall(layer, op, span, this.ns, caller, op, runs, call);
     } finally {
@@ -6724,7 +6738,7 @@ class HookCtx implements Capsule.Ctx {
       call: Scope.Invocation<unknown>,
       meta: Capsule.Meta,
     ): Promise<unknown> => {
-      Capsules.note(this.record, op, meta);
+      cap_note(this.record, op, meta);
       try {
         const from = meta.role === "worker" ? this.own : undefined;
         return Promise.resolve(this.invoke(op, call, this.ctx, from));
@@ -6739,7 +6753,7 @@ class HookCtx implements Capsule.Ctx {
       call: Scope.Invocation<unknown>,
       meta: Capsule.Meta,
     ): Promise<unknown> => {
-      Capsules.note(this.record, op, meta);
+      cap_note(this.record, op, meta);
       return Promise.resolve(
         settleRun(this.layer, () => this.invoke(op, call, RECOVERED), call.signal),
       );
@@ -6747,7 +6761,7 @@ class HookCtx implements Capsule.Ctx {
   }
   get session(): Capsule.Session {
     return (this.opener ??= (options, meta) => {
-      const line = Capsules.opens(this.record, meta);
+      const line = cap_opens(this.record, meta);
       const handle = this.use(() => openSession(this.layer, this.reach(options)));
       line.opened++;
       return handle;
@@ -6802,7 +6816,7 @@ class CloseEvent extends HookCtx {
     next: () => Promise<Scope.Result>,
     own: SpanImpl | undefined,
   ) {
-    super(owner, ext, Capsules.chainOf(owner, ext), undefined, own);
+    super(owner, ext, cap_chainOf(owner, ext), undefined, own);
     this.kind = "close";
     this.options = options;
     this.released = false;
@@ -7173,7 +7187,7 @@ function watchRootClose(
         const next = (): Promise<Scope.Result> => (pending ??= at(index + 1));
         return (async () => {
           try {
-            const own = Capsules.span(layer, Capsules.recordOf(layer, closer), "close");
+            const own = cap_span(layer, cap_recordOf(layer, closer), "close");
             try {
               await closer.hooks.close!(new CloseEvent(layer, closer, options, next, own));
             } catch (error) {
@@ -7841,10 +7855,10 @@ function runWriteHooks<T>(
   chain: readonly Namespace[] | undefined,
 ): void {
   ensureOpen(layer);
-  const governing = Capsules.hooksFor(layer.exts, "write", target);
+  const governing = cap_hooksFor(layer.exts, "write", target);
   if (governing === null) return writeCell(layer, target, value, chain);
 
-  const writes = Capsules.inNs(layer, governing, chain);
+  const writes = cap_inNs(layer, governing, chain);
   const at = (index: number): void => {
     if (index === writes.length) return writeCell(layer, target, value, chain);
     const ext = writes[index];
@@ -7892,11 +7906,10 @@ const capInlineKey = {};
 const capReserved: readonly string[] = ["label", "config", "hooks", "exports", "tags"];
 let capCurrent: string | undefined;
 let capLinked: SpanImpl | undefined;
-class Capsules {
   /** The bindings of each install that named a namespace: its config, then the namespace's own
    * tags. The root's routes keep them. Each such install's exported cells start in its
    * namespace, so they never read the default install's values (ADR 0191). */
-  static place(
+function cap_place(
     root: Layer,
     bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
     exts: readonly Capsule.Binding[],
@@ -7916,7 +7929,7 @@ class Capsules {
   }
 
   /** Where a start or close hook works: its install's namespace, else the root's. */
-  static chainOf(root: Layer, ext: Capsule.Binding): readonly Namespace[] | undefined {
+function cap_chainOf(root: Layer, ext: Capsule.Binding): readonly Namespace[] | undefined {
     const ns = capWired.get(ext)!.ns;
     return ns ? [ns] : root.ns;
   }
@@ -7925,7 +7938,7 @@ class Capsules {
    * and answers the binding a scope installs. Each export is copied onto both, the same object
    * (ADR 0057). Each op, resource, and cell is marked with the handle, so a scope can tell when its
    * capsule is missing; a foreign value is not (ADR 0125). */
-  static handle(def: {
+function cap_handle(def: {
     readonly label: string;
     readonly config?: Scope.Config;
     readonly tags?: Tag.Bindings;
@@ -7939,7 +7952,7 @@ class Capsules {
     const tags = readMany(def.tags);
     const exports = def.exports ?? NO_VALUES;
     const hooks = (def.hooks ?? capNoHooks) as Capsule.Hooks;
-    const { governs, governed } = Capsules.governing(def, hooks, exports);
+    const { governs, governed } = cap_governing(def, hooks, exports);
     for (const key of Object.keys(exports)) {
       if (capReserved.includes(key)) raise("ReservedExport", { label, key });
     }
@@ -7973,7 +7986,7 @@ class Capsules {
       hooks,
       config: config ?? NO_VALUES,
     });
-    shown = Capsules.export(handle, exports);
+    shown = cap_export(handle, exports);
     capWired.set(handle, {
       config,
       tags,
@@ -7988,7 +8001,7 @@ class Capsules {
 
   /** A capsule's `governs` line and what its hooks see: all for `governance: true` (only the
    * literal), else its exports and its `govern` record (ADR 0187). */
-  static governing(
+function cap_governing(
     def: {
       readonly label: string;
       readonly govern?: Capsule.Govern;
@@ -8005,13 +8018,13 @@ class Capsules {
       governed.add(isReader(each) ? (viewCells.get(each) ?? each) : each);
     }
 
-    Capsules.assertGoverns(def.label, hooks, governed);
+    cap_assertGoverns(def.label, hooks, governed);
     return { governs: Object.keys(govern), governed };
   }
 
   /** A run hook that can see no op, or a write hook no cell, would never run: `GovernsNothing`.
    * A marker may reach either. */
-  static assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
+function cap_assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
     const sees = (kind: (unit: unknown) => boolean): boolean =>
       [...governed].some((unit) => isTag(unit) || kind(unit));
     if ((hooks.run && !sees(isOperation)) || (hooks.write && !sees(isData))) {
@@ -8023,7 +8036,7 @@ class Capsules {
    * when none does. Found on the unit's first run or write on the root, then kept, so a run pays
    * one lookup and an ungoverned op takes the plain path. The caller checks that the root routes
    * `kind` at all. */
-  static hooksFor(
+function cap_hooksFor(
     routes: ExtRoutes,
     kind: "run" | "write",
     unit: object,
@@ -8034,7 +8047,7 @@ class Capsules {
 
     let mine: Capsule.Binding[] | null = null;
     for (const ext of routes[kind]!) {
-      if (Capsules.sees(ext, key)) (mine ??= []).push(ext);
+      if (cap_sees(ext, key)) (mine ??= []).push(ext);
     }
     routes.governed.set(key, mine);
     return mine;
@@ -8042,7 +8055,7 @@ class Capsules {
 
   /** The hooks a call reaches by its namespace (ADR 0191): of each capsule, the install in the
    * first namespace of the chain that has one, else the default install. */
-  static inNs(
+function cap_inNs(
     layer: Layer,
     hooks: readonly Capsule.Binding[],
     chain = layer.ns,
@@ -8057,7 +8070,7 @@ class Capsules {
 
   /** Whether the capsule's run or write hook sees `unit`: it governs all, or the unit itself, or a
    * marker the unit carries. */
-  static sees(ext: Capsule.Binding, unit: object): boolean {
+function cap_sees(ext: Capsule.Binding, unit: object): boolean {
     const governed = capWired.get(ext)!.governed;
     if (governed === undefined || governed.has(unit)) return true;
     if (!isOperation(unit) && !isData(unit)) return false;
@@ -8070,7 +8083,7 @@ class Capsules {
 
   /** A span for a capsule's start or close hook, named `<name>.start` with the attribute
    * `capsule`, as OTel names an instrumentation scope's spans (ADR 0187). */
-  static span(layer: Layer, rec: ExtRec, step: "start" | "close"): SpanImpl | undefined {
+function cap_span(layer: Layer, rec: ExtRec, step: "start" | "close"): SpanImpl | undefined {
     const name = rec.line.label;
     const span = openSpan(layer.obs, layer, undefined, `${name}.${step}`, "manual");
     if (span) span.attributes.capsule = name;
@@ -8080,14 +8093,14 @@ class Capsules {
   /** At a hooked run's end, its op span names the capsules whose run hook saw it, outer first;
    * when the body never ran, the innermost of them replaced it (ADR 0187). Read at the end, so a
    * hook that calls `next` after it returns still counts. */
-  static noteRun(run: HookRun, span: SpanImpl): void {
+function cap_noteRun(run: HookRun, span: SpanImpl): void {
     if (span.end !== undefined) return;
 
     const { layer, runs, reached } = run;
     let capsule = "";
     let seen = "";
     for (let index = 0; index <= reached && index < runs.length; index++) {
-      capsule = Capsules.recordOf(layer, runs[index]).line.label;
+      capsule = cap_recordOf(layer, runs[index]).line.label;
       seen = index === 0 ? capsule : `${seen},${capsule}`;
     }
     span.attributes.capsules = seen;
@@ -8099,14 +8112,14 @@ class Capsules {
   /** Copy each export onto the handle, and mark each unit but a tag with it: a tag export is
    * bound per call, so it has no capsule check. A foreign value is copied unmarked: it is not
    * ours to change, and it may be frozen (ADR 0125). */
-  static export(handle: Capsule.Binding, exports: Capsule.Exports): Capsule.Exports {
+function cap_export(handle: Capsule.Binding, exports: Capsule.Exports): Capsule.Exports {
     const shown: Record<string, unknown> = {};
     for (const key of Object.keys(exports)) {
       const unit = exports[key];
       if (isOperation(unit) || isResource(unit) || isData(unit)) {
         (unit as Exported).capsule ??= handle;
       }
-      const value = isData(unit) ? Capsules.view(handle, unit) : unit;
+      const value = isData(unit) ? cap_view(handle, unit) : unit;
       shown[key] = value;
       Object.defineProperty(handle, key, { value, enumerable: true });
     }
@@ -8114,7 +8127,7 @@ class Capsules {
   }
 
   /** A cell's read view: a read edge others depend on, marked with its capsule. */
-  static view(handle: Capsule.Binding, unit: Data.Cell<unknown>): Data.View<unknown> {
+function cap_view(handle: Capsule.Binding, unit: Data.Cell<unknown>): Data.View<unknown> {
     const view = { [edge]: true as const, kind: "reader" as const, label: unit.label };
     if (unit.mode === "keyed") {
       const keyed = unit as Data.Keyed<unknown, Data.Key>;
@@ -8131,7 +8144,7 @@ class Capsules {
    * again gets an index, `pool[2]`, as Docker Compose names `web-2`: the first keeps its label,
    * and the index skips a label another capsule has (ADR 0187). The index is a place, not an
    * identity: code finds a capsule by its binding. */
-  static records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
+function cap_records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
     const records = new Map<object, ExtRec>();
     const plain = new Set(exts.map((ext) => ext.label));
     const used = new Set<string>();
@@ -8142,12 +8155,12 @@ class Capsules {
         name = `${ext.label}[${n}]`;
       }
       used.add(name);
-      const [values, shown] = Capsules.configIn(scope, config, ns);
+      const [values, shown] = cap_configIn(scope, config, ns);
 
       const line = {
         label: name,
         config: shown,
-        tags: Capsules.shownTags(tags),
+        tags: cap_shownTags(tags),
         exports: Object.keys(exports),
         loaded: [],
         governs,
@@ -8168,7 +8181,7 @@ class Capsules {
 
   /** An install's config values, read in its namespace, and the same values as its record shows
    * them (ADR 0191). */
-  static configIn(
+function cap_configIn(
     scope: Scope.Handle,
     config: Scope.Config,
     ns: Namespace | undefined,
@@ -8178,38 +8191,38 @@ class Capsules {
     for (const key of Object.keys(config)) {
       const entry = config[key];
       values[key] = scope.resolve(entry as Tag.Handle<unknown>, ns && { ns });
-      shown[key] = Capsules.shown(entry, values[key]);
+      shown[key] = cap_shown(entry, values[key]);
     }
     return [values, shown];
   }
 
   /** A capsule's fixed tags as the record shows them, by tag label, as config values are. */
-  static shownTags(tags: readonly Tag.Binding<unknown>[]): Readonly<Record<string, unknown>> {
+function cap_shownTags(tags: readonly Tag.Binding<unknown>[]): Readonly<Record<string, unknown>> {
     const shown: Record<string, unknown> = {};
-    for (const { tag, value } of tags) shown[tag.label] = Capsules.shown(tag, value);
+    for (const { tag, value } of tags) shown[tag.label] = cap_shown(tag, value);
     return shown;
   }
 
   /** A config value as the record shows it: a secret tag's whole value hidden, a unit by its
    * label, a list item by item. */
-  static shown(entry: Scope.ConfigEntry, value: unknown): unknown {
+function cap_shown(entry: Scope.ConfigEntry, value: unknown): unknown {
     const tag = "kind" in entry ? entry.target : entry;
     if (tag.secret) return "[hidden]";
-    if (Array.isArray(value)) return value.map(Capsules.shownValue);
-    return Capsules.shownValue(value);
+    if (Array.isArray(value)) return value.map(cap_shownValue);
+    return cap_shownValue(value);
   }
 
-  static shownValue(value: unknown): unknown {
+function cap_shownValue(value: unknown): unknown {
     return isOperation(value) || isResource(value) || isData(value) ? value.label : value;
   }
 
   /** The record of `ext` on the root over `layer`: every layer shares its root's routes. */
-  static recordOf(layer: Layer, ext: Capsule.Binding): ExtRec {
+function cap_recordOf(layer: Layer, ext: Capsule.Binding): ExtRec {
     return layer.exts.recs!.get(ext)!;
   }
 
   /** Add a unit's line to its capsule's record on first load; a later load keeps the first meta. */
-  static note(rec: ExtRec, unit: object, meta: Capsule.Meta): void {
+function cap_note(rec: ExtRec, unit: object, meta: Capsule.Meta): void {
     if (rec.seen.has(unit)) return;
 
     rec.seen.add(unit);
@@ -8221,7 +8234,7 @@ class Capsules {
   }
 
   /** The capsule's session line, added on the first `session` call even if that call fails. */
-  static opens(rec: ExtRec, meta: Capsule.Meta): OpenedLine {
+function cap_opens(rec: ExtRec, meta: Capsule.Meta): OpenedLine {
     if (rec.opens) return rec.opens;
 
     const line = {
@@ -8236,7 +8249,7 @@ class Capsules {
 
   /** A worker run's root takes one `link` event, to the span in {@link capLinked}, as a
    * transport writes it (ADR 0076, 0196); `+sampled` is the flag's last digit. */
-  static link(span: SpanImpl): void {
+function cap_link(span: SpanImpl): void {
     const from = capLinked;
     if (from === undefined) return;
 
@@ -8247,8 +8260,6 @@ class Capsules {
       attributes: { traceparent: `00-${from.traceId}-${from.spanId}-0${+from.sampled}` },
     });
   }
-}
-
 /** True when a config key must be filled: a required edge, or a tag with no default (ADR 0120). */
 function needsConfig(entry: Scope.ConfigEntry): boolean {
   return "kind" in entry ? entry.kind === "required" : !entry.hasDefault;
@@ -8271,12 +8282,12 @@ const CAPSULE_RT: CapsuleRuntime = {
     const { layer, plain } = makeRoot(
       wired === undefined ? options : { ...options, tags: [wired, options?.tags] },
     );
-    const routes = readExtRoutes(exts, Capsules.place(layer, bound, exts));
+    const routes = readExtRoutes(exts, cap_place(layer, bound, exts));
     routes.capRt = CAPSULE_RT;
     layer.exts = routes;
     return startingHandle(extendHandle(layer, plain, exts, signal, startTimeout), capsules);
   },
-  hooksFor: (routes, kind, seen) => Capsules.hooksFor(routes, kind, seen),
+  hooksFor: (routes, kind, seen) => cap_hooksFor(routes, kind, seen),
   runHookCall,
   runWriteHooks,
   runSessionWrapped,
@@ -8285,9 +8296,9 @@ const CAPSULE_RT: CapsuleRuntime = {
     const owner =
       (Object(unit) as Exported).capsule?.label ?? (up ? up.attributes.capsule : capCurrent);
     if (owner !== undefined) span.attributes.capsule = owner;
-    Capsules.link(span);
+    cap_link(span);
   },
-  noteRun: (run, span) => Capsules.noteRun(run, span),
+  noteRun: (run, span) => cap_noteRun(run, span),
 };
 
 function bindConfig(
@@ -8882,21 +8893,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   /** The root already stops its streams on close. A session owes one leave per active part.
    * A stop removes its hook while open. Once sealed, close owns the hook and drains it once. */
   private hold(leave: KeyedRead["leave"]): KeyedRead["leave"] {
-    const { layer } = this;
-    if (!leave || !layer.up) return leave;
-    /** The first status notification can close the session before the listener returns. */
-    if (layer.closed) {
-      leave();
-      return;
-    }
-
-    const hook = { fn: leave, owned: undefined };
-    addDefer(layer, hook);
-    return () => {
-      if (layer.closed) return;
-      removeDefer(layer, hook);
-      leave();
-    };
+    return !leave || !this.layer.up ? leave : holdDefer(this.layer, leave);
   }
 
   /** A write of one key visits matching parts of that key and reads no other member. It reads the value
