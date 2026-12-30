@@ -5632,15 +5632,13 @@ export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.S
   const { startTimeout = 10_000, capsules, signal } = options ?? {};
   if (!(startTimeout >= 0)) raise("BadStartTimeout", { timeout: startTimeout });
 
-  const exts = capsules === undefined ? [] : readMany(capsules.list);
-  if (exts.length === 0) {
+  if (capsules === undefined) {
     const layer = makeRootLayer(options);
     const plain = new ScopeHandle(layer);
-    const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
-    return startingHandle(root, capsules);
+    return signal === undefined ? plain : attachRootSignal(layer, plain, signal);
   }
   const rt = (capsules as unknown as { [capsuleRtSym]: CapsuleRuntime })[capsuleRtSym];
-  return rt.install(options, exts, signal, startTimeout, capsules, (opts) => {
+  return rt.install(options, readMany(capsules.list), signal, startTimeout, capsules, (opts) => {
     const layer = makeRootLayer(opts);
     return { layer, plain: new ScopeHandle(layer) };
   });
@@ -8270,6 +8268,11 @@ function needsConfig(entry: Scope.ConfigEntry): boolean {
  * tags, so such a scope reads its options exactly as before. */
 const CAPSULE_RT: CapsuleRuntime = {
   install(options, exts, signal, startTimeout, capsules, makeRoot) {
+    if (exts.length === 0) {
+      const { layer, plain } = makeRoot(options);
+      const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
+      return startingHandle(root, capsules);
+    }
     const bound = bindConfig(exts);
     const wired = bound.get(undefined);
     const { layer, plain } = makeRoot(
