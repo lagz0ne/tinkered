@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vitest";
 
-import { withCapsules,
+import { keyedResource, keyedData, withCapsules,
   batch,
   capsule,
   createScope,
@@ -17,7 +17,7 @@ import { withCapsules,
 
 type Pr = { viewer: string; id: string; amount: number };
 
-const prs = data({
+const prs = keyedData({
   label: "keyed.prs",
   mode: "keyed",
   key: (pr: Pr) => ({ viewer: pr.viewer, id: pr.id }),
@@ -31,7 +31,7 @@ const mode = tag<"sum" | "count">({ label: "keyed.mode", default: "sum" });
 /** A keyed resource that counts its computes, so a test can see one compute per entry. */
 const counted = () => {
   const runs = { count: 0 };
-  const total = resource({
+  const total = keyedResource({
     label: "keyed.total",
     config: { viewer: viewer.required, mode },
     depends: (c) => ({ rows: prs.where({ viewer: c.viewer }), rate }),
@@ -119,7 +119,7 @@ test("config fields in another order name the same entry", async () => {
 
 test("a keyed resource with no required key reads bare, as its defaults", async () => {
   const scope = seeded();
-  const count = resource({
+  const count = keyedResource({
     label: "keyed.count",
     config: {},
     depends: { all: prs },
@@ -152,7 +152,7 @@ test("a missing required key raises MissingConfig", async () => {
 test("a slot keys the entry by its unit and is delivered as a depends slot", async () => {
   const scope = seeded();
   const source = tag<Data.Cell<number>>({ label: "keyed.source" });
-  const doubled = resource({
+  const doubled = keyedResource({
     label: "keyed.doubled",
     config: { source: source.required },
     depends: (c) => ({ value: c.source }),
@@ -188,7 +188,7 @@ test("an operation in a slot is a caller, and each operation is its own entry", 
     input: (raw: unknown) => raw as number,
     run: (_deps, ctx) => ctx.input * 2,
   });
-  const scored = resource({
+  const scored = keyedResource({
     label: "keyed.scored",
     config: { score: score.required },
     depends: (c) => ({ rate, score: c.score }),
@@ -216,7 +216,7 @@ test("an operation in a slot that writes a cell makes the entry a fault", async 
       return 0;
     },
   });
-  const saved = resource({
+  const saved = keyedResource({
     label: "keyed.saved",
     config: { save: save.required },
     depends: (c) => ({ rate, save: c.save }),
@@ -232,7 +232,7 @@ test("an operation in a slot that writes a cell makes the entry a fault", async 
 test("a config value that is no unit raises InvalidKey", async () => {
   const scope = seeded();
   const source = tag<unknown>({ label: "keyed.bad-slot" });
-  const bad = resource({
+  const bad = keyedResource({
     label: "keyed.bad",
     config: { source: source.required },
     factory: () => 0,
@@ -246,7 +246,7 @@ test("a config value that is no unit raises InvalidKey", async () => {
 test("a keyed read in a slot keys by its cell and its part", async () => {
   const scope = seeded();
   const rows = tag<Data.Read<readonly Pr[]>>({ label: "keyed.rows" });
-  const size = resource({
+  const size = keyedResource({
     label: "keyed.size",
     config: { rows: rows.required },
     depends: (c) => ({ list: c.rows }),
@@ -262,7 +262,7 @@ test("a keyed read in a slot keys by its cell and its part", async () => {
 
 test("a failed compute is the entry's fault until a source changes", async () => {
   const scope = seeded();
-  const strict = resource({
+  const strict = keyedResource({
     label: "keyed.strict",
     config: {},
     depends: { rate },
@@ -297,13 +297,13 @@ test("a pending resource parks the entry; a built one is read; a failed one is a
     factory: (): Promise<number> =>
       Promise.reject(Object.assign(new Error("down"), { kind: "Down" })),
   });
-  const plus = resource({
+  const plus = keyedResource({
     label: "keyed.plus",
     config: {},
     depends: { slow },
     factory: ({ slow }) => slow + 1,
   });
-  const failing = resource({
+  const failing = keyedResource({
     label: "keyed.failing",
     config: {},
     depends: { broken },
@@ -341,7 +341,7 @@ test("a pending resource parks the entry; a built one is read; a failed one is a
 test("a keyed resource reads another keyed resource", async () => {
   const scope = seeded();
   const { total } = counted();
-  const label = resource({
+  const label = keyedResource({
     label: "keyed.label",
     config: { viewer: viewer.required },
     depends: (c) => ({ sum: total({ viewer: c.viewer }) }),
@@ -371,13 +371,13 @@ test("readers that resolve before any watch share one entry and one compute", ()
 
 test("a watcher hears a change that another reader computed first", () => {
   const scope = seeded();
-  const base = resource({
+  const base = keyedResource({
     label: "keyed.base",
     config: {},
     depends: { rate },
     factory: ({ rate }) => rate * 10,
   });
-  const over = resource({
+  const over = keyedResource({
     label: "keyed.over",
     config: {},
     depends: { rate, base },
@@ -398,7 +398,7 @@ test("a watcher hears a change that another reader computed first", () => {
 
 test("a watcher hears a fault go away, even back to an equal value", () => {
   const scope = seeded();
-  const flaky = resource({
+  const flaky = keyedResource({
     label: "keyed.flaky",
     config: {},
     depends: { rate },
@@ -427,7 +427,7 @@ test("a failed resource build is a fault on the next read, with no watcher", asy
     factory: (): Promise<number> =>
       Promise.reject(Object.assign(new Error("down"), { kind: "Down" })),
   });
-  const failing = resource({
+  const failing = keyedResource({
     label: "keyed.failing-alone",
     config: {},
     depends: { broken },
@@ -450,7 +450,7 @@ test("a resource is read again after it builds again", async () => {
   const scope = createScope();
   let built = 0;
   const counter = resource({ label: "keyed.counter", factory: () => ++built });
-  const shown = resource({
+  const shown = keyedResource({
     label: "keyed.shown",
     config: {},
     depends: { counter },
@@ -469,7 +469,7 @@ test("a resource is read again after it builds again", async () => {
 test("a boolean or null config is a key: one entry for each value (#129)", () => {
   const scope = seeded();
   const flag = tag<boolean | null>({ label: "keyed.on" });
-  const shown = resource({
+  const shown = keyedResource({
     label: "keyed.shown-flag",
     config: { flag: flag.required },
     factory: (_deps, { config }) => String(config.flag),
@@ -484,7 +484,7 @@ test("a boolean or null config is a key: one entry for each value (#129)", () =>
 test("null given for a config tag with a default stays null, in an entry of its own (#129)", () => {
   const scope = seeded();
   const owner = tag<string | null>({ label: "keyed.owner", default: "kim" });
-  const shown = resource({
+  const shown = keyedResource({
     label: "keyed.owner-shown",
     config: { owner },
     factory: (_deps, { config }) => String(config.owner),
@@ -509,7 +509,7 @@ const caught = (fn: () => unknown): unknown => {
 test("a number in the config is a key, and a default fills an optional key", () => {
   const scope = seeded();
   const step = tag<number>({ label: "keyed.step" });
-  const scaled = resource({
+  const scaled = keyedResource({
     label: "keyed.scaled",
     config: { step: step.required, mode: mode.optional },
     depends: { rate },
@@ -526,7 +526,7 @@ test("a number in the config is a key, and a default fills an optional key", () 
 test("a keyed read whose window holds a number that is not finite raises InvalidKey as a config (#129)", () => {
   const scope = seeded();
   const rows = tag<Data.Read<readonly Pr[]>>({ label: "keyed.window-rows" });
-  const size = resource({
+  const size = keyedResource({
     label: "keyed.window-size",
     config: { rows: rows.required },
     depends: (c) => ({ list: c.rows }),
@@ -546,7 +546,7 @@ test("a key error names the keyed resource and the key", () => {
   const scope = seeded();
   const { total } = counted();
   const flag = tag<unknown>({ label: "keyed.flag2" });
-  const odd = resource({ label: "keyed.odd2", config: { flag: flag.required }, factory: () => 0 });
+  const odd = keyedResource({ label: "keyed.odd2", config: { flag: flag.required }, factory: () => 0 });
 
   const missing = caught(() => scope.resolve(total({ viewer: undefined })));
   const invalid = caught(() => scope.resolve(odd({ flag: viewer.required })));
@@ -568,7 +568,7 @@ test("a tag, an operation and a controller in depends are delivered fixed", () =
     input: (n: unknown) => n as number,
     run: (_, { input }) => input * 2,
   });
-  const fixed = resource({
+  const fixed = keyedResource({
     label: "keyed.fixed",
     config: {},
     depends: { who: viewer, double, rate: rate.controller },
@@ -583,7 +583,7 @@ test("a tag, an operation and a controller in depends are delivered fixed", () =
 test("a capsule's cell export is a watched source", async () => {
   const shared = capsule({ label: "keyed.cap", exports: { rate } });
   const scope = await createScope({ capsules: withCapsules([shared]) }).ready;
-  const viaView = resource({
+  const viaView = keyedResource({
     label: "keyed.view",
     config: {},
     depends: { r: shared.rate },
@@ -605,7 +605,7 @@ test("a pending entry throws the same wait each read", () => {
     label: "keyed.slow2",
     factory: () => new Promise<number>(() => undefined),
   });
-  const plus = resource({
+  const plus = keyedResource({
     config: {},
     label: "keyed.plus2",
     depends: { slow },
@@ -676,7 +676,7 @@ test("a failed compute closes its span as failed, with the cause", async () => {
     observe: { export: (s) => void spans.push({ status: s.status, error: s.error }) },
   });
   const cause = new Error("no");
-  const broken = resource({
+  const broken = keyedResource({
     label: "keyed.broken",
     config: {},
     factory: () => {
@@ -727,7 +727,7 @@ test("an observer's export writes a cell when a keyed build ends, on a reader's 
 test("an observer's export writes a cell when a keyed build fails", async () => {
   const { scope } = counting();
   const cause = new Error("no");
-  const broken = resource({
+  const broken = keyedResource({
     label: "keyed.export.broken",
     config: {},
     factory: () => {
@@ -743,7 +743,7 @@ test("an observer's export writes a cell when a keyed build fails", async () => 
 
 test("a span that ends inside a reader's build may not write: its export's write raises WriteInRead", async () => {
   const { refused, scope } = counting();
-  const inner = resource({
+  const inner = keyedResource({
     label: "keyed.export.inner",
     config: {},
     depends: { rate },
@@ -754,7 +754,7 @@ test("a span that ends inside a reader's build may not write: its export's write
     depends: { inner },
     run: ({ inner }) => inner.get(),
   });
-  const outer = resource({
+  const outer = keyedResource({
     label: "keyed.export.outer",
     config: {},
     depends: { look },
@@ -783,7 +783,7 @@ test("a compute on a session whose namespace has observe off makes no span", asy
 });
 
 test("a keyed read in a tag slot reaches the operation as its reader, and types say so", async () => {
-  const total = resource({
+  const total = keyedResource({
     label: "keyed.slot.total",
     config: { viewer: viewer.required },
     depends: (c) => ({ mine: prs.where({ viewer: c.viewer }) }),
@@ -830,7 +830,7 @@ test("after a batch, a keyed resource that reads one built from the part builds 
   const scope = seeded();
   const { total } = counted();
   let builds = 0;
-  const label = resource({
+  const label = keyedResource({
     label: "keyed.batch.label",
     config: { viewer: viewer.required },
     depends: (c) => ({ sum: total({ viewer: c.viewer }) }),

@@ -1,7 +1,7 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules,
+import { keyedResource, withCapsules,
   capsule,
   createScope,
   data,
@@ -353,7 +353,7 @@ test("a cell that holds a promise arrives as that promise; only a resource or a 
 test("a keyed resource that reads a cell slot through .required gets the cell's value", async () => {
   const count = data({ label: "slot.derived.count", initial: 3 });
   const held = tag<Data.Cell<number>>({ label: "slot.derived.cell" });
-  const doubled = resource({
+  const doubled = keyedResource({
     label: "slot.derived.doubled",
     config: {},
     depends: { n: held.required },

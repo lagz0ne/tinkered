@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -14,7 +14,7 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   parse: Task,
@@ -23,7 +23,7 @@ const tasks = data({
 
 type Label = { name: string; color: string };
 
-const labels = data({ label: "labels", mode: "keyed", key: (l: Label) => l.name });
+const labels = keyedData({ label: "labels", mode: "keyed", key: (l: Label) => l.name });
 
 const board = remoteData({ tasks, labels });
 

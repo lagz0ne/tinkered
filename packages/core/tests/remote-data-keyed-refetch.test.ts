@@ -5,7 +5,7 @@ import { makeTestClock, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, isError, operation, remoteData, transport } from "@/main";
+import { keyedData, withCapsules, createScope, data, isError, operation, remoteData, transport } from "@/main";
 import type { Data, RpcHooks, Scope } from "@/main";
 
 const { hook } = transport;
@@ -14,7 +14,7 @@ const { hook } = transport;
 
 type Task = { project: string; id: string; title: string };
 
-const tasks = data({
+const tasks = keyedData({
   label: "refetch.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),

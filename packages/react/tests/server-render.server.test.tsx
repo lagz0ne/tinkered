@@ -2,7 +2,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 import type { Data, Operation, Resource, Scope } from "@tinkered/core";
-import { capsule, createScope, data, operation, resource } from "@tinkered/core";
+import { keyedResource, capsule, createScope, data, operation, resource } from "@tinkered/core";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { renderToReadableStream, renderToString } from "react-dom/server";
@@ -211,7 +211,7 @@ test("a server render gives a pair for writable options alone", async () => {
 test("a server render keeps a keyed resource until its late parts are done", async () => {
   let builds = 0;
   const origin = data({ label: "origin", initial: 0 });
-  const feed = resource({
+  const feed = keyedResource({
     label: "feed",
     config: {},
     depends: { origin },

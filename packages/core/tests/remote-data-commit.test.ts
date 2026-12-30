@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData, resource } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData, resource } from "@/main";
 import type { Scope } from "@/main";
 
 // On a board with a load, the store is the truth: a set in a session reaches the tabs only once
@@ -12,7 +12,7 @@ import type { Scope } from "@/main";
 
 type Line = { work: string; id: string; text: string };
 
-const lines = data({
+const lines = keyedData({
   label: "chat.lines",
   mode: "keyed",
   key: (l: Line) => ({ work: l.work, id: l.id }),

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules,
+import { keyedData, withCapsules,
   batch,
   capsule,
   createScope,
@@ -21,7 +21,7 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   parse: Task,
@@ -340,7 +340,7 @@ test("an ask from the wire that is not a part is invalid", async () => {
 
 test("a part with a boolean or a null field is asked over the wire and comes back ready (#129)", async () => {
   type Job = { id: string; done: boolean; owner: string | null };
-  const jobs = data({
+  const jobs = keyedData({
     label: "job.items",
     mode: "keyed",
     key: (j: Job) => ({ id: j.id, done: j.done, owner: j.owner }),
@@ -802,7 +802,7 @@ test("a server that closes while a client watches: its close settles, and the pa
 test("two boards with one cell name fail the server's start, and the fault names both cells", async () => {
   const Flow = z.object({ id: z.string() });
   const cell = (label: string) =>
-    data({ label, mode: "keyed", parse: Flow, key: (f) => ({ id: f.id }) });
+    keyedData({ label, mode: "keyed", parse: Flow, key: (f) => ({ id: f.id }) });
   const approvals = remoteData({ flows: cell("approvals.flows") });
   const admin = remoteData({ flows: cell("admin.flows") });
 
@@ -826,7 +826,7 @@ test("two boards with one cell name fail the server's start, and the fault names
 
 test("a clash names the cell by its label: an ask address finds its cell, no label gives the board", async () => {
   const Flow = z.object({ id: z.string() });
-  const flows = data({
+  const flows = keyedData({
     label: "flows.rows",
     mode: "keyed",
     parse: Flow,

@@ -1,7 +1,7 @@
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules, capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
+import { keyedData, withCapsules, capsule, createScope, data, operation, remoteData, resource, transport } from "@/main";
 import type { Observe } from "@/main";
 
 /** ADR 0196: a worker run from a start or close hook is the root of its own trace, with a
@@ -152,7 +152,7 @@ test("a worker run that a run hook starts stays a child of the run it is in, wit
 test("remoteData's stream runs link its start even after the start span ended, every round alike", async () => {
   type Task = { project: string; id: string };
   const count = data({ initial: 0 });
-  const tasks = data({
+  const tasks = keyedData({
     label: "worker.tasks",
     mode: "keyed",
     key: (t: Task) => ({ project: t.project, id: t.id }),

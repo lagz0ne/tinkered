@@ -1,4 +1,4 @@
-import { capsule, createScope, data } from "@tinkered/core";
+import { keyedData, capsule, createScope, data } from "@tinkered/core";
 import { Suspense, useState } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
@@ -391,7 +391,7 @@ test("a custom isEqual suppresses re-render for a new slice it treats as equal",
 });
 
 test("two views of the same keyed cell keep the selected slice", async () => {
-  const rows = data({ label: "rows", mode: "keyed", key: (row: string) => row });
+  const rows = keyedData({ label: "rows", mode: "keyed", key: (row: string) => row });
   const list = capsule({ label: "list", exports: { rows, alias: rows } });
   const scope = createScope({ capsules: [list] });
   const pick = (values: readonly string[]) => ({ count: values.length });

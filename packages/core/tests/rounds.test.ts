@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { batch, createScope, data, isError, namespace, operation, resource } from "@/main";
+import { keyedResource, keyedData, batch, createScope, data, isError, namespace, operation, resource } from "@/main";
 
 /** The error `fn` raised, so a test reads it the way a caller does. */
 const caught = (fn: () => unknown): unknown => {
@@ -178,7 +178,7 @@ test("a release in a round waits for the round too", () => {
 
 test("a keyed part's watcher that writes: the other part hears each write in order", () => {
   type Task = { project: string; id: string; title: string };
-  const tasks = data({
+  const tasks = keyedData({
     label: "rounds.tasks",
     mode: "keyed",
     key: (task: Task) => ({ project: task.project, id: task.id }),
@@ -197,7 +197,7 @@ test("a keyed part's watcher that writes: the other part hears each write in ord
 
 test("a keyed resource's watcher that writes a source: a later watcher hears the values in order", () => {
   const cell = data({ label: "rounds.source", initial: 0 });
-  const double = resource({
+  const double = keyedResource({
     label: "rounds.double",
     config: {},
     depends: { cell },
@@ -227,7 +227,7 @@ test("a keyed resource whose factory writes a cell is a fault named WriteInRead,
     depends: { rows: rows.controller },
     run: ({ rows }) => rows.set(rows.get() + 1),
   });
-  const loop = resource({
+  const loop = keyedResource({
     label: "rounds.loop",
     config: {},
     depends: { rows, bump },
@@ -255,7 +255,7 @@ test("a keyed resource whose factory writes a cell it does not read is a fault t
     depends: { log: log.controller },
     run: ({ log }) => log.set(log.get() + 1),
   });
-  const noisy = resource({
+  const noisy = keyedResource({
     label: "rounds.noisy",
     config: {},
     depends: { rows, note },
@@ -273,7 +273,7 @@ test("a keyed resource whose factory writes a cell it does not read is a fault t
 
 test("a write after a keyed resource's compute is a plain write again", () => {
   const rows = data({ label: "rounds.after", initial: 1 });
-  const twice = resource({
+  const twice = keyedResource({
     label: "rounds.twice",
     config: {},
     depends: { rows },
@@ -289,13 +289,13 @@ test("a write after a keyed resource's compute is a plain write again", () => {
 
 test("a keyed resource that reads another keyed resource computes inside the outer one, and neither writes", () => {
   const rows = data({ label: "rounds.inner", initial: 1 });
-  const inner = resource({
+  const inner = keyedResource({
     label: "rounds.inner.twice",
     config: {},
     depends: { rows },
     factory: ({ rows }) => rows * 2,
   });
-  const outer = resource({
+  const outer = keyedResource({
     label: "rounds.outer",
     config: {},
     depends: { inner },
@@ -318,7 +318,7 @@ test("a keyed resource that waits for a build tells its watchers in a round when
       return 7;
     },
   });
-  const parked = resource({
+  const parked = keyedResource({
     label: "rounds.parked",
     config: {},
     depends: { slow, cell },
@@ -697,7 +697,7 @@ test("a batch inside a keyed resource's build still raises WriteInRead, and the 
     depends: { rows: rows.controller },
     run: ({ rows }) => rows.set(rows.get() + 1),
   });
-  const loop = resource({
+  const loop = keyedResource({
     label: "batch.read.loop",
     config: {},
     depends: { rows, bump },
@@ -726,7 +726,7 @@ test("a keyed resource read in batch whose factory writes a cell still raises Wr
     depends: { rows: rows.controller },
     run: ({ rows }) => rows.set(rows.get() + 1),
   });
-  const loop = resource({
+  const loop = keyedResource({
     label: "batch.inner.loop",
     config: {},
     depends: { rows, bump },
@@ -785,7 +785,7 @@ test("a session's cell write in batch waits for the work to end too", async () =
 test("a replacement watcher first hears the next write", () => {
   const scope = createScope();
   const count = data({ label: "rounds.count", initial: 0 });
-  const copy = resource({
+  const copy = keyedResource({
     label: "rounds.copy",
     config: {},
     depends: { count },
@@ -816,7 +816,7 @@ test("a replacement watcher first hears the next write", () => {
 
 test("a batch does not send an old list to a reader that just rejoined", () => {
   const scope = createScope();
-  const rows = data({
+  const rows = keyedData({
     label: "round.rows",
     mode: "keyed",
     key: (_r: { n: number }) => ({ id: 1 }),

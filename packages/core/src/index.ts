@@ -1449,16 +1449,6 @@ export function readMany<T>(
 
 /** Declare a keyed cell (ADR 0135, 0138): it starts empty and holds members, each under the key
  * `key` reads from it. `parse` and `eq` are for one member. */
-export function data<V, K extends Data.Key>(config: {
-  label?: string;
-  mode: "keyed";
-  key: (member: V) => K;
-  parse?: Data.Parse<V>;
-  eq?: (a: V, b: V) => boolean;
-  tags?: Tag.Facts<"data">;
-  initial?: never;
-}): Data.Keyed<V, K>;
-
 /** Declare a reactive value cell. `parse` validates the initial value once. */
 export function data<T>(config: {
   label?: string;
@@ -1467,25 +1457,24 @@ export function data<T>(config: {
   parse?: Data.Parse<T>;
   eq?: (a: T, b: T) => boolean;
   tags?: Tag.Facts<"data">;
-}): Data.Cell<T>;
-
-export function data(config: {
-  label?: string;
-  mode?: "single" | "keyed";
-  key?: (member: unknown) => Data.Key;
-  initial?: unknown;
-  parse?: Data.Parse<unknown>;
-  eq?: (a: unknown, b: unknown) => boolean;
-  tags?: Tag.Facts<"data">;
-}): Data.Cell<unknown> {
+}): Data.Cell<T> {
   const label = config.label ?? "anon";
-  if (config.key === undefined) {
-    const initial = admit(label, config.parse, config.initial);
-    return createCell(label, config.tags, initial, config.parse, config.eq ?? Object.is, undefined);
-  }
+  const initial = admit(label, config.parse, config.initial);
+  return createCell(label, config.tags, initial, config.parse, config.eq ?? Object.is, undefined) as Data.Cell<T>;
+}
 
-  const keyed = new KeyedSpec(label, config.key, config.parse, config.eq);
-  return createCell(label, config.tags, keyed.empty, keyed.admitAll, Object.is, keyed);
+/** Declare a keyed reactive collection cell (tree-shakable when unused). */
+export function keyedData<V, K extends Data.Key>(config: {
+  label?: string;
+  mode?: "keyed";
+  key: (member: V) => K;
+  parse?: Data.Parse<V>;
+  eq?: (a: V, b: V) => boolean;
+  tags?: Tag.Facts<"data">;
+}): Data.Keyed<V, K> {
+  const label = config.label ?? "anon";
+  const keyed = new KeyedSpec(label, config.key as (member: unknown) => Data.Key, config.parse as Data.Parse<unknown> | undefined, config.eq as ((a: unknown, b: unknown) => boolean) | undefined);
+  return createCell(label, config.tags, keyed.empty, keyed.admitAll, Object.is, keyed) as unknown as Data.Keyed<V, K>;
 }
 
 /** The root of a layer: where an `atScope` or `atNamespace` edge places its reads and writes. */
@@ -1628,7 +1617,8 @@ type BorrowFlag = { readonly borrows?: number };
  * values, as a keyed cell's part is. Call it with the values to read it. It builds again when a
  * source in its `depends` changes: a cell, a keyed read, or another keyed resource. Its `depends`
  * may follow a config value. */
-export function resource<
+/** Declare a keyed reactive resource (tree-shakable when unused). */
+export function keyedResource<
   const C extends Scope.Config,
   const D extends Scope.Depends = {},
   T = unknown,
@@ -1637,7 +1627,13 @@ export function resource<
   config: C;
   depends?: D | ((config: Capsule.ConfigOf<C>) => D);
   factory: (deps: Scope.SlotValues<D>, ctx: Resource.KeyedCtx<C>) => T;
-}): Resource.Keyed<C, T>;
+}): Resource.Keyed<C, T> {
+  const unit: object = Object.assign(
+    (values = NO_VALUES) => ({ [edge]: true, kind: "built", [builtRtSym]: builtReader, unit, values }),
+    { [edge]: true, kind: "built", [builtRtSym]: builtReader, values: NO_VALUES, def: config },
+  );
+  return Object.assign(unit, { unit }) as unknown as Resource.Keyed<C, T>;
+}
 
 /** Declare a reusable resource: built once per owner, cleaned up when its owner closes. */
 export function resource<
@@ -1649,29 +1645,7 @@ export function resource<
   depends?: D;
   tags?: Tag.Facts<"resource">;
   factory: (deps: Scope.SlotValues<D>, ctx: Resource.Ctx) => T & Scope.AsyncBody<D>;
-}): Resource.Handle<T>;
-
-export function resource(config: {
-  label: string;
-  config?: Scope.Config;
-  target?: "scope" | "namespace" | "session";
-  depends?: unknown;
-  tags?: Tag.Facts<"resource">;
-  factory: (deps: never, ctx: never) => unknown;
-}): unknown {
-  if (config.config !== undefined) {
-    const unit: object = Object.assign(
-      (values = NO_VALUES) => ({
-        [edge]: true,
-        kind: "built",
-        [builtRtSym]: builtReader,
-        unit,
-        values,
-      }),
-      { [edge]: true, kind: "built", [builtRtSym]: builtReader, values: NO_VALUES, def: config },
-    );
-    return Object.assign(unit, { unit });
-  }
+}): Resource.Handle<T> {
   const depends = (config.depends ?? {}) as Scope.Depends;
   /** A slot can hold any unit, so also a resource that can hook (ADR 0151). */
   const slots = seesResource(depends) === 2;
@@ -1691,7 +1665,7 @@ export function resource(config: {
     capsule: undefined,
     passed: undefined,
     slots,
-  } as Resource.Handle<unknown> & Exported;
+  } as unknown as Resource.Handle<T>;
 }
 
 /** A resource whose `depends` name a slot (ADR 0151): its build swaps each slot for the unit it holds. */
@@ -2538,7 +2512,7 @@ function resolveEdge(
   if (dep.kind === "read") {
     const read = dep as unknown as Data.Read<unknown>;
     const control = resolveControllerEdge(layer, read.cell, up, chain);
-    return KeyedControl.readerOf(control as Scope.KeyedController<unknown, Data.Key>, read);
+    return (control as unknown as { readPart(r: Data.Read<unknown>): Data.Reader<unknown> }).readPart(read);
   }
 
   return tagSlot(layer, dep, up, chain, caller);
@@ -8426,9 +8400,9 @@ type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) 
 /** A keyed cell's rules (ADR 0135, 0138): how a member is admitted, how a key is written as
  * text, and the index each value of the cell carries. The value of the cell stays a plain list
  * of members, so every single-cell path (layers, namespaces, presets, hooks) carries it as is. */
+const keyedIndexes = /* @__PURE__ */ new WeakMap<object, KeyedIndex>();
+let keyedLast = 0;
 class KeyedSpec {
-  static readonly indexes = new WeakMap<object, KeyedIndex>();
-  static last = 0;
   declare readonly label: string;
   declare readonly key: (member: unknown) => Data.Key;
   declare readonly parse: Data.Parse<unknown> | undefined;
@@ -8450,7 +8424,7 @@ class KeyedSpec {
   /** The cell's own `parse`: a list that is not a value of this cell is read member by member.
    * `admit` wraps a throw here as `DataValidationFailed`. */
   readonly admitAll = (raw: unknown): readonly unknown[] => {
-    if (KeyedSpec.indexes.has(raw as object)) return raw as readonly unknown[];
+    if (keyedIndexes.has(raw as object)) return raw as readonly unknown[];
 
     return this.store(this.slotsFrom(raw as readonly unknown[], this.parse));
   };
@@ -8500,7 +8474,7 @@ class KeyedSpec {
   }
 
   indexOf(value: readonly unknown[]): KeyedIndex {
-    return KeyedSpec.indexes.get(value) as KeyedIndex;
+    return keyedIndexes.get(value) as KeyedIndex;
   }
 
   /** A new value from its slots. Its list is one pass over the members, unless the caller made it
@@ -8512,8 +8486,8 @@ class KeyedSpec {
     edit?: KeyedEdit,
     value = Array.from(slots.values(), (slot) => slot.member),
   ): unknown[] {
-    KeyedSpec.indexes.set(value, {
-      id: ++KeyedSpec.last,
+    keyedIndexes.set(value, {
+      id: ++keyedLast,
       base,
       keys,
       edit,
@@ -8537,6 +8511,9 @@ function landing(layer: Layer): Layer {
  * plain watch below ends with the last part (ADR 0136). */
 class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   /** The reader a keyed read names, from the keyed controller of its cell. */
+  readPart(read: Data.Read<unknown>): Data.Reader<unknown> {
+    return KeyedControl.readerOf(this as unknown as Scope.KeyedController<unknown, Data.Key>, read);
+  }
   static readerOf(
     control: Scope.KeyedController<unknown, Data.Key>,
     read: Data.Read<unknown>,

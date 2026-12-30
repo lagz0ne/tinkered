@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Observe, Scope } from "@/main";
 
 // remoteData at its edges: the names it keeps, the config it takes, a dropped link, the logs.
@@ -153,7 +153,7 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
  * the server at each answer to an ask. */
 const reading = async (answered: () => void = () => undefined) => {
   const count = data({ label: "count", initial: 0 });
-  const rows = data({ label: "rows", mode: "keyed", key: (row: { id: string }) => row.id });
+  const rows = keyedData({ label: "rows", mode: "keyed", key: (row: { id: string }) => row.id });
   const board = remoteData({ count, rows });
   const fill = operation({
     label: "fill",

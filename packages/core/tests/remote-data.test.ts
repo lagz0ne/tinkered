@@ -3,7 +3,7 @@ import type { Clock } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 import type { Observe } from "@/main";
 
 const { hook } = transport;
@@ -347,7 +347,7 @@ test("an invalidate while the stream opens, then a refusal: it opens again once 
 
 test("one invalidate names a plain key and a keyed part: each asks again", async () => {
   type Task = { project: string; id: string };
-  const tasks = data({ mode: "keyed", parse: z.custom<Task>(), key: (t) => ({ ...t }) });
+  const tasks = keyedData({ mode: "keyed", parse: z.custom<Task>(), key: (t) => ({ ...t }) });
   const todos = data({ initial: ["a"] });
   const board = remoteData({ todos, tasks });
   let open = false;

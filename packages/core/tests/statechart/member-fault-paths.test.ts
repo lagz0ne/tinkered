@@ -6,14 +6,14 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData, transport } from "@/main";
 
 const { hook } = transport;
 
 type Issue = { teamId: string; id: string; title: string };
 const Issue = z.object({ teamId: z.string(), id: z.string(), title: z.string() });
 
-const issues = data({
+const issues = keyedData({
   label: "member.issues",
   mode: "keyed",
   parse: Issue,

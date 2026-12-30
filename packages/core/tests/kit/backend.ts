@@ -1,4 +1,4 @@
-import {
+import { keyedData,
   channel,
   createScope,
   data,
@@ -49,7 +49,7 @@ const count = data({ label: "kit.count", initial: 0, parse: z.number() });
 
 type Item = { list: string; id: string };
 
-const items = data({
+const items = keyedData({
   label: "kit.items",
   mode: "keyed",
   key: (i: Item) => ({ list: i.list, id: i.id }),

@@ -1,4 +1,4 @@
-import { createScope, data } from "@tinkered/core";
+import { keyedData, createScope, data } from "@tinkered/core";
 import { useState } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
@@ -7,7 +7,7 @@ import { ScopeProvider, useData } from "@/index";
 
 type Task = { project: string; id: string; title: string };
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),

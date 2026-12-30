@@ -1,5 +1,5 @@
 import { isError, raise } from "./errors";
-import { batch, capsule, data, operation, parse, resource, tag } from "./index";
+import { batch, capsule, data, keyedData, operation, parse, resource, tag } from "./index";
 import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
 import { keyText, matches, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
@@ -240,7 +240,7 @@ const remake = (shape: Cell): Data.Cell<unknown> => {
     return data({ initial: shape.initial, parse: shape.parse, eq: shape.eq });
   }
   const { key, parse, eq } = shape.keyed!;
-  return data({ mode: "keyed", key, parse, eq });
+  return keyedData({ mode: "keyed", key, parse, eq });
 };
 
 /** The part of any keyed cell of a definition: a field that every key has reads with no cast. */
@@ -1047,7 +1047,7 @@ export function remoteData<const D extends Cells>(cells: D) {
     label: `${name}.faults`,
     initial: {} as Readonly<Partial<Record<keyof D & string, RemoteFault>>>,
   });
-  const states = data({
+  const states = keyedData({
     label: `${name}.states`,
     mode: "keyed",
     key: (s: Stated) => ({ at: s.at }),

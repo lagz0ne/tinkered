@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, isError, operation, resource, tag } from "@/main";
+import { keyedResource, keyedData, createScope, data, isError, operation, resource, tag } from "@/main";
 
 type Task = { project: string; id: string; done: boolean };
 
-const tasks = data({
+const tasks = keyedData({
   label: "life.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -14,7 +14,7 @@ const project = tag<string>({ label: "life.project" });
 const log: string[] = [];
 
 /** One unit: keyed by config, follows its source, has a lifecycle, is a span. */
-const open = resource({
+const open = keyedResource({
   label: "life.open",
   config: { project: project.required },
   depends: (c) => ({ rows: tasks.where({ project: c.project }) }),
@@ -36,7 +36,7 @@ const level = data({ label: "life.cleanup.level", initial: 0 });
 const lastError = new Error("end 1");
 
 function throwingEnds(ends: number[], cause: unknown) {
-  return resource({
+  return keyedResource({
     label: "life.cleanup",
     config: {},
     depends: { level },
@@ -59,7 +59,7 @@ function waitingBuild() {
   const gate = Promise.withResolvers<number>();
   const steps: string[] = [];
   const slow = resource({ label: "life.source", factory: () => gate.promise });
-  const item = resource({
+  const item = keyedResource({
     label: "life.waiting",
     config: {},
     depends: { slow },
@@ -118,7 +118,7 @@ const setDetail = operation({
 });
 
 /** A reaction: Hedl's `boardFollow` shape, with the source in depends. */
-const follow = resource({
+const follow = keyedResource({
   label: "life.follow",
   config: {},
   depends: { cam, setDetail },
@@ -155,7 +155,7 @@ const bump = operation({
 });
 
 /** A reaction that writes its own source: a loop. */
-const loop = resource({
+const loop = keyedResource({
   label: "life.loop",
   config: {},
   depends: { n, bump },
@@ -173,7 +173,7 @@ test("a reaction that writes its own source stops at the round limit", async () 
 
 test("a scope close runs the ends of a build that still has a reader, last first", async () => {
   const ends: string[] = [];
-  const held = resource({
+  const held = keyedResource({
     label: "life.held",
     config: {},
     factory: (_, { defer }) => {
@@ -192,7 +192,7 @@ test("a scope close runs the ends of a build that still has a reader, last first
 
 test("a reader that watches again closes in the order of its new build", async () => {
   const ends: string[] = [];
-  const item = resource({
+  const item = keyedResource({
     label: "life.rejoin",
     config: {},
     factory: (_, { defer }) => defer(() => void ends.push("end")),
@@ -256,7 +256,7 @@ test("a held reader gets a fresh value when it watches again after a throwing st
 test("a read inside an end cannot start the next build before the last end runs", async () => {
   const steps: string[] = [];
   const scope = createScope();
-  const item = resource({
+  const item = keyedResource({
     label: "life.reentry",
     config: {},
     factory: (_, { defer }): number => {
@@ -279,7 +279,7 @@ test("a read inside an end cannot start the next build before the last end runs"
 test("a throwing source stop still lets later sources and the parent end in order", async () => {
   const ends: string[] = [];
   const source = (label: string, cause: unknown) =>
-    resource({
+    keyedResource({
       label,
       config: {},
       factory: (_, { defer }) => {
@@ -289,7 +289,7 @@ test("a throwing source stop still lets later sources and the parent end in orde
         });
       },
     });
-  const parent = resource({
+  const parent = keyedResource({
     label: "life.parent",
     config: {},
     depends: { first: source("first", undefined), second: source("second", lastError) },
@@ -318,7 +318,7 @@ test("a throwing source stop still lets later sources and the parent end in orde
 
 test("a source end that reads its parent cannot rebuild it before the parent ends", async () => {
   const steps: string[] = [];
-  const first = resource({
+  const first = keyedResource({
     label: "life.first",
     config: {},
     factory: (_, { defer }) => {
@@ -326,14 +326,14 @@ test("a source end that reads its parent cannot rebuild it before the parent end
       return {};
     },
   });
-  const second = resource({
+  const second = keyedResource({
     label: "life.second",
     config: {},
     factory: (_, { defer }): void => {
       defer(() => reader.get());
     },
   });
-  const parent = resource({
+  const parent = keyedResource({
     label: "life.parent",
     config: {},
     depends: { first, second },
@@ -386,7 +386,7 @@ test("close reports every keyed end error in the order the ends ran", async () =
 
 test("a keyed resource with no end keeps its build when its last reader leaves", () => {
   let builds = 0;
-  const plain = resource({
+  const plain = keyedResource({
     label: "life.plain",
     config: {},
     factory: () => ++builds,
@@ -401,7 +401,7 @@ test("a keyed resource with no end keeps its build when its last reader leaves",
 test("a held reader's read after the scope closed raises Disposed and builds nothing (bug 2)", async () => {
   const builds: number[] = [];
   const level = data({ label: "life.level", initial: 0 });
-  const shown = resource({
+  const shown = keyedResource({
     label: "life.shown",
     config: {},
     depends: { level },
@@ -430,7 +430,7 @@ test("a held reader whose watch went to its key's live entry reads that entry an
   const steps: string[] = [];
   let builds = 0;
   const level = data({ label: "life.held", initial: 0 });
-  const kept = resource({
+  const kept = keyedResource({
     label: "life.kept",
     config: {},
     depends: { level },
@@ -525,7 +525,7 @@ test("a read without a watch still builds when its source settles", async () => 
 test("a held read after the last stop shares its new build with the next reader", async () => {
   const scope = createScope();
   const ends: object[] = [];
-  const unit = resource({
+  const unit = keyedResource({
     label: "life.again",
     config: {},
     factory: (_, { defer }) => {

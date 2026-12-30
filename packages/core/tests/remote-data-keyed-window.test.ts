@@ -2,14 +2,14 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { withCapsules, createScope, data, operation, remoteData } from "@/main";
+import { keyedData, withCapsules, createScope, data, operation, remoteData } from "@/main";
 import type { Data, Scope } from "@/main";
 
 // A window in a keyed read (ADR 0139 2): the store sorts and cuts, Core passes the window.
 
 type Task = { project: string; id: string; created: number };
 
-const tasks = data({
+const tasks = keyedData({
   label: "window.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -254,7 +254,7 @@ test("a window that the load's input does not take is refused", async () => {
 });
 
 test("a board with no load cannot sort: a window fails", async () => {
-  const items = data({
+  const items = keyedData({
     label: "window.served",
     mode: "keyed",
     key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -280,7 +280,7 @@ test("a board with no load cannot sort: a window fails", async () => {
 });
 
 test("a window field may hold a boolean or null, and load gets it (#129)", async () => {
-  const items = data({
+  const items = keyedData({
     label: "window.flags",
     mode: "keyed",
     key: (t: Task) => ({ project: t.project, id: t.id }),

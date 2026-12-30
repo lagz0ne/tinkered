@@ -1,4 +1,4 @@
-import { createScope, data, resource, tag } from "@tinkered/core";
+import { keyedResource, keyedData, createScope, data, resource, tag } from "@tinkered/core";
 import { StrictMode, useState } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
@@ -7,7 +7,7 @@ import { ScopeProvider, useData } from "@/index";
 
 type Pr = { viewer: string; id: string; amount: number };
 
-const prs = data({
+const prs = keyedData({
   label: "keyed.prs",
   mode: "keyed",
   key: (pr: Pr) => ({ viewer: pr.viewer, id: pr.id }),
@@ -17,7 +17,7 @@ const viewer = tag<string>({ label: "keyed.viewer" });
 
 const runs = { count: 0 };
 
-const total = resource({
+const total = keyedResource({
   label: "keyed.total",
   config: { viewer: viewer.required },
   depends: (c) => ({ rows: prs.where({ viewer: c.viewer }) }),

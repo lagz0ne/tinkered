@@ -5,14 +5,14 @@ import { runInNewContext } from "node:vm";
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules, createScope, data, isError, remoteData, resource, type Scope } from "@/main";
+import { keyedResource, keyedData, withCapsules, createScope, data, isError, remoteData, resource, type Scope } from "@/main";
 
 /** Bun exposes its own collector. Node needs the flag before creating a context. */
 const bun = (globalThis as { Bun?: { gc(force: boolean): void } }).Bun;
 if (!bun) setFlagsFromString("--expose-gc");
 const gc = bun ? () => bun.gc(true) : (runInNewContext("gc") as () => void);
 
-const tasks = data({
+const tasks = keyedData({
   label: "life.rows",
   mode: "keyed",
   key: (row: { project: string; id: string }) => row,
@@ -199,7 +199,7 @@ test.each(["stopped", "closed"])(
     const scope = createScope();
     const gate = Promise.withResolvers<number>();
     const slow = resource({ label: "watch.gate", factory: () => gate.promise });
-    const item = resource({
+    const item = keyedResource({
       label: "watch.held",
       config: {},
       depends: { slow },

@@ -2,11 +2,11 @@
  * each test runs one model path, one step per action, on the real code. */
 import { test } from "vitest";
 
-import { createScope, data, isError, resource } from "@/main";
+import { keyedResource, createScope, data, isError, resource } from "@/main";
 
 const level = data({ label: "closed-watch.level", initial: 0 });
 
-const shown = resource({
+const shown = keyedResource({
   label: "closed-watch.shown",
   config: {},
   depends: { level },

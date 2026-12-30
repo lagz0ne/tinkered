@@ -3,10 +3,10 @@ import { setImmediate as settle } from "node:timers/promises";
 import { memory } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
-import { withCapsules, createScope, data, remoteData } from "@/main";
+import { keyedData, withCapsules, createScope, data, remoteData } from "@/main";
 
 type Row = Record<string, number>;
-const rows = data({ mode: "keyed", key: (row: Row) => row });
+const rows = keyedData({ mode: "keyed", key: (row: Row) => row });
 
 const keyOf = (width: number): Row =>
   Object.fromEntries(Array.from({ length: width }, (_, i) => ["f" + i, i]));
