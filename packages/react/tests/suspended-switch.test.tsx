@@ -1,4 +1,4 @@
-import { keyedResource, createScope, data, operation, resource, tag } from "@tinkered/core";
+import { keyedResource, createScope, data, operation, tag } from "@tinkered/core";
 import { startTransition, Suspense, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";

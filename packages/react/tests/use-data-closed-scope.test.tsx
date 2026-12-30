@@ -1,4 +1,4 @@
-import { keyedResource, keyedData, createScope, data, resource, tag } from "@tinkered/core";
+import { keyedResource, keyedData, createScope, data, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { StrictMode, Suspense, useLayoutEffect } from "react";
 import { expect, test } from "vitest";

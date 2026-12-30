@@ -2,7 +2,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 import type { Data, Operation, Resource, Scope } from "@tinkered/core";
-import { keyedResource, capsule, createScope, data, operation, resource } from "@tinkered/core";
+import { keyedResource, capsule, createScope, data, operation, resource, withCapsules } from "@tinkered/core";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { renderToReadableStream, renderToString } from "react-dom/server";
@@ -167,7 +167,7 @@ test("a server render shows an idle run, and the run still works after the rende
 test("a server render reads a capsule's cell export, raw and sliced", async () => {
   const word = data({ label: "talk.word", initial: "hi" });
   const talk = capsule({ label: "talk", exports: { word } });
-  const scope = await createScope({ capsules: [talk] }).ready;
+  const scope = await createScope({ capsules: withCapsules([talk]) }).ready;
 
   function Word(): ReactNode {
     // @ts-expect-error a capsule's cell export has no writable pair: the value comes back bare

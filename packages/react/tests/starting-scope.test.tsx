@@ -1,4 +1,4 @@
-import { capsule, createScope, data, operation, type Scope } from "@tinkered/core";
+import { capsule, createScope, data, operation, type Scope, withCapsules } from "@tinkered/core";
 import type { ReactNode } from "react";
 import { StrictMode, Suspense, useState } from "react";
 import { expect, test } from "vitest";
@@ -36,7 +36,7 @@ test("the provider shows the Suspense fallback until start ends", async () => {
       },
     },
   });
-  await using scope = createScope({ capsules: [store] });
+  await using scope = createScope({ capsules: withCapsules([store]) });
 
   const screen = await render(
     <Suspense fallback={<p>starting</p>}>
@@ -61,7 +61,7 @@ test("a failed start reaches the error boundary", async () => {
       },
     },
   });
-  const scope = createScope({ capsules: [broken] });
+  const scope = createScope({ capsules: withCapsules([broken]) });
 
   const screen = await render(
     <Catch fallback={(error) => <p>{`caught:${String(error)}`}</p>}>
@@ -99,7 +99,7 @@ test("a provider that owns a starting root shows its children once started, and 
       <Suspense fallback={<p>starting</p>}>
         <ScopeProvider
           create={() => {
-            const scope = createScope({ capsules: [store] });
+            const scope = createScope({ capsules: withCapsules([store]) });
             made.push(scope);
             return scope;
           }}
@@ -131,7 +131,7 @@ test("a provider that owns a root whose start fails throws to the error boundary
 
   const screen = await render(
     <Catch fallback={(error) => <p>{`caught:${String(error)}`}</p>}>
-      <ScopeProvider create={() => createScope({ capsules: [broken] })}>
+      <ScopeProvider create={() => createScope({ capsules: withCapsules([broken]) })}>
         <Shown />
       </ScopeProvider>
     </Catch>,
@@ -153,8 +153,8 @@ test("a new starting root on the provider shows that root's values", async () =>
     },
   });
   const who = data({ label: "swap.who", initial: "none" });
-  const first = createScope({ capsules: [store] });
-  const second = createScope({ capsules: [store] });
+  const first = createScope({ capsules: withCapsules([store]) });
+  const second = createScope({ capsules: withCapsules([store]) });
   (await first.ready).controller(who).set("first");
   (await second.ready).controller(who).set("second");
 

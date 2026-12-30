@@ -1,4 +1,4 @@
-import { keyedData, createScope, data } from "@tinkered/core";
+import { keyedData, createScope } from "@tinkered/core";
 import { useState } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";

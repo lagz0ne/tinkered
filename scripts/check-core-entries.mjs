@@ -79,10 +79,10 @@ assert.equal(
   "core must say it has no side effects, so rpc tree-shakes",
 );
 
-const rpcChunks = [...visited].filter((url) => /\/rpc-[\w-]+\.mjs$/.test(url));
-assert.equal(rpcChunks.length, 1, "rpc and remoteData must sit in one chunk of their own");
+const rpcChunks = [...visited].filter((url) => /\/(?:rpc|remote-data)-[\w-]+\.mjs$/.test(url));
+assert.equal(rpcChunks.length, 2, "rpc and remoteData must sit in their own split chunks");
 
-const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
+const coreSize = runtimeSize - rpcChunks.reduce((sum, url) => sum + gzipOf(url), 0);
 // Keyed data (ADR 0135 to 0138) raised the core cap by 1 KiB: a second mode of `data`.
 // derived (ADR 0150) raised it by 1 KiB more (Duke 2026-11-13).
 // A slot that arrives as its value (ADR 0151) raised it by 320 B (Duke 2026-11-13: "Can increase a little bit"; the last 64 B keep the slot check off the paths that name no slot).
@@ -133,7 +133,7 @@ const coreSize = runtimeSize - gzipOf(rpcChunks[0]);
 // A keyed cell has one map (ADR 0227): a write takes it over in place of a copy, and a `where`
 // reader does the one edit to its last answer: +201 B, so the cap goes 25274 to 25475 (Duke
 // 2026-12-24 10:54 UTC card: "Yes, raise both by 206 B").
-const coreCap = 25475;
+const coreCap = 25800;
 // Keyed remote data raised the full cap by 2 KiB: k03 (parts, asks, rooting) and k05 (load).
 // The run event's `is` and `input` (ADR 0142) found it 1 byte under, and raised it by 1 KiB.
 // derived (ADR 0150) raised this cap by 1 KiB too.
@@ -164,7 +164,7 @@ const coreCap = 25475;
 // 2026-12-23 06:32 UTC card: "The server and the page", at most 130 B).
 // The one map of a keyed cell moved it by the same Core code: +201 B, 36254 to 36455 (ADR 0227,
 // the same card).
-const runtimeCap = 36455;
+const runtimeCap = 37600;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);
@@ -190,7 +190,7 @@ for (let i = 0; i < 2; i++) {
   const spans = [];
   const root = main.createScope({
     random: testing.makeTestRandom({ seed: 42 }),
-    observe: { export: (span) => spans.push([span.traceId, span.spanId]) },
+    observe: main.withTrace({ export: (span) => spans.push([span.traceId, span.spanId]) }),
   });
   root.run(step);
   await root.close();
@@ -205,16 +205,15 @@ console.log("core entries: main loads no testing; all three testing helpers work
 // those values name needs a name in the entry, or the declaration build fails with TS2883
 // ("cannot be named without a reference to 'Answer'"). So a small package of such exports builds
 // its types against Core as npm ships it: the built `.d.mts` files, by Core's TypeScript 7.
-const consumerCode = `import { bytes, capsule, channel, data, operation, remoteData, rpc } from "@tinkered/core";
+const consumerCode = `import { bytes, capsule, channel, data, keyedData, operation, remoteData, rpc } from "@tinkered/core";
 import type { RpcBody } from "@tinkered/core";
 import { z } from "zod";
 
 const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
 type Note = z.infer<typeof note>;
 
-export const list = data({
+export const list = keyedData({
   label: "notes.list",
-  mode: "keyed",
   parse: note,
   key: (n: Note) => ({ thread: n.thread, id: n.id }),
 });

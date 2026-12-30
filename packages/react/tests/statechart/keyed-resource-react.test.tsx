@@ -3,7 +3,7 @@
  * a reader subscribes to an entry the scope already dropped, so a later reader of the same key
  * gets a second entry. Each `expect` is the ADR rule; a failing test means the bug is real.
  */
-import { keyedResource, createScope, data, resource, tag } from "@tinkered/core";
+import { keyedResource, createScope, data, tag } from "@tinkered/core";
 import { StrictMode, act, useState } from "react";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
