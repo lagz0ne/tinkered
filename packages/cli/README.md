@@ -45,7 +45,6 @@ A finding names its skill:
   tinker skill load <skill>
 
 Commands:
-  tinker build [root]
   tinker check [root] [--json] [--write] [--no-tests]
   tinker dev [root]
   tinker graph [root] [--write]
@@ -93,7 +92,7 @@ It runs on Node, and on Bun with
 TypeScript 7 API cannot run under Bun there
 (ADR 0220).
 
-## Build and dev
+## Dev
 
 `tinker.json` says what the app is made of
 (ADR 0220):
@@ -105,8 +104,7 @@ TypeScript 7 API cannot run under Bun there
     "server": [
       "cmds/host.ts",
       "cmds/telemetry-worker.ts"
-    ],
-    "plugins": ["./scripts/runtime.ts"]
+    ]
   }
 }
 ```
@@ -115,86 +113,21 @@ TypeScript 7 API cannot run under Bun there
   workers.
 - `page`: the page's `.html`. Leave it out when
   there is no page.
-- `plugins`: files with the app's own Bun
-  plugins, each its default export. The build
-  takes them; dev does not.
-- `aot`: `true` makes the server as machine code.
-  See `tinker build` below.
 
-Both commands need `bun`. The page needs
+`tinker dev` needs `bun`. The page needs
 `vite-plus`. On Windows, `tinker` itself must run
 on Node: do not start it with `bun --bun`.
 
-### `tinker build`
-
-It makes the page with Vite, then the server as
-one Bun binary, `dist/server`, with the page
-inside. Start it with `dist/server`.
-
-It reads the app's graph first, and puts in the
-shortcuts the graph can prove:
-
-```text
-page    dist/client, inside the server
-server  dist/server
-short   27 calls in one run, 58 answers kept:
-        dist/linked.ts
-```
-
-- **One run:** an address with no hook around it
-  runs your operation alone. Without it, a call
-  is three runs.
-- **A kept answer:** an operation that only
-  reads gives the same answer, for the same
-  input, until a table it reads is written.
-
-You write nothing and commit nothing for it. The
-build reads the graph each time, so a shortcut
-is never old. `dist/linked.ts` is there to read:
-its end says what runs in full, and why.
-
-**Machine code.** With `"aot": true`, Bun turns the
-server into machine code (ADR 0236). The shortcuts
-and the page are in it all the same:
-
-```json
-{
-  "build": {
-    "page": "cmds/index.html",
-    "server": ["cmds/host.ts"],
-    "aot": true
-  }
-}
-```
-
-The server of our template, on one machine:
-
-- first answer after the start: 32 ms, not 68 ms;
-- CPU for one call: about 54 µs, not 91 µs;
-- file: 88 MB, not 168 MB.
-
-It needs Bun 1.5, and Bun calls it experimental. The
-build takes longer: 9 s, not 5 s. A type error stops
-it, as Bun reads the types. It makes a server for the
-system it runs on, and for no other.
-
-Two limits:
-
-- Only one process may write the database.
-- An answer that ran a package is kept only when
-  `graph.pure` names the package.
-
-The binary runs in any folder. It does not read a
-`bunfig.toml` there.
-
-The build stops when the page holds server code,
-or when the page or the server holds test code.
+Since 0.63.0, `tinker` makes no binary
+(ADR 0241). Make the page with `vp build`, and
+the server with `Bun.build` in a script of your
+own. The changelog of 0.63.0
+shows how.
 
 ### `tinker dev`
 
 It runs the app for a person to use: the server
-with `bun --hot`, and the page on Vite. Each
-operation runs in full: dev has no shortcut.
+with `bun --hot`, and the page on Vite.
 
 - `DEV_PORT` (5173) is the page's port.
 - `API_PORT` (3001) is the server's. The server
@@ -242,9 +175,6 @@ dev, Vite sends them on to it.
    of each listed cmd, must fit its limit.
 5. **tests**, **exits** and **effects:** see
    below, when `tinker.json` names the tests.
-6. **kept:** when `tinker.json` has a `build`.
-   Each answer the build would keep must be the
-   one a new run gives in the tests.
 
 - The types, the lint and the graph run at the
   same time when they fit in the memory (see
@@ -255,9 +185,9 @@ dev, Vite sends them on to it.
   of its findings, and the file that `--write`
   wrote.
 - `skipped:` names each stage that did not run.
-- One test run gives the exits, the effects and the
-  kept answers. So when the exits fail, `ran:` still
-  counts the findings of the other two (ADR 0234).
+- One test run gives the exits and the effects. So
+  when the exits fail, `ran:` still counts the
+  findings of the effects (ADR 0234).
 - Before the tests, at most 5 findings print: the
   next look is fast. After the tests all print: the
   next look costs a whole test run.
@@ -2253,9 +2183,7 @@ Each exception carries its reason as text.
 - `graph.pure`: the packages whose calls only
   make a value, each with a reason:
   `{ "postal-mime": "It reads mail text." }`.
-  `tinker build` keeps an answer that ran a
-  package only when it is named here.
-- `build`: see Build and dev above.
+- `build`: see Dev above.
 - `budgets`: see The start budget above.
 - `limits`: see The limits above.
 - `types`: the tool that reads types, `"tsc"`
@@ -2313,7 +2241,7 @@ export default defineConfig({
 });
 ```
 
-`tinker()` has it (see Build and dev). It runs
+`tinker()` has it (see Dev). It runs
 only where the page is built. It refuses an
 import of:
 

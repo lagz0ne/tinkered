@@ -14,7 +14,7 @@ if [ "${CORE+x}" ]; then
   core_env=(CORE="$CORE")
   core_queue=(--env CORE="$CORE")
 fi
-SCEN=${SCEN:-op run opres inline session tagged create cold warm lifecycle}
+SCEN=${SCEN:-op run opres session tagged create cold warm lifecycle}
 
 if [ ! -d "$A" ]; then
   echo "queued.sh: the baseline tree $A is missing." >&2

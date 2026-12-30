@@ -332,33 +332,20 @@ createScope({
 
 Bytes stay on the socket server's own POST.
 
-## Shortcuts from the graph
-
-`tinker build` (see `@tinkered/cli`) reads the
-app's graph, and puts in the shortcuts it can
-prove. Your code does not change.
-
-- An address with no hook around it is one run.
-  Its answers, refusals and logs stay the same.
-  Its trace has no `ws.serve` and no
-  `rpc.answer`.
-- An operation that only reads keeps its answer,
-  for its input, until a table it reads is
-  written. Kept answers are frozen. Its span
-  stays in the trace.
-
-Only one process may write the database: another
-one's write does not end a kept answer.
-
 ## The page inside the server
 
-`pages` holds the page's files. `tinker build`
-fills it; in dev and in tests it is empty.
+`pagesOf` turns the page's files into routes for
+`serve({ pages })`. Give it each file under its
+URL path. `/index.html` also answers each other
+path.
 
 ```ts
 import { serve } from "@tinkered/bun";
-import { pages } from "@tinkered/bun/pages";
+import { pagesOf } from "@tinkered/bun/pages";
 
+const pages = pagesOf({
+  "/index.html": "dist/client/index.html",
+});
 createScope({
   capsules: [serve({ port: 3000, pages })],
 });

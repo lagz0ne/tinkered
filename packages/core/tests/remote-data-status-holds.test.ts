@@ -197,3 +197,37 @@ test("a plain status watcher hears pending, then ready", async () => {
 
   expect(heard).toEqual(["pending", "ready"]);
 });
+
+const blank = keyedData({
+  label: "holds.blank",
+  mode: "keyed",
+  parse: Task,
+  key: (t) => ({ project: t.project, id: t.id }),
+});
+
+const blankBoard = remoteData({ "": blank });
+
+test("a board whose keyed cell sits at the empty address keeps a status per part", async () => {
+  const server = await createScope({
+    capsules: [
+      blankBoard({ serve: withRemoteDataServer() }),
+      memory.server({ services: [blankBoard] }),
+    ],
+  }).ready;
+  closers.push(() => server.close());
+  server.controller(blank).set({ project: "p1", id: "a", title: "a" });
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), blankBoard({ read: memory.client })],
+  }).ready;
+  closers.push(() => tab.close());
+
+  const p1Blank = blankBoard[""].where({ project: "p1" });
+  const state = tab.resolve(blankBoard.status(p1Blank));
+
+  const stop = state.watch(() => undefined);
+  await expect.poll(() => state.get()?.status).toBe("ready");
+  const held = tab.resolve(p1Blank).get();
+  stop();
+
+  expect(held).toEqual([{ project: "p1", id: "a", title: "a" }]);
+});

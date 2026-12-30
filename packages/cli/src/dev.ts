@@ -3,8 +3,10 @@ import type { ChildProcess } from "node:child_process";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { buildOf } from "./build";
+import type { Check } from "./check";
+import { configName, configOf } from "./config";
 import { ports } from "./dev-ports";
+import { raise } from "./errors";
 
 /** The page's own program, beside this file: `.mjs` in the package, `.ts` in its source. */
 const pageDev = fileURLToPath(new URL(`./dev-page${extname(import.meta.url)}`, import.meta.url));
@@ -36,15 +38,22 @@ const ended = (half: ChildProcess) =>
     });
   });
 
+/** The `build` of `tinker.json`: `tinker dev` needs its server. */
+function buildOf(root: string): NonNullable<Check.Config["build"]> {
+  const { build } = configOf(root);
+  if (build?.server[0]) return build;
+  const reason = `\`tinker dev\` needs \`"build": { "server": ["cmds/host.ts"] }\``;
+  return raise("BadConfig", { path: configName, reason });
+}
+
 /**
  * `tinker dev` (ADR 0220): the server on Bun with `--hot`, and the page on Vite when the app has
- * one. No shortcut is in: each operation runs in full. It gives back what starts the two and waits
- * for the first to end; the other then ends too.
+ * one. It gives back what starts the two and waits for the first to end; the other then ends too.
  *
  * @throws `BadConfig` when `tinker.json` names no server.
  */
 export function devOf(root: string): () => Promise<number> {
-  const { server, page } = buildOf(root, "dev");
+  const { server, page } = buildOf(root);
   const calls = [["--hot", server[0]!], ...(page ? [[pageDev]] : [])];
 
   return async () => {

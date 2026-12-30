@@ -283,7 +283,7 @@ test("a run that fails names each later stage of the app as skipped (#164)", () 
     [
       "",
       "ran: rules (1 files, 1 finding)",
-      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph, budget, tests, exits, effects, kept, easel-world",
+      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph, budget, tests, exits, effects, easel-world",
       "tinker check: rules failed.",
       "",
     ].join("\n"),
@@ -448,7 +448,6 @@ const firstPage = [
   "  tinker skill load <skill>",
   "",
   "Commands:",
-  "  tinker build [root]",
   "  tinker check [root] [--json] [--write] [--no-tests]",
   "  tinker dev [root]",
   "  tinker graph [root] [--write]",
@@ -468,7 +467,6 @@ const upgradeUsage = "usage: tinker upgrade [root] [--from <version>]";
 /** Each wrong call of a known command, and what it prints (ADR 0194 decision 4). */
 const wrongCalls: [string[], string][] = [
   [["graph", ".", "--json"], "tinker graph: no flag --json.\nusage: tinker graph [root] [--write]"],
-  [["build", "--json"], "tinker build: no flag --json.\nusage: tinker build [root]"],
   [["dev", ".", "more"], "tinker dev: spare argument more.\nusage: tinker dev [root]"],
   [["check", ".", "--since"], `tinker check: no flag --since.\n${checkUsage}`],
   [["check", ".", "more"], `tinker check: spare argument more.\n${checkUsage}`],
@@ -553,8 +551,7 @@ test("tinker graph --help prints its usage line, then its part of the old text",
 
 test.each([
   ["check", '"tinker check: OK" and exit 0 is the only sign that the work is done.'],
-  ["build", "It stops when the page holds server code"],
-  ["dev", "dev puts in no shortcut."],
+  ["dev", "It runs until you stop it, so it is no check:"],
   ["graph", "The lines are facts; the reader judges them."],
   ["pins", "A live mutant is a fact, never a failure"],
   ["skill", "A finding's\nmore: line names the skill to load."],
@@ -597,7 +594,7 @@ test.each([[["serve"]], [["help", "serve"]], [["serve", "--json"]]])(
       err: [
         "tinker serve: no such command.",
         ...noServer,
-        "Commands: build, check, dev, graph,",
+        "Commands: check, dev, graph,",
         "pins, skill, upgrade.",
         "More: tinker --help",
         "",
@@ -614,7 +611,7 @@ test.each([[["deploy"]], [["help", "deploy"]], [["deploy", "--help"]]])(
       out: "",
       err: [
         "tinker deploy: no such command.",
-        "Commands: build, check, dev, graph,",
+        "Commands: check, dev, graph,",
         "pins, skill, upgrade.",
         "More: tinker --help",
         "",
@@ -630,7 +627,7 @@ test.each(answers)("tinker %s, a word of the table, prints its answer", (word, a
     [
       `tinker ${word}: no such command.`,
       ...answer,
-      "Commands: build, check, dev, graph,",
+      "Commands: check, dev, graph,",
       "pins, skill, upgrade.",
       "More: tinker --help",
       "",

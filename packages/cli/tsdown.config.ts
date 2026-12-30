@@ -6,7 +6,6 @@ export default defineConfig({
     cli: "src/cli.ts",
     config: "src/config.ts",
     test: "src/test.ts",
-    bundle: "src/bundle.ts",
     "dev-page": "src/dev-page.ts",
     vite: "src/vite.ts",
   },

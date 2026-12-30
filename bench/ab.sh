@@ -21,7 +21,7 @@ if [ -z "${CORE:-}" ]; then
   fi
 fi
 OUT=${OUT:-/tmp/ab.csv}          # set OUT when /tmp is not shared, e.g. under benchd
-SCEN=${SCEN:-op run opres inline session tagged create cold warm lifecycle}
+SCEN=${SCEN:-op run opres session tagged create cold warm lifecycle}
 absolute() { (cd "$2" 2>/dev/null && pwd) || { echo "ab.sh: tree $1 ($2) is missing" >&2; return 1; }; }
 A=$(absolute A "$A") || exit 1
 B=$(absolute B "$B") || exit 1

@@ -397,3 +397,17 @@ test("a session seed follows direct resource builds to their scope owner", async
   ).toEqual([seed, seed, seed]);
   await scope.close();
 });
+
+test("withTrace keeps a sink that a class gives on its prototype", () => {
+  const names: string[] = [];
+  class Exporter {
+    export(span: Observe.Span) {
+      names.push(span.name);
+    }
+  }
+  const scope = createScope({ observe: withTrace(new Exporter()) });
+
+  scope.run(readSpan);
+
+  expect(names).toEqual(["readSpan"]);
+});

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, expect, test } from "vitest";
 
-import { pages, pagesOf } from "@/pages";
+import { pagesOf } from "@/pages";
 
 // `pagesOf` (ADR 0220): a page's files as routes. A hashed file is kept for good; the rest, and
 // `index.html` for a deep link, are read fresh.
@@ -40,7 +40,12 @@ test("a hashed file is kept for good; the page and a deep link are read fresh", 
   expect(await seenOf(routes["/*"])).toEqual(["no-cache", "index.html"]);
 });
 
-test("with no index.html a deep link has no page, and a build with no page has none", () => {
+test("with no index.html a deep link has no page", () => {
   expect(Object.keys(pagesOf({ "/icon.svg": file("icon.svg") }))).toEqual(["/icon.svg"]);
-  expect(pages).toEqual({});
+});
+
+test("the pages entry gives pagesOf alone: the empty pages is gone", async () => {
+  const entry = await import("@/pages");
+
+  expect(Object.keys(entry)).toEqual(["pagesOf"]);
 });

@@ -79,15 +79,12 @@ export declare namespace Check {
      */
     runExternalCode?: boolean;
     /**
-     * What `tinker build` makes (ADR 0220): `server` is the server's entry, then its workers;
-     * `page` is the page's `.html`, left out when there is no page; `plugins` are files with the
-     * app's own Bun plugins, each its default export. `aot`: the server is machine code (ADR 0236).
+     * What `tinker dev` runs (ADR 0220): `server` is the server's entry, then its workers;
+     * `page` is the page's `.html`, left out when there is no page. The Vite plugin reads it too.
      */
     build?: {
       server: readonly string[];
       page?: string;
-      plugins?: readonly string[];
-      aot?: boolean;
     };
     /**
      * The files that start the app, as globs from the root: its commands, its page and its workers.

@@ -314,6 +314,11 @@ export declare namespace Observe {
     readonly log?: (entry: Log) => void;
     readonly level?: Level;
   };
+  /**
+   * What {@link withTrace} gives a root: the config as the app made it, with the span code
+   * beside it. A root takes only this, so a plain config is a type error, not a throw at start.
+   */
+  export type Traced = { readonly config: Config; readonly [traceRtSym]: unknown };
   export type Ctx = {
     readonly span: Span | undefined;
     event(name: string, attributes?: Record<string, unknown>): void;
@@ -780,7 +785,8 @@ export declare namespace Scope {
     /** The ambient namespace (ADR 0059): every read and write inside resolves through it; a
      * child session inherits it; a per-call `ns` overrides it for one run. Absent = default. */
     ns?: Ns;
-    observe?: Observe.Config;
+    /** Spans and log lines; only {@link withTrace} makes this value. */
+    observe?: Observe.Traced;
     /** Join a remote trace; null starts fresh. Absent inherits the parent seed.
      * Copied at scope/session creation; ignored with observation off. */
     trace?: Observe.Trace | null;
@@ -937,11 +943,8 @@ export declare namespace Scope {
     /** Run an operation now — the everyday call; `controller(op).run(call)` is the long form.
      * Same `CallArgs`/`Invocation` rules as before (ADR 0022). A call carrying `tags` or `signal` opens a
      * child session for the run (ADR 0038): the run's value when that session ended in place, a
-     * promise when it must wait (ADR 0072). Also runs an inline operation config (ADR 0037) —
-     * same call object, minus `rawInput` — through the same controller path, with one span named
-     * `label ?? "inline"` and nothing cached in the layer. The owned overloads come first so a
-     * call carrying `tags` or `signal` gets the `T | Promise` type even though a plain shape would also
-     * match. */
+     * promise when it must wait (ADR 0072). The owned overloads come first so a call carrying
+     * `tags` or `signal` gets the `T | Promise` type even though a plain shape would also match. */
     run<T, I>(op: Operation.Handle<T, I>, ...call: OwnedCall<I>): T | Promise<Awaited<T>>;
     run<T, I>(op: Operation.Handle<T, I>, ...call: CallArgs<I>): T;
     /** Run without throwing: return a value, failure with its origin, or cancellation. */
@@ -1827,7 +1830,7 @@ const capsuleRtSym = Symbol("capRt");
 const resRtSym = Symbol("resRt");
 const builtRtSym = Symbol("builtRt");
 const opRtSym = Symbol("opRt");
-const traceRtSym = Symbol("traceRt");
+const traceRtSym: unique symbol = Symbol("traceRt");
 
 type TraceRuntime = {
   makeObs: typeof makeObs;
@@ -1845,14 +1848,19 @@ const TRACE_RT: TraceRuntime = {
   makeSpan: (obs, layer, up, name, kind) => new SpanImpl(obs, layer, up, name, kind),
 };
 
-/** Opt-in tracing plugin for `createScope({ observe: withTrace(...) })` so SpanImpl and trace-random tree-shake when unused. */
-export function withTrace(config: Observe.Config): Observe.Config;
-export function withTrace(config: Observe.Config | undefined): Observe.Config | undefined;
+/** What a root reads off {@link Observe.Traced}: the span code that only {@link withTrace} brings. */
+type TracedParts = Observe.Traced & { readonly [traceRtSym]: TraceRuntime };
 
-export function withTrace(config: Observe.Config | undefined): Observe.Config | undefined {
-  return config === undefined
-    ? undefined
-    : ({ ...config, [traceRtSym]: TRACE_RT } as Observe.Config);
+/**
+ * Opt-in tracing for `createScope({ observe: withTrace(...) })`: the span code and the trace ids
+ * tree-shake away when no app calls it. The config is kept as given, not copied, so a sink on a
+ * class's prototype still counts.
+ */
+export function withTrace(config: Observe.Config): Observe.Traced;
+export function withTrace(config: Observe.Config | undefined): Observe.Traced | undefined;
+
+export function withTrace(config: Observe.Config | undefined): Observe.Traced | undefined {
+  return config === undefined ? undefined : { config, [traceRtSym]: TRACE_RT };
 }
 
 type OperationRuntime = {
@@ -6864,12 +6872,8 @@ const DEFAULT_OBS: Obs = {
 
 function makeRootLayer(options: Scope.Options | undefined): Layer {
   const clock = options?.clock ?? systemClock;
-  const obs = options?.observe
-    ? (options.observe as unknown as { [traceRtSym]: TraceRuntime })[traceRtSym].makeObs(
-        options.observe,
-        clock,
-      )
-    : DEFAULT_OBS;
+  const traced = options?.observe as TracedParts | undefined;
+  const obs = traced ? traced[traceRtSym].makeObs(traced.config, clock) : DEFAULT_OBS;
   return layerRecord(
     undefined,
     options,

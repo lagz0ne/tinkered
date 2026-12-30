@@ -1,5 +1,11 @@
 # 0220 `tinker build` and `tinker dev`
 
+> Changed by [ADR 0241](0241-tinker-build-is-gone.md)
+> (2026-12-30): `tinker build` and its `kept`
+> stage are gone, and so are
+> `@tinkered/core/linked` and the Bun shortcut
+> path. `tinker dev` stays.
+
 Accepted by Duke on 2026-12-23 (06:32 UTC,
 option "The server and the page").
 Follows: ADR 0160 decision 6. Changes: ADR 0190

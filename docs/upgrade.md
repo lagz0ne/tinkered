@@ -14,17 +14,200 @@ in the [changelog](../CHANGELOG.md).
 
 ## To 0.63.0
 
+`tinker build` is gone (ADR 0241).
+
+### First: the old build keys
+
+Skip this when `tinker.json` has no
+`build.plugins` and no `build.aot`. 0.63.0
+stops on them, and so does `tinker upgrade`.
+So before you upgrade:
+
+1. Make the server with a script of your own
+   (below).
+2. Take `plugins` and `aot` out of `build`.
+   Keep `server` and `page`: `tinker dev` and
+   the Vite plugin still read them.
+3. Commit. The upgrade refuses a tree with
+   changes.
+
+Ran `tinker upgrade` first, and it stopped at
+`tinker.json`? The versions moved already. Do
+the three steps, then run the upgrade below.
+
+### The build script
+
+Make the page with `vp build`: it writes
+`dist/client`. Then make the server with
+`bun scripts/build.ts`.
+
+With no plugin and no AOT, the script is:
+
+```ts
+await Bun.build({
+  entrypoints: ["cmds/host.ts"],
+  compile: { outfile: "dist/server" },
+});
+```
+
+With the old keys, add what they said:
+
+```ts
+import runtime from "./runtime";
+
+await Bun.build({
+  entrypoints: ["cmds/host.ts"],
+  compile: { outfile: "dist/server", aot: true },
+  plugins: [runtime],
+});
+```
+
+- `plugins`: the default export of each file
+  that `build.plugins` named.
+- `aot: true`: what `build.aot` did. It needs
+  Bun 1.5.
+
+To serve the page from the server, give
+`pagesOf` of `@tinkered/bun/pages` each file of
+`dist/client`, and pass the result to
+`serve({ pages })`.
+
+`tinker check` has no `kept` stage now. Nothing
+to do for it.
+
+### Shortcuts and `pages`
+
+0.63.0 also drops `@tinkered/core/linked` and
+the `pages` const of `@tinkered/bun/pages`.
+Each call now runs its full path. The answers
+stay the same.
+
+Take the shortcuts out:
+
+1. Delete each import of
+   `@tinkered/core/linked`.
+2. Take its `shortcuts(...)` capsule out of
+   `createScope`.
+3. Take its `comparing(...)` hooks out of your
+   test capsules.
+
+This scope:
+
+```ts
+createScope({
+  capsules: [shortcuts({ routes, keeps })],
+});
+```
+
+becomes:
+
+```ts
+createScope();
+```
+
+Keep your other capsules in the list.
+
+The `pages` const was empty unless
+`tinker build` filled it. Give `pagesOf` your
+page's files in its place:
+
+```ts
+import { pagesOf } from "@tinkered/bun/pages";
+
+const pages = pagesOf({
+  "/index.html": "dist/client/index.html",
+});
+
+serve({ pages, handlers });
+```
+
+No page to serve, as in dev? Leave `pages` out
+of `serve`.
+
+### Then: upgrade
+
 Run this with the new CLI:
 
 ```bash
 tinker upgrade --from 0.62.0
 ```
 
-1. **Wrap each inline run.** Change
-   `scope.run({ ... })` to
-   `scope.run(operation({ ... }))`.
-   Do the same for `scope.settle`.
-2. **Run `tinker check --write`** and read the diff.
+The codemod `0.63.0 size-split` changes only
+code from the `@tinkered/core` package. A
+folder of your own called `packages/core`
+stays as it is.
+
+- `observe: { ... }` of a scope becomes
+  `observe: withTrace({ ... })`.
+- `data({ mode: "keyed" })` becomes
+  `keyedData({ ... })`.
+- A keyed `resource` becomes `keyedResource`.
+- A board's `serve: true` becomes
+  `serve: withRemoteDataServer()`.
+- A call through your own barrel file gets
+  `keyedData` from `@tinkered/core`, when the
+  barrel lacks it.
+
+It prints each place it leaves to you, and what
+to do there:
+
+```text
+src/a.ts:7 size-split: rewrite by hand: call
+keyedData if mode is "keyed", and drop mode
+```
+
+It leaves options it cannot read: options in a
+variable or a spread, and a `run() {}` method.
+Then do these in order:
+
+1. **Wrap each inline run.** An operation needs
+   a label. This run:
+
+   ```ts
+   scope.run({ run: () => 1 });
+   ```
+
+   becomes:
+
+   ```ts
+   scope.run(
+     operation({ label: "one", run: () => 1 }),
+   );
+   ```
+
+   Do the same for `scope.settle`, a
+   `run() {}` method, and run options in a
+   variable.
+
+2. **Wrap each `observe` it printed.** A root
+   takes `observe` only from `withTrace`:
+
+   ```ts
+   const config = { history: 50 };
+   createScope({ observe: withTrace(config) });
+   ```
+
+   Wrap it once: `withTrace` of a wrapped one
+   is a type error.
+
+3. **Move the keyed and served options it
+   printed.** Options in a variable keep
+   compiling, so check each one:
+
+   ```ts
+   const options = { label: "n", config: {}, factory };
+   keyedResource(options);
+   ```
+
+   - `mode: "keyed"` in a variable: call
+     `keyedData`, and take `mode` out.
+   - `config` in a variable: call
+     `keyedResource`. A plain `resource`
+     ignores `config`.
+   - `serve: true` in a variable: set
+     `serve: withRemoteDataServer()`.
+
+4. **Run `tinker check --write`** and read the diff.
 
 ## Older changes
 

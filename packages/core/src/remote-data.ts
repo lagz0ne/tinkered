@@ -1187,7 +1187,7 @@ const steps = resource({
  * parse, eq). It makes its OWN cell per key and exports those as read views (ADR 0123):
  * `useData(board.todos)`. Each key is an rpc stream key at the same address; `board(...)`
  * installs that rpc capsule and this one:
- * - `serve: true`: the app's writer ops set the passed cells; each write is pushed to the key's
+ * - `serve: withRemoteDataServer()`: the app's writer ops set the passed cells; each write is pushed to the key's
  *   watchers.
  * - `read`: each key's stream fills its cell. Ready once every key has its first value or fault.
  * Faults are rpc's, branded by the definition: `board.fault.is(e)`. They are data:
@@ -1252,20 +1252,21 @@ export function remoteData<const D extends Cells>(cells: D) {
     initial: {} as Readonly<Partial<Record<keyof D & string, RemoteFault>>>,
   });
   const firstKeyed = [...keyed][0];
-  const states: Data.Keyed<Stated, { readonly at: string }> = firstKeyed
-    ? (
-        cells[firstKeyed]!.keyed as unknown as {
-          make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
-        }
-      ).make({
-        label: `${name}.states`,
-        mode: "keyed",
-        key: (s: Stated) => ({ at: s.at }),
-      })
-    : (data({ label: `${name}.states`, initial: [] as Stated[] }) as unknown as Data.Keyed<
-        Stated,
-        { readonly at: string }
-      >);
+  const states: Data.Keyed<Stated, { readonly at: string }> =
+    firstKeyed !== undefined
+      ? (
+          cells[firstKeyed]!.keyed as unknown as {
+            make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
+          }
+        ).make({
+          label: `${name}.states`,
+          mode: "keyed",
+          key: (s: Stated) => ({ at: s.at }),
+        })
+      : (data({ label: `${name}.states`, initial: [] as Stated[] }) as unknown as Data.Keyed<
+          Stated,
+          { readonly at: string }
+        >);
 
   // A reader's ask for a signal follows OTel messaging, as `remoteData.receive` does for a push:
   // a process span that links the pass's send span, with the ask under it.

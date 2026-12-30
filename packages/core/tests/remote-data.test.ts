@@ -258,9 +258,7 @@ test("faults, not errors: a refusal is a value; a throw is `failed`, its text in
   const failure = async (onStart: OnStart[]) => {
     const { client } = await pair(board, {
       onStart,
-      observe: withTrace({
-        log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`),
-      }),
+      observe: { log: (l) => void lines.push(`${l.message} ${JSON.stringify(l.attributes)}`) },
     });
     await client.ready; // a fault never fails start
     const e = client.resolve(board.faults).get().todos;

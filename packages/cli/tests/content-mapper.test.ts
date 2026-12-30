@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -170,28 +169,4 @@ test("runExternalCode is true or false; any other value stops the run with exit 
     out: "",
     err: "tinker.json: `runExternalCode` is true or false\n",
   });
-});
-
-test("machine code: the app's plugin reads the mapped file, and Bun starts no mapper", slow, () => {
-  const build = { server: ["src/host.ts"], plugins: ["./kinds.ts"], aot: true };
-  const folder = appOf(
-    { runExternalCode: true, build },
-    {
-      "src/host.ts": `import { answer } from "./answer.kinds";\nconsole.log(answer.kind);\n`,
-      "kinds.ts": [
-        `export default {`,
-        `  name: "kinds",`,
-        `  setup(build) {`,
-        `    build.onLoad({ filter: /\\.kinds$/ }, () => ({`,
-        `      contents: 'export const answer = { kind: "moved" };',`,
-        `      loader: "js",`,
-        `    }));`,
-        `  },`,
-        `};`,
-      ].join("\n"),
-    },
-  );
-
-  expect(main(["build", folder], "/")).toMatchObject({ code: 0, err: "" });
-  expect(execFileSync(join(folder, "dist/server"), { encoding: "utf8" })).toBe("moved\n");
 });
