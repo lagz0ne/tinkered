@@ -1,4 +1,4 @@
-import { capsule, createScope, data, operation, resource } from "@tinkered/core";
+import { capsule, createScope, data, operation, resource, withCapsules, withTrace } from "@tinkered/core";
 import {
   ScopeProvider,
   SessionProvider,
@@ -74,7 +74,7 @@ const demo = basics();
 /** The provider owns the scope; the mounted view owns the span refresh state. */
 export function App(): React.ReactElement {
   return (
-    <ScopeProvider create={() => createScope({ observe: { history: 200 }, capsules: [demo] })}>
+    <ScopeProvider create={() => createScope({ observe: withTrace({ history: 200 }), capsules: withCapsules([demo]) })}>
       <demo.Counter />
       <Suspense fallback={<p>loading…</p>}>
         <demo.ProfileCard />

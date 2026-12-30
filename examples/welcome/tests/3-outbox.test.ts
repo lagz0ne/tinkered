@@ -1,5 +1,5 @@
 import { exits } from "@tinkered/cli/test";
-import { createScope } from "@tinkered/core";
+import { createScope, withCapsules } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 import { expect, test } from "vite-plus/test";
 
@@ -19,7 +19,7 @@ test("step 3: sign-up answers at once; the pump sends; a dead address ends in de
   const members = signup({ on: [greeter.greet] });
   const scope = await createScope({
     clock,
-    capsules: [exits({ file: process.env.TINKER_EXITS }), flaky, queue, mailer, greeter, members],
+    capsules: withCapsules([exits({ file: process.env.TINKER_EXITS }), flaky, queue, mailer, greeter, members]),
   }).ready;
   const sent = scope.resolve(flaky.sent);
 

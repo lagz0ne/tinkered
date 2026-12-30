@@ -1,4 +1,4 @@
-import { capsule, createScope, data, operation, tag, type Operation } from "@tinkered/core";
+import { capsule, createScope, data, operation, tag, type Operation, withCapsules } from "@tinkered/core";
 import { ScopeProvider, useData, useRun } from "@tinkered/react";
 import { z } from "zod/mini";
 
@@ -91,7 +91,7 @@ const form = drafts({ post: local.keep });
 
 export function App(): React.ReactElement {
   return (
-    <ScopeProvider create={() => createScope({ capsules: [local, form] })}>
+    <ScopeProvider create={() => createScope({ capsules: withCapsules([local, form]) })}>
       <form.DraftForm />
     </ScopeProvider>
   );

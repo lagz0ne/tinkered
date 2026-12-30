@@ -1,5 +1,5 @@
 import { exits } from "@tinkered/cli/test";
-import { createScope } from "@tinkered/core";
+import { createScope, withCapsules } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { mail } from "@/mail";
@@ -16,7 +16,7 @@ const joinThenClose = async (graceful: boolean) => {
   const greeter = welcome({ send: mailer.send });
   const members = signup({ on: [greeter.greet] });
   const scope = await createScope({
-    capsules: [exits({ file: process.env.TINKER_EXITS }), memory, queue, mailer, greeter, members],
+    capsules: withCapsules([exits({ file: process.env.TINKER_EXITS }), memory, queue, mailer, greeter, members]),
   }).ready;
   const sent = scope.resolve(memory.sent);
   let got: string[] = [];

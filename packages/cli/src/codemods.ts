@@ -1,4 +1,5 @@
 import { eventTarget } from "./event-target";
+import { sizeSplit } from "./size-split";
 import type { Typed } from "./typed";
 
 export declare namespace Codemod {
@@ -19,4 +20,5 @@ export declare namespace Codemod {
  */
 export const codemods: readonly Codemod.Of[] = [
   { version: "0.37.0", name: "event-target", run: eventTarget },
+  { version: "0.63.0", name: "size-split", run: sizeSplit },
 ];

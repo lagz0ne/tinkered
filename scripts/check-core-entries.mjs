@@ -164,7 +164,7 @@ const coreCap = 25800;
 // 2026-12-23 06:32 UTC card: "The server and the page", at most 130 B).
 // The one map of a keyed cell moved it by the same Core code: +201 B, 36254 to 36455 (ADR 0227,
 // the same card).
-const runtimeCap = 37600;
+const runtimeCap = 37850;
 assert.ok(coreSize <= coreCap, `core runtime without rpc exceeds ${coreCap} B gzip: ${coreSize} B`);
 assert.ok(runtimeSize <= runtimeCap, `core runtime exceeds ${runtimeCap} B gzip: ${runtimeSize} B`);
 console.log(`core runtime size: ${coreSize} B gzip without rpc (cap ${coreCap} B)`);

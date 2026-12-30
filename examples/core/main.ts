@@ -1,4 +1,4 @@
-import { createScope, type Scope } from "@tinkered/core";
+import { createScope, type Scope, withCapsules } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 
 import { basic } from "./index";
@@ -9,7 +9,7 @@ if (import.meta.main) {
   const scope = createScope({
     signal: stop.signal,
     clock: makeTestClock({ now: 0 }),
-    capsules: [app],
+    capsules: withCapsules([app]),
   });
 
   const shutdown = (): void => stop.abort();
