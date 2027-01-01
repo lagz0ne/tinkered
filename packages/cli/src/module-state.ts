@@ -16,7 +16,7 @@ import type { Tools } from "./tools";
 import type { Typed } from "./typed";
 
 /** The Core calls whose options hold code that runs in a scope: a run, a factory, a hook. */
-const makers = new Set(["operation", "resource", "capsule"]);
+const makers = new Set(["operation", "resource", "keyedResource", "capsule"]);
 
 /** The operators that write a name: `=`, `+=`, `??=` and the rest. */
 const writes = new Set([

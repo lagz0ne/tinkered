@@ -74,7 +74,7 @@ const word = (path: string) =>
  * `tinker pins`, and none of git's.
  */
 function envWith(values: Record<string, string>) {
-  const own = ["TINKER_EXITS", "TINKER_EFFECTS", "TINKER_KEPT", "TINKER_TRACE", "TINKER_MUTANT"];
+  const own = ["TINKER_EXITS", "TINKER_EFFECTS", "TINKER_TRACE", "TINKER_MUTANT"];
   const env = Object.entries(envNoGit()).filter(([name]) => !own.includes(name));
   return { ...Object.fromEntries(env), ...values };
 }

@@ -1,4 +1,4 @@
-import { capsule, data, remoteData, rpc } from "@tinkered/core";
+import { capsule, remoteData, rpc, keyedData } from "@tinkered/core";
 import { z } from "zod/mini";
 
 const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
@@ -6,9 +6,8 @@ const note = z.object({ id: z.string(), thread: z.string(), text: z.string() });
 const gone = z.object({ kind: z.literal("gone"), id: z.string() });
 
 /** The notes, as the server holds them: one member per note. Only the server half writes it. */
-export const list = data({
+export const list = keyedData({
   label: "notes.list",
-  mode: "keyed",
   parse: note,
   key: (n) => ({ thread: n.thread, id: n.id }),
 });

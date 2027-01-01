@@ -278,21 +278,16 @@ bad call, config or tool.
 needs Node: the TypeScript 7 API cannot run
 under Bun there (ADR 0220).
 
-**Build and run the app.** `build` in
-`tinker.json` names the page and the server.
+**Run the app.** `build` in `tinker.json` names
+the page and the server.
 
 ```bash
 tinker dev    # the page and the server
-tinker build  # one binary: dist/server
 ```
 
-`tinker build` reads the app's graph and puts in
-the shortcuts it proves: a call in one run, and
-an answer kept until its tables are written.
-`"aot": true` in `build` makes the server as
-machine code: it starts faster and is smaller.
-`tinker dev` runs each operation in full. More:
-`packages/cli/README.md`.
+Make the page with `vp build`, and the server
+with `Bun.build` in a script of your own
+(ADR 0241). More: `packages/cli/README.md`.
 
 **Pick the types tool.** `"types"` in
 `tinker.json` picks the tool of the types

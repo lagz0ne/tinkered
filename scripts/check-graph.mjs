@@ -66,8 +66,12 @@ for (const { name, src, tests } of owners) {
     });
   }
 
+  // A call in the text of a string is no declaration: the size-split codemod of the CLI
+  // tells the writer to "declare the run with operation({ label, ... })".
   const declares = sources(src).some((file) =>
-    /\boperation\(\{|\boperationCore\(\{/.test(readFileSync(join(ROOT, file), "utf8")),
+    /\boperation\(\{|\boperationCore\(\{/.test(
+      readFileSync(join(ROOT, file), "utf8").replace(/"(?:[^"\\\n]|\\.)*"/g, '""'),
+    ),
   );
   const asserts = sources(tests).some((file) => file.includes("span-tree"));
   if (declares && !asserts) {

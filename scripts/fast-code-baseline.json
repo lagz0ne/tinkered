@@ -2,7 +2,7 @@
   "node": "v26.13.1",
   "v8": "14.6.202.34-node.40",
   "slots": {
-    "core": 412,
+    "core": 460,
     "react": 38
   },
   "bytecode": {
@@ -10,7 +10,7 @@
     "settleRun": 53,
     "OperationCtx": 132,
     "buildHooklessResource": 383,
-    "resolveDep": 215,
+    "resolveDep": 235,
     "runHookChain": 169,
     "runHookBody": 300,
     "invokeRunHooks": 49,

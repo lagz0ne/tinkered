@@ -4,7 +4,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { channel, createScope, operation, resource, rpc, tag, transport } from "@/main";
+import { withTrace, channel, createScope, operation, resource, rpc, tag, transport } from "@/main";
 import type { Observe } from "@/main";
 
 const { callInput, hook, lifecycle } = transport;
@@ -66,7 +66,7 @@ const here = {
 /** A server scope that implements the keys here, and a client scope that calls them. */
 async function pair(server: Config, client: Config, observe?: Observe.Config) {
   const impl = await createScope({
-    ...(observe ? { observe } : {}),
+    ...(observe ? { observe: withTrace(observe) } : {}),
     capsules: [api(server), memory.server({ services: [api] })],
   }).ready;
   const callers = await createScope({

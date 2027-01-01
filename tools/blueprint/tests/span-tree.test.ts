@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type Observe } from "@tinkered/core";
+import { type Observe, withTrace } from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
@@ -36,7 +36,7 @@ test("a check run's trace shows the command, the operation it drives, and the re
     options: {
       tags: [corpusPath(provisionalCorpus)],
       presets: [preset(judge, () => ({ ask: () => Promise.resolve(no) }) as never)],
-      observe: { history: 100, export: (span) => seen.push(span) },
+      observe: withTrace({ history: 100, export: (span) => seen.push(span) }),
     },
   });
   expect(code).toBe(0);

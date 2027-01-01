@@ -1,4 +1,13 @@
-import { createScope, data, operation, remoteData, rpc, tag, transport } from "@tinkered/core";
+import {
+  createScope,
+  data,
+  operation,
+  remoteData,
+  rpc,
+  tag,
+  transport,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import { createMemory, makeTestClock, memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod/mini";
@@ -71,7 +80,7 @@ async function boot() {
   const server = await createScope({
     capsules: [
       auth({ implement: { "auth.status": statusOf } }), // public: no hooks
-      board({ serve: true, onStart: [bearer] }),
+      board({ serve: withRemoteDataServer(), onStart: [bearer] }),
       api({ onStart: [bearer], implement: { "note.add": add } }),
       memory.server({ services: [auth, board, api] }),
     ],

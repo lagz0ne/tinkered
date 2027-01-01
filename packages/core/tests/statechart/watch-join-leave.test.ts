@@ -2,7 +2,7 @@
  * paths come from the `joins` and `family` models. Each test asserts the README rule. */
 import { expect, test } from "vitest";
 
-import { batch, createScope, data, namespace } from "@/main";
+import { keyedData, batch, createScope, data, namespace } from "@/main";
 
 test("bug 25: a watcher that joins after a write in a batch measures against the value at its join", () => {
   const cell = data({ label: "join.cell", initial: 0 });
@@ -37,7 +37,7 @@ test("bug 25: a watcher that joins in a batch hears when the value goes back", (
 });
 
 test("bug 25: a watcher of a keyed part measures against the value at its join", () => {
-  const rows = data({
+  const rows = keyedData({
     label: "join.rows",
     mode: "keyed",
     key: (row: { id: string; n: number }) => ({ id: row.id }),
@@ -58,7 +58,7 @@ test("bug 25: a watcher of a keyed part measures against the value at its join",
 });
 
 test("a watcher of a keyed part that joined in a batch hears nothing after its stop", () => {
-  const rows = data({
+  const rows = keyedData({
     label: "join.stop",
     mode: "keyed",
     key: (row: { id: string; n: number }) => ({ id: row.id }),

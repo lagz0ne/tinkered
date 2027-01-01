@@ -2,6 +2,7 @@ import { expectTypeOf, test } from "vitest";
 
 import * as core from "@/index";
 import {
+  keyedData,
   capsule,
   createScope,
   data,
@@ -100,7 +101,7 @@ test("load, run and settle type as the spec says, and meta is required", () => {
 });
 
 test("load of a keyed cell in a hook is its keyed controller, as depends gives (#100)", () => {
-  const rows = data({
+  const rows = keyedData({
     label: "tt.rows",
     mode: "keyed",
     key: (r: { id: string }) => ({ id: r.id }),

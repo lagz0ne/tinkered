@@ -3,7 +3,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import { createScope, data, operation, remoteData, withRemoteDataServer, transport } from "@/main";
 
 const { hook } = transport;
 
@@ -33,7 +33,10 @@ test("RefusedEndsAsking: a refused plain key does not open its stream again by i
     },
   });
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
 

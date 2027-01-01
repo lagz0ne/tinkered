@@ -1,10 +1,8 @@
-import type { Observe, Scope, Tag } from "@tinkered/core";
+import type { Observe, Scope } from "@tinkered/core";
 import { transport } from "@tinkered/core";
 
 import { idOff } from "./codec";
 import type { TextIn, TextServe, TextStream } from "./codec";
-import { idOf, runDirect } from "./direct";
-import type { Direct } from "./direct";
 
 const { request, requestStop, traceparentOf } = transport;
 
@@ -78,8 +76,7 @@ type Own = {
 };
 
 /** A request that asks for pushes, not for one reply. */
-export const isWatch = (req: Request) =>
-  String(req.headers.get("accept")).includes("text/event-stream");
+const isWatch = (req: Request) => String(req.headers.get("accept")).includes("text/event-stream");
 
 /** The HTTP side of one server: a call or a watch for `address`, as its reply. */
 export const overHttp = (own: Own) => {
@@ -113,14 +110,9 @@ export const overHttp = (own: Own) => {
   };
 
   /** What the request's session holds: its trace, the request, and what stops its work. */
-  const optionsOf = (
-    req: Request,
-    meta: TextIn["meta"],
-    stop: AbortSignal,
-    more: readonly Tag.Binding<unknown>[] = [],
-  ): Scope.Options => ({
+  const optionsOf = (req: Request, meta: TextIn["meta"], stop: AbortSignal): Scope.Options => ({
     trace: traceparentOf(meta.traceparent),
-    tags: [request(req), requestStop(stop), ...more],
+    tags: [request(req), requestStop(stop)],
   });
 
   /** The request's session, or none once the scope closes. */
@@ -135,27 +127,6 @@ export const overHttp = (own: Own) => {
     } catch {
       return null;
     }
-  };
-
-  /** One run in place of three (ADR 0218), in the request's session. */
-  const direct = async (
-    req: Request,
-    scope: Scope.Handle,
-    one: Direct,
-    isOwn: IsOwn,
-    max?: number,
-  ) => {
-    const admitted = admit(req, isOwn, max);
-    if (admitted instanceof Response) return admitted;
-    const { meta, execution } = admitted;
-
-    const asked = one.read(await req.text(), execution);
-    if ("reply" in asked) return new Response(asked.reply, { headers: answered });
-    const options = optionsOf(req, meta, req.signal, idOf(execution));
-    const reply = await runDirect(one, scope, options, asked.input, execution);
-    return reply === null
-      ? new Response(null, { status: 503 })
-      : new Response(reply, { headers: answered });
   };
 
   /** Three runs: the transport's, the service's with its hooks, and the operation's. */
@@ -181,5 +152,5 @@ export const overHttp = (own: Own) => {
     return new Response(reply, { headers: answered });
   };
 
-  return { direct, full };
+  return { full };
 };

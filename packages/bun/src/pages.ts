@@ -17,9 +17,3 @@ export function pagesOf(files: Readonly<Record<string, string>>): Record<string,
     : {};
   return { ...Object.fromEntries(pages), ...rest };
 }
-
-/**
- * The page's files that `tinker build` put in the binary (ADR 0220): give them to
- * `serve({ pages })`. Empty in dev and in tests, where Vite serves the page.
- */
-export const pages: Readonly<Record<string, Response>> = pagesOf({});

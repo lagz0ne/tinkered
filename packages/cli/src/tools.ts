@@ -1,11 +1,10 @@
 import { spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
-import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Named } from "@tinkered/core/linked";
 import { getLeadingCommentRanges, getTrailingCommentRanges } from "typescript-api/ast";
 import type { CommentRange, Node, SourceFile, SwitchStatement } from "typescript-api/ast";
 import {
@@ -23,7 +22,6 @@ import type { Exits } from "./exits";
 import { isRecord } from "./record";
 import type { Room } from "./room";
 import { gates, taught } from "./rules";
-import type { Kept } from "./test";
 import { keepTrace, now, treeOf } from "./test-trace";
 import { started } from "./thread";
 import type { Thread } from "./thread";
@@ -36,7 +34,7 @@ export declare namespace Tools {
    * once the rules are, `exits` only once the app's tests pass, and `effects` once the exits are
    * clean. `budget` runs once the graph is clean, before the tests (ADR 0183).
    */
-  type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects" | "kept";
+  type Stage = "types" | "rules" | "graph" | "budget" | "exits" | "effects";
   /**
    * The start size of one entry: `bytes` of its start code, and each package's raw bytes in
    * it, biggest first. The app's own files are `(app)`; `own` names those in the start code,
@@ -69,7 +67,6 @@ export declare namespace Tools {
     unreached: Found[];
     effects: string[];
     reads: string[];
-    kept: string[];
   };
   /**
    * One error from the app's own tools. `rule` is a Tinker rule id, a `TS` code, or a lint
@@ -522,31 +519,19 @@ const linesIn = (path: string) => (existsSync(path) ? readFileSync(path, "utf8")
  *
  * In a repo, `TINKER_TRACE` names one for what each test file reached: a green run keeps it for
  * `tinker pins` (ADR 0235).
- *
- * With `named`, what a build keeps, `TINKER_KEPT` names a file with that list: the capsule then
- * writes each answer that a new run did not give again (ADR 0220).
  */
-export function runTests(
-  root: string,
-  command: string,
-  declared: Exits.Exit[],
-  named?: Named,
-): Tools.Tested {
+export function runTests(root: string, command: string, declared: Exits.Exit[]): Tools.Tested {
   const folder = mkdtempSync(join(tmpdir(), "tinker-exits-"));
   const file = join(folder, "exits.tsv");
   const written = join(folder, "effects.tsv");
   const read = join(folder, "reads.tsv");
-  const wrong = join(folder, "kept.tsv");
-  const list = join(folder, "kept.json");
   const trace = join(folder, "trace.tsv");
   const tree = treeOf(root);
-  if (named) writeFileSync(list, JSON.stringify({ ...named, to: wrong } satisfies Kept));
   const env = {
     ...process.env,
     TINKER_EXITS: file,
     TINKER_EFFECTS: written,
     TINKER_READS: read,
-    TINKER_KEPT: named && list,
     TINKER_TRACE: tree && trace,
   };
   rmSync(join(root, pageExits), { recursive: true, force: true });
@@ -563,13 +548,11 @@ export function runTests(
   const output = saidBy(done);
   const passed = done.status === 0;
   const missed = passed ? unreached(root, file, declared) : [];
-  const [effects, reads, kept] = [written, read, wrong].map((path) =>
-    passed ? linesIn(path) : [],
-  );
+  const [effects, reads] = [written, read].map((path) => (passed ? linesIn(path) : []));
   if (passed) keepTrace(root, tree, ms, linesIn(trace));
 
   rmSync(folder, { recursive: true, force: true });
-  return { status: done.status, output, unreached: missed, effects, reads, kept };
+  return { status: done.status, output, unreached: missed, effects, reads };
 }
 
 /** The build that sizes an entry: a plain module the package ships beside `dist`. */

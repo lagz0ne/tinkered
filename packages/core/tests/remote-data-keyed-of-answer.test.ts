@@ -1,7 +1,7 @@
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 
-import { createScope, data, remoteData } from "@/main";
+import { keyedData, createScope, remoteData, withRemoteDataServer } from "@/main";
 
 // A set on the server makes each reader of its part ask for one member (ADR 0137). The answer
 // for that one member finds its slot by key: it does not walk every member of the part.
@@ -16,7 +16,7 @@ const counted = (key: { book: string; id: string }) =>
     ownKeys: (target) => (walks++, Reflect.ownKeys(target)),
   });
 
-const rows = data({
+const rows = keyedData({
   label: "rows",
   mode: "keyed",
   parse: (raw: unknown) => raw as Row,
@@ -42,7 +42,7 @@ const until = async (ok: () => boolean) => {
 
 test("one member's answer does not walk the keys of the other members of its part", async () => {
   const server = await createScope({
-    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
   }).ready;
   closers.push(() => server.close());
   const items = server.controller(rows);

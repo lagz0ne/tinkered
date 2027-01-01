@@ -72,7 +72,9 @@ function ran(root: string, { version, name, run }: Codemod.Of) {
   const { texts, byHand } = withTypes(root, run);
   for (const [path, text] of texts) writeFileSync(join(root, path), text);
 
-  const left = byHand.map(({ path, line }) => `${path}:${line} ${name}: rewrite by hand`);
+  const left = byHand.map(
+    ({ path, line, why }) => `${path}:${line} ${name}: rewrite by hand${why ? `: ${why}` : ""}`,
+  );
   const hand = byHand.length ? `, ${counted(byHand.length, "place")} to rewrite by hand` : "";
   return [...left, `codemod ${version} ${name}: ${counted(texts.size, "file")}${hand}`];
 }

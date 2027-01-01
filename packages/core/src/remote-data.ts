@@ -1,6 +1,6 @@
 import { isError, raise } from "./errors";
 import { batch, capsule, data, operation, parse, resource, tag } from "./index";
-import type { Capsule, Data, Observe, Operation, Scope, Tag } from "./index";
+import type { Capsule, Data, Observe, Operation, Resource, Scope, Tag } from "./index";
 import { keyText, matches, readTexts } from "./key-text";
 import { channel, rpc } from "./rpc";
 import type { RpcFault } from "./rpc";
@@ -22,7 +22,7 @@ type Read = { readonly call: Call; readonly watch: Watch };
 /** The job, picked by the config: serve the cells here, or fill them from a backend. */
 type Job<D = Cells> =
   | {
-      readonly serve: true;
+      readonly serve: RemoteDataServerPlugin;
       readonly load?: Loads<D>;
       readonly read?: never;
       readonly initial?: never;
@@ -239,8 +239,13 @@ const remake = (shape: Cell): Data.Cell<unknown> => {
   if (shape.mode === "single") {
     return data({ initial: shape.initial, parse: shape.parse, eq: shape.eq });
   }
-  const { key, parse, eq } = shape.keyed!;
-  return data({ mode: "keyed", key, parse, eq });
+  const k = shape.keyed! as unknown as {
+    key: (m: unknown) => Data.Key;
+    parse?: Data.Parse<unknown>;
+    eq?: (a: unknown, b: unknown) => boolean;
+    make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
+  };
+  return k.make({ mode: "keyed", key: k.key, parse: k.parse, eq: k.eq });
 };
 
 /** The part of any keyed cell of a definition: a field that every key has reads with no cast. */
@@ -341,150 +346,357 @@ type Shape = {
 type StartEvent = Omit<Capsule.Events["start"], "config"> & { readonly config: Shape };
 
 /** The steps every remoteData capsule runs. */
+type ServerSteps = {
+  serveStart: (def: Def, event: StartEvent) => unknown;
+  watch: (
+    own: Served,
+    key: string,
+    out: { send: Push; closed: AbortSignal },
+    ask: Ask | null,
+  ) => Promise<void>;
+  answerPart: (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => unknown;
+  changed: (own: Served, key: string, members: readonly Data.Key[] | undefined) => void;
+  dirtyOn: (own: Served, key: string, dirty: Data.Key) => void;
+};
+
+type RemoteServerBuild = {
+  readonly steps: Resource.Handle<ServerSteps>;
+  readonly implement: Record<string, unknown>;
+  readonly fitsPart: Operation.Handle<unknown, unknown>;
+  readonly onWrite: (
+    event: {
+      target: Data.Cell<unknown>;
+      value: unknown;
+      next: () => void;
+      load: Capsule.Load;
+      run: Capsule.Run;
+      log: Observe.Logger;
+    },
+    served: Served,
+    s: ServerSteps,
+  ) => void;
+  readonly onSession: (event: {
+    handle: Scope.Handle;
+    next: () => Promise<Scope.Result>;
+    load: Capsule.Load;
+  }) => Promise<Scope.Result>;
+};
+
+type RemoteServerRt = {
+  readonly build: (
+    def: Def,
+    routes: <T>(
+      watch: (key: string, input: typeof askShape | ReturnType<typeof z.null>) => T,
+      ask: (key: string) => T,
+    ) => [string, T][],
+    state: Data.Cell<Served | null>,
+    later: Data.Cell<Held | null>,
+    keyOf: Map<unknown, string>,
+    stamp: Operation.Handle<void, { readonly key: string }>,
+  ) => RemoteServerBuild;
+};
+
+const remoteServerSym = Symbol("remoteServer");
+
+/** Explicit opt-in plugin for serving `remoteData()` on a server scope. Clients that only pass
+ * `read` never import this helper, so the entire server half tree-shakes out of browser bundles. */
+export type RemoteDataServerPlugin = {
+  readonly [remoteServerSym]: RemoteServerRt;
+};
+
+const makeServerSteps = () =>
+  resource<Record<string, never>, ServerSteps>({
+    label: "remoteData.serverSteps",
+    target: "scope",
+    factory: () => {
+      /** Serve: the app writes the cells; this root holds them. */
+      const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
+        const controls = (cells: Cells) =>
+          Object.fromEntries(def.keys.map((key) => [key, load(cells[key]!, meta)] as const));
+        const roots = controls(def.cells);
+        const copies = controls(def.made);
+        for (const key of def.keys) {
+          const now = roots[key]!.get();
+          if (def.keyed.has(key)) {
+            (copies[key] as unknown as Keyed).adopt(now as readonly unknown[]);
+          } else copies[key]!.set(now);
+        }
+
+        const loads = config.load.present ? config.load.value : {};
+        // The load parses the part as its own raw input: it reads only the fields it takes. The
+        // ask's signal gives it a session of its own, closed when it returns.
+        const loadPart = (key: string, part: Data.Key, signal: AbortSignal) => {
+          const op = loads[key];
+          return (
+            op && Promise.resolve(run(op, { rawInput: part, signal } as never, sending as never))
+          );
+        };
+        load(def.state, meta).set({
+          roots,
+          copies,
+          watchers: new Map(),
+          parts: new Map(),
+          pass: new Map(),
+          loads,
+          load: loadPart,
+        });
+        return next();
+      };
+
+      /** Join before the first push. A keyed stream signals at once. A plain stream
+       * sends the current value after the watch operation returns to rpc. */
+      const watch = async (
+        own: Served,
+        key: string,
+        out: { send: Push; closed: AbortSignal },
+        ask: Ask | null,
+      ) => {
+        const at = ask ? partSlot(key, ask) : key;
+        if (ask) own.parts.set(at, ask);
+
+        const set = own.watchers.get(at) ?? new Map<Push, () => void>();
+        own.watchers.set(at, set);
+        const ended = new Promise<void>((done) => {
+          const end = () => {
+            if (set.delete(out.send) && set.size === 0) {
+              own.watchers.delete(at);
+              own.parts.delete(at);
+            }
+            done();
+          };
+          set.set(out.send, end);
+          if (out.closed.aborted) end();
+          else out.closed.addEventListener("abort", end, { once: true });
+        });
+        out.send(ask ?? (await own.roots[key]!.get()));
+        return ended;
+      };
+
+      /** A keyed key's ask, as rpc runs it: the members of the part from its load, or in the
+       * root's cell now. A load may give more than the part: only the part's members go out. */
+      const answerPart = (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => {
+        const loaded = own.load(
+          key,
+          ask.window ? { ...Object(ask.part), ...ask.window } : ask.part,
+          signal,
+        );
+        if (loaded) {
+          const keyOf = def.cells[key]!.keyed!.key;
+          return loaded.then((members) =>
+            (members as readonly unknown[]).filter((m) => holds(ask, keyOf(m))),
+          );
+        }
+
+        // Core does not sort: a window needs the store's load (ADR 0139 2).
+        if (ask.window) raise("MissingConfig", { label: name, key: "load" });
+        const root = own.roots[key] as unknown as Keyed;
+        if (ask.read === "where") return root.where(ask.part as never).get();
+
+        const member = root.of(ask.part).get();
+        return member === undefined ? [] : [member];
+      };
+
+      /** Sends each reader of this pass one signal: the one member it must ask for, or, when more
+       * than one share of its part is dirty, its whole part (ADR 0138 11). */
+      const flush = (own: Served) => {
+        const pass = own.pass;
+        const sent = own.sent;
+        own.pass = new Map();
+        own.sent = undefined;
+        for (const [push, { at, dirty }] of pass) {
+          if (!own.watchers.get(at)?.has(push)) continue; // it left during the pass
+
+          push(dirty, sent);
+        }
+      };
+
+      /** Marks a share of one reader's part dirty in this pass; the pass ends at the next
+       * microtask, so the writes of one call make one pass. */
+      const mark = (own: Served, at: string, dirty: Ask) => {
+        for (const push of own.watchers.get(at)!.keys()) {
+          if (!own.pass.size) queueMicrotask(() => flush(own));
+          const pass = own.pass.get(push);
+          if (!pass) own.pass.set(push, { at, dirty });
+          else if (partSlot("", pass.dirty) !== partSlot("", dirty)) {
+            pass.dirty = own.parts.get(at)!;
+          }
+        }
+      };
+
+      /**
+       * A write on a served keyed cell marks each member it changed dirty for each reader that
+       * holds it: a lookup of matching slots. A change that names no member (a preset, a whole
+       * list) marks every part of the key dirty.
+       */
+      const changed = (own: Served, key: string, members: readonly Data.Key[] | undefined) => {
+        const prefix = `${key}\u0000`;
+        if (!members) {
+          for (const [at, whole] of own.parts) if (at.startsWith(prefix)) mark(own, at, whole);
+          return;
+        }
+
+        for (const part of members) {
+          for (const at of readTexts(name, part, own.parts, prefix)) {
+            if (own.parts.has(at)) mark(own, at, { read: "of", part });
+          }
+        }
+      };
+
+      /** `invalidate` on a serving root: each reader whose part shares a member with the dirty
+       * part gets a signal for that share. */
+      const dirtyOn = (own: Served, key: string, dirty: Data.Key) => {
+        for (const [at, part] of own.parts) {
+          const share = at.startsWith(`${key}\u0000`) ? narrowed(part, dirty) : undefined;
+          if (share) mark(own, at, share);
+        }
+      };
+
+      return { serveStart, watch, answerPart, changed, dirtyOn };
+    },
+  });
+
+let cachedServerSteps: Resource.Handle<ServerSteps> | undefined;
+
+const REMOTE_SERVER_RT: RemoteServerRt = {
+  build(def, routes, state, later, keyOf, stamp) {
+    const srvSteps = (cachedServerSteps ??= makeServerSteps());
+    const { keyed } = def;
+
+    const implement = Object.fromEntries(
+      routes<unknown>(
+        (key, input) =>
+          operation({
+            label: `${name}.watch`,
+            input,
+            depends: { out: channel, own: state, s: srvSteps },
+            run: ({ out, own, s }, { input }) => s.watch(own!, key, out, input),
+          }),
+        (key) =>
+          operation({
+            label: `${name}.ask`,
+            input: askShape,
+            depends: { own: state, s: srvSteps },
+            run: ({ own, s }, { input, signal }) => s.answerPart(def, own!, key, input, signal),
+          }),
+      ),
+    );
+
+    const fitsPart = operation({
+      label: `${name}.fits`,
+      input: hook.start,
+      depends: { own: state },
+      run: ({ own }, { input }) => {
+        const need = own!.loads[input.key.replace(/\.ask$/, "")]?.input;
+        const { part, window } = Object(input.input) as Partial<Ask>;
+        try {
+          if (need) parse(need, window ? { ...Object(part), ...window } : part);
+          return undefined;
+        } catch {
+          return input.refuse({ part });
+        }
+      },
+    });
+
+    const hold = (held: Held | null, served: Served, key: string, mine: Keyed, write: Write) => {
+      if (!held || !served.loads[key]) return;
+      const members = mine.step(write.value as readonly unknown[]);
+      if (!members) return;
+
+      write.next();
+      const at = served.roots[key] as unknown as Keyed;
+      for (const member of members) {
+        const now = mine.of(member).get();
+        held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
+      }
+      return true;
+    };
+
+    const rooting = new Set<unknown>();
+    const root = (served: Served, key: string, value: unknown, s: ServerSteps) => {
+      if (!keyed.has(key)) {
+        served.roots[key]!.set(value);
+        served.copies[key]!.set(value);
+        return;
+      }
+      const list = value as readonly unknown[];
+
+      const control = served.roots[key] as unknown as Keyed;
+      if (served.loads[key]) return s.changed(served, key, control.step(list));
+      s.changed(served, key, control.adopt(list));
+      (served.copies[key] as unknown as Keyed).adopt(list);
+    };
+
+    const publish = operation({
+      label: `${name}.send`,
+      input: z.object({
+        key: z.string(),
+        value: z.unknown(),
+        watchers: z.custom<readonly Push[]>(Array.isArray),
+      }),
+      depends: { protocol },
+      run: ({ protocol }, { input, obs, log }) => {
+        if (obs.span) {
+          Object.assign(obs.span.attributes, {
+            "messaging.operation.type": "send",
+            "messaging.destination.name": input.key,
+            "messaging.batch.message_count": input.watchers.length,
+          });
+        }
+        const sent = protocol.traceparent(obs.span);
+        for (const push of input.watchers) {
+          try {
+            push(input.value, sent);
+          } catch (error) {
+            log.error("remoteData push failed", { address: input.key, cause: String(error) });
+          }
+        }
+      },
+    });
+
+    return {
+      steps: srvSteps,
+      implement,
+      fitsPart: fitsPart as Operation.Handle<unknown, unknown>,
+      async onSession({ handle, next }) {
+        const held: Held = [];
+        handle.controller(later).set(held);
+        const end = await next();
+        if (end.status === "success") for (const put of held) put();
+        return end;
+      },
+      onWrite({ target: cell, value, next, load, run, log }, served, s) {
+        const key = keyOf.get(cell);
+        if (key === undefined) return next();
+        const held = load(later, meta).get();
+
+        if (hold(held, served, key, load(cell, meta) as never, { value, next })) return;
+        if (rooting.has(cell)) return next();
+        batch(() => {
+          rooting.add(cell);
+          try {
+            root(served, key, value, s);
+          } finally {
+            rooting.delete(cell);
+          }
+          if (keyed.has(key)) return void run(stamp, { input: { key } }, sending);
+          const watchers = [...(served.watchers.get(key)?.keys() ?? [])];
+          void run(publish, { input: { key, value, watchers } }, sending).catch((error) =>
+            log.error("remoteData send failed", { address: key, cause: String(error) }),
+          );
+        });
+      },
+    };
+  },
+};
+
+export function withRemoteDataServer(): RemoteDataServerPlugin {
+  return { [remoteServerSym]: REMOTE_SERVER_RT };
+}
+
 const steps = resource({
   label: "remoteData.steps",
   target: "scope",
   factory: () => {
-    /** Serve: the app writes the cells; this root holds them. */
-    const serveStart = (def: Def, { load, next, config, run }: StartEvent) => {
-      const controls = (cells: Cells) =>
-        Object.fromEntries(def.keys.map((key) => [key, load(cells[key]!, meta)] as const));
-      const roots = controls(def.cells);
-      const copies = controls(def.made);
-      for (const key of def.keys) {
-        const now = roots[key]!.get();
-        if (def.keyed.has(key)) {
-          (copies[key] as unknown as Keyed).adopt(now as readonly unknown[]);
-        } else copies[key]!.set(now);
-      }
-
-      const loads = config.load.present ? config.load.value : {};
-      // The load parses the part as its own raw input: it reads only the fields it takes. The
-      // ask's signal gives it a session of its own, closed when it returns.
-      const loadPart = (key: string, part: Data.Key, signal: AbortSignal) => {
-        const op = loads[key];
-        return (
-          op && Promise.resolve(run(op, { rawInput: part, signal } as never, sending as never))
-        );
-      };
-      load(def.state, meta).set({
-        roots,
-        copies,
-        watchers: new Map(),
-        parts: new Map(),
-        pass: new Map(),
-        loads,
-        load: loadPart,
-      });
-      return next();
-    };
-
-    /** Join before the first push. A keyed stream signals at once. A plain stream
-     * sends the current value after the watch operation returns to rpc. */
-    const watch = async (
-      own: Served,
-      key: string,
-      out: { send: Push; closed: AbortSignal },
-      ask: Ask | null,
-    ) => {
-      const at = ask ? partSlot(key, ask) : key;
-      if (ask) own.parts.set(at, ask);
-
-      const set = own.watchers.get(at) ?? new Map<Push, () => void>();
-      own.watchers.set(at, set);
-      const ended = new Promise<void>((done) => {
-        const end = () => {
-          if (set.delete(out.send) && set.size === 0) {
-            own.watchers.delete(at);
-            own.parts.delete(at);
-          }
-          done();
-        };
-        set.set(out.send, end);
-        if (out.closed.aborted) end();
-        else out.closed.addEventListener("abort", end, { once: true });
-      });
-      out.send(ask ?? (await own.roots[key]!.get()));
-      return ended;
-    };
-
-    /** A keyed key's ask, as rpc runs it: the members of the part from its load, or in the
-     * root's cell now. A load may give more than the part: only the part's members go out. */
-    const answerPart = (def: Def, own: Served, key: string, ask: Ask, signal: AbortSignal) => {
-      const loaded = own.load(
-        key,
-        ask.window ? { ...Object(ask.part), ...ask.window } : ask.part,
-        signal,
-      );
-      if (loaded) {
-        const keyOf = def.cells[key]!.keyed!.key;
-        return loaded.then((members) =>
-          (members as readonly unknown[]).filter((m) => holds(ask, keyOf(m))),
-        );
-      }
-
-      // Core does not sort: a window needs the store's load (ADR 0139 2).
-      if (ask.window) raise("MissingConfig", { label: name, key: "load" });
-      const root = own.roots[key] as unknown as Keyed;
-      if (ask.read === "where") return root.where(ask.part as never).get();
-
-      const member = root.of(ask.part).get();
-      return member === undefined ? [] : [member];
-    };
-
-    /** Sends each reader of this pass one signal: the one member it must ask for, or, when more
-     * than one share of its part is dirty, its whole part (ADR 0138 11). */
-    const flush = (own: Served) => {
-      const pass = own.pass;
-      const sent = own.sent;
-      own.pass = new Map();
-      own.sent = undefined;
-      for (const [push, { at, dirty }] of pass) {
-        if (!own.watchers.get(at)?.has(push)) continue; // it left during the pass
-
-        push(dirty, sent);
-      }
-    };
-
-    /** Marks a share of one reader's part dirty in this pass; the pass ends at the next
-     * microtask, so the writes of one call make one pass. */
-    const mark = (own: Served, at: string, dirty: Ask) => {
-      for (const push of own.watchers.get(at)!.keys()) {
-        if (!own.pass.size) queueMicrotask(() => flush(own));
-        const pass = own.pass.get(push);
-        if (!pass) own.pass.set(push, { at, dirty });
-        else if (partSlot("", pass.dirty) !== partSlot("", dirty)) pass.dirty = own.parts.get(at)!;
-      }
-    };
-
-    /**
-     * A write on a served keyed cell marks each member it changed dirty for each reader that
-     * holds it: a lookup of matching slots. A change that names no member (a preset, a whole
-     * list) marks every part of the key dirty.
-     */
-    const changed = (own: Served, key: string, members: readonly Data.Key[] | undefined) => {
-      const prefix = `${key}\u0000`;
-      if (!members) {
-        for (const [at, whole] of own.parts) if (at.startsWith(prefix)) mark(own, at, whole);
-        return;
-      }
-
-      for (const part of members) {
-        for (const at of readTexts(name, part, own.parts, prefix)) {
-          if (own.parts.has(at)) mark(own, at, { read: "of", part });
-        }
-      }
-    };
-
-    /** `invalidate` on a serving root: each reader whose part shares a member with the dirty
-     * part gets a signal for that share. */
-    const dirtyOn = (own: Served, key: string, dirty: Data.Key) => {
-      for (const [at, part] of own.parts) {
-        const share = at.startsWith(`${key}\u0000`) ? narrowed(part, dirty) : undefined;
-        if (share) mark(own, at, share);
-      }
-    };
-
     /** A reading root's `invalidate`, by the key's cell: a keyed key asks again for the dirty
      * share of each part in use; a plain key's loop opens again if it ended on an answer, or
      * ends on one while it opens (ADR 0140). */
@@ -952,38 +1164,30 @@ const steps = resource({
           readKeyed(def, event, key, keys.mark, states, (given[key] ?? []) as readonly Seed[]),
         ]),
       );
-      states.listen((_, part) => {
-        const { key, read } = part[holding];
-        return uses.get(key)!(read.read, read.part, read.window);
-      });
+      if (def.keyed.size) {
+        states.listen((_, part) => {
+          const { key, read } = part[holding];
+          return uses.get(key)!(read.read, read.part, read.window);
+        });
+      }
       await keep(def, keys, given);
       return next();
     };
 
     return {
-      serveStart,
-      watch,
-      answerPart,
-      changed,
-      /** `invalidate`: signal the readers on a serving root; ask again on a reading root. A
-       * serving root runs no reading loop, so it has no asker. */
-      invalidate: (def: Def, own: Served | null, key: string, dirty: Data.Key) => {
-        if (own) dirtyOn(own, key, dirty);
-        return Promise.all([...askersOf(def.made[key])].map((ask) => ask(dirty)));
-      },
+      invalidateRead: (def: Def, key: string, dirty: Data.Key) =>
+        Promise.all([...askersOf(def.made[key])].map((ask) => ask(dirty))),
       readStart,
     };
   },
 });
-
-type Steps = Awaited<ReturnType<(typeof steps)["factory"]>>;
 
 /**
  * A definition takes plain `data` cells, by key, as a short way to give each shape (initial,
  * parse, eq). It makes its OWN cell per key and exports those as read views (ADR 0123):
  * `useData(board.todos)`. Each key is an rpc stream key at the same address; `board(...)`
  * installs that rpc capsule and this one:
- * - `serve: true`: the app's writer ops set the passed cells; each write is pushed to the key's
+ * - `serve: withRemoteDataServer()`: the app's writer ops set the passed cells; each write is pushed to the key's
  *   watchers.
  * - `read`: each key's stream fills its cell. Ready once every key has its first value or fault.
  * Faults are rpc's, branded by the definition: `board.fault.is(e)`. They are data:
@@ -1025,7 +1229,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       readonly stream: Stream;
     };
 
-  const serveKey = tag<true>({ label: `${name}.serve` });
+  const serveKey = tag<RemoteDataServerPlugin>({ label: `${name}.serve` });
   const loadKey = tag<Load>({ label: `${name}.load` });
   const readKey = tag<Read>({ label: `${name}.read` });
   const refetchKey = tag<Readonly<Record<string, number | undefined>>>({
@@ -1047,11 +1251,22 @@ export function remoteData<const D extends Cells>(cells: D) {
     label: `${name}.faults`,
     initial: {} as Readonly<Partial<Record<keyof D & string, RemoteFault>>>,
   });
-  const states = data({
-    label: `${name}.states`,
-    mode: "keyed",
-    key: (s: Stated) => ({ at: s.at }),
-  });
+  const firstKeyed = [...keyed][0];
+  const states: Data.Keyed<Stated, { readonly at: string }> =
+    firstKeyed !== undefined
+      ? (
+          cells[firstKeyed]!.keyed as unknown as {
+            make: <V, K extends Data.Key>(c: unknown) => Data.Keyed<V, K>;
+          }
+        ).make({
+          label: `${name}.states`,
+          mode: "keyed",
+          key: (s: Stated) => ({ at: s.at }),
+        })
+      : (data({ label: `${name}.states`, initial: [] as Stated[] }) as unknown as Data.Keyed<
+          Stated,
+          { readonly at: string }
+        >);
 
   // A reader's ask for a signal follows OTel messaging, as `remoteData.receive` does for a push:
   // a process span that links the pass's send span, with the ask under it.
@@ -1088,26 +1303,6 @@ export function remoteData<const D extends Cells>(cells: D) {
     takes,
   };
 
-  /** Each key's stream, as rpc runs it on the server: the value now, then each write. */
-  const implement = Object.fromEntries(
-    routes<unknown>(
-      (key, input) =>
-        operation({
-          label: `${name}.watch`,
-          input,
-          depends: { out: channel, own: state, s: steps },
-          run: ({ out, own, s }, { input }) => s.watch(own!, key, out, input),
-        }),
-      (key) =>
-        operation({
-          label: `${name}.ask`,
-          input: askShape,
-          depends: { own: state, s: steps },
-          run: ({ own, s }, { input, signal }) => s.answerPart(def, own!, key, input, signal),
-        }),
-    ),
-  );
-
   /** Ends every watch this root serves (a test's way to drop the links). */
   const drop = operation({
     label: `${name}.drop`,
@@ -1118,8 +1313,7 @@ export function remoteData<const D extends Cells>(cells: D) {
       }
     },
   });
-  /** A keyed pass's producer span, from the first write or `invalidate` of the pass: each signal
-   * of the pass carries it. The pass sends at the next microtask (ADR 0138 11). */
+
   const stamp = operation({
     label: `${name}.send`,
     input: z.object({ key: z.string() }),
@@ -1135,12 +1329,13 @@ export function remoteData<const D extends Cells>(cells: D) {
       served.sent = protocol.traceparent(obs.span);
     },
   });
-  /**
-   * Marks parts dirty, by keyed key: `{ tasks: { project } }`. On a serving root, each reader
-   * of a part that shares a member gets a signal with no data. On a reading root, each part in
-   * use asks again; the call resolves once the answers are in the cell (ADR 0137 2). A plain
-   * key, `{ notes: {} }`, opens again on a reading root if it ended on an answer (ADR 0140).
-   */
+
+  const ownSrv = data<{ build: RemoteServerBuild; steps: ServerSteps } | null>({
+    label: `${name}.srv`,
+    initial: null,
+  });
+  const later = data<Held | null>({ label: `${name}.later`, initial: null });
+
   const invalidate = operation({
     label: `${name}.invalidate`,
     input: z.make<Dirty<D>>((value) => {
@@ -1148,104 +1343,18 @@ export function remoteData<const D extends Cells>(cells: D) {
       const fit = entries.every(([key, part]) => keys.includes(key) && isKey(part));
       return fit ? { value: value as Dirty<D> } : z.fail("expected keys and parts");
     }),
-    depends: { own: state, s: steps, send: stamp.controller },
-    run: async ({ own, s, send }, { input }) => {
-      const asked = Object.entries(input).map(([key, part]) =>
-        s.invalidate(def, own, key, part as Data.Key),
-      );
+    depends: { own: state, srv: ownSrv, s: steps, send: stamp.controller },
+    run: async ({ own, srv, s, send }, { input }) => {
+      const asked = Object.entries(input).map(([key, part]) => {
+        if (own && srv) srv.steps.dirtyOn(own, key, part as Data.Key);
+        return s.invalidateRead(def, key, part as Data.Key);
+      });
       for (const key of Object.keys(input)) send.run({ input: { key } });
       await Promise.all(asked);
     },
   });
-  /**
-   * The first `onStart` hook of a server with a load: a part that the load's input does not take
-   * is refused before any guard (ADR 0138 13).
-   */
-  const fitsPart = operation({
-    label: `${name}.fits`,
-    input: hook.start,
-    depends: { own: state },
-    run: ({ own }, { input }) => {
-      const need = own!.loads[input.key.replace(/\.ask$/, "")]?.input;
-      const { part, window } = Object(input.input) as Partial<Ask>;
-      try {
-        if (need) parse(need, window ? { ...Object(part), ...window } : part);
-        return undefined;
-      } catch {
-        return input.refuse({ part });
-      }
-    },
-  });
-  /**
-   * One write in a session: the session keeps it (ADR 0090), and its end replays it at the root.
-   * A keyed write replays as the members it set or deleted, so a later commit keeps the
-   * writes of others. False for a keyed write that is not one step: it goes to the root now.
-   */
-  const hold = (held: Held | null, served: Served, key: string, mine: Keyed, write: Write) => {
-    if (!held || !served.loads[key]) return;
 
-    const members = mine.step(write.value as readonly unknown[]);
-    if (!members) return;
-    write.next();
-    const at = served.roots[key] as unknown as Keyed;
-    for (const member of members) {
-      const now = mine.of(member).get();
-      held.push(() => (now === undefined ? at.delete(member) : at.set(now)));
-    }
-    return true;
-  };
-  const rooting = new Set<unknown>();
-  /** One write to the served root controllers. A keyed one adopts the list (ADR 0138), then
-   * marks its members dirty for the readers that hold them. */
-  const root = (served: Served, key: string, value: unknown, s: Steps) => {
-    if (!keyed.has(key)) {
-      served.roots[key]!.set(value);
-      served.copies[key]!.set(value);
-      return;
-    }
-
-    const list = value as readonly unknown[];
-    const control = served.roots[key] as unknown as Keyed;
-    // With a load the store is the truth: a write marks its members dirty, and nothing is kept.
-    if (served.loads[key]) return s.changed(served, key, control.step(list));
-
-    s.changed(served, key, control.adopt(list));
-    (served.copies[key] as unknown as Keyed).adopt(list);
-  };
-
-  // Pushes follow OTel messaging: the server runs `remoteData.send` (a producer span) per write;
-  // each push carries it as `meta.traceparent`; rpc's `remoteData.receive` on the client links it.
-  const publish = operation({
-    label: `${name}.send`,
-    input: z.object({
-      key: z.string(),
-      value: z.unknown(),
-      watchers: z.custom<readonly Push[]>(Array.isArray),
-    }),
-    depends: { protocol },
-    run: ({ protocol }, { input, obs, log }) => {
-      if (obs.span) {
-        Object.assign(obs.span.attributes, {
-          "messaging.operation.type": "send",
-          "messaging.destination.name": input.key,
-          "messaging.batch.message_count": input.watchers.length,
-        });
-      }
-      const sent = protocol.traceparent(obs.span);
-      // One watcher that cannot take the push (its link just went) does not stop the others.
-      for (const push of input.watchers) {
-        try {
-          push(input.value, sent);
-        } catch (error) {
-          log.error("remoteData push failed", { address: input.key, cause: String(error) });
-        }
-      }
-    },
-  });
-
-  const own = data<Steps | null>({ label: `${name}.steps`, initial: null });
-  /** A session's writes to served cells, kept until it ends: Rails `after_commit` (#98). */
-  const later = data<Held | null>({ label: `${name}.later`, initial: null });
+  const srvBuilds = new WeakMap<RemoteDataServerPlugin, RemoteServerBuild>();
 
   const base = capsule({
     label: name,
@@ -1267,71 +1376,57 @@ export function remoteData<const D extends Cells>(cells: D) {
         if (config.serve.present === config.read.present) {
           raise("MissingConfig", { label: name, key: "serve | read" });
         }
-        const s = await load(steps, meta);
-        load(own, meta).set(s);
         const start = event as unknown as StartEvent;
 
-        return config.serve.present ? s.serveStart(def, start) : s.readStart(def, start);
+        if (config.serve.present) {
+          const plugin = config.serve.value;
+          const build =
+            srvBuilds.get(plugin) ??
+            plugin[remoteServerSym].build(def, routes, state, later, keyOf, stamp);
+          const s = await load(build.steps, meta);
+          load(ownSrv, meta).set({ build, steps: s });
+          return s.serveStart(def, start);
+        }
+        const s = await load(steps, meta);
+        return s.readStart(def, start);
       },
 
-      /**
-       * On a serving root, each session holds its writes to a keyed key with a load until it
-       * ends: the store is the truth, and it commits at the end. A success puts them at the root,
-       * which tells the readers; any other end drops them, as a rollback (Rails `after_commit`,
-       * Django `transaction.on_commit`, #98, ADR 0180).
-       */
-      async session({ handle, next, load }) {
-        if (!load(state, meta).get()) return next();
-
-        const held: Held = [];
-        handle.controller(later).set(held);
-        const end = await next();
-        if (end.status === "success") for (const put of held) put();
-        return end;
+      async session(event) {
+        const srv = event.load(ownSrv, meta).get();
+        if (!srv || !event.load(state, meta).get()) return event.next();
+        return srv.build.onSession(event);
       },
 
-      write({ target: cell, value, next, load, run, log }) {
-        const key = keyOf.get(cell);
-        if (key === undefined) return next();
-        const served = load(state, meta).get();
-        if (!served) return next(); // a reading root: nothing to push
-        const held = load(later, meta).get();
-        if (hold(held, served, key, load(cell, meta) as never, { value, next })) return;
-        // A session holds a set to a key with a load until it ends with success (ADR 0180). A
-        // cell with no load is the truth (ADR 0138 12): its set reaches the root at once, so two
-        // sessions never lose each other's writes. The outer call sends, from the writer's own
-        // owner, so the send span is in the writer's trace.
-        if (rooting.has(cell)) return next();
-
-        // In one round: this root's watchers hear the write after it is sent. So one that throws
-        // stops no send, and one that writes the cell again sends after this one.
-        batch(() => {
-          rooting.add(cell);
-          try {
-            root(served, key, value, load(own, meta).get()!);
-          } finally {
-            rooting.delete(cell);
-          }
-          if (keyed.has(key)) return void run(stamp, { input: { key } }, sending);
-
-          const watchers = [...(served.watchers.get(key)?.keys() ?? [])];
-
-          void run(publish, { input: { key, value, watchers } }, sending).catch((error) =>
-            log.error("remoteData send failed", { address: key, cause: String(error) }),
-          );
-        });
+      write(event) {
+        const srv = event.load(ownSrv, meta).get();
+        if (!srv) return event.next();
+        const served = event.load(state, meta).get();
+        if (!served) return event.next();
+        return srv.build.onWrite(event, served, srv.steps);
       },
     },
   });
 
+  /** The server half of an install that serves, built once per plugin. */
+  const serverBuildOf = (serve: Config<D>["serve"]) => {
+    if (!serve) return undefined;
+    const built =
+      srvBuilds.get(serve) ?? serve[remoteServerSym].build(def, routes, state, later, keyOf, stamp);
+    srvBuilds.set(serve, built);
+    return built;
+  };
+
   /** One call installs two capsules: the wire (rpc), then the cells (this one). */
   const install = ({ retry, onStart, onSuccess, onError, onFinish, ...job }: Config<D>) => {
-    const starts = "load" in job && job.load ? [fitsPart, ...(onStart ?? [])] : onStart;
+    const srvBuild = serverBuildOf(job.serve);
+
+    const starts =
+      "load" in job && job.load && srvBuild ? [srvBuild.fitsPart, ...(onStart ?? [])] : onStart;
     const hooks = Object.fromEntries(
       Object.entries({ retry, onStart: starts, onSuccess, onError, onFinish }).filter(([, v]) => v),
     );
     return [
-      wire(job.serve ? { implement, ...hooks } : { remote: job.read, ...hooks }),
+      wire(srvBuild ? { implement: srvBuild.implement, ...hooks } : { remote: job.read, ...hooks }),
       base(job as never),
     ];
   };

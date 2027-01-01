@@ -9,7 +9,7 @@
  */
 import { expect, test } from "vitest";
 
-import { createScope, data, resource, tag } from "@/main";
+import { keyedResource, createScope, data, tag } from "@/main";
 
 const key = tag<string>({ label: "sc.key" });
 
@@ -18,7 +18,7 @@ function setup(label: string) {
   const src = data({ label: `${label}.src`, initial: 0 });
   const log: string[] = [];
   const control = { fail: false, builds: 0 };
-  const unit = resource({
+  const unit = keyedResource({
     label,
     config: { k: key.required },
     depends: { src },

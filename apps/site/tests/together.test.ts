@@ -1,4 +1,4 @@
-import { createScope, data, operation, remoteData } from "@tinkered/core";
+import { createScope, data, operation, remoteData, withRemoteDataServer } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod/mini";
@@ -28,7 +28,11 @@ async function torn(kind: "memory" | "ws") {
   });
   const transport = wsServer.server({ path: "/api", services: [board] });
   const server = await createScope({
-    capsules: [board({ serve: true }), transport, memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer() }),
+      transport,
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
 

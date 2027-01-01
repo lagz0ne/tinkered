@@ -1,12 +1,24 @@
 import { expect, test } from "vitest";
 
-import { createScope, LEVELS, operation, originOf, resource, type Observe } from "@/index";
+import {
+  withTrace,
+  createScope,
+  LEVELS,
+  operation,
+  originOf,
+  resource,
+  type Observe,
+} from "@/index";
 
 test("a destructured operation logger stays the same and sends every level in order", () => {
   const records: Observe.Log[] = [];
   let now = 0;
   const scope = createScope({
-    observe: { history: 1, clock: () => now++, log: (record) => void records.push(record) },
+    observe: withTrace({
+      history: 1,
+      clock: () => now++,
+      log: (record) => void records.push(record),
+    }),
   });
   const op = operation({
     label: "logged",
@@ -44,12 +56,12 @@ test("a destructured operation logger stays the same and sends every level in or
 test("a destructured resource logger stays the same and keeps the level threshold", () => {
   const records: Observe.Log[] = [];
   const scope = createScope({
-    observe: {
+    observe: withTrace({
       history: 1,
       clock: () => 10,
       level: LEVELS.warn,
       log: (record) => void records.push(record),
-    },
+    }),
   });
   const res = resource({
     label: "logged",
@@ -77,7 +89,7 @@ test("a destructured resource logger stays the same and keeps the level threshol
 });
 
 test("a resource keeps its observation tools and exports manual events and children", () => {
-  const scope = createScope({ observe: { history: 2, clock: () => 10 } });
+  const scope = createScope({ observe: withTrace({ history: 2, clock: () => 10 }) });
   const res = resource({
     label: "observed",
     factory: (_deps, ctx) => {
@@ -104,7 +116,7 @@ test("a resource keeps its observation tools and exports manual events and child
 });
 
 test("a caught operation raise carries its span before the body reads observation tools", () => {
-  const scope = createScope({ observe: { history: 1 } });
+  const scope = createScope({ observe: withTrace({ history: 1 }) });
   const op = operation({
     label: "caught",
     run: (_deps, { raise }) => {
@@ -120,7 +132,7 @@ test("a caught operation raise carries its span before the body reads observatio
 });
 
 test("a caught resource raise carries its span before the factory reads observation tools", () => {
-  const scope = createScope({ observe: { history: 1 } });
+  const scope = createScope({ observe: withTrace({ history: 1 }) });
   const res = resource({
     label: "caught",
     factory: (_deps, { raise }) => {

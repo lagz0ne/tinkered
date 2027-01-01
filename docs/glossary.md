@@ -35,7 +35,7 @@
 - **slot key** — A config key whose tag holds a unit (a resource or operation handle), so the app picks the unit the library uses.
 - **data** — A mutable value cell that callers can read, watch, and write.
 - **mode (of data)** — What a cell holds: `"single"` is one value, the default; `"keyed"` is members under keys (ADR 0135).
-- **keyed cell** — A cell with `mode: "keyed"`. A write changes one member: `set(member)`, `delete(key)`. Its `key` function reads the key from a member (ADR 0135, 0138).
+- **keyed cell** — A cell made with `keyedData`. A write changes one member: `set(member)`, `delete(key)`. Its `key` function reads the key from a member (ADR 0135, 0138).
 - **member** — One entry of a keyed cell. It carries its key: the cell's `key` function reads it (ADR 0138). It is not a cell of its own.
 - **key (of a member)** — What names one member of a keyed cell: a string, or a flat object whose fields each hold a string, a finite number, a boolean or `null`. Each value is its own: `true` is not `"true"`. `undefined` is refused (ADR 0135, 0202).
 - **part (of a key)** — Some fields of an object key, such as `{ project }`. `where(part)` reads each member whose key holds them.
@@ -512,8 +512,6 @@ New sections are lists, one term per item (vertical layout,
 - **stage from outside** — A command of a package that `tinker check` starts after its own stages, because `tinker.json` lists its name in `stages`. It reads `tinker.graph` and prints its findings, one per line (ADR 0179).
 - **mark line** — A line of `tinker.graph` for one fact of a marker on a unit: `mark`, the unit's label, where the marker is declared with its name, then the value as parts (ADR 0178).
 - **serve line** — A line of `tinker.graph` for one address an rpc capsule runs: `serve`, the file that installs the capsule, `#`, the address, then `runs{…}`, the four hook lists in the order they run, and `retry{…}` (ADR 0218).
-- **linked file** — `dist/linked.ts`: the shortcuts the graph can prove, written by each `tinker build`: addresses that need one run, operations whose answer may be kept, and the operations that end those answers (ADR 0220).
-- **kept answer** — The answer of an operation that only reads, given again for the same input until a table it reads is written. `tinker build` puts it in; `tinker check` proves it in the tests (ADR 0220).
 - **kept fact** — What `tinker graph` read of a file in an earlier run, with the files that it hangs on; it holds while those are as they were (ADR 0224, as a verifying trace in Shake).
 - **capsule line** — A line of `tinker.graph` for one capsule: `capsule`, its label, then `exports{key=label}`, `governs{…}`, `config{…}` and `hooks{…}`. A capsule that an exported rpc or remoteData makes is named by the export's path, `sea.api`; a remoteData's rpc is its **wire**, `sea.board.wire` (ADR 0187).
 - **wire** — The rpc capsule a remoteData makes. Its line is `<path>.wire` (ADR 0187).

@@ -2,7 +2,16 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 import type { Observe, Scope } from "@/main";
 
 // remoteData at its edges: the names it keeps, the config it takes, a dropped link, the logs.
@@ -58,9 +67,9 @@ test("a definition takes one job: serve or read, not both and not neither", asyn
   expect(await startOf([board({} as never)])).toMatchObject({
     payload: { label: "remoteData", key: "implement | remote" },
   });
-  expect(await startOf([board({ serve: true, read: memory.client } as never)])).toMatchObject(
-    missing,
-  );
+  expect(
+    await startOf([board({ serve: withRemoteDataServer(), read: memory.client } as never)]),
+  ).toMatchObject(missing);
 });
 
 test("its ops carry the remoteData label; the keys are the addresses", () => {
@@ -84,11 +93,14 @@ async function pair(cell = data({ initial: 1 }), logs: Observe.Log[] = []) {
     run: () => void opens++,
   });
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [count] }), memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [count] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   const client = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => client.close());
@@ -127,11 +139,11 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
     run: ({ c }) => c.set("two" as never),
   });
   const server2 = await createScope({
-    capsules: [served({ serve: true }), memory.server({ services: [served] })],
+    capsules: [served({ serve: withRemoteDataServer() }), memory.server({ services: [served] })],
   }).ready;
   closers.push(() => server2.close());
   const reader: Scope.Handle = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [memory.client({ peer: server2 }), read({ read: memory.client })],
   }).ready;
   closers.push(() => reader.close());
@@ -153,7 +165,7 @@ test("a pushed value the cell refuses is logged on the reader, with the address"
  * the server at each answer to an ask. */
 const reading = async (answered: () => void = () => undefined) => {
   const count = data({ label: "count", initial: 0 });
-  const rows = data({ label: "rows", mode: "keyed", key: (row: { id: string }) => row.id });
+  const rows = keyedData({ label: "rows", mode: "keyed", key: (row: { id: string }) => row.id });
   const board = remoteData({ count, rows });
   const fill = operation({
     label: "fill",
@@ -169,7 +181,10 @@ const reading = async (answered: () => void = () => undefined) => {
   });
 
   const server = await createScope({
-    capsules: [board({ serve: true, onSuccess: [land] }), memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer(), onSuccess: [land] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   await server.run(fill);

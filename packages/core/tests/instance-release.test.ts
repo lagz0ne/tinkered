@@ -2,6 +2,7 @@ import { preset } from "@tinkered/core/testing";
 import { expect, test } from "vitest";
 
 import {
+  withTrace,
   createScope,
   data,
   isError,
@@ -881,7 +882,7 @@ test("a hookless factory can retry after a synchronous failure", async () => {
       return 42;
     },
   });
-  const scope = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const scope = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
   let thrown: unknown;
   try {
     scope.resolve(value);
@@ -901,7 +902,7 @@ test("a hookless factory can retry after a synchronous failure", async () => {
 test("a context-aware resource reports its build span", async () => {
   const spans: Observe.Span[] = [];
   const value = resource({ label: "value", factory: (_deps, _ctx) => 42 });
-  const scope = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const scope = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
 
   expect(scope.resolve(value)).toBe(42);
   expect(spans.find((span) => span.name === "value")?.status).toBe("ok");

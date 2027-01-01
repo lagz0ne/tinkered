@@ -77,7 +77,7 @@ import type { Typed } from "./typed";
 const hookNames = new Set(["start", "resolve", "run", "write", "close", "session"]);
 
 /** Core calls whose direct options are graph bodies. */
-const unitNames = new Set(["operation", "resource", "tag", "data"]);
+const unitNames = new Set(["operation", "resource", "keyedResource", "tag", "data", "keyedData"]);
 
 /** Calls that register a listener: the event source calls it, never app code by name. */
 const listenNames = new Set([
@@ -377,7 +377,8 @@ function moduleResource(file: File, name: string, depth = 0): boolean {
  */
 function libraryResource(file: File, value: Node) {
   if (!isCallExpression(value) || !isIdentifier(value.expression)) return false;
-  if (file.core.get(value.expression.text) !== "resource") return false;
+  const maker = file.core.get(value.expression.text);
+  if (maker !== "resource" && maker !== "keyedResource") return false;
 
   const factory = property(value.arguments.at(0), "factory");
   return !!factory && isFn(factory) && outsideImport(factory) !== undefined;

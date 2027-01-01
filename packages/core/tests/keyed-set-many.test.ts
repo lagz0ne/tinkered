@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 
-import { batch, createScope, data, isError } from "@/index";
+import { keyedData, batch, createScope, isError } from "@/index";
 
 /** `setMany` writes many members of a keyed cell as one write (ADR 0211). */
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string().min(1) });
 
-const tasks = data({
+const tasks = keyedData({
   label: "many.tasks",
   mode: "keyed",
   parse: Task,
@@ -62,7 +62,7 @@ test("setMany runs the member's parse on each member", () => {
 test("setMany keys another keyed cell's members with its own key", () => {
   const items = seeded();
   const titles = createScope().controller(
-    data({ label: "many.titles", mode: "keyed", key: (t: z.infer<typeof Task>) => t.title }),
+    keyedData({ label: "many.titles", mode: "keyed", key: (t: z.infer<typeof Task>) => t.title }),
   );
 
   titles.setMany(items.get());
@@ -82,7 +82,7 @@ test("setMany gives the members and the order that the same sets in a row give",
 });
 
 /** Tasks that are equal when their titles are, so an equal member can be another object. */
-const byTitle = data({
+const byTitle = keyedData({
   label: "many.by-title",
   mode: "keyed",
   key: (t: z.infer<typeof Task>) => t.id,
@@ -131,7 +131,11 @@ test("setMany with a member that does not parse throws as set does and writes no
 
 test("setMany with a member whose key is not a key throws InvalidKey and writes no member", () => {
   const items = createScope().controller(
-    data({ label: "many.numbers", mode: "keyed", key: (row: { n: number }) => ({ n: row.n }) }),
+    keyedData({
+      label: "many.numbers",
+      mode: "keyed",
+      key: (row: { n: number }) => ({ n: row.n }),
+    }),
   );
 
   let thrown: unknown;

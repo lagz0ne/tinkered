@@ -91,7 +91,9 @@ test("a signalled run keeps hook access alive through graceful close", async () 
     ],
   }).ready;
 
-  const running = scope.settle({ run: () => "done" }, { signal: stop.signal });
+  const running = scope.settle(operation({ label: "inline", run: () => "done" }), {
+    signal: stop.signal,
+  });
   const closing = scope.close({ graceful: true });
   gate.resolve();
 
@@ -120,10 +122,11 @@ test("a write hook shares the call signal with its active body", async () => {
   });
 
   const result = await scope.settle(
-    {
+    operation({
+      label: "inline",
       depends: { count: count.controller },
       run: ({ count }) => count.set(1),
-    },
+    }),
     { signal: stop.signal },
   );
 

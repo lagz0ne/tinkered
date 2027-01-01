@@ -2,10 +2,10 @@
  * paths come from the `family` model and from random watchers. */
 import { expect, test } from "vitest";
 
-import { batch, createScope, data, resource, type Data } from "@/main";
+import { keyedResource, batch, createScope, data, type Data } from "@/main";
 
 const PAGE_VIEW = (page: Data.Cell<number>) =>
-  resource({
+  keyedResource({
     label: "back.page.view",
     config: {},
     depends: { page },
@@ -16,7 +16,7 @@ const PAGE_VIEW = (page: Data.Cell<number>) =>
 const list = () => {
   const filter = data({ label: "back.filter", initial: "all" });
   const page = data({ label: "back.page", initial: 0 });
-  const view = resource({
+  const view = keyedResource({
     label: "back.view",
     config: {},
     depends: { filter, page },
@@ -101,13 +101,13 @@ test("a watcher that joins while the telling runs does not hear the value from b
 test("bug 27: a keyed resource reads another one ahead of its telling, and an input goes back and forth", () => {
   const size = data({ label: "back.size", initial: 0 });
   const page = data({ label: "back.page", initial: 0 });
-  const view = resource({
+  const view = keyedResource({
     label: "back.view",
     config: {},
     depends: { page, size },
     factory: ({ page, size }) => `page ${page} of ${size}`,
   });
-  const title = resource({
+  const title = keyedResource({
     label: "back.title",
     config: {},
     depends: { size, view: view() },

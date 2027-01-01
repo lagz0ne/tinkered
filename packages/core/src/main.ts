@@ -24,8 +24,8 @@ export type {
   Watch as RpcWatch,
 } from "./rpc-transport";
 
-export { remoteData } from "./remote-data";
-export type { PartState, RemoteFault } from "./remote-data";
+export { remoteData, withRemoteDataServer } from "./remote-data";
+export type { PartState, RemoteDataServerPlugin, RemoteFault } from "./remote-data";
 
 /** What a transport package builds on: the protocol, its wire shapes and the lifecycle hooks. */
 export * as transport from "./rpc-transport";

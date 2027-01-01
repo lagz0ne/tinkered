@@ -1,4 +1,4 @@
-import { createScope, resource, tag } from "@tinkered/core";
+import { keyedResource, createScope, resource, tag } from "@tinkered/core";
 import { Suspense } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -74,7 +74,7 @@ test(
     const key = tag<number>({ label: "id" });
     const ends: number[] = [];
 
-    const item = resource({
+    const item = keyedResource({
       label: "row",
       config: { id: key.required },
       factory: (_, { config, defer }) => {

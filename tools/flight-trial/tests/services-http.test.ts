@@ -1,4 +1,4 @@
-import { createScope, capsule, isError } from "@tinkered/core";
+import { createScope, capsule, isError, withTrace } from "@tinkered/core";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import {
@@ -193,7 +193,7 @@ test("each webhook copy has an HTTP span below the webhook operation and its res
   const scope = createScope({
     signal: stop.signal,
     capsules: paymentApp,
-    observe: { history: 200 },
+    observe: withTrace({ history: 200 }),
     tags: [
       port(0),
       host("127.0.0.1"),

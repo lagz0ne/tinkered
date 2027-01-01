@@ -1,4 +1,4 @@
-import { capsule, data, remoteData, rpc } from "@tinkered/core";
+import { capsule, remoteData, rpc, keyedData } from "@tinkered/core";
 import { z } from "zod/mini";
 
 // The shared sea's contract: both sides import it. A room is a sea; each press there is a wave
@@ -23,9 +23,8 @@ const wave = z.object({
 export type SeaWave = z.infer<typeof wave>;
 
 /** The waves, by room: a tab reads one room with `where({ room })`. */
-export const waves = data({
+export const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   parse: wave,
   key: (w) => ({ room: w.room, id: w.id }),
 });

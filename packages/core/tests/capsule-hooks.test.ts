@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createScope, data, capsule, isError, isEventFor, operation } from "@/index";
+import { keyedData, createScope, data, capsule, isError, isEventFor, operation } from "@/index";
 
 const asNumber = (v: unknown): number => {
   if (typeof v !== "number") throw new Error("not a number");
@@ -324,7 +324,16 @@ test("a run event of an inline run gives the caller's input", async () => {
   const scope = createScope({ capsules: [reader] });
   await scope.ready;
 
-  const out = await scope.run({ run: (_, { input }) => input }, { input: 5 });
+  const out = await scope.run(
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => asNumber(raw),
+      run: (_, { input }) => input,
+    }),
+    {
+      input: 5,
+    },
+  );
 
   expect(out).toBe(5);
   await scope.close();
@@ -353,7 +362,7 @@ test("a run event of a run with no call has no input", async () => {
 });
 
 test("a start hook sets one member of a keyed cell through load, as its type says (#100)", async () => {
-  const rows = data({
+  const rows = keyedData({
     label: "hook.rows",
     mode: "keyed",
     key: (r: { id: string; name: string }) => ({ id: r.id }),

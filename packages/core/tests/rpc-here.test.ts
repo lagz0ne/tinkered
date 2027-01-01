@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { bytes, channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, bytes, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe, RpcBody } from "@/main";
 
 // A key run where it is implemented (as tRPC createCaller), and the serve ops called directly.
@@ -65,7 +65,7 @@ const gate = operation({
 async function here() {
   const spans: Observe.Span[] = [];
   const scope = await createScope({
-    observe: { export: (s) => void spans.push(s) },
+    observe: withTrace({ export: (s) => void spans.push(s) }),
     capsules: [api({ implement: { echo, ticks, forever }, onStart: [gate] })],
   }).ready;
   closers.push(() => scope.close());
@@ -143,11 +143,11 @@ test("a failed key here marks its span with the failed event and logs the cause"
   const logs: Observe.Log[] = [];
   const events: string[] = [];
   const scope = await createScope({
-    observe: {
+    observe: withTrace({
       export: (s) =>
         void events.push(...s.events.map((e) => `${e.name} ${JSON.stringify(e.attributes)}`)),
       log: (entry) => void logs.push(entry),
-    },
+    }),
     capsules: [api({ implement: { echo, ticks, forever } })],
   }).ready;
   closers.push(() => scope.close());

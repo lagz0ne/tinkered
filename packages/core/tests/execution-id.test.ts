@@ -2,7 +2,17 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, execution, operation, remoteData, rpc, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  createScope,
+  execution,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  rpc,
+  transport,
+} from "@/main";
 import type { Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -14,7 +24,7 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   parse: Task,
@@ -63,7 +73,7 @@ async function boot() {
   });
   const server = await createScope({
     capsules: [
-      board({ serve: true, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
       api({ implement: { add } }),
       memory.server({ services: [board, api] }),
     ],
@@ -147,7 +157,7 @@ test("a fault carries the call's id as its ref, and the server logs the same id"
     },
   });
   const server = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [broken({ implement: { boom } }), memory.server({ services: [broken] })],
   }).ready;
   closers.push(() => server.close());

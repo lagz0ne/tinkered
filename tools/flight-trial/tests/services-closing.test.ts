@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createConnection } from "node:net";
-import { createScope, capsule, type Scope } from "@tinkered/core";
+import { createScope, capsule, operation, type Scope } from "@tinkered/core";
 import { beforeAll, expect, test } from "vitest";
 import { preset } from "@tinkered/core/testing";
 import { z } from "zod";
@@ -127,14 +127,16 @@ test.each(services)(
     const { url } = await app.serve(await scope.ready);
     const session = await created.promise;
     session.resolve(web).get("/held", async () => {
-      const body = await session.run({
-        label: "held HTTP reply",
-        async run() {
-          started.resolve();
-          await resume.promise;
-          return "ok";
-        },
-      });
+      const body = await session.run(
+        operation({
+          label: "held HTTP reply",
+          async run() {
+            started.resolve();
+            await resume.promise;
+            return "ok";
+          },
+        }),
+      );
       return new Response(body);
     });
     const reply = fetch(`${url}/held`).then(async (response) => ({

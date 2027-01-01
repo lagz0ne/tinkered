@@ -1,4 +1,4 @@
-import { createScope } from "@tinkered/core";
+import { createScope, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vitest";
 
@@ -12,7 +12,7 @@ test("the base version is the package version in package.json", async () => {
 
 test("health answers ok with the base version, in a span named tinker.health", async () => {
   const spans: Observe.Span[] = [];
-  const app = createScope({ observe: { export: (span) => void spans.push(span) } });
+  const app = createScope({ observe: withTrace({ export: (span) => void spans.push(span) }) });
   await app.ready;
 
   const answer = app.run(health, {});

@@ -2,7 +2,7 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { channel, createScope, operation, rpc, transport } from "@/main";
+import { withTrace, channel, createScope, operation, rpc, transport } from "@/main";
 import type { Observe } from "@/main";
 
 // What an rpc definition takes at start, the names it gives, and what a remote call logs.
@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 const startOf = (capsules: never[]) =>
-  createScope({ capsules }).ready.then(
+  createScope({ capsules: capsules }).ready.then(
     (scope) => (closers.push(() => scope.close()), null),
     (e: unknown) => e,
   );
@@ -170,7 +170,7 @@ test("a remote fault logs a warning with its address; a refusal does not", async
   }).ready;
   closers.push(() => server.close());
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [memory.client({ peer: server }), api({ remote: memory.client })],
   }).ready;
   closers.push(() => tab.close());
@@ -200,7 +200,7 @@ test("a watch whose transport throws is a bug: failed on this side, never link; 
   });
   const logs: Observe.Log[] = [];
   const scope = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [api({ remote: { call, watch: gone } as never })],
   }).ready;
   closers.push(() => scope.close());

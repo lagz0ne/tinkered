@@ -7,16 +7,15 @@ client that reads that part.
 ## The board
 
 ```ts
-const waves = data({
+const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   parse: wave,
   key: (w) => ({ room: w.room, id: w.id }),
 });
 export const seaBoard = remoteData({ waves });
 ```
 
-- Server: `sea.board({ serve: true })`. An op
+- Server: `sea.board({ serve: withRemoteDataServer() })`. An op
   writes `waves.controller`.
 - Client: `sea.board({ read: ws.client })`.
 

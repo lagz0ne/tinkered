@@ -26,7 +26,7 @@ import { callsIn, isStringLiteralLike, memberName } from "./typed";
 import type { Typed } from "./typed";
 
 /** The Core calls that make a unit with `tags`: its facts (ADR 0129). */
-const makers = new Set(["operation", "resource", "data"]);
+const makers = new Set(["operation", "resource", "keyedResource", "data", "keyedData"]);
 
 /** A word of a mark line: no space, brace or comma, so the line splits back into its parts. */
 const word = /^[^\s{},]+$/;

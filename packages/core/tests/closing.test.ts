@@ -347,13 +347,16 @@ test("a session that running work opens under a closing root reads an aborted cl
   const scope = createScope({ capsules: [piece] });
   await scope.ready;
 
-  const work = scope.run({
-    depends: { inner: inner.controller },
-    run: async ({ inner }) => {
-      await resume.promise;
-      await inner.run({ input: Promise.resolve(), tags: [mark("late")] });
-    },
-  });
+  const work = scope.run(
+    operation({
+      label: "inline",
+      depends: { inner: inner.controller },
+      run: async ({ inner }) => {
+        await resume.promise;
+        await inner.run({ input: Promise.resolve(), tags: [mark("late")] });
+      },
+    }),
+  );
   const closing = scope.close({ graceful: true });
   resume.release();
   await work;
@@ -435,13 +438,15 @@ test("forced close still stops work through the work signal and rolls back", asy
   const scope = createScope();
   const session = scope.createSession();
   const owned = session.resolve(layerSignals);
-  const running = session.settle({
-    label: "wait-for-force",
-    run: (_deps, ctx) =>
-      new Promise<void>((_resolve, reject) => {
-        ctx.signal.addEventListener("abort", () => reject(ctx.signal.reason), { once: true });
-      }),
-  });
+  const running = session.settle(
+    operation({
+      label: "wait-for-force",
+      run: (_deps, ctx) =>
+        new Promise<void>((_resolve, reject) => {
+          ctx.signal.addEventListener("abort", () => reject(ctx.signal.reason), { once: true });
+        }),
+    }),
+  );
 
   const closing = session.close();
 
@@ -516,7 +521,7 @@ test("run, resolve, and write hooks read their owner's closing signal", async ()
   await scope.ready;
   scope.resolve(counts);
   scope.controller(counts).set(1);
-  await scope.run({ label: "hook-read", run: () => 1 });
+  await scope.run(operation({ label: "hook-read", run: () => 1 }));
 
   expect(signals).toHaveLength(4);
   for (const signal of signals) {

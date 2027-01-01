@@ -1,12 +1,9 @@
 import { capsule, data, operation, tag, transport } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
-import { linkedRoutes } from "@tinkered/core/linked";
 
-import { coding, given, json, serveText } from "./codec";
+import { given, json, serveText } from "./codec";
 import type { Held, StreamIn, TextIn, TextServe, TextStream } from "./codec";
-import { directsOf } from "./direct";
-import type { Direct } from "./direct";
-import { isWatch, overHttp } from "./over-http";
+import { overHttp } from "./over-http";
 import type { Handler } from "./serve";
 import { Tools } from "./tools";
 
@@ -37,11 +34,7 @@ type ServerConfig = {
 export type HttpDoor = Handler;
 
 /** What a socket attached to this server reads: its path, route table, codec and origin. */
-export type HttpTable = Held & {
-  path: string;
-  origin: string;
-  directs: ReadonlyMap<string, Direct>;
-};
+export type HttpTable = Held & { path: string; origin: string };
 
 /** Makes one HTTP rpc server. */
 export function createHttp() {
@@ -90,14 +83,7 @@ export function createHttp() {
         const own = { side: { routes }, codec: config.codec, protocol: p };
         load(held, kept).set(own);
         await next();
-        const directs = directsOf(
-          load(linkedRoutes, kept).get(),
-          routes,
-          coding(config.codec, "server", { log }),
-          log,
-          (one) => one.plainRuns && load(one.plainRuns, kept).get(),
-        );
-        load(table, kept).set({ ...own, path: config.path, origin: allowed, directs });
+        load(table, kept).set({ ...own, path: config.path, origin: allowed });
 
         /** Aborts at `serve`'s close: each watch ends, and its stream is cut (a `link` fault). */
         const going = new AbortController();
@@ -111,15 +97,10 @@ export function createHttp() {
         const isOwn = (from: string, url: string) => from === new URL(allowed, url).origin;
 
         /** How an address answers; `max` when no one held the body to it yet. */
-        const replyOf = (address: string) => {
-          const one = directs.get(address);
-          return (req: Request, scope: Scope.Handle, max?: number) => {
-            // Bytes go on the socket server's own POST: none is taken here.
-            if (req.headers.has("x-input")) return new Response(null, { status: 404 });
-            return one && !isWatch(req)
-              ? plain.direct(req, scope, one, isOwn, max)
-              : plain.full(req, scope, address, isOwn, max);
-          };
+        const replyOf = (address: string) => (req: Request, scope: Scope.Handle, max?: number) => {
+          // Bytes go on the socket server's own POST: none is taken here.
+          if (req.headers.has("x-input")) return new Response(null, { status: 404 });
+          return plain.full(req, scope, address, isOwn, max);
         };
         const fetch = async (req: Request, scope: Scope.Handle) => {
           const url = new URL(req.url);

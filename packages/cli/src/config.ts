@@ -124,8 +124,16 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
     "`build.server` lists the server's entry, then its workers",
   ],
   [["build", "page"], (value) => typeof value === "string", "`build.page` is the page's `.html`"],
-  [["build", "plugins"], isGlobs, "`build.plugins` lists files, each with a Bun plugin as default"],
-  [["build", "aot"], (value) => typeof value === "boolean", "`build.aot` is true or false"],
+  [
+    ["build", "plugins"],
+    () => false,
+    "`build.plugins` is gone with `tinker build` in 0.64.0: give each plugin to `Bun.build` in your own build script, and take the key out",
+  ],
+  [
+    ["build", "aot"],
+    () => false,
+    "`build.aot` is gone with `tinker build` in 0.64.0: give `compile: { aot: true }` to `Bun.build` in your own build script, and take the key out",
+  ],
   [["entries"], isGlobs, "`entries` lists the files that start the app, as globs"],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
   [

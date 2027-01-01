@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 
-import { batch, createScope, data, namespace, resource, type Data } from "@/index";
+import { keyedResource, batch, createScope, data, namespace, resource, type Data } from "@/index";
 
 /** A read of a keyed resource is never older than its sources (ADR 0157 d4). A change that makes
  * reads do less work must keep these: a count of cell writes and releases broke the first three. */
 
 const stock = data({ label: "current.stock", initial: 1 });
 
-const twice = resource({
+const twice = keyedResource({
   label: "current.twice",
   config: {},
   depends: { stock },
@@ -15,7 +15,7 @@ const twice = resource({
 });
 
 test("a read gives the new build of a source whose last watcher left", async () => {
-  const link = resource({
+  const link = keyedResource({
     label: "current.link",
     config: {},
     factory: (_, { defer }) => {
@@ -24,7 +24,7 @@ test("a read gives the new build of a source whose last watcher left", async () 
       return state;
     },
   });
-  const query = resource({
+  const query = keyedResource({
     label: "current.query",
     config: {},
     depends: { link: link({}) },
@@ -44,7 +44,7 @@ test("a read gives the new build of a source whose last watcher left", async () 
 
 test("a reader that is read while its source builds again still gets the new build", async () => {
   const inEnd: { read?: () => number } = {};
-  const up = resource({
+  const up = keyedResource({
     label: "current.up",
     config: {},
     depends: { stock },
@@ -53,7 +53,7 @@ test("a reader that is read while its source builds again still gets the new bui
       return stock * 10;
     },
   });
-  const down = resource({
+  const down = keyedResource({
     label: "current.down",
     config: {},
     depends: { up: up({}) },
@@ -80,7 +80,7 @@ test("a read takes a nearer namespace's resource once it is built", async () => 
     target: "namespace",
     factory: () => ++builds,
   });
-  const size = resource({
+  const size = keyedResource({
     label: "current.size",
     config: {},
     depends: { pool },
@@ -134,7 +134,7 @@ const numbers = (seed: number) => {
 /** A keyed resource that reads one cell, or two others. Its value is small, so a change often ends
  * on the way: a sum that did not move wakes no one after it. */
 const node = (sources: Record<string, Data.Cell<number> | Data.Built<number>>) =>
-  resource({
+  keyedResource({
     label: "current.node",
     config: {},
     depends: sources,

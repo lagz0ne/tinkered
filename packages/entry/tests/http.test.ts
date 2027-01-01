@@ -1,4 +1,4 @@
-import { createScope, isError as isCoreError } from "@tinkered/core";
+import { createScope, isError as isCoreError, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { expect, test } from "vitest";
 
@@ -165,7 +165,7 @@ test("the request's span names its method, path and status", async () => {
   const fake = backend(async () => new Response("ok", { status: 201 }));
 
   const result = await request({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     tags: [httpBackend(fake.send)],
   });
 

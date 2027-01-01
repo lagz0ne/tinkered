@@ -1,4 +1,4 @@
-import { createScope, operation, resource, tag } from "@tinkered/core";
+import { createScope, keyedResource, operation, tag } from "@tinkered/core";
 import { makeTestClock } from "@tinkered/core/testing";
 import { afterAll, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod/mini";
@@ -55,7 +55,7 @@ const step = operation({
 });
 
 /** A keyed resource, as a table is: each row runs one operation in the build (#123). */
-const table = resource({
+const table = keyedResource({
   label: "test.table",
   config: { rows: rowCount.required },
   depends: { step },

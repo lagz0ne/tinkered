@@ -9,6 +9,67 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.64.0
+
+A bundle leaves out keyed data, tracing and the
+remoteData server when the app does not use them.
+`tinker build` is gone (ADR 0242).
+
+### To upgrade
+
+- First, if `tinker.json` has `build.plugins` or
+  `build.aot`: move them into a `Bun.build` script
+  of your own, take them out, and commit. Keep
+  `build.server` and `build.page`. 0.64.0 stops on
+  the old keys, and so does `tinker upgrade`.
+  Steps: `docs/upgrade.md`.
+- Run `tinker upgrade --from 0.63.0` with the new CLI.
+- Wrap each inline run or settle object in
+  `operation({ label, ... })`. The codemod prints these places.
+- Wrap each `observe` the codemod prints in `withTrace(...)`.
+  A root takes `observe` only from `withTrace`.
+- If you ran `tinker build`: make the page with
+  `vp build`, and the server with `Bun.build` in a
+  script of your own. Steps: `docs/upgrade.md`.
+- Delete each import of `@tinkered/core/linked` and
+  its `shortcuts(...)` capsule. Swap `pages` of
+  `@tinkered/bun/pages` for `pagesOf({ ... })` of your
+  page's files. Steps: `docs/upgrade.md`.
+
+### Changed
+
+- **Keyed cells**: `data({ mode: "keyed", ... })` is now
+  `keyedData({ ... })`.
+- **Keyed resources**: `resource({ config, ... })` is now
+  `keyedResource({ config, ... })`.
+- **Tracing**: wrap the `observe` object of `createScope`
+  in `withTrace(...)`.
+- **remoteData server**: `serve: true` is now
+  `serve: withRemoteDataServer()`.
+- **Inline runs**: `scope.run` and `scope.settle` take
+  a declared operation only.
+- `createScope({ capsules: [...] })` takes the list as before.
+
+### Removed
+
+- **`tinker build`** and the CLI's `bundle` entry.
+  `tinker build` now prints what to run in its
+  place. `tinker dev` stays.
+- **The `kept` stage** of `tinker check`, and the
+  type `Kept` of `@tinkered/cli/test`.
+- **`build.plugins` and `build.aot`** in
+  `tinker.json`. Each command stops while they are
+  there, and says what to do.
+- **`@tinkered/core/linked`**: `shortcuts`,
+  `comparing`, `linkedRoutes`, `isReadOnly` and the
+  types `Linked` and `Named`. Each call runs its
+  full path.
+- **The shortcut path of `@tinkered/bun`**: the
+  HTTP and WS servers no longer look up
+  `linkedRoutes`.
+- **`pages` of `@tinkered/bun/pages`**. `pagesOf`
+  stays.
+
 ## 0.63.0
 
 `tinker check` checks the types with `bun check`. It

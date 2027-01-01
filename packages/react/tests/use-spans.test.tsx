@@ -1,4 +1,4 @@
-import { createScope, operation, resource } from "@tinkered/core";
+import { createScope, operation, resource, withTrace } from "@tinkered/core";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
@@ -26,7 +26,7 @@ function Inspector(): React.ReactElement {
 }
 
 test("useSpans surfaces spans from run work when observation is on", async () => {
-  const scope = createScope({ observe: { history: 100 } });
+  const scope = createScope({ observe: withTrace({ history: 100 }) });
 
   const screen = await render(
     <ScopeProvider scope={scope}>

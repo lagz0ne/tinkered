@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  withTrace,
   createScope,
   data,
   capsule,
@@ -352,7 +353,7 @@ test("hook-started actions share the active trace and run cleanup", async () => 
   const second = operation({ label: "inline", run: () => 4 });
   const ran: Promise<number>[] = [];
   const scope = await createScope({
-    observe: { history: 10 },
+    observe: withTrace({ history: 10 }),
     capsules: [
       capsule({
         label: "trace",
@@ -730,7 +731,7 @@ test("an unreturned body keeps its span open and records its failure", async () 
   const gate = deferred();
   const cause = new Error("body failed");
   const scope = await createScope({
-    observe: { history: 5 },
+    observe: withTrace({ history: 5 }),
     capsules: [
       capsule({
         label: "substitute",

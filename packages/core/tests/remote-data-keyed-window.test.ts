@@ -2,14 +2,14 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData } from "@/main";
+import { keyedData, createScope, operation, remoteData, withRemoteDataServer } from "@/main";
 import type { Data, Scope } from "@/main";
 
 // A window in a keyed read (ADR 0139 2): the store sorts and cuts, Core passes the window.
 
 type Task = { project: string; id: string; created: number };
 
-const tasks = data({
+const tasks = keyedData({
   label: "window.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -64,7 +64,7 @@ async function boot() {
 
   const server = await createScope({
     capsules: [
-      board({ serve: true, load: { tasks: loadTasks } }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
     ],
   }).ready;
@@ -129,7 +129,7 @@ test("a write in the part asks the window again: a new member comes in, the olde
 
 test("a serving root lists no members for a window, before and after a write", async () => {
   const server = await createScope({
-    capsules: [board({ serve: true }), memory.server({ services: [board] })],
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
   }).ready;
   closers.push(() => server.close());
   const top = server.resolve(board.tasks.where({ project: "p1" }, newest));
@@ -254,14 +254,14 @@ test("a window that the load's input does not take is refused", async () => {
 });
 
 test("a board with no load cannot sort: a window fails", async () => {
-  const items = data({
+  const items = keyedData({
     label: "window.served",
     mode: "keyed",
     key: (t: Task) => ({ project: t.project, id: t.id }),
   });
   const served = remoteData({ items });
   const server = await createScope({
-    capsules: [served({ serve: true }), memory.server({ services: [served] })],
+    capsules: [served({ serve: withRemoteDataServer() }), memory.server({ services: [served] })],
   }).ready;
   closers.push(() => server.close());
   server.controller(items).set(task("p1", "a", 1));
@@ -280,7 +280,7 @@ test("a board with no load cannot sort: a window fails", async () => {
 });
 
 test("a window field may hold a boolean or null, and load gets it (#129)", async () => {
-  const items = data({
+  const items = keyedData({
     label: "window.flags",
     mode: "keyed",
     key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -297,7 +297,7 @@ test("a window field may hold a boolean or null, and load gets it (#129)", async
   });
   const server = await createScope({
     capsules: [
-      flagged({ serve: true, load: { items: load } }),
+      flagged({ serve: withRemoteDataServer(), load: { items: load } }),
       memory.server({ services: [flagged] }),
     ],
   }).ready;

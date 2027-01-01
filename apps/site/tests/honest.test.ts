@@ -1,4 +1,12 @@
-import { createScope, data, operation, remoteData, transport } from "@tinkered/core";
+import {
+  createScope,
+  data,
+  operation,
+  remoteData,
+  transport,
+  withTrace,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vite-plus/test";
 
@@ -47,8 +55,11 @@ async function server(lines: string[] = []) {
   const todos = data({ initial: ["a"] });
   const board = remoteData({ todos });
   const s = await createScope({
-    observe: { log: (l) => void lines.push(l.message) },
-    capsules: [board({ serve: true }), memory.server({ services: [board, boom] })],
+    observe: withTrace({ log: (l) => void lines.push(l.message) }),
+    capsules: [
+      board({ serve: withRemoteDataServer() }),
+      memory.server({ services: [board, boom] }),
+    ],
   }).ready;
   closers.push(() => s.close());
 

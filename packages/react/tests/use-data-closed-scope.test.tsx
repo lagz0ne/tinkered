@@ -1,4 +1,4 @@
-import { createScope, data, resource, tag } from "@tinkered/core";
+import { keyedResource, keyedData, createScope, data, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { StrictMode, Suspense, useLayoutEffect } from "react";
 import { expect, test } from "vitest";
@@ -21,7 +21,7 @@ function Doubled(): React.ReactElement {
 
 type Task = { project: string; id: string };
 
-const tasks = data({
+const tasks = keyedData({
   label: "closed.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -34,7 +34,7 @@ function Panel(props: { project: string }): React.ReactElement {
 
 const viewer = tag<string>({ label: "closed.viewer" });
 
-const counted = resource({
+const counted = keyedResource({
   label: "closed.counted",
   config: { viewer: viewer.required },
   depends: (c) => ({ rows: tasks.where({ project: c.viewer }) }),

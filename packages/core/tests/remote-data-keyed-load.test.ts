@@ -2,7 +2,16 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, resource, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  createScope,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  resource,
+  transport,
+} from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 const { hook } = transport;
@@ -14,7 +23,7 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   parse: Task,
@@ -23,7 +32,7 @@ const tasks = data({
 
 type Label = { name: string; color: string };
 
-const labels = data({ label: "labels", mode: "keyed", key: (l: Label) => l.name });
+const labels = keyedData({ label: "labels", mode: "keyed", key: (l: Label) => l.name });
 
 const board = remoteData({ tasks, labels });
 
@@ -117,7 +126,7 @@ async function boot() {
 
   const server = await createScope({
     capsules: [
-      board({ serve: true, load: { tasks: loadTasks }, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks }, onStart: [guard] }),
       memory.server({ services: [board] }),
     ],
   }).ready;
@@ -374,7 +383,7 @@ test("a load runs in a session of its own, closed when it returns", async () => 
   });
   const server = await createScope({
     capsules: [
-      board({ serve: true, load: { tasks: loadTasks } }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
     ],
   }).ready;
@@ -400,14 +409,14 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
   });
   const server = await createScope({
     capsules: [
-      board({ serve: true, load: { tasks: loadTasks } }),
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
       memory.server({ services: [board] }),
     ],
   }).ready;
   closers.push(() => server.close());
   const logs: Observe.Log[] = [];
   const tab = await createScope({
-    observe: { log: (entry) => void logs.push(entry) },
+    observe: withTrace({ log: (entry) => void logs.push(entry) }),
     capsules: [memory.client({ peer: server }), board({ read: memory.client })],
   }).ready;
   closers.push(() => tab.close());

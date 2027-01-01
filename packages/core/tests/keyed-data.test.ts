@@ -1,7 +1,16 @@
 import { preset } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
-import { batch, createScope, data, isError, operation, type Data, type Scope } from "@/index";
+import {
+  keyedData,
+  batch,
+  createScope,
+  data,
+  isError,
+  operation,
+  type Data,
+  type Scope,
+} from "@/index";
 
 type Task = { project: string; id: string; title: string };
 
@@ -10,7 +19,7 @@ const asTask = (raw: unknown): Task => {
   return { project: task.project, id: task.id, title: task.title };
 };
 
-const tasks = data({
+const tasks = keyedData({
   label: "task.items",
   mode: "keyed",
   parse: asTask,
@@ -33,7 +42,7 @@ const seeded = (): Scope.KeyedController<Task, { project: string; id: string }> 
 type Flag = { id: string; n: number; state: string | number | boolean | null };
 
 /** A keyed cell whose key holds a value of each kind in one field. */
-const flags = data({
+const flags = keyedData({
   label: "flags",
   mode: "keyed",
   key: (row: Flag) => ({ id: row.id, state: row.state }),
@@ -96,7 +105,7 @@ test("where shares the empty result across missing parts even when the cell has 
 });
 
 test("only the held where reader skips a second scan for a missing key", () => {
-  const rows = data({ mode: "keyed", key: (row: { id: number }) => row });
+  const rows = keyedData({ mode: "keyed", key: (row: { id: number }) => row });
   const items = createScope().controller(rows);
   let reads = 0;
   items.set({
@@ -250,7 +259,7 @@ test("a reader that stopped watching is not woken", () => {
 
 test("a write of a member equal by eq wakes no one", () => {
   const items = createScope().controller(
-    data({
+    keyedData({
       label: "titles",
       mode: "keyed",
       key: (t: Task) => t.id,
@@ -268,7 +277,7 @@ test("a write of a member equal by eq wakes no one", () => {
 
 test("two keys with the same fields in another order name one member", () => {
   const items = createScope().controller(
-    data({
+    keyedData({
       label: "order",
       mode: "keyed",
       key: (t: Task) =>
@@ -284,7 +293,7 @@ test("two keys with the same fields in another order name one member", () => {
 
 test("a key with a number that is not finite raises InvalidKey", () => {
   const items = createScope().controller(
-    data({ mode: "keyed", key: (row: { n: number }) => ({ n: row.n }) }),
+    keyedData({ mode: "keyed", key: (row: { n: number }) => ({ n: row.n }) }),
   );
 
   let thrown: unknown;
@@ -299,7 +308,7 @@ test("a key with a number that is not finite raises InvalidKey", () => {
 });
 
 test("a number and a string with the same text are two keys", () => {
-  const ids = data({ mode: "keyed", key: (row: { id: number | string }) => ({ id: row.id }) });
+  const ids = keyedData({ mode: "keyed", key: (row: { id: number | string }) => ({ id: row.id }) });
   const items = createScope({ presets: [preset(ids, [{ id: 1 }])] }).controller(ids);
 
   items.set({ id: "1" });
@@ -363,7 +372,7 @@ test("a key that is no string and no object raises InvalidKey with no field (#12
 
 test("where with a null field reads only the members whose key holds null (#129)", () => {
   type Owned = { id: string; owner?: string | null };
-  const owned = data({
+  const owned = keyedData({
     label: "owned",
     mode: "keyed",
     key: (row: Owned): { id: string } | { id: string; owner: string | null } =>
@@ -381,7 +390,7 @@ test("where with a null field reads only the members whose key holds null (#129)
 
 test("a string key reads one member", () => {
   const items = createScope().controller(
-    data({ label: "names", mode: "keyed", key: (row: { name: string }) => row.name }),
+    keyedData({ label: "names", mode: "keyed", key: (row: { name: string }) => row.name }),
   );
   items.set({ name: "x" });
 
@@ -433,10 +442,10 @@ test("a preset seeds the members", () => {
 test("the types refuse no key, an initial, and a part field not in the key", () => {
   const ok = () => data({ initial: 0 });
   // @ts-expect-error a keyed cell needs a key
-  const noKey = () => data({ mode: "keyed", parse: asTask });
+  const noKey = () => keyedData({ parse: asTask });
   const withInitial = () =>
     // @ts-expect-error a keyed cell starts empty
-    data({ mode: "keyed", key: (t: Task) => t.id, initial: [] });
+    keyedData({ mode: "keyed", key: (t: Task) => t.id, initial: [] });
   const where = (items: Scope.KeyedController<Task, { project: string; id: string }>) =>
     // @ts-expect-error title is not a field of the key
     items.where({ title: "x" });

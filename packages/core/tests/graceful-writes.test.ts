@@ -63,7 +63,9 @@ for (const mode of ["root stop", "root close", "session close"]) {
 
     if (mode === "root stop") stop.abort();
     await began.promise;
-    await expect.poll(() => session.settle({ run: () => 0 }).status).toBe("failed");
+    await expect
+      .poll(() => session.settle(operation({ label: "inline", run: () => 0 })).status)
+      .toBe("failed");
     expect(signals.signal.aborted).toBe(false);
 
     finish.resolve();
@@ -119,7 +121,11 @@ test("graceful close refuses new calls through handles and saved controllers", a
   const running = root.run(work);
   const closing = root.close({ graceful: true });
 
-  for (const result of [root.settle(work), saved.settle(), root.settle({ run: () => 1 })]) {
+  for (const result of [
+    root.settle(work),
+    saved.settle(),
+    root.settle(operation({ label: "inline", run: () => 1 })),
+  ]) {
     const ended = await result;
     if (ended.status !== "failed" || !isError(ended.error, "Disposed")) throw ended;
   }
@@ -199,7 +205,9 @@ test("closed reports a real failure from a running call's write", async () => {
   const rejected = expect(running).rejects.toBe(cause);
   stop.abort();
   await began.promise;
-  await expect.poll(() => session.settle({ run: () => 0 }).status).toBe("failed");
+  await expect
+    .poll(() => session.settle(operation({ label: "inline", run: () => 0 })).status)
+    .toBe("failed");
   finish.resolve();
 
   await rejected;
@@ -250,7 +258,7 @@ test("a first closing read during graceful root drain is already aborted", async
   const root = createScope();
   const ctx = root.resolve(capture);
 
-  const running = root.run({ run: () => finish.promise });
+  const running = root.run(operation({ label: "inline", run: () => finish.promise }));
   const closing = root.close({ graceful: true });
   const aborted = ctx.closing.aborted;
 
@@ -291,7 +299,7 @@ test("graceful close refuses new sessions through session hooks", async () => {
     capsules: [capsule({ label: "session hook", hooks: { session: (event) => event.next() } })],
   });
   await root.ready;
-  const running = root.run({ run: () => finish.promise });
+  const running = root.run(operation({ label: "inline", run: () => finish.promise }));
   const closing = root.close({ graceful: true });
 
   try {
@@ -313,7 +321,7 @@ test("a draining session refuses to release its parent's resource", async () => 
   root.resolve(owned);
 
   const session = root.createSession();
-  const running = session.run({ run: () => finish.promise });
+  const running = session.run(operation({ label: "inline", run: () => finish.promise }));
   const closing = session.close({ graceful: true });
 
   try {
@@ -421,7 +429,9 @@ for (const mode of ["root stop", "root close", "session close"]) {
           : root.closed;
 
     if (mode === "root stop") stop.abort();
-    await expect.poll(() => session.settle({ run: () => 0 }).status).toBe("failed");
+    await expect
+      .poll(() => session.settle(operation({ label: "inline", run: () => 0 })).status)
+      .toBe("failed");
     expect(signals.signal.aborted).toBe(false);
     finish.resolve();
 
@@ -471,7 +481,9 @@ for (const mode of ["root stop", "root close", "session close"]) {
 
     if (mode === "root stop") stop.abort();
     if (mode !== "session close") {
-      await expect.poll(() => root.settle({ run: () => 0 }).status).toBe("failed");
+      await expect
+        .poll(() => root.settle(operation({ label: "inline", run: () => 0 })).status)
+        .toBe("failed");
     }
 
     finish.resolve();
@@ -490,23 +502,26 @@ test("forced parent close seals a child already draining gracefully", async () =
   const held = session.controller(count);
   let writeError: unknown;
 
-  const running = session.settle({
-    run: async (_deps, ctx) => {
-      ctx.signal.addEventListener(
-        "abort",
-        () => {
-          try {
-            held.set(1);
-          } catch (error) {
-            writeError = error;
-          }
-          finish.resolve();
-        },
-        { once: true },
-      );
-      await finish.promise;
-    },
-  });
+  const running = session.settle(
+    operation({
+      label: "inline",
+      run: async (_deps, ctx) => {
+        ctx.signal.addEventListener(
+          "abort",
+          () => {
+            try {
+              held.set(1);
+            } catch (error) {
+              writeError = error;
+            }
+            finish.resolve();
+          },
+          { once: true },
+        );
+        await finish.promise;
+      },
+    }),
+  );
 
   const closing = session.close({ graceful: true, withData: true });
   await root.close();
@@ -545,24 +560,27 @@ test("graceful close seals a child already aborted by its parent", async () => {
   let writeError: unknown;
   let childClosing: Promise<Scope.Result> | undefined;
 
-  const running = session.settle({
-    run: async (_deps, ctx) => {
-      ctx.signal.addEventListener(
-        "abort",
-        () => {
-          childClosing = session.close({ graceful: true });
-          try {
-            held.set(1);
-          } catch (error) {
-            writeError = error;
-          }
-          finish.resolve();
-        },
-        { once: true },
-      );
-      await finish.promise;
-    },
-  });
+  const running = session.settle(
+    operation({
+      label: "inline",
+      run: async (_deps, ctx) => {
+        ctx.signal.addEventListener(
+          "abort",
+          () => {
+            childClosing = session.close({ graceful: true });
+            try {
+              held.set(1);
+            } catch (error) {
+              writeError = error;
+            }
+            finish.resolve();
+          },
+          { once: true },
+        );
+        await finish.promise;
+      },
+    }),
+  );
 
   await root.close();
 
@@ -618,7 +636,7 @@ test("a draining session refuses a named release", async () => {
   const session = root.createSession();
   root.controller(owned, { ns }).resolve();
 
-  const running = session.run({ run: () => finish.promise });
+  const running = session.run(operation({ label: "inline", run: () => finish.promise }));
   const closing = session.close({ graceful: true });
 
   try {
@@ -652,18 +670,21 @@ for (const hooked of [false, true]) {
           : [],
       }).ready;
 
-      await root.run({
-        depends: { save },
-        run: ({ save }, ctx) => {
-          if (cleanup) ctx.defer(() => Promise.resolve());
-          saved = () => save.run();
-          return Promise.resolve();
-        },
-      });
+      await root.run(
+        operation({
+          label: "inline",
+          depends: { save },
+          run: ({ save }, ctx) => {
+            if (cleanup) ctx.defer(() => Promise.resolve());
+            saved = () => save.run();
+            return Promise.resolve();
+          },
+        }),
+      );
 
       await root.idle();
 
-      const running = root.run({ run: () => finish.promise });
+      const running = root.run(operation({ label: "inline", run: () => finish.promise }));
       const closing = root.close({ graceful: true });
 
       try {
@@ -684,7 +705,7 @@ test("a held controller can write outside a call until graceful drain ends", asy
   const finish = gate();
   const root = createScope();
   const held = root.controller(count);
-  const running = root.run({ run: () => finish.promise });
+  const running = root.run(operation({ label: "inline", run: () => finish.promise }));
   const closing = root.close({ graceful: true, withData: true });
 
   held.set(9);
@@ -738,17 +759,20 @@ test("a running call's cleanup can call a writing helper during graceful drain",
   });
 
   const root = createScope();
-  const running = root.run({
-    depends: { save },
-    run: async ({ save }, ctx) => {
-      ctx.defer(async () => {
-        entered.resolve();
-        await cleanup.promise;
-        save.run();
-      });
-      await finish.promise;
-    },
-  });
+  const running = root.run(
+    operation({
+      label: "inline",
+      depends: { save },
+      run: async ({ save }, ctx) => {
+        ctx.defer(async () => {
+          entered.resolve();
+          await cleanup.promise;
+          save.run();
+        });
+        await finish.promise;
+      },
+    }),
+  );
 
   const closing = root.close({ graceful: true, withData: true });
 
@@ -835,7 +859,7 @@ for (const hooked of [false, true]) {
 
       const body = root.session((s) => {
         entered.resolve(s);
-        void s.run({ run: () => finish.promise });
+        void s.run(operation({ label: "inline", run: () => finish.promise }));
         return bodyEnd.promise;
       });
 

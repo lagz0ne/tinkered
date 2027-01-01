@@ -1,4 +1,12 @@
-import { channel, createScope, data, operation, remoteData, rpc } from "@tinkered/core";
+import {
+  channel,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  rpc,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -98,7 +106,10 @@ test("a watch gets pushes; one write's two keys arrive together (F35)", async ()
       log.set([...log.get(), `added ${input}`])
     ),
   });
-  const { scope: server, url } = await serverOf([board as never], [board({ serve: true })]);
+  const { scope: server, url } = await serverOf(
+    [board as never],
+    [board({ serve: withRemoteDataServer() })],
+  );
   const client = await createScope({ capsules: [ws.client({ url }), board({ read: ws.client })] })
     .ready;
   closers.push(() => client.close());

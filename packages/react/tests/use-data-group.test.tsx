@@ -1,4 +1,4 @@
-import { batch, createScope, data, resource, tag } from "@tinkered/core";
+import { keyedResource, keyedData, batch, createScope, data, resource, tag } from "@tinkered/core";
 import type { Scope } from "@tinkered/core";
 import { StrictMode, Suspense, use, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -13,7 +13,7 @@ import { deferred } from "./support/deferred";
 
 type Task = { project: string; id: string; title: string };
 
-const tasks = data({
+const tasks = keyedData({
   label: "group.tasks",
   mode: "keyed",
   key: (t: Task) => ({ project: t.project, id: t.id }),
@@ -24,7 +24,7 @@ const count = data({ label: "group.count", initial: 1 });
 const extra = data({ label: "group.extra", initial: "more" });
 const project = tag<string>({ label: "group.project" });
 
-const size = resource({
+const size = keyedResource({
   label: "group.size",
   config: { project: project.required },
   depends: (c) => ({ rows: tasks.where({ project: c.project }) }),
@@ -286,7 +286,7 @@ test(
     const scope = createScope();
     const gate = deferred<void>();
     const events: string[] = [];
-    const part = resource({
+    const part = keyedResource({
       label: "group.part",
       config: { project: project.required },
       factory: (_deps, ctx) => {
@@ -298,7 +298,7 @@ test(
       },
     });
     const pending = resource({ label: "group.pending", factory: () => gate.promise });
-    const slow = resource({
+    const slow = keyedResource({
       label: "group.slow",
       config: { project: project.required },
       depends: { pending },

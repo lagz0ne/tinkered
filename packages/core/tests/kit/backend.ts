@@ -1,10 +1,12 @@
 import {
+  keyedData,
   channel,
   createScope,
   data,
   execution,
   operation,
   remoteData,
+  withRemoteDataServer,
   rpc,
   tag,
   transport,
@@ -49,7 +51,7 @@ const count = data({ label: "kit.count", initial: 0, parse: z.number() });
 
 type Item = { list: string; id: string };
 
-const items = data({
+const items = keyedData({
   label: "kit.items",
   mode: "keyed",
   key: (i: Item) => ({ list: i.list, id: i.id }),
@@ -127,7 +129,7 @@ export function backendKit<S>(name: string, make: () => Backend<S>): void {
     const server = await backend.serve(
       [
         api({ implement: ops, onStart: [guard] }),
-        board({ serve: true, load: { items: loadItems } }),
+        board({ serve: withRemoteDataServer(), load: { items: loadItems } }),
       ],
       [api, board],
     );

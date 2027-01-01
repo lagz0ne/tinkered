@@ -4,7 +4,8 @@ import { getHeapStatistics } from "node:v8";
 
 import { Container } from "@inferdi/inferdi";
 // Standalone core probe: ONE scenario per process (min ns/iter + bytes/iter), pinned to one core.
-// usage: taskset -c 7 node --expose-gc bench/core-probe.mjs <cold|create|warm|get1|lifecycle|inferdi_cold|op|opsink|oplog|opobs|opobssession|opres|hooked|asyncsub|run|cold2|s1_getctl|s2_data|s3_doubled|s4_warm_ctl|inline|tagged|session>
+// usage: taskset -c 7 node --expose-gc bench/core-probe.mjs <cold|create|warm|get1|lifecycle|inferdi_cold|op|opsink|oplog|opobs|opobssession|opres|hooked|asyncsub|run|cold2|s1_getctl|s2_data|s3_doubled|s4_warm_ctl|tagged|session|smoke>
+// `smoke` calls every scenario once and times nothing: it proves the probe loads and runs on a tree.
 // CORE_DIST=<path to a core dist/index.mjs> measures that build with this probe (bench/ab.sh runs
 // one probe against both trees); unset, it measures this tree's build.
 // Every scenario is timed in mitata's batch mode: 4096 calls per sample. Left to itself, mitata
@@ -20,13 +21,15 @@ import { measure } from "mitata";
 const WARM_CALLS = 10_000;
 const coreDist = process.env.CORE_DIST;
 
-const { createScope, data, resource, operation, tag, capsule, extension } = await import(
+const { createScope, data, resource, operation, tag, capsule, extension, withTrace } = await import(
   coreDist ? pathToFileURL(resolve(coreDist)).href : "../packages/core/dist/index.mjs"
 );
 
 /** A base tree from before ADR 0120 v2 has `extension`; a newer one has `capsule`. */
 const declare = capsule ?? extension;
 const install = (list) => (capsule ? { capsules: list } : { extensions: list });
+/** A base tree from before 0.64 traces a plain config; a newer one takes only `withTrace`'s. */
+const traced = withTrace ?? ((config) => config);
 
 const cfg = data({ label: "cfg", initial: 21 });
 const doubled = resource({ label: "doubled", depends: { n: cfg }, factory: ({ n }) => n * 2 });
@@ -56,7 +59,7 @@ const op = operation({ label: "op", depends: { n: cfg }, run: ({ n }) => n + 1 }
 const opScope = createScope();
 const opC = opScope.controller(op);
 opC.run();
-const sinkScope = createScope({ observe: { log: () => {} } });
+const sinkScope = createScope({ observe: traced({ log: () => {} }) });
 const sinkC = sinkScope.controller(op);
 
 const loggingOp = operation({
@@ -69,9 +72,9 @@ const loggingOp = operation({
 });
 
 const loggingC = sinkScope.controller(loggingOp);
-const observedC = createScope({ observe: { export: () => {} } }).controller(op);
+const observedC = createScope({ observe: traced({ export: () => {} }) }).controller(op);
 
-const observedSessionC = createScope({ observe: { export: () => {} } })
+const observedSessionC = createScope({ observe: traced({ export: () => {} }) })
   .createSession()
   .controller(op);
 
@@ -106,8 +109,6 @@ const asyncOuter = operation({
 });
 
 const asyncSubC = opScope.controller(asyncOuter);
-const inlineCfg = { depends: { n: cfg }, run: ({ n }) => n + 1 };
-const inlineScope = createScope();
 const zone = tag({ label: "zone", default: "base" });
 const taggedOp = operation({ label: "taggedOp", depends: { n: cfg }, run: ({ n }) => n + 1 });
 const taggedScope = createScope();
@@ -188,7 +189,6 @@ const fns = {
   },
   asyncsub: () => asyncSubC.run(),
   run: () => opScope.run(op),
-  inline: () => inlineScope.run(inlineCfg),
   tagged: () => taggedScope.run(taggedOp, { tags: [zone("us")] }),
   taggeddefer: () => taggedScope.run(taggedDeferOp, { tags: [zone("us")] }),
   taggedres: () => taggedScope.run(taggedResOp, { tags: [zone("us")] }),
@@ -207,6 +207,13 @@ const fns = {
 };
 
 const key = process.argv[2];
+
+if (key === "smoke") {
+  for (const each of Object.values(fns)) await each();
+  console.log(`SMOKE ok ${Object.keys(fns).length} scenarios`);
+  process.exit(0);
+}
+
 const fn = fns[key];
 for (let i = 0; i < WARM_CALLS; i++) await fn();
 

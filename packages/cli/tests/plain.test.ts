@@ -100,12 +100,12 @@ export const shout = operation({
 
 test("a keyed resource passes: its depends and its factory, with their inline callbacks (ADR 0157)", () => {
   const result = checkFiles({
-    "src/api/count.ts": `import { data, resource, tag } from "@tinkered/core";
+    "src/api/count.ts": `import { data, keyedResource, tag } from "@tinkered/core";
 
 const rows = data({ label: "rows", initial: [1, 2] });
 const min = tag<number>({ label: "min" });
 
-export const count = resource({
+export const count = keyedResource({
   label: "count",
   config: { min: min.required },
   depends: (c) => ({ rows, min: c.min }),

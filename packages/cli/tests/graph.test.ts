@@ -263,13 +263,13 @@ const configs = {
     `});`,
   ].join("\n"),
   "src/units.ts": [
-    `import { data, operation, tag } from "@tinkered/core";`,
+    `import { data, keyedData, operation, tag } from "@tinkered/core";`,
     ``,
     `type Issue = { id: string; version: number };`,
     ``,
-    `export const issues = data({`,
+    `export const issues = keyedData({`,
     `  label: "issues.list",`,
-    `  mode: "keyed",`,
+    `  `,
     `  key: (issue: Issue) => ({ id: issue.id }),`,
     `});`,
     ``,
@@ -1369,7 +1369,7 @@ test(
  * in its call, two bare rpcs and two cells.
  */
 const access = [
-  `import { capsule, data, rpc } from "@tinkered/core";`,
+  `import { capsule, data, keyedData, rpc } from "@tinkered/core";`,
   `import { z } from "zod";`,
   ``,
   `const user = rpc({`,
@@ -1399,9 +1399,9 @@ const access = [
   ``,
   `export const logins = data({ label: "access.logins", initial: new Array<string>() });`,
   ``,
-  `export const codes = data({`,
+  `export const codes = keyedData({`,
   `  label: "access.codes",`,
-  `  mode: "keyed",`,
+  `  `,
   `  key: (code: { id: string }) => ({ id: code.id }),`,
   `});`,
 ].join("\n");
@@ -1750,13 +1750,13 @@ test(
  * them. `odd` and `maker` have a `factory` key but are no resource.
  */
 const stores = [
-  `import { capsule, resource, tag } from "@tinkered/core";`,
+  `import { capsule, keyedResource, resource, tag } from "@tinkered/core";`,
   ``,
   `export const tx = resource({ label: "db.tx", factory: () => ({ rows: 0 }) });`,
   ``,
   `const id = tag<string>({ label: "db.id" });`,
   ``,
-  `export const row = resource({`,
+  `export const row = keyedResource({`,
   `  label: "db.row",`,
   `  config: { id: id.required },`,
   `  factory: (_, { config }) => config.id,`,
@@ -1775,7 +1775,7 @@ const stores = [
   ``,
   `export const held = tag<typeof tx>({ label: "db.held" });`,
   ``,
-  `export const rowAt = resource({`,
+  `export const rowAt = keyedResource({`,
   `  label: name,`,
   `  config: { id: id.required },`,
   `  factory: (_, { config }) => config.id,`,
@@ -2054,11 +2054,11 @@ test("a changed view line and a view line the code lacks are findings", { timeou
 /** A remote board, bare and through a capsule's export, and an rpc contract both ways (#101). */
 const boardViews = {
   "src/contract.ts": [
-    `import { capsule, data, remoteData, rpc } from "@tinkered/core";`,
+    `import { capsule, data, keyedData, remoteData, rpc } from "@tinkered/core";`,
     `import { z } from "zod";`,
     ``,
     `type Todo = { id: string; title: string };`,
-    `const todos = data({ label: "todo.list", mode: "keyed", key: (t: Todo) => ({ id: t.id }) });`,
+    `const todos = keyedData({ label: "todo.list", key: (t: Todo) => ({ id: t.id }) });`,
     `const done = data({ label: "todo.done", initial: 0 });`,
     `export const todoBoard = remoteData({ todos, count: done });`,
     `export const todoApi = rpc({`,

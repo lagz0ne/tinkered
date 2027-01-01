@@ -1,12 +1,12 @@
 import { describe, expect, it, test } from "vitest";
 
-import { createScope, capsule, isStarting, LEVELS, type Observe } from "@/index";
+import { withTrace, createScope, capsule, isStarting, LEVELS, type Observe } from "@/index";
 
 describe("capsule start", () => {
   it("capsule start logs before and after next reach the scope sink on the capsule's start span", async () => {
     const lines: Observe.Log[] = [];
     const scope = createScope({
-      observe: { history: 1, clock: () => 10, log: (line) => void lines.push(line) },
+      observe: withTrace({ history: 1, clock: () => 10, log: (line) => void lines.push(line) }),
       capsules: [
         capsule({
           label: "outer",
@@ -44,7 +44,7 @@ describe("capsule start", () => {
   it("a destructured capsule start logger sends every level without span observation", async () => {
     const lines: Observe.Log[] = [];
     const scope = createScope({
-      observe: { clock: () => 7, log: (line) => void lines.push(line) },
+      observe: withTrace({ clock: () => 7, log: (line) => void lines.push(line) }),
       capsules: [
         capsule({
           label: "boot",
@@ -84,11 +84,11 @@ describe("capsule start", () => {
     const lines: Observe.Log[] = [];
     let reads = 0;
     const scope = createScope({
-      observe: {
+      observe: withTrace({
         level: LEVELS.info,
         clock: () => reads++,
         log: (line) => void lines.push(line),
-      },
+      }),
       capsules: [
         capsule({
           label: "boot",
@@ -144,7 +144,7 @@ describe("capsule start", () => {
       },
     });
     for (const observe of [undefined, { history: 1, clock: () => ticks++ }]) {
-      const scope = createScope({ observe, capsules: [boot] });
+      const scope = createScope({ observe: withTrace(observe), capsules: [boot] });
       await scope.ready;
       await scope.close();
     }
@@ -156,7 +156,7 @@ describe("capsule start", () => {
     const lines: string[] = [];
     const failure = new Error("boot failed");
     const scope = createScope({
-      observe: { log: (line) => void lines.push(line.message) },
+      observe: withTrace({ log: (line) => void lines.push(line.message) }),
       capsules: [
         capsule({
           label: "boot",
@@ -175,11 +175,11 @@ describe("capsule start", () => {
 
   it("a throwing capsule start log sink does not fail ready", async () => {
     const scope = createScope({
-      observe: {
+      observe: withTrace({
         log: () => {
           throw new Error("sink failed");
         },
-      },
+      }),
       capsules: [
         capsule({
           label: "boot",
@@ -203,7 +203,11 @@ describe("capsule start", () => {
 test("a capsule close hook logs before and after next with the scope filter and clock", async () => {
   const lines: Observe.Log[] = [];
   const scope = createScope({
-    observe: { level: LEVELS.warn, clock: () => 12, log: (line) => void lines.push(line) },
+    observe: withTrace({
+      level: LEVELS.warn,
+      clock: () => 12,
+      log: (line) => void lines.push(line),
+    }),
     capsules: [
       capsule({
         label: "shutdown",

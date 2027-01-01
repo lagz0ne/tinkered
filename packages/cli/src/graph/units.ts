@@ -57,7 +57,15 @@ export function coreName({ expression }: CallExpression) {
   if (!isIdentifier(expression)) return undefined;
   const { text } = expression;
   const item = coreImports(expression.getSourceFile()).find(({ name }) => name.text === text);
-  return item && (item.propertyName ?? item.name).text;
+  const name = item && (item.propertyName ?? item.name).text;
+  return name === undefined ? undefined : unitMaker(name);
+}
+
+/** `keyedData` makes a data cell and `keyedResource` a resource, as `data` and `resource` do. */
+export function unitMaker(name: string) {
+  if (name === "keyedData") return "data";
+  if (name === "keyedResource") return "resource";
+  return name;
 }
 
 /** The call a name holds, when it is a `const` made by a call. */

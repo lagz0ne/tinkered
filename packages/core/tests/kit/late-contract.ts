@@ -1,4 +1,4 @@
-import { bytes, data, remoteData, resource, rpc } from "@/main";
+import { keyedData, bytes, remoteData, resource, rpc } from "@/main";
 import type { RpcBody } from "@/main";
 
 import { late } from "./late";
@@ -24,7 +24,7 @@ export const notesApi = rpc({
   "notes.attach": { input: attachInput, output: attachOut },
 });
 
-export const rows = data({
+export const rows = keyedData({
   label: "notes.rows",
   mode: "keyed",
   parse: row,

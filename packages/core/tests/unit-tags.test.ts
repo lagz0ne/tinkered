@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 // ADR 0129 decision 2: units carry tags as fixed facts.
-import { capsule, createScope, data, operation, resource, tag } from "@/index";
+import { withTrace, capsule, createScope, data, operation, resource, tag } from "@/index";
 
 const effect = tag<"db" | "net" | "fs" | "clock">({ label: "tinker.effect" });
 const raises = tag<readonly string[]>({ label: "tinker.raises" });
@@ -79,7 +79,7 @@ test("a unit with no tags holds an empty list", () => {
 });
 
 test("each tag lands on the unit's span; a secret tag does not", async () => {
-  const live = createScope({ observe: { history: 50 } });
+  const live = createScope({ observe: withTrace({ history: 50 }) });
 
   await live.run(route);
 
@@ -121,8 +121,8 @@ test("an inline op has no tags", async () => {
   });
   const live = await createScope({ capsules: [watch] }).ready;
 
-  live.run({ run: () => 1 });
+  live.run(operation({ label: "inline", run: () => 1 }));
 
-  expect(kinds).toEqual([undefined]);
+  expect(kinds).toEqual([[]]);
   await live.close();
 });

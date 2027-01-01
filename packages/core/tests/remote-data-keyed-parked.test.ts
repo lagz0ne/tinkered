@@ -8,7 +8,14 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import {
+  keyedData,
+  createScope,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 import type { Data } from "@/main";
 
 const { hook } = transport;
@@ -17,7 +24,7 @@ type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "parked.tasks",
   mode: "keyed",
   parse: Task,
@@ -83,7 +90,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   server.run(add, { input: { project: "p1", id: "a", title: "a" } });

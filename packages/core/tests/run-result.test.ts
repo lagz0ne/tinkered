@@ -4,6 +4,7 @@ import { makeTestClock } from "@tinkered/core/testing";
 import { expect, expectTypeOf, test } from "vitest";
 
 import {
+  withTrace,
   createScope,
   capsule,
   namespace,
@@ -311,7 +312,14 @@ test("settle on a tagged sync call returns its Result directly when it ended in 
 
 test("scope settle accepts a typed inline call without making it async", async () => {
   const scope = createScope();
-  const result = scope.settle({ run: (_deps, { input }) => input + 1 }, { input: 2 });
+  const result = scope.settle(
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      run: (_deps, { input }) => input + 1,
+    }),
+    { input: 2 },
+  );
   expectTypeOf(result).toEqualTypeOf<RunResult<number>>();
   expect(result).toEqual({ status: "success", value: 3 });
   await scope.close();
@@ -320,14 +328,24 @@ test("scope settle accepts a typed inline call without making it async", async (
 test("scope settle on a tagged inline config: a Result in place, a native promise when it waits (ADR 0072)", async () => {
   const scope = createScope();
   const direct = scope.settle(
-    { depends: { zone }, run: ({ zone }, { input }) => `${zone}:${input}` },
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      depends: { zone },
+      run: ({ zone }, { input }) => `${zone}:${input}`,
+    }),
     { input: 2, tags: zone("away") },
   );
   expectTypeOf(direct).toEqualTypeOf<RunResult<string> | Promise<RunResult<string>>>();
   expect(direct).toEqual({ status: "success", value: "away:2" });
 
   const waits = scope.settle(
-    { depends: { zone }, run: async ({ zone }, { input }) => `${zone}:${input}` },
+    operation({
+      label: "inline",
+      input: (raw: unknown): number => raw as number,
+      depends: { zone },
+      run: async ({ zone }, { input }) => `${zone}:${input}`,
+    }),
     { input: 3, tags: zone("away") },
   );
   expect(Promise.resolve(waits)).toBe(waits);
@@ -370,7 +388,7 @@ test("settle on a generic operation assigns to a Result or a promise of one", as
 
 test("scope settle keeps an unknown-typed inline a Result or a promise of one", async () => {
   const scope = createScope();
-  const result = scope.settle({ run: (): unknown => "sync" });
+  const result = scope.settle(operation({ label: "inline", run: (): unknown => "sync" }));
   expectTypeOf(result).toEqualTypeOf<RunResult<unknown> | Promise<RunResult<unknown>>>();
   expect(result).toEqual({ status: "success", value: "sync" });
   await scope.close();
@@ -454,7 +472,7 @@ test("a tagged settle failure does not bubble through a graceful parent close", 
 test("settle returns a closed-scope error rather than throwing", async () => {
   const scope = createScope();
   await scope.close();
-  const result = scope.settle({ run: () => 1 });
+  const result = scope.settle(operation({ label: "inline", run: () => 1 }));
   expect(result).toMatchObject({ status: "failed", kind: "error", error: { kind: "Disposed" } });
 });
 
@@ -653,7 +671,7 @@ test("an observed origin carries the failed run's span id", async () => {
     },
   });
 
-  const scope = createScope({ observe: { history: 1 } });
+  const scope = createScope({ observe: withTrace({ history: 1 }) });
   scope.settle(op);
 
   expect(originOf(error)).toEqual({
@@ -711,7 +729,7 @@ test("resource raise stamps the resource ctx before a run receives it", async ()
   });
   const op = operation({ label: "caller", depends: { res }, run: ({ res }) => res() });
 
-  const scope = createScope({ observe: { history: 2 } });
+  const scope = createScope({ observe: withTrace({ history: 2 }) });
   const result = scope.settle(op);
   if (result.status !== "failed") throw result;
 

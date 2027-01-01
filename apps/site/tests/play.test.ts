@@ -1,4 +1,4 @@
-import { createScope } from "@tinkered/core";
+import { createScope, withTrace } from "@tinkered/core";
 import { expect, test } from "vite-plus/test";
 
 import { play } from "@/play";
@@ -27,7 +27,7 @@ const start = async (store = memory(), debounce = 5) => {
   const ran: string[] = [];
   const app = createScope({
     capsules: [play({ storage: store, debounce, wasm: null, inbox })],
-    observe: { export: (span) => void ran.push(span.name) },
+    observe: withTrace({ export: (span) => void ran.push(span.name) }),
   });
   const scope = await app.ready;
 

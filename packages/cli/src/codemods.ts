@@ -1,9 +1,10 @@
 import { eventTarget } from "./event-target";
+import { sizeSplit } from "./size-split";
 import type { Typed } from "./typed";
 
 export declare namespace Codemod {
-  /** A place a codemod cannot rewrite: the writer moves it by hand. */
-  type ByHand = { path: string; line: number };
+  /** A place a codemod cannot rewrite: the writer moves it by hand, as `why` says when given. */
+  type ByHand = { path: string; line: number; why?: string };
   /**
    * What one run gives: the new text of each file it changed, by its path from the app's root,
    * and each place it left to the writer. It writes nothing itself.
@@ -19,4 +20,5 @@ export declare namespace Codemod {
  */
 export const codemods: readonly Codemod.Of[] = [
   { version: "0.37.0", name: "event-target", run: eventTarget },
+  { version: "0.64.0", name: "size-split", run: sizeSplit },
 ];

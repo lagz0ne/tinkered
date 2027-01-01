@@ -4,15 +4,12 @@ import { parseArgs } from "node:util";
 import type { ParseArgsOptionsConfig } from "node:util";
 
 import { IntentCoreError } from "@tanstack/intent/core";
-import type { Named } from "@tinkered/core/linked";
 
 import { budgetStage, factsText, hasBudget } from "./budget";
 import type { Budget } from "./budget";
-import { buildApp } from "./build";
 import { cachePath, writeCache } from "./cache";
 import { readApp } from "./check";
 import type { Check } from "./check";
-import { configOf } from "./config";
 import { devOf } from "./dev";
 import { effectFindings, effectLines, effectsFile, effectsFileText, testsBySet } from "./effects";
 import { isError } from "./errors";
@@ -26,7 +23,6 @@ import type { Help } from "./help";
 import { mayKeep } from "./kept";
 import { warningsOf, warningsText } from "./limits";
 import type { Limits } from "./limits";
-import { keptFindings, namedOf } from "./linked";
 import { latestUrl, startNotice, withNotice } from "./notice";
 import type { Notice } from "./notice";
 import { readPins } from "./pins";
@@ -173,8 +169,8 @@ function ranAs(name: string, said: readonly string[], found: number) {
 
 /** The stages this app has, in the order they run. */
 function stagesOf({ root, config }: Typed.App) {
-  const { budgets = {}, build, tests, stages: outside = [] } = config;
-  const tested = tests ? ["tests", "exits", "effects", ...(build ? ["kept"] : [])] : [];
+  const { budgets = {}, tests, stages: outside = [] } = config;
+  const tested = tests ? ["tests", "exits", "effects"] : [];
   const budget = hasBudget(root, budgets) ? ["budget"] : [];
   return ["types", "rules", "graph", ...budget, ...tested, ...outside];
 }
@@ -427,20 +423,9 @@ function graphStage(
 }
 
 /**
- * The stage after the effects, in an app with a `build` (ADR 0220): each answer the build keeps,
- * against the one a new run gave in the tests. `lines` are the answers that differ.
- */
-function keptStage(lines: readonly string[], graph: Graph.Of, named: Named) {
-  const wrong = keptFindings(lines, graph.ops, named);
-  const answers = counted(Object.keys(named.keeps).length, "answer");
-  return { wrong, ran: [ranAs("kept", [answers], wrong.length)] };
-}
-
-/**
  * The tests, their exits and their effects. `write` writes `tinker.effects` once the tests
- * pass, before the exits are read: a check that writes never compares the file. An app with a
- * `build` has one more: each answer the build keeps, against a new run (ADR 0220). One test run
- * gives the findings of all three, so `ran` counts those of the later ones too (ADR 0234).
+ * pass, before the exits are read: a check that writes never compares the file. One test run
+ * gives the findings of both, so `ran` counts those of the later ones too (ADR 0234).
  */
 function afterGraph(
   root: string,
@@ -456,8 +441,7 @@ function afterGraph(
   const declared = graph.ops.flatMap(({ path, line, label, exits }) =>
     exits.map((exit) => ({ path, line, label, exit })),
   );
-  const named = configOf(root).build && namedOf(graph);
-  const tested = runTests(root, tests, declared, named);
+  const tested = runTests(root, tests, declared);
   if (tested.status !== 0) {
     const skipped = after(names, "tests");
     return redOf(root, tested.output, { ran: [...ran, "tests (failed)"], skipped, gaps });
@@ -465,17 +449,15 @@ function afterGraph(
   const lines = effectLines(tested.effects, graph);
   if (write) writeFileSync(join(root, effectsFile), effectsFileText(lines));
   const { drift, named: effects } = afterExits(root, write, lines, { graph, reads: tested.reads });
-  const kept = named ? keptStage(tested.kept, graph, named) : { wrong: [], ran: [] };
 
   const missed = [...tested.unreached, ...unread(tested.reads, declared)];
   const found: [Tools.Stage, Tools.Found[]][] = [
     ["exits", missed],
     ["effects", drift],
-    ["kept", kept.wrong],
   ];
-  const all = [...ran, "tests", ranAs("exits", [], missed.length), ...effects, ...kept.ran];
+  const all = [...ran, "tests", ranAs("exits", [], missed.length), ...effects];
   const first = found.find(([, some]) => some.length);
-  const skipped = after(names, named ? "kept" : "effects");
+  const skipped = after(names, "effects");
   if (first) return failed(root, ...first, { ran: all, skipped, gaps });
   return { kind: "ok", ran: all, gaps };
 }
@@ -671,7 +653,7 @@ const helpFlags = ["--help", "-h"];
  * are answered before a call exists, so neither starts the notice (ADR 0194 decision 7).
  */
 type Call =
-  | { command: "build" | "dev"; root: string }
+  | { command: "dev"; root: string }
   | { command: "check"; root: string; json: boolean; write: boolean; quick: boolean }
   | { command: "graph"; root: string; write: boolean }
   | { command: "pins"; root: string; since?: string; json: boolean }
@@ -740,13 +722,13 @@ function checkCall(args: readonly string[]): Call | Main.Result {
   return { command: "check", root, json, write, quick };
 }
 
-/** The words of `tinker build` and `tinker dev`: a root. */
-function rootCall(command: "build" | "dev", args: readonly string[]): Call | Main.Result {
+/** The words of `tinker dev`: a root. */
+function devCall(args: readonly string[]): Call | Main.Result {
   const fault = rootFault(args, {});
-  if (fault) return wrong(wrongCallOf(command, fault));
+  if (fault) return wrong(wrongCallOf("dev", fault));
 
   const [root = "."] = args;
-  return { command, root };
+  return { command: "dev", root };
 }
 
 /** `tinker graph`'s words: a root and `--write`. */
@@ -860,9 +842,8 @@ function callOf(argv: readonly string[]): Call | Main.Result {
 
 /** What reads the words of each command, by that command's own rules. */
 const calls: Readonly<Record<Help.Command, (args: readonly string[]) => Call | Main.Result>> = {
-  build: (args) => rootCall("build", args),
   check: checkCall,
-  dev: (args) => rootCall("dev", args),
+  dev: devCall,
   graph: graphCall,
   pins: pinsCall,
   skill: skillCall,
@@ -917,13 +898,6 @@ function pinsCommand(
     const { tool, output } = error.payload;
     return { code: 2, out: "", err: `tinker pins: ${tool} failed:\n${output}` };
   }
-}
-
-/** Make `dist/`: the page, then the server with its shortcuts (ADR 0220). */
-function buildCommand(root: string): Main.Result {
-  if (!existsSync(root)) return { code: 2, out: "", err: `tinker build: no folder at ${root}\n` };
-  const { ok, out, err } = buildApp(root);
-  return { code: ok ? 0 : 1, out, err };
 }
 
 /** Hand the bin what starts the page and the server (ADR 0220). */
@@ -1036,8 +1010,6 @@ function runIn(
   self: Main.Self,
 ): Main.Result {
   switch (call.command) {
-    case "build":
-      return buildCommand(root);
     case "dev":
       return devCommand(root);
     case "check":

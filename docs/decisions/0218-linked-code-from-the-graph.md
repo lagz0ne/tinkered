@@ -1,5 +1,9 @@
 # 0218 Linked code from the graph
 
+> Superseded by [ADR 0242](0242-tinker-build-is-gone.md)
+> (2026-12-30): the CLI writes no linked code, and
+> `@tinkered/core/linked` is gone.
+
 Direction accepted by Duke on 2026-12-22
 (14:12 UTC, option "Write a file at build").
 The serve lines, the work facts and the file are

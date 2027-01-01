@@ -35,7 +35,8 @@ export function unitOf(file: File, node: Node) {
 export function factoryOptions(file: File, fn: Fn) {
   const options = memberOf(fn);
   if (!options || nameOf(fn) !== "factory") return undefined;
-  return coreCall(file, options) === "resource" ? options : undefined;
+  const made = coreCall(file, options);
+  return made === "resource" || made === "keyedResource" ? options : undefined;
 }
 
 /** A lazy module, when the factory has the one shape for its path: the path it loads. */

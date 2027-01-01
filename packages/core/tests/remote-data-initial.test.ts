@@ -6,14 +6,24 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 
-import { capsule, createScope, data, operation, remoteData, transport } from "@/main";
+import {
+  withTrace,
+  keyedData,
+  capsule,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 import type { Data, Observe, Scope } from "@/main";
 
 type Task = { project: string; id: string; title: string };
 
 const Task = z.object({ project: z.string(), id: z.string(), title: z.string() });
 
-const tasks = data({
+const tasks = keyedData({
   label: "given.tasks",
   mode: "keyed",
   parse: Task,
@@ -112,7 +122,7 @@ async function boot(...held: string[]) {
 
   const server = await createScope({
     capsules: [
-      board({ serve: true, load: { tasks: load }, onStart: [guard] }),
+      board({ serve: withRemoteDataServer(), load: { tasks: load }, onStart: [guard] }),
       memory.server({ services: [board] }),
     ],
   }).ready;
@@ -121,7 +131,7 @@ async function boot(...held: string[]) {
 
   const client = async (initial: Initial) => {
     const scope = await createScope({
-      observe: { log: (entry) => void logs.push(entry) },
+      observe: withTrace({ log: (entry) => void logs.push(entry) }),
       capsules: [memory.client({ peer: server }), board({ read: memory.client, initial }), after],
     }).ready;
     closers.push(() => scope.close());
@@ -139,7 +149,7 @@ const watch = <T>(scope: Scope.Handle, read: Data.Read<T>) => {
 };
 
 test("only a reading root takes initial: a serving root's config with it does not type-check", () => {
-  type Served = { serve: true; initial: { me: string } };
+  type Served = { serve: ReturnType<typeof withRemoteDataServer>; initial: { me: string } };
 
   expectTypeOf<{ read: typeof memory.client; initial: { me: string } }>().toExtend<Config>();
   expectTypeOf<Served>().not.toExtend<Config>();

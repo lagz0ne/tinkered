@@ -1,4 +1,11 @@
-import { createScope, data, operation, remoteData, rpc } from "@tinkered/core";
+import {
+  createScope,
+  data,
+  operation,
+  remoteData,
+  rpc,
+  withRemoteDataServer,
+} from "@tinkered/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -39,7 +46,7 @@ async function real() {
   const slow = operation({ label: "slow.here", input: z.null(), run: () => promise });
   const transport = wsServer.server({ path: "/rpc", services: [api as never, board as never] });
   const scope = await createScope({
-    capsules: [api({ implement: { slow } }), board({ serve: true }), transport],
+    capsules: [api({ implement: { slow } }), board({ serve: withRemoteDataServer() }), transport],
   }).ready;
   closers.push(() => scope.close());
 

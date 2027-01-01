@@ -1,4 +1,4 @@
-import { createScope, operation, tag, transport } from "@tinkered/core";
+import { createScope, operation, tag, transport, withTrace } from "@tinkered/core";
 import type { Observe } from "@tinkered/core";
 import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
@@ -53,14 +53,14 @@ afterEach(async () => {
 async function boot(meta?: typeof asAna) {
   const served: Observe.Span[] = [];
   const server = await createScope({
-    observe: { export: (span) => void served.push(span) },
+    observe: withTrace({ export: (span) => void served.push(span) }),
     capsules: [notesServer({ guard: [signedIn] }), memory.server({ services: notes.services })],
   }).ready;
   closers.push(() => server.close());
 
   const sent: Observe.Span[] = [];
   const tab = await createScope({
-    observe: { export: (span) => void sent.push(span) },
+    observe: withTrace({ export: (span) => void sent.push(span) }),
     capsules: [memory.client({ peer: server, meta }), notes.browser({ via: memory.client })],
   }).ready;
   closers.push(() => tab.close());

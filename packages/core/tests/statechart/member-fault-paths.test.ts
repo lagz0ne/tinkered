@@ -6,14 +6,22 @@ import { memory } from "@tinkered/core/testing";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 
-import { createScope, data, operation, remoteData, transport } from "@/main";
+import {
+  keyedData,
+  createScope,
+  data,
+  operation,
+  remoteData,
+  withRemoteDataServer,
+  transport,
+} from "@/main";
 
 const { hook } = transport;
 
 type Issue = { teamId: string; id: string; title: string };
 const Issue = z.object({ teamId: z.string(), id: z.string(), title: z.string() });
 
-const issues = data({
+const issues = keyedData({
   label: "member.issues",
   mode: "keyed",
   parse: Issue,
@@ -71,7 +79,10 @@ async function boot() {
   });
 
   const server = await createScope({
-    capsules: [board({ serve: true, onStart: [guard] }), memory.server({ services: [board] })],
+    capsules: [
+      board({ serve: withRemoteDataServer(), onStart: [guard] }),
+      memory.server({ services: [board] }),
+    ],
   }).ready;
   closers.push(() => server.close());
   for (const id of ["a", "b", "c"]) server.run(add, { input: issue(id) });

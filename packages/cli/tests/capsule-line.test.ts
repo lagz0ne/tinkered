@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createScope, remoteData, rpc } from "@tinkered/core";
+import { createScope, remoteData, rpc, withRemoteDataServer } from "@tinkered/core";
 import { afterAll, expect, test } from "vitest";
 
 import { main } from "@/index";
@@ -21,7 +21,7 @@ afterAll(() => {
  * whose exports are an rpc and a remoteData, one whose options hold a spread, and a remoteData
  * of a cell whose mode is not written as a string. */
 const units = [
-  `import { capsule, data, operation, remoteData, rpc, tag } from "@tinkered/core";`,
+  `import { capsule, data, keyedData, operation, remoteData, rpc, tag } from "@tinkered/core";`,
   `import { z } from "zod";`,
   ``,
   `const charge = operation({ label: "pay.charge", run: () => 1 });`,
@@ -45,7 +45,7 @@ const units = [
   ``,
   `export const quiet = capsule({ label: "quiet", hooks: { start: ({ next }) => next() } });`,
   ``,
-  `const todos = data({ label: "todo.list", mode: "keyed", key: (t: { id: string }) => ({ id: t.id }) });`,
+  `const todos = keyedData({ label: "todo.list", key: (t: { id: string }) => ({ id: t.id }) });`,
   `const count = data({ label: "todo.count", initial: 0 });`,
   `const api = rpc({ "todo.add": { input: z.string(), output: z.null() } }, { label: "todo" });`,
   ``,
@@ -168,7 +168,9 @@ test(
   async () => {
     const api = rpc({});
     const board = remoteData({});
-    const scope = createScope({ capsules: [api({ implement: {} }), board({ serve: true })] });
+    const scope = createScope({
+      capsules: [api({ implement: {} }), board({ serve: withRemoteDataServer() })],
+    });
     const [served, wire, cells] = scope.capsules.map(({ exports, config }) => [
       [...exports].sort().join(","),
       Object.keys(config).sort().join(","),

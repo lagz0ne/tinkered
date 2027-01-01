@@ -230,13 +230,14 @@ test("a call signal gives sync inline work its own session resource lifetime, no
   const parentValue = scope.resolve(local);
 
   const running = scope.settle(
-    {
+    operation({
+      label: "inline",
       depends: { count: count.controller, local },
       run: ({ count, local }) => {
         count.set(2);
         return local;
       },
-    },
+    }),
     { signal: stop.signal },
   );
   expectTypeOf(running).toEqualTypeOf<RunResult<{}> | Promise<RunResult<{}>>>();
@@ -249,7 +250,9 @@ test("a call signal gives sync inline work its own session resource lifetime, no
   expect(events).toEqual(["closed"]);
 
   stop.abort();
-  expect(scope.run({ run: () => scope.resolve(local) })).toBe(parentValue);
+  expect(scope.run(operation({ label: "inline", run: () => scope.resolve(local) }))).toBe(
+    parentValue,
+  );
   await scope.close();
 });
 
@@ -331,7 +334,7 @@ test("abort during tag-list setup cannot slip past call cancellation", async () 
   const scope = createScope();
 
   const result = await scope.settle(
-    { run: () => events.push("body") },
+    operation({ label: "inline", run: () => events.push("body") }),
     {
       tags,
       signal: stop.signal,

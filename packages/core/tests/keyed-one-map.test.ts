@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { capsule, createScope, data, namespace } from "@/index";
+import { keyedData, capsule, createScope, namespace } from "@/index";
 import { preset } from "@/testing";
 
 /** A keyed cell has one map of its members, and its newest value holds it (ADR 0227). */
@@ -9,7 +9,7 @@ type Row = { readonly id: string; readonly room: string; readonly n: number };
 
 const row = (id: string, room = "a", n = 0): Row => ({ id, room, n });
 
-const rows = data({
+const rows = keyedData({
   label: "one-map.rows",
   mode: "keyed",
   key: (r: Row) => ({ id: r.id, room: r.room }),
@@ -91,7 +91,7 @@ test("a key object that its caller changes after the delete does not change a he
 });
 
 test("an old value gives the members of its own list, not new ones from parse", () => {
-  const copied = data({
+  const copied = keyedData({
     mode: "keyed",
     key: (r: Row) => r.id,
     parse: (raw) => ({ ...(raw as Row) }),
@@ -109,7 +109,7 @@ test("an old value gives the members of its own list, not new ones from parse", 
 test("an eq that writes the cell leaves its list and its members the same", () => {
   let nested = true;
   const root = createScope();
-  const busy = data({
+  const busy = keyedData({
     mode: "keyed",
     key: (r: Row) => r.id,
     eq: () => {
@@ -131,7 +131,7 @@ test("an eq that writes the cell leaves its list and its members the same", () =
 
 test("a write reads the key of no other member", () => {
   let reads = 0;
-  const counted = data({
+  const counted = keyedData({
     mode: "keyed",
     key: (r: Row) => {
       reads++;
@@ -158,7 +158,7 @@ test("a write reads the key of no other member", () => {
 
 test("a write in a namespace reads the key of no member that lives on outside it", () => {
   let reads = 0;
-  const counted = data({
+  const counted = keyedData({
     mode: "keyed",
     key: (r: Row) => {
       reads++;
@@ -181,7 +181,7 @@ test("a write in a namespace reads the key of no member that lives on outside it
 });
 
 test("an eq that throws in setMany leaves each member as it was", () => {
-  const strict = data({
+  const strict = keyedData({
     mode: "keyed",
     key: (r: Row) => r.id,
     eq: (_, next: Row) => {
@@ -222,7 +222,7 @@ test("a write that a hook refuses leaves each member as it was", () => {
 });
 
 test("a member that is NaN is replaced in its place", () => {
-  const last = data({ mode: "keyed", key: (n: number) => (n > 9 ? "big" : "small") });
+  const last = keyedData({ mode: "keyed", key: (n: number) => (n > 9 ? "big" : "small") });
   const items = createScope().controller(last);
   items.setMany([Number.NaN, 10]);
 

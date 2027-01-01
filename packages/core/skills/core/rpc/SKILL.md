@@ -14,7 +14,7 @@ metadata:
     on the client with remote data.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.63.0'
+  library_version: '0.64.0'
 requires:
   - core
   - capsule
@@ -41,10 +41,10 @@ One file, `src/sea/contract.ts`, for both sides:
 ```ts
 import {
   capsule,
-  data,
   operation,
   remoteData,
   rpc,
+  keyedData,
 } from "@tinkered/core";
 import { z } from "zod/mini";
 
@@ -54,9 +54,8 @@ const wave = z.object({
   hue: z.number(),
 });
 
-export const waves = data({
+export const waves = keyedData({
   label: "sea.waves",
-  mode: "keyed",
   parse: wave,
   key: (w) => ({ room: w.room, id: w.id }),
 });
@@ -127,7 +126,7 @@ const more = z.extend(todo, { id: z.string() });
 ```ts no-check
 // cmds/server.ts
 capsules: [
-  sea.board({ serve: true }),
+  sea.board({ serve: withRemoteDataServer() }),
   sea.api({ implement: seaOps }),
   ws.server({
     path: "/rpc",
@@ -196,7 +195,7 @@ or each read of the service it is on.
 
 ```ts no-check
 // src/sea/ops.server.ts
-import { operation, tag, transport } from "@tinkered/core";
+import { operation, tag, transport, withRemoteDataServer } from "@tinkered/core";
 
 const viewer = tag<string>({ label: "sea.viewer" });
 
@@ -224,7 +223,7 @@ export const inRoom = operation({
 });
 
 // cmds/server.ts
-sea.board({ serve: true, onStart: [signedIn, inRoom] }),
+sea.board({ serve: withRemoteDataServer(), onStart: [signedIn, inRoom] }),
 sea.api({ implement: seaOps, onStart: [signedIn] }),
 ```
 
@@ -476,7 +475,7 @@ back by the board.
 ### HIGH: a list as one remote value
 
 A single cell sends the whole list on each
-change. Use `mode: "keyed"`, and read with
+change. Use `keyedData`, and read with
 `where` or `of`.
 
 ### MEDIUM: the page imports server code

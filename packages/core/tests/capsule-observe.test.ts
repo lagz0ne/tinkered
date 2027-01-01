@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { capsule, createScope, data, isError, operation, type Observe } from "@/index";
+import { withTrace, capsule, createScope, data, isError, operation, type Observe } from "@/index";
 
 const cell = data({ label: "probe.cell", initial: 0 });
 
@@ -34,7 +34,10 @@ test("a capsule's start and close are spans by its label; a run and a log in sta
     },
   });
   const scope = await createScope({
-    observe: { export: (span) => void spans.push(span), log: (line) => void logs.push(line) },
+    observe: withTrace({
+      export: (span) => void spans.push(span),
+      log: (line) => void logs.push(line),
+    }),
     capsules: [probe],
   }).ready;
 
@@ -63,7 +66,7 @@ test("an inner start that throws fails the outer start span too, as a parent spa
     },
   });
   const scope = createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [outer, inner],
   });
 
@@ -94,7 +97,7 @@ test("an op span names the capsules whose run hook saw it, outer first", async (
     hooks: { run: ({ next }) => next() },
   });
   const scope = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [outer, audit],
   }).ready;
 
@@ -122,7 +125,7 @@ test("a run whose hook never reached the body is marked replaced, read when the 
     },
   });
   const scope = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [probe],
   }).ready;
 
@@ -142,7 +145,7 @@ test("a label taken again in one scope gets its index; the first keeps its label
   const spans: Observe.Span[] = [];
   const make = () => capsule({ label: "pool", hooks: { start: ({ next }) => next() } });
   const scope = await createScope({
-    observe: { export: (span) => void spans.push(span) },
+    observe: withTrace({ export: (span) => void spans.push(span) }),
     capsules: [make(), make(), make()],
   }).ready;
 

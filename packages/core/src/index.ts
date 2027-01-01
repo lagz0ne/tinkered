@@ -314,6 +314,11 @@ export declare namespace Observe {
     readonly log?: (entry: Log) => void;
     readonly level?: Level;
   };
+  /**
+   * What {@link withTrace} gives a root: the config as the app made it, with the span code
+   * beside it. A root takes only this, so a plain config is a type error, not a throw at start.
+   */
+  export type Traced = { readonly config: Config; readonly [traceRtSym]: unknown };
   export type Ctx = {
     readonly span: Span | undefined;
     event(name: string, attributes?: Record<string, unknown>): void;
@@ -780,7 +785,8 @@ export declare namespace Scope {
     /** The ambient namespace (ADR 0059): every read and write inside resolves through it; a
      * child session inherits it; a per-call `ns` overrides it for one run. Absent = default. */
     ns?: Ns;
-    observe?: Observe.Config;
+    /** Spans and log lines; only {@link withTrace} makes this value. */
+    observe?: Observe.Traced;
     /** Join a remote trace; null starts fresh. Absent inherits the parent seed.
      * Copied at scope/session creation; ignored with observation off. */
     trace?: Observe.Trace | null;
@@ -816,18 +822,10 @@ export declare namespace Scope {
     controller<T>(target: Resource.Handle<T>, ns?: NsArg): ResourceController<T>;
     controller<T, I>(target: Operation.Handle<T, I>, ns?: NsArg): StartingController<T, I>;
     run<T, I>(op: Operation.Handle<T, I>, ...call: OwnedCall<I> | CallArgs<I>): Promise<Awaited<T>>;
-    run<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: OwnedInlineCall<I> | InlineCall<I>
-    ): Promise<Awaited<R>>;
     settle<T, I>(
       op: Operation.Handle<T, I>,
       ...call: OwnedCall<I> | CallArgs<I>
     ): Promise<RunResult<Awaited<T>>>;
-    settle<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: OwnedInlineCall<I> | InlineCall<I>
-    ): Promise<RunResult<Awaited<R>>>;
     createSession(options?: Options): Starting;
     /** Settles when every start settled, with the started handle (ADR 0128). */
     readonly ready: Promise<H>;
@@ -945,35 +943,16 @@ export declare namespace Scope {
     /** Run an operation now — the everyday call; `controller(op).run(call)` is the long form.
      * Same `CallArgs`/`Invocation` rules as before (ADR 0022). A call carrying `tags` or `signal` opens a
      * child session for the run (ADR 0038): the run's value when that session ended in place, a
-     * promise when it must wait (ADR 0072). Also runs an inline operation config (ADR 0037) —
-     * same call object, minus `rawInput` — through the same controller path, with one span named
-     * `label ?? "inline"` and nothing cached in the layer. The owned overloads come first so a
-     * call carrying `tags` or `signal` gets the `T | Promise` type even though a plain shape would also
-     * match. */
+     * promise when it must wait (ADR 0072). The owned overloads come first so a call carrying
+     * `tags` or `signal` gets the `T | Promise` type even though a plain shape would also match. */
     run<T, I>(op: Operation.Handle<T, I>, ...call: OwnedCall<I>): T | Promise<Awaited<T>>;
     run<T, I>(op: Operation.Handle<T, I>, ...call: CallArgs<I>): T;
-    run<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: OwnedInlineCall<I>
-    ): R | Promise<Awaited<R>>;
-    run<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: InlineCall<I>
-    ): R;
     /** Run without throwing: return a value, failure with its origin, or cancellation. */
     settle<T, I>(
       op: Operation.Handle<T, I>,
       ...call: OwnedCall<I>
     ): RunResult<Awaited<T>> | Promise<RunResult<Awaited<T>>>;
     settle<T, I>(op: Operation.Handle<T, I>, ...call: CallArgs<I>): Settled<T>;
-    settle<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: OwnedInlineCall<I>
-    ): RunResult<Awaited<R>> | Promise<RunResult<Awaited<R>>>;
-    settle<const D extends Depends = Record<string, never>, R = unknown, I = void>(
-      inline: Inline<D, R, I>,
-      ...call: InlineCall<I>
-    ): Settled<R>;
     /** Open a child session: it inherits this scope's data and tags, and shadows on write. */
     createSession(options?: Options): Handle;
     /** Run `fn` in a fresh child session: normal return = success, a thrown error = failed(cause),
@@ -1366,7 +1345,7 @@ export function capsule<
     readonly hooks?: Capsule.Hooks<T, C, [V] extends [false] ? E[keyof E] | G[keyof G] : never>;
   } & ReservedCheck<E>,
 ): Capsule.Handle<C, E, T> {
-  return Capsules.handle(def) as Capsule.Handle<C, E, T>;
+  return cap_handle(def) as Capsule.Handle<C, E, T>;
 }
 
 /** Refuses, in the type, an export under a name the handle keeps for itself. */
@@ -1442,16 +1421,6 @@ export function readMany<T>(
 
 /** Declare a keyed cell (ADR 0135, 0138): it starts empty and holds members, each under the key
  * `key` reads from it. `parse` and `eq` are for one member. */
-export function data<V, K extends Data.Key>(config: {
-  label?: string;
-  mode: "keyed";
-  key: (member: V) => K;
-  parse?: Data.Parse<V>;
-  eq?: (a: V, b: V) => boolean;
-  tags?: Tag.Facts<"data">;
-  initial?: never;
-}): Data.Keyed<V, K>;
-
 /** Declare a reactive value cell. `parse` validates the initial value once. */
 export function data<T>(config: {
   label?: string;
@@ -1460,25 +1429,43 @@ export function data<T>(config: {
   parse?: Data.Parse<T>;
   eq?: (a: T, b: T) => boolean;
   tags?: Tag.Facts<"data">;
-}): Data.Cell<T>;
-
-export function data(config: {
-  label?: string;
-  mode?: "single" | "keyed";
-  key?: (member: unknown) => Data.Key;
-  initial?: unknown;
-  parse?: Data.Parse<unknown>;
-  eq?: (a: unknown, b: unknown) => boolean;
-  tags?: Tag.Facts<"data">;
-}): Data.Cell<unknown> {
+}): Data.Cell<T> {
   const label = config.label ?? "anon";
-  if (config.key === undefined) {
-    const initial = admit(label, config.parse, config.initial);
-    return createCell(label, config.tags, initial, config.parse, config.eq ?? Object.is, undefined);
-  }
+  const initial = admit(label, config.parse, config.initial);
+  return createCell(
+    label,
+    config.tags,
+    initial,
+    config.parse,
+    config.eq ?? Object.is,
+    undefined,
+  ) as Data.Cell<T>;
+}
 
-  const keyed = new KeyedSpec(label, config.key, config.parse, config.eq);
-  return createCell(label, config.tags, keyed.empty, keyed.admitAll, Object.is, keyed);
+/** Declare a keyed reactive collection cell (tree-shakable when unused). */
+export function keyedData<V, K extends Data.Key>(config: {
+  label?: string;
+  mode?: "keyed";
+  key: (member: V) => K;
+  parse?: Data.Parse<V>;
+  eq?: (a: V, b: V) => boolean;
+  tags?: Tag.Facts<"data">;
+}): Data.Keyed<V, K> {
+  const label = config.label ?? "anon";
+  const keyed = new KeyedSpec(
+    label,
+    config.key as (member: unknown) => Data.Key,
+    config.parse as Data.Parse<unknown> | undefined,
+    config.eq as ((a: unknown, b: unknown) => boolean) | undefined,
+  );
+  return createCell(
+    label,
+    config.tags,
+    keyed.empty,
+    keyed.admitAll,
+    Object.is,
+    keyed,
+  ) as unknown as Data.Keyed<V, K>;
 }
 
 /** The root of a layer: where an `atScope` or `atNamespace` edge places its reads and writes. */
@@ -1594,6 +1581,7 @@ export function operation<
 }): Operation.Handle<R, I> {
   const base = {
     [operationSym]: true,
+    [opRtSym]: OP_RT,
     label: config.label,
     tags: readMany(config.tags),
     input: config.input,
@@ -1601,7 +1589,7 @@ export function operation<
     run: config.run as Operation.Handle<R, I>["run"],
     capsule: undefined,
     passed: undefined,
-  } as Operation.Handle<R, I> &
+  } as unknown as Operation.Handle<R, I> &
     Exported & {
       controller: Operation.Handle<R, I>["controller"];
       borrows: number;
@@ -1621,7 +1609,8 @@ type BorrowFlag = { readonly borrows?: number };
  * values, as a keyed cell's part is. Call it with the values to read it. It builds again when a
  * source in its `depends` changes: a cell, a keyed read, or another keyed resource. Its `depends`
  * may follow a config value. */
-export function resource<
+/** Declare a keyed reactive resource (tree-shakable when unused). */
+export function keyedResource<
   const C extends Scope.Config,
   const D extends Scope.Depends = {},
   T = unknown,
@@ -1630,7 +1619,19 @@ export function resource<
   config: C;
   depends?: D | ((config: Capsule.ConfigOf<C>) => D);
   factory: (deps: Scope.SlotValues<D>, ctx: Resource.KeyedCtx<C>) => T;
-}): Resource.Keyed<C, T>;
+}): Resource.Keyed<C, T> {
+  const unit: object = Object.assign(
+    (values = NO_VALUES) => ({
+      [edge]: true,
+      kind: "built",
+      [builtRtSym]: builtReader,
+      unit,
+      values,
+    }),
+    { [edge]: true, kind: "built", [builtRtSym]: builtReader, values: NO_VALUES, def: config },
+  );
+  return Object.assign(unit, { unit }) as unknown as Resource.Keyed<C, T>;
+}
 
 /** Declare a reusable resource: built once per owner, cleaned up when its owner closes. */
 export function resource<
@@ -1642,23 +1643,7 @@ export function resource<
   depends?: D;
   tags?: Tag.Facts<"resource">;
   factory: (deps: Scope.SlotValues<D>, ctx: Resource.Ctx) => T & Scope.AsyncBody<D>;
-}): Resource.Handle<T>;
-
-export function resource(config: {
-  label: string;
-  config?: Scope.Config;
-  target?: "scope" | "namespace" | "session";
-  depends?: unknown;
-  tags?: Tag.Facts<"resource">;
-  factory: (deps: never, ctx: never) => unknown;
-}): unknown {
-  if (config.config !== undefined) {
-    const unit: object = Object.assign(
-      (values = NO_VALUES) => ({ [edge]: true, kind: "built", unit, values }),
-      { [edge]: true, kind: "built", values: NO_VALUES, def: config },
-    );
-    return Object.assign(unit, { unit });
-  }
+}): Resource.Handle<T> {
   const depends = (config.depends ?? {}) as Scope.Depends;
   /** A slot can hold any unit, so also a resource that can hook (ADR 0151). */
   const slots = seesResource(depends) === 2;
@@ -1668,6 +1653,7 @@ export function resource(config: {
     Object.values(depends).some((dep) => isResource(dep) && (dep as HookFlag).mayHook !== false);
   return {
     [resourceSym]: true,
+    [resRtSym]: RESOURCE_RT,
     mayHook: mayHook,
     label: config.label,
     tags: readMany(config.tags),
@@ -1677,7 +1663,7 @@ export function resource(config: {
     capsule: undefined,
     passed: undefined,
     slots,
-  } as Resource.Handle<unknown> & Exported;
+  } as unknown as Resource.Handle<T>;
 }
 
 /** A resource whose `depends` name a slot (ADR 0151): its build swaps each slot for the unit it holds. */
@@ -1836,6 +1822,152 @@ type ExtRoutes = {
   placed?: Map<Namespace, readonly Tag.Binding<unknown>[]>;
   /** The lines of `scope.capsules`, in `capsules` order. */
   lines?: readonly Capsule.Record[];
+  /** Capsule runtime vtable, present only when capsules are installed. */
+  capRt?: CapsuleRuntime;
+};
+
+const capsuleRtSym = Symbol("capRt");
+const resRtSym = Symbol("resRt");
+const builtRtSym = Symbol("builtRt");
+const opRtSym = Symbol("opRt");
+const traceRtSym: unique symbol = Symbol("traceRt");
+
+type TraceRuntime = {
+  makeObs: typeof makeObs;
+  makeSpan: (
+    obs: Obs,
+    layer: Layer,
+    up: SpanImpl | undefined,
+    name: string,
+    kind: Observe.Kind,
+  ) => SpanImpl;
+};
+
+const TRACE_RT: TraceRuntime = {
+  makeObs,
+  makeSpan: (obs, layer, up, name, kind) => new SpanImpl(obs, layer, up, name, kind),
+};
+
+/** What a root reads off {@link Observe.Traced}: the span code that only {@link withTrace} brings. */
+type TracedParts = Observe.Traced & { readonly [traceRtSym]: TraceRuntime };
+
+/**
+ * Opt-in tracing for `createScope({ observe: withTrace(...) })`: the span code and the trace ids
+ * tree-shake away when no app calls it. The config is kept as given, not copied, so a sink on a
+ * class's prototype still counts.
+ */
+export function withTrace(config: Observe.Config): Observe.Traced;
+export function withTrace(config: Observe.Config | undefined): Observe.Traced | undefined;
+
+export function withTrace(config: Observe.Config | undefined): Observe.Traced | undefined {
+  return config === undefined ? undefined : { config, [traceRtSym]: TRACE_RT };
+}
+
+type OperationRuntime = {
+  ctrl: typeof operationController;
+  run: typeof startRun;
+};
+
+const OP_RT: OperationRuntime = {
+  ctrl: operationController,
+  run: startRun,
+};
+
+type ResourceRuntime = {
+  ctrl: typeof resourceController;
+  resolve: typeof resolveResource;
+  slot: typeof resourceSlot;
+  rel: typeof collectReleasedInstances;
+};
+
+const RESOURCE_RT: ResourceRuntime = {
+  ctrl: resourceController,
+  resolve: resolveResource,
+  slot: resourceSlot,
+  rel: collectReleasedInstances,
+};
+
+const NO_LINES: readonly Capsule.Record[] = /* @__PURE__ */ Object.freeze([]);
+const viewCells = new WeakMap<object, Data.Cell<unknown>>();
+const viewReaders = new WeakMap<object, Data.Reader<unknown>>();
+
+function viewCellOf(view: object): Data.Cell<unknown> {
+  return viewCells.get(view)!;
+}
+
+function viewReader<T>(control: Scope.DataController<T>): Data.Reader<T> {
+  let reader = viewReaders.get(control) as Data.Reader<T> | undefined;
+  if (reader === undefined) {
+    reader = { get: () => control.get(), watch: (listener) => control.watch(listener) };
+    viewReaders.set(control, reader as Data.Reader<unknown>);
+  }
+  return reader;
+}
+
+function depUnitOf(dep: Scope.Dependency | undefined, label: string, key: string): object {
+  if (dep === undefined) {
+    raise("InvalidDependency", {
+      label,
+      reason: `depends.${key} names no unit (a capsule export has no controller)`,
+    });
+  }
+  if (isReader(dep) || !isEdge(dep)) return dep;
+  return ((dep as { readonly target?: object }).target ?? dep) as object;
+}
+
+function needCapsule(routes: ExtRoutes, unit: object): void {
+  const owner = (unit as Exported).capsule;
+  if (owner === undefined || routes.recs?.has(owner)) return;
+  raise("CapsuleMissing", { unit: (unit as { label: string }).label, capsule: owner.label });
+}
+
+function checkUnitFirst<U extends object & { readonly depends?: Scope.Depends }>(
+  layer: Layer,
+  unit: U,
+): U {
+  const routes = layer.exts;
+  needCapsule(routes, unit);
+
+  const depends = unit.depends;
+  if (depends !== undefined) {
+    for (const key of Object.keys(depends)) {
+      needCapsule(
+        routes,
+        depUnitOf(depends[key], (unit as unknown as { label: string }).label, key),
+      );
+    }
+  }
+  (unit as Exported).passed = routes;
+  return unit;
+}
+
+function checkUnit<U extends object & { readonly depends?: Scope.Depends }>(
+  layer: Layer,
+  unit: U,
+): U {
+  return (unit as Exported).passed === layer.exts ? unit : checkUnitFirst(layer, unit);
+}
+
+type CapsuleRuntime = {
+  install(
+    options: Scope.RootOptions | undefined,
+    exts: readonly Capsule.Binding[],
+    signal: AbortSignal | undefined,
+    startTimeout: number,
+    capsules: Scope.RootOptions["capsules"],
+    makeRoot: (opts: Scope.RootOptions | undefined) => { layer: Layer; plain: ScopeHandle },
+  ): Scope.Handle | Scope.Starting;
+  hooksFor(
+    routes: ExtRoutes,
+    kind: "run" | "write",
+    seen: object,
+  ): readonly Capsule.Binding[] | null;
+  runHookCall: typeof runHookCall;
+  runWriteHooks: typeof runWriteHooks;
+  runSessionWrapped: typeof runSessionWrapped;
+  wrapSession: typeof wrapSession;
+  markSpan(span: SpanImpl, unit: object | undefined, up: SpanImpl | undefined): void;
+  noteRun(run: HookRun, span: SpanImpl): void;
 };
 
 /** A layer's node store, child set, owned-work set, defer list, and teardown errors start as these
@@ -1956,27 +2088,6 @@ type SessionHooks = {
 
 const SESSION_HOOKS = new WeakMap<Layer, SessionHooks>();
 
-/** Settle a wrapped bare session's `next()` with its close `Result`: attach once (the settler is
- * cleared), so repeat closes cost one lookup. `closeLayer` never rejects (ADR 0027) and a stored
- * resolver cannot throw, so the tap needs no rejection guard. */
-function tapSessionHooks(
-  hooks: SessionHooks | undefined,
-  closing: Promise<Scope.Result>,
-): Promise<Scope.Result> {
-  if (!hooks?.settle) return closing;
-  const settle = hooks.settle;
-
-  hooks.settle = undefined;
-  ignoreRejection(closing.then(settle));
-
-  return closing;
-}
-
-/** Late use of a sealed scope fails loudly. */
-function scopeClosed(): never {
-  raise("Disposed", { reason: "scope is closed" });
-}
-
 function ensureOpen(layer: Layer): void {
   if (layer.closed && !hookCanRead(layer)) scopeClosed();
 }
@@ -2004,7 +2115,7 @@ function ensureAccepting(layer: Layer): void {
 /** Only call entry uses the body's or caller's live ownership. Release still uses
  * ensureAccepting without this access, so it cannot tear down helpers during a drain. */
 function ensureRunning(layer: Layer, caller?: RunState): void {
-  const live = caller === RECOVERED ? OperationControl.settling === layer : caller?.live;
+  const live = caller === RECOVERED ? opSettling === layer : caller?.live;
   if (!layer.closed && (live || (layer.bodyEnd !== undefined && layer.bodyDone === undefined))) {
     return;
   }
@@ -2188,7 +2299,8 @@ function tagFind(
   const hit = selectBucket(
     layer,
     chain ?? NO_NAMESPACE,
-    (cur, key) => (!cur.up ? findBinding(Capsules.tagsIn(cur, key), target) : undefined),
+    (cur, key) =>
+      !cur.up ? findBinding(cur.exts.placed?.get(key) ?? key.tags, target) : undefined,
     (cur) => topTag(cur, target),
   );
   return hit ?? (target.hasDefault ? { present: true, value: target.def } : { present: false });
@@ -2274,7 +2386,7 @@ function writeWithHooks<T>(
   chain: readonly Namespace[] | undefined = layer.ns,
 ): void {
   if (layer.exts.write === undefined) return writeCell(layer, target, value, chain);
-  runWriteHooks(layer, target, value, chain);
+  layer.exts.capRt!.runWriteHooks(layer, target, value, chain);
 }
 
 /** One controller body keeps lazy reads and explicit namespace chains on the same write and
@@ -2310,20 +2422,6 @@ function dataController<T>(
   return keyed === undefined
     ? control
     : (keyed.control(control, layer, target, chain?.[0]) as Scope.DataController<T>);
-}
-
-/** The first watcher of a cell sets the shared `prev` to the value at its join. A later one can
- * join in a batch or in a watcher, before the others heard of a write: it keeps a `prev` of its
- * own, as a namespaced watcher does. Apart from `addWatcher`, so V8 still inlines that one. */
-function watchLate(
-  layer: Layer,
-  target: Data.Cell<unknown>,
-  rec: NodeState,
-  fn: (next: unknown, prev: unknown) => void,
-): (() => void) | undefined {
-  if (!Object.is(rec.prev, readCell(layer, target))) {
-    return addWatcherNs(layer, target, NO_NAMESPACE, fn);
-  }
 }
 
 function addWatcherNs(
@@ -2373,7 +2471,15 @@ function resolveControllerEdge(
     const rec = nodeState(layer, target);
     return (rec.controller ??= dataController(layer, target, chain));
   }
-  if (isOperation(target)) return operationController(layer, target, up, chain, caller);
+  if (isOperation(target)) {
+    return (target as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(
+      layer,
+      target,
+      up,
+      chain,
+      caller,
+    );
+  }
   raise("InvalidDependency", { label: "edge", reason: "unknown controller target" });
 }
 
@@ -2383,7 +2489,7 @@ function readerOf<T>(
   target: Data.Cell<T>,
   chain: readonly Namespace[] | undefined,
 ): Data.Reader<T> {
-  return Capsules.reader(
+  return viewReader(
     resolveControllerEdge(layer, target, undefined, chain) as Scope.DataController<T>,
   );
 }
@@ -2397,19 +2503,25 @@ function resolveEdge(
 ): unknown {
   if (dep.kind === "controller") return resolvePlaced(layer, dep, up, chain, caller);
   if (dep.kind === "reader") {
-    return readerOf(layer, Capsules.cellOf(Capsules.check(layer, dep)), chain);
+    return readerOf(layer, viewCellOf(checkUnit(layer, dep)), chain);
   }
   if (dep.kind === "built") {
-    return builtReader(layer, chain, dep as unknown as Data.Built<unknown>, (slot) =>
-      isData(slot)
-        ? resolveControllerEdge(layer, slot, up, chain)
-        : resolveDep(layer, slot, up, chain),
+    return (dep as unknown as { [builtRtSym]: typeof builtReader })[builtRtSym](
+      layer,
+      chain,
+      dep as unknown as Data.Built<unknown>,
+      (slot) =>
+        isData(slot)
+          ? resolveControllerEdge(layer, slot, up, chain)
+          : resolveDep(layer, slot, up, chain),
     );
   }
   if (dep.kind === "read") {
     const read = dep as unknown as Data.Read<unknown>;
     const control = resolveControllerEdge(layer, read.cell, up, chain);
-    return KeyedControl.readerOf(control as Scope.KeyedController<unknown, Data.Key>, read);
+    return (
+      control as unknown as { readPart(r: Data.Read<unknown>): Data.Reader<unknown> }
+    ).readPart(read);
   }
 
   return tagSlot(layer, dep, up, chain, caller);
@@ -2426,8 +2538,23 @@ function resolveDep(
   const unit = isTag(dep) ? dep.required : dep;
   if (isEdge(unit)) return resolveEdge(layer, unit, up, chain, caller);
   if (isData(unit)) return readCell(layer, unit, chain);
-  if (isOperation(unit)) return operationController(layer, unit, up, chain, caller);
-  if (isResource(unit)) return resourceSlot(layer, unit, up, chain);
+  if (isOperation(unit)) {
+    return (unit as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(
+      layer,
+      unit,
+      up,
+      chain,
+      caller,
+    );
+  }
+  if (isResource(unit)) {
+    return (unit as unknown as { [resRtSym]: ResourceRuntime })[resRtSym].slot(
+      layer,
+      unit,
+      up,
+      chain,
+    );
+  }
   if (isCapsule(unit)) return resolveCapsule(layer, unit);
 
   raise("InvalidDependency", { label: "unknown", reason: "unknown dependency" });
@@ -2438,13 +2565,6 @@ const noop = (() => {
   for (const key in LEVELS) fn[key as keyof typeof LEVELS] = fn;
   return fn;
 })();
-
-/** Attach a rejection handler to a fire-and-forget close so an internally started close (from a
- * teardown hook) is never an unhandled rejection; the promise keeps its rejection for a later
- * external awaiter. */
-function ignoreRejection(ready: Promise<unknown>): void {
-  return void ready.catch(noop);
-}
 
 type Obs = {
   taps: Observe.Config[];
@@ -2460,6 +2580,7 @@ type Obs = {
   lastSessionId: number;
   /** The logger for runs with no span and no capsule label: built once, shared. */
   plain?: Observe.Logger;
+  makeSpan?: TraceRuntime["makeSpan"];
 };
 
 const OFF_OBS: Observe.Ctx = {
@@ -2501,8 +2622,20 @@ function openSpan(
 ): SpanImpl | undefined {
   if (!obs.on) return undefined;
   if (chain?.[0]?.observe === false) return undefined;
-  const above = (up ? up.attributes : Capsules).capsule;
-  return Capsules.mark(new SpanImpl(obs, layer, up, name, kind), unit, above);
+
+  const span = obs.makeSpan!(obs, layer, up, name, kind);
+  if (layer.exts.capRt !== undefined) layer.exts.capRt.markSpan(span, unit, up);
+  stampFacts(span, unit);
+  return span;
+}
+
+/** A unit's fixed facts (entry, effect, raises...) go on its span, unless the tag is secret. */
+function stampFacts(span: SpanImpl, unit: object | undefined): void {
+  const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
+  if (facts === undefined) return;
+  for (const { tag: key, value } of facts) {
+    if (!key.secret) span.attributes[key.label] = value;
+  }
 }
 
 /** Bits are drawn at open. Text is made only on read; children share the trace cache.
@@ -2725,18 +2858,6 @@ function obsCtx(layer: Layer, span: SpanImpl | undefined): Observe.Ctx {
   };
 }
 
-function logFor(
-  obs: Obs,
-  span: SpanImpl | undefined,
-  chain?: readonly Namespace[],
-  capsuleLabel?: string,
-): Observe.Logger {
-  if (!obs.log || chain?.[0]?.observe === false) return noop;
-  if (span || capsuleLabel !== undefined) return makeLogger(obs, span, capsuleLabel);
-
-  return (obs.plain ??= makeLogger(obs));
-}
-
 function makeLogger(obs: Obs, span?: SpanImpl, capsuleLabel?: string): Observe.Logger {
   const at = (level: number) => (message: string, attributes?: Record<string, unknown>) => {
     if (level < obs.level) return;
@@ -2779,12 +2900,14 @@ type RunState = OperationCtx<unknown> | typeof RECOVERED;
 
 /** Callers may destructure the own `run` field. The settle closure is made on the first `settle`
  * read and kept. */
+let opSettling: Layer | undefined = undefined;
+
 class OperationControl<T, I> {
   /** The layer of a live run whose `settle` call is entering (#81). A settle hands its failure
    * to the caller as a value, but its call is still that run's work: it passes
    * {@link ensureRunning} in a graceful close, as its `run` does. Bound to that one layer, so a
    * call into another scope is still refused. */
-  static settling: Layer | undefined;
+
   /** `declare`: assigned once in the constructor, so the build emits no field that is written twice. */
   declare readonly run: (call?: Scope.Invocation<I>) => unknown;
   declare private layer: Layer;
@@ -2813,33 +2936,17 @@ class OperationControl<T, I> {
     return (this.settler ??= (call) => {
       const { layer, target, parent, chain, owner } = this;
       const signal = call?.signal;
-      OperationControl.settling = owner !== RECOVERED && owner?.live ? layer : undefined;
+      opSettling = owner !== RECOVERED && owner?.live ? layer : undefined;
       try {
         const out = startRun(layer, target, parent, chain, RECOVERED, target, call);
         return settledValue(layer, out, signal);
       } catch (error) {
         return failedRun(layer, error, signal);
       } finally {
-        OperationControl.settling = undefined;
+        opSettling = undefined;
       }
     });
   }
-}
-
-/** Where a failed run's error goes: a `settle` receives it as a value; any other run sticks it.
- * A call stopped by its `own` signal ends cancelled, not failed, when it rejects with that
- * signal's reason, as a .NET task that ends by its own token is Canceled (ADR 0133). The caller's
- * layer is not aborted, so {@link isCancel} cannot see this one. */
-function runFailure(
-  layer: Layer,
-  caller: RunState | undefined,
-  own: AbortSignal | undefined,
-): (status: "ok" | "failed", error: unknown) => void {
-  if (caller === RECOVERED) return noop;
-  return (status, error) => {
-    if (status === "ok" || (own?.aborted && error === own.reason)) return;
-    stick(layer, error);
-  };
 }
 
 /** A panic sticks to the layer its run ran in, the moment the run fails (ADR 0067): a later
@@ -2852,14 +2959,6 @@ function stick(layer: Layer, error: unknown): void {
   }
   materialize(layer);
   (layer.panics ??= []).push(error);
-}
-
-/** A layer's first real failure: a stuck panic, when there is one, came before any `failed`.
- * Indexed, not destructured: array destructuring runs the iterator protocol, which made this
- * hot check too big for V8 to inline into close. */
-function failureOf(layer: Layer): { cause: unknown } | undefined {
-  const panics = layer.panics;
-  return panics === undefined ? layer.failed : { cause: panics[0] };
 }
 
 /** Track owned async work so `idle()`/`close` join it. `onEnd` decides where a rejection
@@ -2898,6 +2997,20 @@ function endWork(layer: Layer): void {
 }
 
 /** Resource builds already own node state; scope and capsule handles already have full layers. */
+function holdDefer(layer: Layer, leave: () => void): () => void {
+  if (layer.closed) {
+    leave();
+    return noop;
+  }
+  const hook: DeferEntry = { fn: leave, owned: undefined };
+  addDefer(layer, hook);
+  return () => {
+    if (layer.closed) return;
+    removeDefer(layer, hook);
+    leave();
+  };
+}
+
 function addDefer(layer: Layer, entry: DeferEntry): void {
   if (layer.hooks === NO_DEFERS) layer.hooks = [];
   layer.hooks.push(entry);
@@ -2942,10 +3055,6 @@ class CancelReason {
  * `DOMException` with a stack capture per close. Keep its web abort code for callers that
  * pass the closing signal to I/O and report that code. */
 const CLOSING_REASON = Object.assign(new CancelReason(), { code: 20 });
-
-function isCancelReason(error: unknown): boolean {
-  return typeof error === "object" && error !== null && cancelBrand in error;
-}
 
 /** A rejection caused by this cancellation (ADR 0026, 0090): the owner must be aborted and the
  * error must be its exact reason, or a Core cancel reason from an awaited descendant. A different
@@ -3147,7 +3256,7 @@ function runTagged<T, I>(
   call: Scope.Invocation<I>,
   inheritedChain: readonly Namespace[] | undefined,
 ): Awaited<T> | Promise<Awaited<T>> {
-  Capsules.check(layer, target);
+  checkUnit(layer, target);
   const tags = call.tags;
   const chain = call.ns === undefined ? inheritedChain : nsChainOf(call.ns);
   const inner = stripNs(call);
@@ -3187,69 +3296,38 @@ function materialize(layer: Layer): void {
 
 /** A tagged session before it owns anything. The prototype supplies only immutable defaults;
  * its services and bindings are retained from this call, never borrowed from a sibling. */
-class TaggedFrame {
-  declare up: Layer;
-  declare tags: LayerTags | undefined;
-  declare ns: readonly Namespace[] | undefined;
-  declare caller: RunState | undefined;
-  declare cells: Layer | undefined;
-  declare leave: undefined;
-  declare obs: Obs;
-  declare trace: Observe.Trace | undefined;
-  declare clock: Clock.Handle;
-  declare random: Random.Handle;
-  declare exts: ExtRoutes;
-  declare stack: TaggedFrame | undefined;
-  declare lazy: boolean;
-  declare watched: boolean;
-  declare children: Set<Layer>;
-  declare nodes: Map<object, NodeState>;
-  declare presets: Map<unknown, unknown> | undefined;
-  declare pending: number;
-  declare quiet: Quiet | undefined;
-  declare hooks: DeferEntry[];
-  declare holds: number;
-  declare aborted: boolean;
-  declare reason: unknown;
-  declare abort: AbortController | undefined;
-  declare cancelled: boolean;
-  declare swept: boolean;
-  declare bodyEnd: Promise<Scope.Outcome> | undefined;
-  declare bodyDone: Scope.Outcome | undefined;
-  declare failed: { cause: unknown } | undefined;
-  declare childError: { cause: unknown } | undefined;
-  declare errors: unknown[];
-  declare closed: boolean;
-  declare closing: Promise<Scope.Result> | undefined;
-  declare lastTarget: object | undefined;
-  declare lastController: unknown;
-  declare ctx: Resource.Ctx | undefined;
-  constructor(
-    up: Layer,
-    tags: Scope.Bindings,
-    ns: readonly Namespace[] | undefined,
-    caller: RunState | undefined,
-    previous: TaggedFrame | undefined,
-  ) {
-    this.up = up;
-    this.tags = seedTags(tags);
-    this.ns = ns;
-    this.caller = caller;
+type TaggedFrame = Layer & {
+  stack: TaggedFrame | undefined;
+  lazy: boolean;
+};
 
-    this.obs = up.obs;
-    this.trace = up.trace;
-    this.clock = up.clock;
-    this.random = up.random;
-    this.exts = up.exts;
-
-    this.stack = previous;
-    this.lazy = true;
-  }
-  /** A frame is in its parent's session. Read only when a span opens, so a tagged call with no
-   * tap does no work for it. */
+const taggedProto = {
   get sessionId(): number | undefined {
-    return this.up.sessionId;
-  }
+    return (this as unknown as Layer).up!.sessionId;
+  },
+};
+
+function makeTaggedFrame(
+  up: Layer,
+  tags: Scope.Bindings,
+  ns: readonly Namespace[] | undefined,
+  caller: RunState | undefined,
+  previous: TaggedFrame | undefined,
+): TaggedFrame {
+  const f = Object.create(taggedProto) as TaggedFrame;
+  f.up = up;
+  f.tags = seedTags(tags);
+  f.ns = ns;
+
+  f.caller = caller;
+  f.obs = up.obs;
+  f.trace = up.trace;
+  f.clock = up.clock;
+  f.random = up.random;
+  f.exts = up.exts;
+  f.stack = previous;
+  f.lazy = true;
+  return f;
 }
 
 /** The untouched-frame shortcut saves allocation; the full idle path gives the same outcome. */
@@ -3285,9 +3363,12 @@ function runTaggedFrame<T, I>(
   let child: TaggedFrame | undefined;
   let raw: unknown;
   const previous = activeTagged;
+
   try {
     ensureRunning(layer, caller);
-    child = new TaggedFrame(layer, tags, chain, caller, previous);
+    initTaggedFrame();
+
+    child = makeTaggedFrame(layer, tags, chain, caller, previous);
     activeTagged = child;
     /** Growing a clean child here changes only cost; swept children need the parent's end state. */
     if (layer.swept) materialize(child);
@@ -3314,7 +3395,7 @@ function runNsCall<I>(
   caller: RunState | undefined,
   call: Scope.Invocation<I> & { readonly ns: Ns },
 ): unknown {
-  Capsules.check(layer, target);
+  checkUnit(layer, target);
   ensureRunning(layer, caller);
   return runUntagged(layer, target, up, stripNs(call), nsChainOf(call.ns), caller);
 }
@@ -3423,10 +3504,11 @@ function startRun<T, I>(
   seen: Operation.Handle<T, I> | Scope.Inline<Scope.Depends, T, I>,
   call: Scope.Invocation<I> | undefined,
 ): unknown {
-  const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", seen);
+  const runs =
+    layer.exts.run === undefined ? null : layer.exts.capRt!.hooksFor(layer.exts, "run", seen);
   return runs === null
     ? runOnce(layer, target, up, chain, caller, false, call)
-    : runHookCall(layer, target, up, chain, caller, seen, runs, call);
+    : layer.exts.capRt!.runHookCall(layer, target, up, chain, caller, seen, runs, call);
 }
 
 /** The single entry every run takes — declared, subflow, and inline alike. A call carrying
@@ -3577,7 +3659,15 @@ function resolveSelectedDep(
   caller?: RunState,
 ): unknown {
   if (selected) {
-    if (isResource(dep)) return resourceSlot(layer, dep, span, chain, selected);
+    if (isResource(dep)) {
+      return (dep as unknown as { [resRtSym]: ResourceRuntime })[resRtSym].slot(
+        layer,
+        dep,
+        span,
+        chain,
+        selected,
+      );
+    }
     if (isTagEdge(dep) && dep.kind !== "controller") {
       return tagSlot(layer, dep, span, chain, caller, selected);
     }
@@ -3844,34 +3934,11 @@ function hasPresetLayers(layer: Layer): boolean {
   return false;
 }
 
-function hasRetainedInstance(state: ResourceState): boolean {
-  return !!(state.owned?.hooks.length || state.owned?.needs?.size);
-}
-
-/** A busy dependency is still in its own sync build, so reading it raises `CircularResource`. A
- * hold on it would close a cycle that no finish breaks, and `close()` would never resolve (ADR
- * 0027). */
-function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: ResourceState): boolean {
-  if (state.busy) return false;
-  if (hasRetainedInstance(state)) return true;
-  if (state.built || state.failed) return false;
-  return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
-}
-
 function holdDependency(dependent: ResourceInstance, dependency: ResourceInstance): void {
   if (dependent === dependency || dependent.needs?.has(dependency)) return;
   (dependent.needs ??= new Set()).add(dependency);
   dependent.layer.holds++;
   dependency.users++;
-}
-
-function unlinkInstance(owned: ResourceInstance, end: Scope.End): void {
-  if (owned.end) return;
-  owned.end = end;
-  if (isHeld(owned)) {
-    owned.finish = createQuiet();
-    addWork(owned.layer);
-  }
 }
 
 const readyToFinish: ResourceInstance[] = [];
@@ -3908,37 +3975,6 @@ function completeInstance(owned: ResourceInstance): void {
   drainReady();
 }
 
-/** The holds an instance has when a build starts: those of its earlier builds. */
-function holdCount(owned: ResourceInstance | undefined): number {
-  return owned?.needs?.size ?? 0;
-}
-
-function finishHook(owned: ResourceInstance, fn: DeferEntry["fn"]): Promise<void> | undefined {
-  if (owned.left === 0) return owned.finish?.done;
-  if (owned.left < 0) owned.left = owned.hooks.length;
-
-  return thenDone(runDefers(owned.layer, [fn], owned.end as Scope.End), (): void => {
-    if (--owned.left === 0) completeInstance(owned);
-  });
-}
-
-/** Release extracts defers first; close owns its drain snapshot, so finish need not filter again. */
-function finishInstance(owned: ResourceInstance): Promise<void> | undefined {
-  if (!owned.end || owned.left >= 0 || owned.waits || isHeld(owned)) {
-    return owned.finish?.done;
-  }
-  owned.left = 0;
-
-  return thenDone(
-    runDefers(
-      owned.layer,
-      owned.hooks.map((hook) => hook.fn),
-      owned.end,
-    ),
-    () => completeInstance(owned),
-  );
-}
-
 function startBuildInstance(
   owner: Layer,
   target: Resource.Handle<unknown>,
@@ -3948,19 +3984,6 @@ function startBuildInstance(
   const owned = usesCtx ? instanceOf(owner, target, state) : state.owned;
   if (owned) owned.busy = true;
   return owned;
-}
-
-/** A failed build gives its own hooks the end `failed` (ADR 0026 Q4). A later good build reuses
- * the instance, and its hooks take the release's or the close's end (ADR 0063 d3, d6). The entries
- * are the layer's too, so one wrap serves both lists. Hooks of an earlier failed build are not
- * wrapped again. Only a failure allocates here: one array, and one closure per hook of that
- * build. */
-function keepFailedEnds(owned: ResourceInstance, failed: Scope.End): void {
-  for (const entry of owned.hooks.slice(owned.failedHooks)) {
-    const fn = entry.fn;
-    entry.fn = () => fn(failed);
-  }
-  owned.failedHooks = owned.hooks.length;
 }
 
 function holdSelectedDependency(
@@ -4074,7 +4097,7 @@ function buildResource<T>(
   const resolveDeps =
     rec instanceof NsResourceState ? resolveNamedResourceDeps : resolveResourceDeps;
   if (rec.busy) raise("CircularResource", { label: target.label });
-  Capsules.check(owner, target);
+  checkUnit(owner, target);
 
   if (
     (target as HookFlag).mayHook === false &&
@@ -4367,46 +4390,12 @@ function addNsDataDependent(
   );
 }
 
-function detachNsDependencies(state: NsResourceState): void {
-  state.layer.links?.delete(state);
-  for (const link of state.reads ?? []) link.source.readers?.get(link.entry)?.delete(state);
-  state.reads = undefined;
-  detachNsResourceLinks(state);
-}
-
-function detachNsLinked(layer: Layer, linked: Set<NsResourceState>): void {
-  for (const state of linked) detachNsDependencies(state);
-  layer.links = undefined;
-}
-
-function detachResourceDependencies(
-  owner: Layer,
-  dependent: Resource.Handle<unknown>,
-  state: ResourceState,
-): void {
-  if (state instanceof NsResourceState) {
-    detachNsDependencies(state);
-    return;
-  }
-  detachDependent(owner, dependent);
-}
-
-function detachDependent(owner: Layer, dependent: Resource.Handle<unknown>): void {
-  for (const s of owner.nodes.values()) {
-    const users = s.users;
-    if (users === dependent) s.users = undefined;
-    else if (users instanceof Set && users.delete(dependent) && users.size === 0) {
-      s.users = undefined;
-    }
-  }
-}
-
 /** The releasable node a dependency reads through, if any — a bare data cell or its controller
  * edge, or a bare resource. Tags and operations (subflows) create no release edge. */
 function depNode(dep: Scope.Dependency): Node | undefined {
   if (isData(dep)) return dep;
   if (isResource(dep)) return dep;
-  if (isReader(dep)) return Capsules.cellOf(dep);
+  if (isReader(dep)) return viewCellOf(dep);
   if (isEdge(dep) && dep.kind === "controller" && isData(dep.target)) return dep.target;
   return undefined;
 }
@@ -4576,23 +4565,6 @@ function visitTree(root: Layer, visit: (layer: Layer) => void): void {
     visit(layer);
     for (const child of layer.children) stack.push(child);
   }
-}
-
-/** Abort a layer and its whole subtree (forced teardown), sharing the root's reason so `isCancel`
- * recognizes the cancel across the subtree and awaited work unblocks. Run inside the async close body
- * (not at call time) so it does not race ahead of the body's own settlement — a body that already
- * resolved is classified `success`, not flipped to `cancelled` by a later forced close. */
-function markAborted(layer: Layer, reason: unknown): void {
-  if (layer.aborted) return;
-  layer.aborted = true;
-  if (layer.closing) layer.closed = true;
-  layer.reason = reason;
-  /** Only fire the real signal if one was ever handed to a factory (else there are no listeners). */
-  layer.abort?.abort(reason);
-}
-
-function abortSubtree(root: Layer, reason = root.reason ?? new CancelReason()): void {
-  visitTree(root, (layer) => markAborted(layer, reason));
 }
 
 const SUCCESS: Scope.Outcome = { status: "success" };
@@ -4893,6 +4865,7 @@ function drainInstances(
 /** Two ticks after the last work ends, so work that a chain of two `then`s on it starts is joined
  * too: that is how long `Promise.all` over the work itself takes. */
 async function joinPending(layer: Layer): Promise<void> {
+  // eslint-disable-next-line unicorn/no-single-promise-in-promise-methods -- Promise.all adds the second tick.
   while (layer.pending) await Promise.all([(layer.quiet ??= createQuiet()).done]);
 }
 
@@ -5023,7 +4996,7 @@ function runSessionWith<R>(
     }
 
     if (session !== undefined) {
-      return runSessionWrapped(child, body, session);
+      return up.exts.capRt!.runSessionWrapped(child, body, session);
     }
   } catch (error) {
     return Promise.reject(error) as Promise<R>;
@@ -5163,11 +5136,10 @@ function resolveNs(
   target: unknown,
   chain: readonly Namespace[] | undefined,
 ): unknown {
-  if (isData(target)) return readCell(layer, chain ? target : Capsules.check(layer, target), chain);
+  if (isData(target)) return readCell(layer, chain ? target : checkUnit(layer, target), chain);
   if (isResource(target)) {
-    return chain
-      ? resourceController(layer, target, undefined, chain).resolve()
-      : resolveResource(layer, target);
+    const rt = (target as unknown as { [resRtSym]: ResourceRuntime })[resRtSym];
+    return chain ? rt.ctrl(layer, target, undefined, chain).resolve() : rt.resolve(layer, target);
   }
   if (isEdge(target)) return edgeValue(layer, target, chain ?? layer.ns);
   if (isCapsule(target)) return resolveCapsule(layer, target);
@@ -5181,44 +5153,20 @@ function controllerNs(
   chain: readonly Namespace[] | undefined,
 ): unknown {
   if (isData(target)) return dataController(layer, target, chain);
-  if (isResource(target)) return resourceController(layer, target, undefined, chain);
-  return operationController(layer, target, undefined, chain);
-}
-
-/** Run an inline config (ADR 0037): a throwaway `Operation.Handle` through the operation
- * controller path — one handle + one controller per call, nothing cached in the layer
- * (no `nodeState`/`controllerOf` residue). `input` lands on `ctx.input`/`ctx.rawInput`
- * unchanged (no parse); `tags` open the run's child session exactly as for a declared
- * operation (ADR 0038). Discrimination is the brand only. A module function, so a handle builds
- * no closure for it. */
-function runInline<R, I>(
-  layer: Layer,
-  inline: Scope.Inline<Scope.Depends, R, I>,
-  call: Scope.Invocation<I> | undefined,
-  receiver?: RunState,
-): R | Promise<Awaited<R>> {
-  /** A throwaway target straight into {@link startRun}: no handle edge, no controller, nothing
-   * cached in the layer (no `nodeState`/`controllerOf` residue). The body's `input` is replayed
-   * as the invocation's `input`, landing on `ctx.input`/`ctx.rawInput` unchanged (no parse — ADR
-   * 0037); `tags` open the run's child session exactly as for a declared operation (ADR 0038).
-   * Discrimination is the brand only. An inline is never exported, but an exported unit in its
-   * `depends` needs its capsule (ADR 0121): {@link Capsules.inline} checks them once per root and
-   * `depends` object. The target is born passed, so it has no shape change and no walk per call. */
-  const depends = inline.depends ?? {};
-  const target = {
-    [operationSym]: true,
-    label: inline.label ?? "inline",
-    input: undefined,
-    depends,
-    run: inline.run,
-    borrows: seesResource(depends),
-    capsule: undefined,
-    passed: Capsules.inline(layer, inline.depends),
-  } as unknown as Operation.Handle<R, I>;
-
-  return startRun(layer, target, undefined, layer.ns, receiver, inline, call) as
-    | R
-    | Promise<Awaited<R>>;
+  if (isResource(target)) {
+    return (target as unknown as { [resRtSym]: ResourceRuntime })[resRtSym].ctrl(
+      layer,
+      target,
+      undefined,
+      chain,
+    );
+  }
+  return (target as unknown as { [opRtSym]: OperationRuntime })[opRtSym].ctrl(
+    layer,
+    target,
+    undefined,
+    chain,
+  );
 }
 
 class ScopeHandle implements Scope.Handle {
@@ -5245,7 +5193,7 @@ class ScopeHandle implements Scope.Handle {
     const s = nodeState(layer, target);
     if (s.controller) return s.controller;
 
-    Capsules.check(layer, target);
+    checkUnit(layer, target);
     const ctl = controllerNs(layer, target, layer.ns);
     s.controller = ctl;
     return ctl;
@@ -5310,14 +5258,6 @@ class ScopeHandle implements Scope.Handle {
   }
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.OwnedCall<I>): T | Promise<Awaited<T>>;
   run<T, I>(op: Operation.Handle<T, I>, ...call: Scope.CallArgs<I>): T;
-  run<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.OwnedInlineCall<I>
-  ): R | Promise<Awaited<R>>;
-  run<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.InlineCall<I>
-  ): R;
   run(op: unknown, call?: Scope.Invocation<unknown>): unknown {
     return this.start(op, undefined, call);
   }
@@ -5329,9 +5269,15 @@ class ScopeHandle implements Scope.Handle {
   ): unknown {
     const layer = this.layer;
     ensureRunning(layer);
-    return isOperation(op)
-      ? startRun(layer, op, undefined, layer.ns, caller, op, call)
-      : runInline(layer, op as Scope.Inline<Scope.Depends, unknown, unknown>, call, caller);
+    return (op as unknown as { [opRtSym]: OperationRuntime })[opRtSym].run(
+      layer,
+      op as Operation.Handle<unknown, unknown>,
+      undefined,
+      layer.ns,
+      caller,
+      op as Operation.Handle<unknown, unknown>,
+      call,
+    );
   }
   /** `settle` runs with the caller RECOVERED. */
   settle<T, I>(
@@ -5339,14 +5285,6 @@ class ScopeHandle implements Scope.Handle {
     ...call: Scope.OwnedCall<I>
   ): RunResult<Awaited<T>> | Promise<RunResult<Awaited<T>>>;
   settle<T, I>(op: Operation.Handle<T, I>, ...call: Scope.CallArgs<I>): Scope.Settled<T>;
-  settle<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.OwnedInlineCall<I>
-  ): RunResult<Awaited<R>> | Promise<RunResult<Awaited<R>>>;
-  settle<const D extends Scope.Depends = Record<string, never>, R = unknown, I = void>(
-    inline: Scope.Inline<D, R, I>,
-    ...call: Scope.InlineCall<I>
-  ): Scope.Settled<R>;
   settle(op: unknown, call?: Scope.Invocation<unknown>): unknown {
     const layer = this.layer;
     const signal = call?.signal;
@@ -5388,7 +5326,7 @@ class ScopeHandle implements Scope.Handle {
     return this.layer.sessionId;
   }
   get capsules(): readonly Capsule.Record[] {
-    return Capsules.linesOf(this.layer);
+    return this.layer.exts.lines ?? NO_LINES;
   }
   onClose(fn: () => void | PromiseLike<void>): void {
     ensureLive(this.layer);
@@ -5438,17 +5376,57 @@ export function createScope(options?: Scope.RootOptions): Scope.Handle | Scope.S
   if (!(startTimeout >= 0)) raise("BadStartTimeout", { timeout: startTimeout });
 
   const exts = readMany(capsules);
-  /** The config bindings a declared config mints; none at all for a scope without one, which
-   * then reads its options exactly as before (ADR 0120). */
-  const bound = bindConfig(exts);
-  const wired = bound.get(undefined);
-  const layer = makeRootLayer(
-    wired === undefined ? options : { ...options, tags: [wired, options?.tags] },
-  );
-  const plain = new ScopeHandle(layer);
-  if (exts.length === 0 && signal === undefined) return startingHandle(plain, capsules);
-  layer.exts = readExtRoutes(exts, Capsules.place(layer, bound, exts));
-  return startingHandle(extendHandle(layer, plain, exts, signal, startTimeout), capsules);
+  if (exts.length === 0) {
+    const layer = makeRootLayer(options);
+    const plain = new ScopeHandle(layer);
+    const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
+    return startingHandle(root, capsules);
+  }
+  const rt = (exts[0] as unknown as { [capsuleRtSym]: CapsuleRuntime })[capsuleRtSym];
+  return rt.install(options, exts, signal, startTimeout, capsules, (opts) => {
+    const layer = makeRootLayer(opts);
+    return { layer, plain: new ScopeHandle(layer) };
+  });
+}
+
+function startRootClose(
+  layer: Layer,
+  closed: Quiet<Scope.Result>,
+  lifetime: RootLifetime,
+  run: () => Promise<Scope.Result>,
+): Promise<Scope.Result> {
+  if (!lifetime.closing) {
+    lifetime.closing = closed.done;
+    layer.swept = true;
+    markSwept(layer);
+    beginClosing(layer);
+    ignoreRejection(
+      run().then((ended) => {
+        closed.wake(
+          layer.errors.length
+            ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
+            : ended,
+        );
+        layer.errors.length = 0;
+      }),
+    );
+  }
+  return closeWouldReenter(layer) ? ackClose(layer) : lifetime.closing;
+}
+
+function attachRootSignal(layer: Layer, plain: ScopeHandle, signal: AbortSignal): Scope.Handle {
+  const closed = createQuiet<Scope.Result>();
+  plain.closed = closed.done;
+  const lifetime: RootLifetime = {};
+
+  plain.close = (options = {}) => {
+    lifetime.detach?.();
+    return startRootClose(layer, closed, lifetime, () =>
+      closeLayer(layer, !options.graceful, options.withData === true).then(() => layer.closing!),
+    );
+  };
+  listenForStop(plain, signal, lifetime);
+  return plain;
 }
 
 /** A node to release and the layer that owns it. Release and invalidation sit at the END of this
@@ -5668,7 +5646,7 @@ function extendHandle(
   }
 
   const routes = layer.exts;
-  const recs = (routes.recs = Capsules.records(extended, exts));
+  const recs = (routes.recs = cap_records(extended, exts));
   routes.lines = exts.map((ext) => recs.get(ext)!.line);
   const { close: closing = [], resolve: resolvers } = routes;
   const closers = closing.toReversed();
@@ -5713,9 +5691,9 @@ function runHookCall<T, I>(
   call: Scope.Invocation<I> | undefined,
 ): unknown {
   ensureRunning(layer, caller);
-  Capsules.check(layer, target);
+  checkUnit(layer, target);
   const chain = call?.ns === undefined ? inherited : nsChainOf(call.ns);
-  const hooks = Capsules.inNs(layer, runs, chain);
+  const hooks = cap_inNs(layer, runs, chain);
   if (!hasCallSession(call) || streamKeys.has(target)) {
     return runHookChain(layer, target, up, chain, caller, hookTarget, hooks, call);
   }
@@ -6055,8 +6033,9 @@ function invalidateAffected(order: Affected[], affected: Map<Layer, Released>): 
   let dataReleased = false;
   for (const { node, layer: owner } of order) {
     if (owner.closed || owner.closing) continue;
-    if (isResource(node)) collectReleasedInstances(owner, node, affected);
-    else {
+    if (isResource(node)) {
+      (node as unknown as { [resRtSym]: ResourceRuntime })[resRtSym].rel(owner, node, affected);
+    } else {
       invalidateData(owner, node);
       dataReleased = true;
     }
@@ -6325,11 +6304,11 @@ function runStartChain(
 
     pending.add(ext);
     try {
-      const rec = Capsules.recordOf(layer, ext);
-      const own = Capsules.span(layer, rec, "start");
+      const rec = cap_recordOf(layer, ext);
+      const own = cap_span(layer, rec, "start");
       try {
         rec.value = await ext.hooks.start!(
-          hookEvent({ kind: "start", next, tap }, layer, ext, Capsules.chainOf(layer, ext), own),
+          hookEvent({ kind: "start", next, tap }, layer, ext, cap_chainOf(layer, ext), own),
         );
       } catch (error) {
         closeSpan(layer.obs, own, "failed", error);
@@ -6402,274 +6381,250 @@ function runStartChain(
 /** Run access uses the run's trace and borrow set. Other hooks own their cleanup at their
  * session; root start and close use the root. Reads bypass the root-only resolve onion. `load`,
  * `run`, and `settle` reach units from this context only (ADR 0121). */
-class HookCtx implements Capsule.Ctx {
-  declare readonly ns: readonly Namespace[] | undefined;
-  declare protected layer: Layer;
-  declare private ext: Capsule.Binding;
-  declare private rec: ExtRec | undefined;
-  declare private flight: HookRun | undefined;
-  declare private loader: Capsule.Load | undefined;
-  declare private runner: Capsule.Run | undefined;
-  declare private settles: Capsule.Settle | undefined;
-  declare private opener: Capsule.Session | undefined;
-  declare private clean: Resource.Ctx["defer"] | undefined;
-  declare private raiser: Resource.Ctx["raise"] | undefined;
-  declare private logs: Observe.Logger | undefined;
-  /** A start or close hook's own span (ADR 0187): it parents the hook's runs and logs while open. */
-  declare private own: SpanImpl | undefined;
-  constructor(owner: Layer, ext: Capsule.Binding, chain = owner.ns, run?: HookRun, own?: SpanImpl) {
-    this.layer = owner;
-    this.ext = ext;
-    this.ns = chain;
-    this.flight = run;
-    this.own = own;
-  }
-
-  /** The capsule's name on this root: its label, or `label[n]` when taken again (ADR 0187). */
-  get label(): string {
-    return this.record.line.label;
-  }
-  get clock(): Clock.Handle {
-    return this.layer.clock;
-  }
-  get random(): Random.Handle {
-    return this.layer.random;
-  }
-  get config(): Capsule.ConfigOf<Scope.Config> {
-    return this.record.config as Capsule.ConfigOf<Scope.Config>;
-  }
-  /** This capsule's record on the root: found once per event. */
-  private get record(): ExtRec {
-    return (this.rec ??= Capsules.recordOf(this.layer, this.ext));
-  }
-  /** Hook tools can precede input parsing. Only `next()` admits the input; both contexts share
-   * the same span and ordered cleanup list once a body starts. */
-  private get ctx(): OperationCtx<unknown> | undefined {
-    const run = this.flight;
-    if (run === undefined) return undefined;
-    return (run.ctx ??= new OperationCtx(
-      run.layer,
-      { label: run.label, input: undefined },
-      run.call,
-      run.span,
-      this.ns,
-    ));
-  }
-  private use<T>(fn: () => T): T {
-    return this.flight === undefined ? fn() : withHookAccess(this.flight, fn);
-  }
-  get load(): Capsule.Load {
-    return (this.loader ??= ((
-      unit: Resource.Handle<unknown> | Data.Cell<unknown> | Data.View<unknown>,
-      meta: Capsule.Meta,
-      options?: Capsule.LoadOptions,
-    ): unknown => {
-      Capsules.note(this.record, unit, meta);
-      const chain = options?.ns === undefined ? this.ns : nsChainOf(options.ns);
-      if (isData(unit)) return this.use(() => this.cellControl(unit, chain));
-      if (isReader(unit)) {
-        return this.use(() => Capsules.reader(this.cellControl(Capsules.cellOf(unit), chain)));
-      }
-      try {
-        return Promise.resolve(this.use(() => this.readResource(unit, chain)));
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }) as Capsule.Load);
-  }
-  /** A resource's value as this hook reaches it: built on first read, held for a run's life. */
-  protected readResource(
+type HookOverrides = {
+  invoke?: (
+    base: (
+      op: Operation.Handle<unknown, unknown>,
+      call: Scope.Invocation<unknown> | undefined,
+      caller: RunState | undefined,
+      from?: SpanImpl,
+    ) => unknown,
+    op: Operation.Handle<unknown, unknown>,
+    call: Scope.Invocation<unknown> | undefined,
+    caller: RunState | undefined,
+    from?: SpanImpl,
+  ) => unknown;
+  readResource?: (
     target: Resource.Handle<unknown>,
     chain: readonly Namespace[] | undefined,
-  ): unknown {
-    const run = this.flight;
-    if (run === undefined) {
-      if (this.layer.closed) return resolveHeld(this.layer, target, undefined);
-      return resourceController(this.layer, target, undefined, chain).resolve();
-    }
+  ) => unknown;
+};
 
-    const selected: SelectedResource = (owner, target, state) =>
-      addBorrow(instanceOf(owner, target, state), (run.held ??= createBorrows()));
-    const value = resourceSlot(this.layer, target, run.span, chain, selected);
-    return resourceState(this.layer, target, chain)?.ready ?? value;
-  }
-  /** Not named `cell`: a write event's own `cell` field would hide it. */
-  private cellControl(
+function makeHookCtx(
+  layer: Layer,
+  ext: Capsule.Binding,
+  ns: readonly Namespace[] | undefined = layer.ns,
+  flight?: HookRun,
+  own?: SpanImpl,
+  over?: HookOverrides,
+): Capsule.Ctx {
+  let rec: ExtRec | undefined;
+  let loader: Capsule.Load | undefined;
+  let runner: Capsule.Run | undefined;
+  let settles: Capsule.Settle | undefined;
+  let opener: Capsule.Session | undefined;
+  let clean: Resource.Ctx["defer"] | undefined;
+  let raiser: Resource.Ctx["raise"] | undefined;
+  let logs: Observe.Logger | undefined;
+
+  const record = () => (rec ??= cap_recordOf(layer, ext));
+  const ctxOf = () =>
+    flight === undefined
+      ? undefined
+      : (flight.ctx ??= new OperationCtx(
+          flight.layer,
+          { label: flight.label, input: undefined },
+          flight.call,
+          flight.span,
+          ns,
+        ));
+  const use = <T>(fn: () => T): T => (flight === undefined ? fn() : withHookAccess(flight, fn));
+
+  const readResource =
+    over?.readResource ??
+    ((target: Resource.Handle<unknown>, chain: readonly Namespace[] | undefined): unknown => {
+      if (flight === undefined) {
+        if (layer.closed) return resolveHeld(layer, target, undefined);
+        return resourceController(layer, target, undefined, chain).resolve();
+      }
+      const selected: SelectedResource = (owner, target, state) =>
+        addBorrow(instanceOf(owner, target, state), (flight.held ??= createBorrows()));
+      const value = resourceSlot(layer, target, flight.span, chain, selected);
+      return resourceState(layer, target, chain)?.ready ?? value;
+    });
+
+  const cellControl = (
     target: Data.Cell<unknown>,
     chain: readonly Namespace[] | undefined,
-  ): Scope.DataController<unknown> {
-    ensureOpen(this.layer);
-    Capsules.check(this.layer, target);
-    const controller = dataController(this.layer, target, chain);
-    if (this.flight === undefined) return controller;
+  ): Scope.DataController<unknown> => {
+    ensureOpen(layer);
+    checkUnit(layer, target);
+    const controller = dataController(layer, target, chain);
+    if (flight === undefined) return controller;
     return {
-      get: () => this.use(() => controller.get()),
-      set: (value) => this.use(() => controller.set(value)),
-      update: (fn) => this.use(() => controller.update(fn)),
-      watch: (listener) => this.use(() => controller.watch(listener)),
+      get: () => use(() => controller.get()),
+      set: (value) => use(() => controller.set(value)),
+      update: (fn) => use(() => controller.update(fn)),
+      watch: (listener) => use(() => controller.watch(listener)),
     };
-  }
-  /** Run straight through the run path, as a controller's `run` would, without making one. */
-  protected invoke(
-    op: Operation.Handle<unknown, unknown>,
-    call: Scope.Invocation<unknown> | undefined,
-    caller: RunState | undefined,
-    from?: SpanImpl,
-  ): unknown {
-    const flight = this.flight;
-    if (flight === undefined) return this.dispatch(op, call, caller, from);
-    return withHookAccess(flight, () => this.dispatch(op, call, caller));
-  }
-  /** The run path a controller's `run` takes, for this hook's owner and namespace. `from` is the
-   * start or close span of a worker run: the run goes on after the hook, so it is the root of a
-   * new trace that links `from` (ADR 0196). */
-  private dispatch(
-    op: Operation.Handle<unknown, unknown>,
-    call: Scope.Invocation<unknown> | undefined,
-    caller: RunState | undefined,
-    from?: SpanImpl,
-  ): unknown {
-    const layer = this.layer;
-    const own = from === undefined && this.own?.end === undefined ? this.own : undefined;
-    const span = this.flight?.span ?? own;
+  };
 
-    Capsules.capsule = this.ext.label;
-    Capsules.linked = from;
+  const dispatch = (
+    op: Operation.Handle<unknown, unknown>,
+    call: Scope.Invocation<unknown> | undefined,
+    caller: RunState | undefined,
+    from?: SpanImpl,
+  ): unknown => {
+    const activeOwn = from === undefined && own?.end === undefined ? own : undefined;
+    const span = flight?.span ?? activeOwn;
+    capCurrent = ext.label;
+    capLinked = from;
     try {
-      const runs = layer.exts.run === undefined ? null : Capsules.hooksFor(layer.exts, "run", op);
-      if (runs === null) return runOnce(layer, op, span, this.ns, caller, false, call);
-      return runHookCall(layer, op, span, this.ns, caller, op, runs, call);
+      const runs = layer.exts.run === undefined ? null : cap_hooksFor(layer.exts, "run", op);
+      if (runs === null) return runOnce(layer, op, span, ns, caller, false, call);
+      return runHookCall(layer, op, span, ns, caller, op, runs, call);
     } finally {
-      Capsules.capsule = Capsules.linked = undefined;
+      capCurrent = capLinked = undefined;
     }
-  }
-  get run(): Capsule.Run {
-    return (this.runner ??= ((
-      op: Operation.Handle<unknown, unknown>,
-      call: Scope.Invocation<unknown>,
-      meta: Capsule.Meta,
-    ): Promise<unknown> => {
-      Capsules.note(this.record, op, meta);
-      try {
-        const from = meta.role === "worker" ? this.own : undefined;
-        return Promise.resolve(this.invoke(op, call, this.ctx, from));
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }) as Capsule.Run);
-  }
-  get settle(): Capsule.Settle {
-    return (this.settles ??= ((
-      op: Operation.Handle<unknown, unknown>,
-      call: Scope.Invocation<unknown>,
-      meta: Capsule.Meta,
-    ): Promise<unknown> => {
-      Capsules.note(this.record, op, meta);
-      return Promise.resolve(
-        settleRun(this.layer, () => this.invoke(op, call, RECOVERED), call.signal),
-      );
-    }) as Capsule.Settle);
-  }
-  get session(): Capsule.Session {
-    return (this.opener ??= (options, meta) => {
-      const line = Capsules.opens(this.record, meta);
-      const handle = this.use(() => openSession(this.layer, this.reach(options)));
-      line.opened++;
-      return handle;
-    });
-  }
-  /** A session's options with this hook's namespace and trace filled in where the caller named
-   * none; a run hook's trace parents the session's spans on the run's span. */
-  private reach(options: Scope.Options): Scope.Options {
-    const span = this.flight?.span;
-    const trace =
-      options.trace !== undefined || span === undefined
-        ? options.trace
-        : { traceId: span.traceId, parentSpanId: span.spanId, sampled: span.sampled };
-    return { ...options, ns: options.ns ?? this.ns, trace };
-  }
-  get defer(): Resource.Ctx["defer"] {
-    return (
-      this.ctx?.defer ?? (this.clean ??= (fn) => addDefer(this.layer, { fn, owned: undefined }))
-    );
-  }
-  get obs(): Observe.Ctx {
-    return this.ctx?.obs ?? obsCtx(this.layer, this.own);
-  }
-  /** A hook's lines carry its capsule's label; a run hook's also sit on its run's span. */
-  get log(): Observe.Logger {
-    return this.layer.obs.log
-      ? (this.logs ??= logFor(this.layer.obs, this.flight?.span ?? this.own, this.ns, this.label))
-      : noop;
-  }
-  get raise(): Resource.Ctx["raise"] {
-    return (this.raiser ??= (kind, payload) => raiseFrom(this.ctx ?? this, kind, payload));
-  }
-  get closing(): AbortSignal {
-    return closingOf(this.layer);
-  }
-  get signal(): AbortSignal {
-    return signalOf(this.layer);
-  }
+  };
+
+  const baseInvoke = (
+    op: Operation.Handle<unknown, unknown>,
+    call: Scope.Invocation<unknown> | undefined,
+    caller: RunState | undefined,
+    from?: SpanImpl,
+  ): unknown =>
+    flight === undefined
+      ? dispatch(op, call, caller, from)
+      : withHookAccess(flight, () => dispatch(op, call, caller));
+
+  const invoke = over?.invoke
+    ? (
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown> | undefined,
+        caller: RunState | undefined,
+        from?: SpanImpl,
+      ) => over.invoke!(baseInvoke, op, call, caller, from)
+    : baseInvoke;
+
+  const self: Capsule.Ctx = {
+    ns,
+    get label() {
+      return record().line.label;
+    },
+    get clock() {
+      return layer.clock;
+    },
+    get random() {
+      return layer.random;
+    },
+    get config() {
+      return record().config as Capsule.ConfigOf<Scope.Config>;
+    },
+    get load() {
+      return (loader ??= ((
+        unit: Resource.Handle<unknown> | Data.Cell<unknown> | Data.View<unknown>,
+        meta: Capsule.Meta,
+        options?: Capsule.LoadOptions,
+      ): unknown => {
+        cap_note(record(), unit, meta);
+        const chain = options?.ns === undefined ? ns : nsChainOf(options.ns);
+        if (isData(unit)) return use(() => cellControl(unit, chain));
+        if (isReader(unit)) return use(() => viewReader(cellControl(viewCellOf(unit), chain)));
+        try {
+          return Promise.resolve(use(() => readResource(unit, chain)));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }) as Capsule.Load);
+    },
+    get run() {
+      return (runner ??= ((
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown>,
+        meta: Capsule.Meta,
+      ): Promise<unknown> => {
+        cap_note(record(), op, meta);
+        try {
+          const from = meta.role === "worker" ? own : undefined;
+          return Promise.resolve(invoke(op, call, ctxOf(), from));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }) as Capsule.Run);
+    },
+    get settle() {
+      return (settles ??= ((
+        op: Operation.Handle<unknown, unknown>,
+        call: Scope.Invocation<unknown>,
+        meta: Capsule.Meta,
+      ): Promise<unknown> => {
+        cap_note(record(), op, meta);
+        return Promise.resolve(settleRun(layer, () => invoke(op, call, RECOVERED), call.signal));
+      }) as Capsule.Settle);
+    },
+    get session() {
+      return (opener ??= (options, meta) => {
+        const line = cap_opens(record(), meta);
+        const span = flight?.span;
+
+        const trace =
+          options.trace !== undefined || span === undefined
+            ? options.trace
+            : { traceId: span.traceId, parentSpanId: span.spanId, sampled: span.sampled };
+        const handle = use(() => openSession(layer, { ...options, ns: options.ns ?? ns, trace }));
+        line.opened++;
+        return handle;
+      });
+    },
+    get defer() {
+      return ctxOf()?.defer ?? (clean ??= (fn) => addDefer(layer, { fn, owned: undefined }));
+    },
+    get obs() {
+      return ctxOf()?.obs ?? obsCtx(layer, own);
+    },
+    get log() {
+      return layer.obs.log
+        ? (logs ??= logFor(layer.obs, flight?.span ?? own, ns, record().line.label))
+        : noop;
+    },
+    get raise() {
+      return (raiser ??= (kind, payload) => raiseFrom(ctxOf() ?? self, kind, payload));
+    },
+    get closing() {
+      return closingOf(layer);
+    },
+    get signal() {
+      return signalOf(layer);
+    },
+  };
+  return self;
 }
 
-/** The close hook's event (ADR 0121, X3): `load` reads only units already built on the root,
- * and raises `Disposed` once the hook called `next()`, which releases them. */
-class CloseEvent extends HookCtx {
-  declare readonly kind: "close";
-  declare readonly options: Scope.CloseOptions;
-  declare readonly next: () => Promise<Scope.Result>;
-  declare private released: boolean;
-  constructor(
-    owner: Layer,
-    ext: Capsule.Binding,
-    options: Scope.CloseOptions,
-    next: () => Promise<Scope.Result>,
-    own: SpanImpl | undefined,
-  ) {
-    super(owner, ext, Capsules.chainOf(owner, ext), undefined, own);
-    this.kind = "close";
-    this.options = options;
-    this.released = false;
-    this.next = () => {
-      this.released = true;
+function makeCloseEvent(
+  layer: Layer,
+  ext: Capsule.Binding,
+  options: Scope.CloseOptions,
+  next: () => Promise<Scope.Result>,
+  own: SpanImpl | undefined,
+): Capsule.Events["close"] {
+  let released = false;
+  const base = makeHookCtx(layer, ext, cap_chainOf(layer, ext), undefined, own, {
+    invoke(baseInvoke, op, call, caller, from) {
+      if (released || !options.graceful) scopeClosed();
+      const previous = activeHookOwner;
+      activeHookOwner = layer;
+      try {
+        return baseInvoke(op, call, caller, from);
+      } finally {
+        activeHookOwner = previous;
+      }
+    },
+    readResource(target, chain) {
+      if (released) raise("Disposed", { reason: "unit is released" });
+      const built = resourceState(layer, target, chain);
+      if (built?.built === undefined) raise("Disposed", { reason: "unit is not built" });
+      return built.ready ?? built.built.value;
+    },
+  });
+  return Object.assign(base, {
+    kind: "close" as const,
+    options,
+    next: () => {
+      released = true;
       return next();
-    };
-  }
-
-  /**
-   * A graceful close hook's run, before `next()`, is the owner's own last work (#78): as a Go
-   * `Shutdown` hook or a Spring `@PreDestroy` uses its parts before they stop. It enters as a
-   * hook does, so the closing root takes it; outside calls stay refused. A forced close stops
-   * work now (ADR 0028), and after `next()` the root is released: both raise `Disposed`.
-   */
-  protected override invoke(
-    op: Operation.Handle<unknown, unknown>,
-    call: Scope.Invocation<unknown> | undefined,
-    caller: RunState | undefined,
-    from?: SpanImpl,
-  ): unknown {
-    if (this.released || !this.options.graceful) scopeClosed();
-
-    const previous = activeHookOwner;
-    activeHookOwner = this.layer;
-    try {
-      return super.invoke(op, call, caller, from);
-    } finally {
-      activeHookOwner = previous;
-    }
-  }
-
-  protected override readResource(
-    target: Resource.Handle<unknown>,
-    chain: readonly Namespace[] | undefined,
-  ): unknown {
-    if (this.released) raise("Disposed", { reason: "unit is released" });
-
-    const built = resourceState(this.layer, target, chain);
-    if (built?.built === undefined) raise("Disposed", { reason: "unit is not built" });
-    return built.ready ?? built.built.value;
-  }
+    },
+  });
 }
 
 type Verb = (...args: unknown[]) => unknown;
@@ -6711,8 +6666,10 @@ function later(gate: Gate, target: object, verb: string, args: unknown[]): Promi
 
 /** Whether `scope` is a root given `capsules`, still in its starting type (ADR 0128). A binding
  * such as React's provider reads it to wait for `ready` before it hands out a sync handle. */
+const startingSym = Symbol("starting");
+
 export function isStarting(scope: Scope.Handle | Scope.Starting): scope is Scope.Starting {
-  return scope instanceof StartingFace;
+  return typeof scope === "object" && scope !== null && startingSym in scope;
 }
 
 /**
@@ -6724,88 +6681,65 @@ export function isStarting(scope: Scope.Handle | Scope.Starting): scope is Scope
  * replaced `close` lands where a failed start calls it (ADR 0085). A class, so every face
  * shares one V8 shape.
  */
-class StartingFace {
-  declare readonly ready: Promise<Scope.Handle>;
-  declare readonly settled: Promise<Scope.StartOutcome<Scope.Handle>>;
-  declare protected target: Scope.Handle;
-  declare private gate: Gate;
-  declare private closer: Scope.Handle["close"] | undefined;
-  constructor(target: Scope.Handle, ready: Promise<Scope.Handle>, gate: Gate) {
-    this.target = target;
-    this.ready = ready;
-    this.settled = settledAs(gate, target);
-    this.gate = gate;
-    this.closer = undefined;
+function makeStartingFace(
+  target: Scope.Handle,
+  ready: Promise<Scope.Handle>,
+  gate: Gate,
+  withClosed = false,
+): Scope.Starting {
+  let closer: Scope.Handle["close"] | undefined;
+  const face: Record<PropertyKey, unknown> = {
+    [startingSym]: true,
+    ready,
+    settled: settledAs(gate, target),
+    run: (...args: unknown[]) => later(gate, target, "run", args),
+    settle: (...args: unknown[]) => later(gate, target, "settle", args),
+    session: (...args: unknown[]) => later(gate, target, "session", args),
+    createSession(options?: Scope.Options) {
+      const made = target.createSession(options);
+      const started = gate.ready.then(() => made);
+      ignoreRejection(started);
+      return makeStartingFace(made, started, gate);
+    },
+    controller(...args: unknown[]) {
+      const control = (target.controller as Verb)(...args) as Record<"run" | "settle", Verb>;
+      if (!isOperation(args[0])) return control;
+      return {
+        run: (...call: unknown[]) => later(gate, control, "run", call),
+        settle: (...call: unknown[]) => later(gate, control, "settle", call),
+      };
+    },
+    resolve: (...args: unknown[]) => (target.resolve as Verb)(...args),
+    onClose: (fn: () => void | PromiseLike<void>) => target.onClose(fn),
+    spans: () => target.spans(),
+    idle: () => target.idle(),
+    get release() {
+      return target.release;
+    },
+    get releaseNs() {
+      return target.release;
+    },
+    get capsules() {
+      return target.capsules;
+    },
+    get id() {
+      return target.id;
+    },
+    get close() {
+      return Object.hasOwn(target, "close") ? target.close : (closer ??= target.close.bind(target));
+    },
+    set close(close: Scope.Handle["close"]) {
+      target.close = close;
+    },
+    [Symbol.asyncDispose]: () => target[Symbol.asyncDispose](),
+  };
+  if (withClosed) {
+    Object.defineProperty(face, "closed", {
+      enumerable: true,
+      get: () => (target as Scope.RootHandle).closed,
+    });
   }
-  run(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "run", args);
-  }
-  settle(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "settle", args);
-  }
-  session(...args: unknown[]): Promise<unknown> {
-    return later(this.gate, this.target, "session", args);
-  }
-  createSession(options?: Scope.Options): StartingFace {
-    const made = this.target.createSession(options);
-    const started = this.gate.ready.then(() => made);
-    ignoreRejection(started);
-    return new StartingFace(made, started, this.gate);
-  }
-  controller(...args: unknown[]): unknown {
-    const control = (this.target.controller as Verb)(...args) as Record<"run" | "settle", Verb>;
-    if (!isOperation(args[0])) return control;
-
-    const gate = this.gate;
-    return {
-      run: (...call: unknown[]) => later(gate, control, "run", call),
-      settle: (...call: unknown[]) => later(gate, control, "settle", call),
-    };
-  }
-  resolve(...args: unknown[]): unknown {
-    return (this.target.resolve as Verb)(...args);
-  }
-  onClose(fn: () => void | PromiseLike<void>): void {
-    this.target.onClose(fn);
-  }
-  spans(): readonly Observe.Span[] {
-    return this.target.spans();
-  }
-  idle(): Promise<void> {
-    return this.target.idle();
-  }
-  get release(): Scope.Handle["release"] {
-    return this.target.release;
-  }
-  get releaseNs(): Scope.Handle["releaseNs"] {
-    return this.release;
-  }
-  get capsules(): readonly Capsule.Record[] {
-    return this.target.capsules;
-  }
-  get id(): number | undefined {
-    return this.target.id;
-  }
-  /** A root's `close` is its own closure; a session's is a method, so bind it to the session. */
-  get close(): Scope.Handle["close"] {
-    const target = this.target;
-    if (!Object.hasOwn(target, "close")) return (this.closer ??= target.close.bind(target));
-
-    return target.close;
-  }
-  set close(close: Scope.Handle["close"]) {
-    this.target.close = close;
-  }
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.target[Symbol.asyncDispose]();
-  }
-}
-
-/** The face of a root given a `signal`: only it has `closed`. */
-class SignalFace extends StartingFace {
-  get closed(): Promise<Scope.Result> {
-    return (this.target as Scope.RootHandle).closed;
-  }
+  return face as unknown as Scope.Starting;
 }
 
 /** A root given `capsules` gets its starting face (ADR 0128); a root given none returns as is. */
@@ -6821,15 +6755,14 @@ function startingHandle(
   });
   const gate: Gate = { open: false, ready, settled: root.settled };
   ignoreRejection(ready);
-  const Face = "closed" in root ? SignalFace : StartingFace;
-  return new Face(root, gate.ready, gate) as unknown as Scope.Starting;
+  return makeStartingFace(root, gate.ready, gate, "closed" in root);
 }
 
 /** A child session of `up`. Under `session` hooks it runs their chain (ADR 0051): the layer's
  * route says so, so a session made under a session stays wrapped. Else it is a bare child. */
 function openSession(up: Layer, options: Scope.Options | undefined): Scope.Handle {
   const session = up.exts.session;
-  if (session !== undefined) return wrapSession(up, options, session);
+  if (session !== undefined) return up.exts.capRt!.wrapSession(up, options, session);
 
   ensureAccepting(up);
   return new ScopeHandle(makeLayer(up, options));
@@ -6869,6 +6802,7 @@ function wrapSession(
 
 /** Once per root, so these names sit below the hot block (perf/session-slots). */
 const NO_EXTS: ExtRoutes = {
+  capRt: undefined,
   run: undefined,
   write: undefined,
   session: undefined,
@@ -6918,15 +6852,28 @@ function makeObs(config: Observe.Config | undefined, clock: Clock.Handle): Obs {
     level: c.level ?? 0,
     id: 1,
     lastSessionId: 0,
+    makeSpan: TRACE_RT.makeSpan,
   };
 }
 
 /** Observation off: no span opens and no log line is written, so nothing reads its clock. */
-const DEFAULT_OBS: Obs = makeObs(undefined, systemClock);
+const DEFAULT_OBS: Obs = {
+  taps: [],
+  on: false,
+  clock: () => systemClock.currentTimeMillis(),
+  export: undefined,
+  limit: 0,
+  history: [],
+  log: undefined,
+  level: LEVELS.info,
+  id: 0,
+  lastSessionId: 0,
+};
 
 function makeRootLayer(options: Scope.Options | undefined): Layer {
   const clock = options?.clock ?? systemClock;
-  const obs = options?.observe ? makeObs(options.observe, clock) : DEFAULT_OBS;
+  const traced = options?.observe as TracedParts | undefined;
+  const obs = traced ? traced[traceRtSym].makeObs(traced.config, clock) : DEFAULT_OBS;
   return layerRecord(
     undefined,
     options,
@@ -6941,7 +6888,7 @@ function makeRootLayer(options: Scope.Options | undefined): Layer {
  * the lines, since a record's config reads need `placed`. */
 function readExtRoutes(exts: readonly Capsule.Binding[], placed: ExtRoutes["placed"]): ExtRoutes {
   const routes: ExtRoutes = { ...NO_EXTS, placed };
-  for (const key of Capsules.hookNames) {
+  for (const key of capHookNames) {
     for (const ext of exts) {
       if (ext.hooks?.[key]) (routes[key] ??= []).push(ext);
     }
@@ -6971,13 +6918,7 @@ function watchRootClose(
   return (options = {}) => {
     if (lifetime.stopStart?.()) options = { ...options, graceful: false };
     lifetime.detach?.();
-    if (!lifetime.closing) {
-      lifetime.closing = closed.done;
-
-      layer.swept = true;
-      markSwept(layer);
-      beginClosing(layer);
-
+    return startRootClose(layer, closed, lifetime, () => {
       const at = (index: number): Promise<Scope.Result> => {
         if (index >= closers.length) {
           return closeLayer(layer, !options.graceful, options.withData === true).then(
@@ -6989,9 +6930,9 @@ function watchRootClose(
         const next = (): Promise<Scope.Result> => (pending ??= at(index + 1));
         return (async () => {
           try {
-            const own = Capsules.span(layer, Capsules.recordOf(layer, closer), "close");
+            const own = cap_span(layer, cap_recordOf(layer, closer), "close");
             try {
-              await closer.hooks.close!(new CloseEvent(layer, closer, options, next, own));
+              await closer.hooks.close!(makeCloseEvent(layer, closer, options, next, own));
             } catch (error) {
               closeSpan(layer.obs, own, "failed", error);
               throw error;
@@ -7003,20 +6944,8 @@ function watchRootClose(
           return next();
         })();
       };
-
-      ignoreRejection(
-        at(0).then((ended) => {
-          closed.wake(
-            layer.errors.length
-              ? { ...ended, teardownErrors: [...(ended.teardownErrors ?? []), ...layer.errors] }
-              : ended,
-          );
-          layer.errors.length = 0;
-        }),
-      );
-    }
-
-    return closeWouldReenter(layer) ? ackClose(layer) : lifetime.closing;
+      return at(0);
+    });
   };
 }
 
@@ -7183,7 +7112,14 @@ const FRAME_STATE = {
   ctx: undefined,
 };
 
-Object.assign(TaggedFrame.prototype, FRAME_STATE);
+let taggedFrameInit = false;
+
+function initTaggedFrame(): void {
+  if (!taggedFrameInit) {
+    taggedFrameInit = true;
+    Object.assign(taggedProto, FRAME_STATE);
+  }
+}
 
 /** A failed close `Result`, with the error's origin when it has one. Its own function, so the
  * success path of {@link buildResult} stays as small as before. */
@@ -7268,7 +7204,7 @@ function openHookRun(
   caller: RunState | undefined,
   runs: readonly Capsule.Binding[],
 ): HookRun {
-  Capsules.check(layer, target);
+  checkUnit(layer, target);
   const label = target.label;
   return {
     layer: layer,
@@ -7321,7 +7257,7 @@ function stepRunHook<T, I>(
       if (index >= run.reached) run.reached = index + 1;
       return stepRunHook(run, target, hookTarget, call, chain, runs, index + 1);
     };
-    return ext.hooks!.run!(new RunEvent(run, ext, chain, op, call, next));
+    return ext.hooks!.run!(makeRunEvent(run, ext, chain, op, call, next));
   } finally {
     exitHookAccess(previous);
   }
@@ -7387,7 +7323,7 @@ function finishHookRun(run: HookRun, status: "ok" | "failed", out?: unknown): vo
     status = "failed";
     out = run.failed.error;
   }
-  if (run.span) Capsules.noteRun(run, run.span);
+  if (run.span && run.layer.exts.capRt !== undefined) run.layer.exts.capRt.noteRun(run, run.span);
   closeSpan(run.layer.obs, run.span, status, out);
 
   const fns = run.ctx?.hooks;
@@ -7428,37 +7364,32 @@ function hookEvent<const D extends Capsule.Details[keyof Capsule.Details]>(
   chain: readonly Namespace[] | undefined,
   own?: SpanImpl,
 ): Capsule.Ctx & D {
-  return Object.assign(new HookCtx(owner, ext, chain, undefined, own), detail);
+  return Object.assign(makeHookCtx(owner, ext, chain, undefined, own), detail);
 }
 
 /** A run event has its own class with direct field writes: reading only the call and `next`
  * makes no access functions. Every other event but close comes from {@link hookEvent}. */
-class RunEvent extends HookCtx {
-  declare readonly kind: "run";
-  declare readonly target: Capsule.Details["run"]["target"];
-  declare readonly call: Scope.Invocation<unknown> | undefined;
-  declare readonly next: () => unknown;
-  constructor(
-    run: HookRun,
-    ext: Capsule.Binding,
-    chain: readonly Namespace[] | undefined,
-    op: Capsule.Details["run"]["target"],
-    call: Scope.Invocation<unknown> | undefined,
-    next: () => unknown,
-  ) {
-    super(run.layer, ext, chain, run);
-
-    this.kind = "run";
-    this.target = op;
-    this.call = call;
-    this.next = next;
-  }
-  /** On the prototype: an event that never asks pays nothing, and its shape stays the same. */
-  get input(): unknown {
-    const { target: op, call } = this;
-    const given = call?.input;
-    return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
-  }
+function makeRunEvent(
+  run: HookRun,
+  ext: Capsule.Binding,
+  chain: readonly Namespace[] | undefined,
+  op: Capsule.Details["run"]["target"],
+  call: Scope.Invocation<unknown> | undefined,
+  next: () => unknown,
+): Capsule.Events["run"] {
+  const base = makeHookCtx(run.layer, ext, chain, run);
+  return Object.defineProperties(
+    Object.assign(base, { kind: "run" as const, target: op, call, next }),
+    {
+      input: {
+        enumerable: true,
+        get() {
+          const given = call?.input;
+          return given !== undefined || !("input" in op) ? given : parseInput(op, call?.rawInput);
+        },
+      },
+    },
+  ) as unknown as Capsule.Events["run"];
 }
 
 /** THE bucket selector (ADR 0059): layers near→far; at each layer the ns chain in order, then
@@ -7524,7 +7455,7 @@ function appendNsTags(
   chain: readonly Namespace[],
   target: Tag.Handle<unknown>,
 ): void {
-  for (const key of chain) appendBindings(out, Capsules.tagsIn(root, key), target);
+  for (const key of chain) appendBindings(out, root.exts.placed?.get(key) ?? key.tags, target);
 }
 
 function occupiedNsResource(state: NsResourceState): boolean {
@@ -7646,7 +7577,7 @@ export function isEventFor<E extends { readonly target: unknown }, X extends Cap
   unit: X,
 ): event is Capsule.For<E, X> {
   const target = event.target;
-  if (target === (Capsules.cells.get(unit) ?? unit)) return true;
+  if (target === (viewCells.get(unit) ?? unit)) return true;
   if (!isTag(unit) || !(isOperation(target) || isData(target))) return false;
 
   for (const fact of target.tags) {
@@ -7663,10 +7594,10 @@ function runWriteHooks<T>(
   chain: readonly Namespace[] | undefined,
 ): void {
   ensureOpen(layer);
-  const governing = Capsules.hooksFor(layer.exts, "write", target);
+  const governing = cap_hooksFor(layer.exts, "write", target);
   if (governing === null) return writeCell(layer, target, value, chain);
 
-  const writes = Capsules.inNs(layer, governing, chain);
+  const writes = cap_inNs(layer, governing, chain);
   const at = (index: number): void => {
     if (index === writes.length) return writeCell(layer, target, value, chain);
     const ext = writes[index];
@@ -7707,500 +7638,369 @@ type Exported = { capsule?: Capsule.Binding; passed?: ExtRoutes };
 /** A capsule's wiring (ADR 0121): its handle and bindings, the record each root keeps, and the
  * check that an exported unit's capsule is installed. One class, so Core's module keeps few
  * names. */
-class Capsules {
-  static readonly wired = new WeakMap<object, Wired>();
+const capWired = /* @__PURE__ */ new WeakMap<object, Wired>();
+const capNoHooks: Capsule.Hooks = {};
+const capHookNames = ["run", "write", "session", "start", "close", "resolve"] as const;
+const capInlineKey = {};
+const capReserved: readonly string[] = ["label", "config", "hooks", "exports", "tags"];
+let capCurrent: string | undefined;
+let capLinked: SpanImpl | undefined;
 
-  /** The bindings of each install that named a namespace: its config, then the namespace's own
-   * tags. The root's routes keep them. Each such install's exported cells start in its
-   * namespace, so they never read the default install's values (ADR 0191). */
-  static place(
-    root: Layer,
-    bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
-    exts: readonly Capsule.Binding[],
-  ): ExtRoutes["placed"] {
-    let byNs: ExtRoutes["placed"];
-    for (const ext of exts) {
-      const { ns, exports } = Capsules.wired.get(ext)!;
-      if (!ns) continue;
+/** The bindings of each install that named a namespace: its config, then the namespace's own
+ * tags. The root's routes keep them. Each such install's exported cells start in its
+ * namespace, so they never read the default install's values (ADR 0191). */
+function cap_place(
+  root: Layer,
+  bound: ReadonlyMap<Namespace | undefined, readonly Tag.Binding<unknown>[] | undefined>,
+  exts: readonly Capsule.Binding[],
+): ExtRoutes["placed"] {
+  let byNs: ExtRoutes["placed"];
+  for (const ext of exts) {
+    const { ns, exports } = capWired.get(ext)!;
+    if (!ns) continue;
 
-      (byNs ??= new Map()).set(ns, [...(bound.get(ns) ?? []), ...ns.tags]);
-      for (const each of Object.values(exports)) {
-        const unit = isReader(each) ? Capsules.cells.get(each) : each;
-        if (isData(unit)) ownNsCell(root, unit, ns, unit.initial);
-      }
+    (byNs ??= new Map()).set(ns, [...(bound.get(ns) ?? []), ...ns.tags]);
+    for (const each of Object.values(exports)) {
+      const unit = isReader(each) ? viewCells.get(each) : each;
+      if (isData(unit)) ownNsCell(root, unit, ns, unit.initial);
     }
-    return byNs;
+  }
+  return byNs;
+}
+
+/** Where a start or close hook works: its install's namespace, else the root's. */
+function cap_chainOf(root: Layer, ext: Capsule.Binding): readonly Namespace[] | undefined {
+  const ns = capWired.get(ext)!.ns;
+  return ns ? [ns] : root.ns;
+}
+
+/** Build a capsule's handle (ADR 0121): a binding itself, and a function that fills the config
+ * and answers the binding a scope installs. Each export is copied onto both, the same object
+ * (ADR 0057). Each op, resource, and cell is marked with the handle, so a scope can tell when its
+ * capsule is missing; a foreign value is not (ADR 0125). */
+function cap_handle(def: {
+  readonly label: string;
+  readonly config?: Scope.Config;
+  readonly tags?: Tag.Bindings;
+  readonly exports?: Capsule.Exports;
+  readonly govern?: Capsule.Govern;
+  readonly governance?: boolean;
+  readonly hooks?: Capsule.Hooks<unknown, never, never>;
+}): Capsule.Binding {
+  const { label, config } = def;
+  if (label === "") raise("EmptyLabel", {});
+  const tags = readMany(def.tags);
+  const exports = def.exports ?? NO_VALUES;
+  const hooks = (def.hooks ?? capNoHooks) as Capsule.Hooks;
+  const { governs, governed } = cap_governing(def, hooks, exports);
+  for (const key of Object.keys(exports)) {
+    if (capReserved.includes(key)) raise("ReservedExport", { label, key });
   }
 
-  /** Where a start or close hook works: its install's namespace, else the root's. */
-  static chainOf(root: Layer, ext: Capsule.Binding): readonly Namespace[] | undefined {
-    const ns = Capsules.wired.get(ext)!.ns;
-    return ns ? [ns] : root.ns;
-  }
-
-  /** A namespace's bindings on a root: with an install's config when one named it. */
-  static tagsIn(root: Layer, key: Namespace): readonly Tag.Binding<unknown>[] {
-    return root.exts.placed?.get(key) ?? key.tags;
-  }
-  static readonly noLines: readonly Capsule.Record[] = Object.freeze([]);
-  /** The hooks of a capsule that declares none. */
-  static readonly noHooks: Capsule.Hooks = Object.freeze({});
-  /** The hooks a root routes, in {@link ExtRoutes}. */
-  static readonly hookNames = ["run", "write", "session", "start", "close", "resolve"] as const;
-  /** The key every inline op shares in {@link ExtRoutes.governed}: an inline has no identity a
-   * capsule can name and carries no marker, so only `governance: true` sees it. */
-  static readonly inlineKey = {};
-  static readonly reserved: readonly string[] = ["label", "config", "hooks", "exports", "tags"];
-
-  /** Build a capsule's handle (ADR 0121): a binding itself, and a function that fills the config
-   * and answers the binding a scope installs. Each export is copied onto both, the same object
-   * (ADR 0057). Each op, resource, and cell is marked with the handle, so a scope can tell when its
-   * capsule is missing; a foreign value is not (ADR 0125). */
-  static handle(def: {
-    readonly label: string;
-    readonly config?: Scope.Config;
-    readonly tags?: Tag.Bindings;
-    readonly exports?: Capsule.Exports;
-    readonly govern?: Capsule.Govern;
-    readonly governance?: boolean;
-    readonly hooks?: Capsule.Hooks<unknown, never, never>;
-  }): Capsule.Binding {
-    const { label, config } = def;
-    if (label === "") raise("EmptyLabel", {});
-    const tags = readMany(def.tags);
-    const exports = def.exports ?? NO_VALUES;
-    const hooks = (def.hooks ?? Capsules.noHooks) as Capsule.Hooks;
-    const { governs, governed } = Capsules.governing(def, hooks, exports);
-    for (const key of Object.keys(exports)) {
-      if (Capsules.reserved.includes(key)) raise("ReservedExport", { label, key });
-    }
-
-    let shown: Capsule.Exports = NO_VALUES;
-    const fill = (
-      values?: Readonly<Record<string, unknown>>,
-      place?: Capsule.Place,
-    ): Capsule.Binding => {
-      const binding = { [capsuleSym]: true as const, label, hooks, ...shown };
-      Capsules.wired.set(binding, {
-        config,
-        ns: place?.ns,
-        tags,
-        values: values ?? NO_VALUES,
-        of: fill,
-        exports,
-        governs,
-        governed,
-      });
-      return binding;
-    };
-    const handle = Object.assign(fill, {
+  let shown: Capsule.Exports = NO_VALUES;
+  const fill = (
+    values?: Readonly<Record<string, unknown>>,
+    place?: Capsule.Place,
+  ): Capsule.Binding => {
+    const binding = {
       [capsuleSym]: true as const,
+      [capsuleRtSym]: CAPSULE_RT,
       label,
       hooks,
-      config: config ?? NO_VALUES,
-    });
-    shown = Capsules.export(handle, exports);
-    Capsules.wired.set(handle, {
+      ...shown,
+    };
+    capWired.set(binding, {
       config,
+      ns: place?.ns,
       tags,
-      values: NO_VALUES,
+      values: values ?? NO_VALUES,
       of: fill,
       exports,
       governs,
       governed,
     });
-    return handle;
+    return binding;
+  };
+  const handle = Object.assign(fill, {
+    [capsuleSym]: true as const,
+    [capsuleRtSym]: CAPSULE_RT,
+    label,
+    hooks,
+    config: config ?? NO_VALUES,
+  });
+  shown = cap_export(handle, exports);
+  capWired.set(handle, {
+    config,
+    tags,
+    values: NO_VALUES,
+    of: fill,
+    exports,
+    governs,
+    governed,
+  });
+  return handle;
+}
+
+/** A capsule's `governs` line and what its hooks see: all for `governance: true` (only the
+ * literal), else its exports and its `govern` record (ADR 0187). */
+function cap_governing(
+  def: {
+    readonly label: string;
+    readonly govern?: Capsule.Govern;
+    readonly governance?: boolean;
+  },
+  hooks: Capsule.Hooks,
+  exports: Capsule.Exports,
+): Pick<Wired, "governs" | "governed"> {
+  const govern = def.govern ?? NO_VALUES;
+  if (def.governance === true) return { governs: ["*"], governed: undefined };
+
+  const governed = new Set<unknown>();
+  for (const each of [...Object.values(exports), ...Object.values(govern)]) {
+    governed.add(isReader(each) ? (viewCells.get(each) ?? each) : each);
   }
 
-  /** A capsule's `governs` line and what its hooks see: all for `governance: true` (only the
-   * literal), else its exports and its `govern` record (ADR 0187). */
-  static governing(
-    def: {
-      readonly label: string;
-      readonly govern?: Capsule.Govern;
-      readonly governance?: boolean;
-    },
-    hooks: Capsule.Hooks,
-    exports: Capsule.Exports,
-  ): Pick<Wired, "governs" | "governed"> {
-    const govern = def.govern ?? NO_VALUES;
-    if (def.governance === true) return { governs: ["*"], governed: undefined };
+  cap_assertGoverns(def.label, hooks, governed);
+  return { governs: Object.keys(govern), governed };
+}
 
-    const governed = new Set<unknown>();
-    for (const each of [...Object.values(exports), ...Object.values(govern)]) {
-      governed.add(isReader(each) ? (Capsules.cells.get(each) ?? each) : each);
+/** A run hook that can see no op, or a write hook no cell, would never run: `GovernsNothing`.
+ * A marker may reach either. */
+function cap_assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
+  const sees = (kind: (unit: unknown) => boolean): boolean =>
+    [...governed].some((unit) => isTag(unit) || kind(unit));
+  if ((hooks.run && !sees(isOperation)) || (hooks.write && !sees(isData))) {
+    raise("GovernsNothing", { label });
+  }
+}
+
+/** The run or write hooks on a root that govern `unit` (ADR 0187), in install order, or `null`
+ * when none does. Found on the unit's first run or write on the root, then kept, so a run pays
+ * one lookup and an ungoverned op takes the plain path. The caller checks that the root routes
+ * `kind` at all. */
+function cap_hooksFor(
+  routes: ExtRoutes,
+  kind: "run" | "write",
+  unit: object,
+): Capsule.Binding[] | null {
+  const key = isOperation(unit) || isData(unit) ? unit : capInlineKey;
+  const known = (routes.governed ??= new Map()).get(key);
+  if (known !== undefined) return known;
+
+  let mine: Capsule.Binding[] | null = null;
+  for (const ext of routes[kind]!) {
+    if (cap_sees(ext, key)) (mine ??= []).push(ext);
+  }
+  routes.governed.set(key, mine);
+  return mine;
+}
+
+/** The hooks a call reaches by its namespace (ADR 0191): of each capsule, the install in the
+ * first namespace of the chain that has one, else the default install. */
+function cap_inNs(
+  layer: Layer,
+  hooks: readonly Capsule.Binding[],
+  chain = layer.ns,
+): readonly Capsule.Binding[] {
+  if (!layer.exts.placed) return hooks;
+  const at = (ext: Capsule.Binding): Wired => capWired.get(ext)!;
+  return hooks.filter((ext) => {
+    const { of, ns } = at(ext);
+    return ns === chain?.find((key) => hooks.some((h) => at(h).of === of && at(h).ns === key));
+  });
+}
+
+/** Whether the capsule's run or write hook sees `unit`: it governs all, or the unit itself, or a
+ * marker the unit carries. */
+function cap_sees(ext: Capsule.Binding, unit: object): boolean {
+  const governed = capWired.get(ext)!.governed;
+  if (governed === undefined || governed.has(unit)) return true;
+  if (!isOperation(unit) && !isData(unit)) return false;
+
+  for (const fact of unit.tags) {
+    if (governed.has(fact.tag)) return true;
+  }
+  return false;
+}
+
+/** A span for a capsule's start or close hook, named `<name>.start` with the attribute
+ * `capsule`, as OTel names an instrumentation scope's spans (ADR 0187). */
+function cap_span(layer: Layer, rec: ExtRec, step: "start" | "close"): SpanImpl | undefined {
+  const name = rec.line.label;
+  const span = openSpan(layer.obs, layer, undefined, `${name}.${step}`, "manual");
+  if (span) span.attributes.capsule = name;
+  return span;
+}
+
+/** At a hooked run's end, its op span names the capsules whose run hook saw it, outer first;
+ * when the body never ran, the innermost of them replaced it (ADR 0187). Read at the end, so a
+ * hook that calls `next` after it returns still counts. */
+function cap_noteRun(run: HookRun, span: SpanImpl): void {
+  if (span.end !== undefined) return;
+
+  const { layer, runs, reached } = run;
+  let capsule = "";
+  let seen = "";
+  for (let index = 0; index <= reached && index < runs.length; index++) {
+    capsule = cap_recordOf(layer, runs[index]).line.label;
+    seen = index === 0 ? capsule : `${seen},${capsule}`;
+  }
+  span.attributes.capsules = seen;
+  if (reached === runs.length) return;
+
+  span.events.push({ name: "replaced", time: layer.obs.clock(), attributes: { capsule } });
+}
+
+/** Copy each export onto the handle, and mark each unit but a tag with it: a tag export is
+ * bound per call, so it has no capsule check. A foreign value is copied unmarked: it is not
+ * ours to change, and it may be frozen (ADR 0125). */
+function cap_export(handle: Capsule.Binding, exports: Capsule.Exports): Capsule.Exports {
+  const shown: Record<string, unknown> = {};
+  for (const key of Object.keys(exports)) {
+    const unit = exports[key];
+    if (isOperation(unit) || isResource(unit) || isData(unit)) {
+      (unit as Exported).capsule ??= handle;
     }
-
-    Capsules.assertGoverns(def.label, hooks, governed);
-    return { governs: Object.keys(govern), governed };
+    const value = isData(unit) ? cap_view(handle, unit) : unit;
+    shown[key] = value;
+    Object.defineProperty(handle, key, { value, enumerable: true });
   }
+  return shown as Capsule.Exports;
+}
 
-  /** A run hook that can see no op, or a write hook no cell, would never run: `GovernsNothing`.
-   * A marker may reach either. */
-  static assertGoverns(label: string, hooks: Capsule.Hooks, governed: Governed): void {
-    const sees = (kind: (unit: unknown) => boolean): boolean =>
-      [...governed].some((unit) => isTag(unit) || kind(unit));
-    if ((hooks.run && !sees(isOperation)) || (hooks.write && !sees(isData))) {
-      raise("GovernsNothing", { label });
+/** A cell's read view: a read edge others depend on, marked with its capsule. */
+function cap_view(handle: Capsule.Binding, unit: Data.Cell<unknown>): Data.View<unknown> {
+  const view = { [edge]: true as const, kind: "reader" as const, label: unit.label };
+  if (unit.mode === "keyed") {
+    const keyed = unit as Data.Keyed<unknown, Data.Key>;
+    Object.assign(view, { of: keyed.of, where: keyed.where });
+  }
+  (view as Exported).capsule = handle;
+  viewCells.set(view, unit);
+  return view;
+}
+
+/** One start-value record per installed capsule, and one under the handle a binding was filled
+ * from, so `scope.resolve(mail)` reads what `mail({...})` returned (ADR 0121). Each record also
+ * holds the capsule's line of `scope.capsules`, made now, before any start. A label taken
+ * again gets an index, `pool[2]`, as Docker Compose names `web-2`: the first keeps its label,
+ * and the index skips a label another capsule has (ADR 0187). The index is a place, not an
+ * identity: code finds a capsule by its binding. */
+function cap_records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
+  const records = new Map<object, ExtRec>();
+  const plain = new Set(exts.map((ext) => ext.label));
+  const used = new Set<string>();
+  for (const ext of exts) {
+    const { config = NO_VALUES, tags, of, exports, governs, ns } = capWired.get(ext)!;
+    let name = ext.label;
+    for (let n = 2; used.has(name) || (n > 2 && plain.has(name)); n++) {
+      name = `${ext.label}[${n}]`;
     }
-  }
-
-  /** The run or write hooks on a root that govern `unit` (ADR 0187), in install order, or `null`
-   * when none does. Found on the unit's first run or write on the root, then kept, so a run pays
-   * one lookup and an ungoverned op takes the plain path. The caller checks that the root routes
-   * `kind` at all. */
-  static hooksFor(
-    routes: ExtRoutes,
-    kind: "run" | "write",
-    unit: object,
-  ): Capsule.Binding[] | null {
-    const key = isOperation(unit) || isData(unit) ? unit : Capsules.inlineKey;
-    const known = (routes.governed ??= new Map()).get(key);
-    if (known !== undefined) return known;
-
-    let mine: Capsule.Binding[] | null = null;
-    for (const ext of routes[kind]!) {
-      if (Capsules.sees(ext, key)) (mine ??= []).push(ext);
-    }
-    routes.governed.set(key, mine);
-    return mine;
-  }
-
-  /** The hooks a call reaches by its namespace (ADR 0191): of each capsule, the install in the
-   * first namespace of the chain that has one, else the default install. */
-  static inNs(
-    layer: Layer,
-    hooks: readonly Capsule.Binding[],
-    chain = layer.ns,
-  ): readonly Capsule.Binding[] {
-    if (!layer.exts.placed) return hooks;
-    const at = (ext: Capsule.Binding): Wired => Capsules.wired.get(ext)!;
-    return hooks.filter((ext) => {
-      const { of, ns } = at(ext);
-      return ns === chain?.find((key) => hooks.some((h) => at(h).of === of && at(h).ns === key));
-    });
-  }
-
-  /** Whether the capsule's run or write hook sees `unit`: it governs all, or the unit itself, or a
-   * marker the unit carries. */
-  static sees(ext: Capsule.Binding, unit: object): boolean {
-    const governed = Capsules.wired.get(ext)!.governed;
-    if (governed === undefined || governed.has(unit)) return true;
-    if (!isOperation(unit) && !isData(unit)) return false;
-
-    for (const fact of unit.tags) {
-      if (governed.has(fact.tag)) return true;
-    }
-    return false;
-  }
-
-  /** A span for a capsule's start or close hook, named `<name>.start` with the attribute
-   * `capsule`, as OTel names an instrumentation scope's spans (ADR 0187). */
-  static span(layer: Layer, rec: ExtRec, step: "start" | "close"): SpanImpl | undefined {
-    const name = rec.line.label;
-    const span = openSpan(layer.obs, layer, undefined, `${name}.${step}`, "manual");
-    if (span) span.attributes.capsule = name;
-    return span;
-  }
-
-  /** At a hooked run's end, its op span names the capsules whose run hook saw it, outer first;
-   * when the body never ran, the innermost of them replaced it (ADR 0187). Read at the end, so a
-   * hook that calls `next` after it returns still counts. */
-  static noteRun(run: HookRun, span: SpanImpl): void {
-    if (span.end !== undefined) return;
-
-    const { layer, runs, reached } = run;
-    let capsule = "";
-    let seen = "";
-    for (let index = 0; index <= reached && index < runs.length; index++) {
-      capsule = Capsules.recordOf(layer, runs[index]).line.label;
-      seen = index === 0 ? capsule : `${seen},${capsule}`;
-    }
-    span.attributes.capsules = seen;
-    if (reached === runs.length) return;
-
-    span.events.push({ name: "replaced", time: layer.obs.clock(), attributes: { capsule } });
-  }
-
-  /** Copy each export onto the handle, and mark each unit but a tag with it: a tag export is
-   * bound per call, so it has no capsule check. A foreign value is copied unmarked: it is not
-   * ours to change, and it may be frozen (ADR 0125). */
-  static export(handle: Capsule.Binding, exports: Capsule.Exports): Capsule.Exports {
-    const shown: Record<string, unknown> = {};
-    for (const key of Object.keys(exports)) {
-      const unit = exports[key];
-      if (isOperation(unit) || isResource(unit) || isData(unit)) {
-        (unit as Exported).capsule ??= handle;
-      }
-      const value = isData(unit) ? Capsules.view(handle, unit) : unit;
-      shown[key] = value;
-      Object.defineProperty(handle, key, { value, enumerable: true });
-    }
-    return shown as Capsule.Exports;
-  }
-
-  /** Each read view's cell: kept off the view, so nothing reached through a capsule can write. */
-  static readonly cells = new WeakMap<object, Data.Cell<unknown>>();
-
-  /** A cell's read view: a read edge others depend on, marked with its capsule. */
-  static view(handle: Capsule.Binding, unit: Data.Cell<unknown>): Data.View<unknown> {
-    const view = { [edge]: true as const, kind: "reader" as const, label: unit.label };
-    if (unit.mode === "keyed") {
-      const keyed = unit as Data.Keyed<unknown, Data.Key>;
-      Object.assign(view, { of: keyed.of, where: keyed.where });
-    }
-    (view as Exported).capsule = handle;
-    Capsules.cells.set(view, unit);
-    return view;
-  }
-
-  static cellOf(view: object): Data.Cell<unknown> {
-    return Capsules.cells.get(view)!;
-  }
-
-  /** One reader per controller, so a reader is as stable as the controller it reads through. */
-  static readonly readers = new WeakMap<object, Data.Reader<unknown>>();
-
-  static reader<T>(control: Scope.DataController<T>): Data.Reader<T> {
-    let reader = Capsules.readers.get(control) as Data.Reader<T> | undefined;
-    if (reader === undefined) {
-      reader = { get: () => control.get(), watch: (listener) => control.watch(listener) };
-      Capsules.readers.set(control, reader as Data.Reader<unknown>);
-    }
-
-    return reader;
-  }
-
-  /** What one `depends` entry is checked under: a view is its own unit. An empty entry, such as
-   * `talk.point.controller` (a view has none), fails here, before any work. */
-  static unitOf(dep: Scope.Dependency | undefined, label: string, key: string): object {
-    if (dep === undefined) {
-      raise("InvalidDependency", {
-        label,
-        reason: `depends.${key} names no unit (a capsule export has no controller)`,
-      });
-    }
-
-    if (isReader(dep) || !isEdge(dep)) return dep;
-    return ((dep as { readonly target?: object }).target ?? dep) as object;
-  }
-
-  /** One start-value record per installed capsule, and one under the handle a binding was filled
-   * from, so `scope.resolve(mail)` reads what `mail({...})` returned (ADR 0121). Each record also
-   * holds the capsule's line of `scope.capsules`, made now, before any start. A label taken
-   * again gets an index, `pool[2]`, as Docker Compose names `web-2`: the first keeps its label,
-   * and the index skips a label another capsule has (ADR 0187). The index is a place, not an
-   * identity: code finds a capsule by its binding. */
-  static records(scope: Scope.Handle, exts: readonly Capsule.Binding[]): Map<object, ExtRec> {
-    const records = new Map<object, ExtRec>();
-    const plain = new Set(exts.map((ext) => ext.label));
-    const used = new Set<string>();
-    for (const ext of exts) {
-      const { config = NO_VALUES, tags, of, exports, governs, ns } = Capsules.wired.get(ext)!;
-      let name = ext.label;
-      for (let n = 2; used.has(name) || (n > 2 && plain.has(name)); n++) {
-        name = `${ext.label}[${n}]`;
-      }
-      used.add(name);
-      const [values, shown] = Capsules.configIn(scope, config, ns);
-
-      const line = {
-        label: name,
-        config: shown,
-        tags: Capsules.shownTags(tags),
-        exports: Object.keys(exports),
-        loaded: [],
-        governs,
-      };
-      const rec: ExtRec = {
-        settled: false,
-        value: undefined,
-        config: values,
-        line,
-        seen: new Set(),
-        opens: undefined,
-      };
-      records.set(ext, rec);
-      if (!ns || !records.has(of)) records.set(of, rec);
-    }
-    return records;
-  }
-
-  /** An install's config values, read in its namespace, and the same values as its record shows
-   * them (ADR 0191). */
-  static configIn(
-    scope: Scope.Handle,
-    config: Scope.Config,
-    ns: Namespace | undefined,
-  ): [Record<string, unknown>, Record<string, unknown>] {
-    const values: Record<string, unknown> = {};
-    const shown: Record<string, unknown> = {};
-    for (const key of Object.keys(config)) {
-      const entry = config[key];
-      values[key] = scope.resolve(entry as Tag.Handle<unknown>, ns && { ns });
-      shown[key] = Capsules.shown(entry, values[key]);
-    }
-    return [values, shown];
-  }
-
-  /** A capsule's fixed tags as the record shows them, by tag label, as config values are. */
-  static shownTags(tags: readonly Tag.Binding<unknown>[]): Readonly<Record<string, unknown>> {
-    const shown: Record<string, unknown> = {};
-    for (const { tag, value } of tags) shown[tag.label] = Capsules.shown(tag, value);
-    return shown;
-  }
-
-  /** A config value as the record shows it: a secret tag's whole value hidden, a unit by its
-   * label, a list item by item. */
-  static shown(entry: Scope.ConfigEntry, value: unknown): unknown {
-    const tag = "kind" in entry ? entry.target : entry;
-    if (tag.secret) return "[hidden]";
-    if (Array.isArray(value)) return value.map(Capsules.shownValue);
-    return Capsules.shownValue(value);
-  }
-
-  static shownValue(value: unknown): unknown {
-    return isOperation(value) || isResource(value) || isData(value) ? value.label : value;
-  }
-
-  /** The record of `ext` on the root over `layer`: every layer shares its root's routes. */
-  static recordOf(layer: Layer, ext: Capsule.Binding): ExtRec {
-    return layer.exts.recs!.get(ext)!;
-  }
-
-  /** Add a unit's line to its capsule's record on first load; a later load keeps the first meta. */
-  static note(rec: ExtRec, unit: object, meta: Capsule.Meta): void {
-    if (rec.seen.has(unit)) return;
-
-    rec.seen.add(unit);
-    rec.line.loaded.push({
-      unit: (unit as { label: string }).label,
-      role: meta.role,
-      explain: meta.explain,
-    });
-  }
-
-  /** The capsule's session line, added on the first `session` call even if that call fails. */
-  static opens(rec: ExtRec, meta: Capsule.Meta): OpenedLine {
-    if (rec.opens) return rec.opens;
+    used.add(name);
+    const [values, shown] = cap_configIn(scope, config, ns);
 
     const line = {
-      unit: `${rec.line.label}:session`,
-      role: meta.role,
-      explain: meta.explain,
-      opened: 0,
+      label: name,
+      config: shown,
+      tags: cap_shownTags(tags),
+      exports: Object.keys(exports),
+      loaded: [],
+      governs,
     };
-    rec.line.loaded.push(line);
-    return (rec.opens = line);
+    const rec: ExtRec = {
+      settled: false,
+      value: undefined,
+      config: values,
+      line,
+      seen: new Set(),
+      opens: undefined,
+    };
+    records.set(ext, rec);
+    if (!ns || !records.has(of)) records.set(of, rec);
   }
+  return records;
+}
 
-  /** What `scope.capsules` reads on any layer: its root's lines, which the routes hold. */
-  static linesOf(layer: Layer): readonly Capsule.Record[] {
-    return layer.exts.lines ?? Capsules.noLines;
+/** An install's config values, read in its namespace, and the same values as its record shows
+ * them (ADR 0191). */
+function cap_configIn(
+  scope: Scope.Handle,
+  config: Scope.Config,
+  ns: Namespace | undefined,
+): [Record<string, unknown>, Record<string, unknown>] {
+  const values: Record<string, unknown> = {};
+  const shown: Record<string, unknown> = {};
+  for (const key of Object.keys(config)) {
+    const entry = config[key];
+    values[key] = scope.resolve(entry as Tag.Handle<unknown>, ns && { ns });
+    shown[key] = cap_shown(entry, values[key]);
   }
+  return [values, shown];
+}
 
-  /** Check `unit` and its direct dependencies on first touch in a root (ADR 0121): an exported
-   * unit whose capsule the root does not install raises `CapsuleMissing` before any work. A pass
-   * is kept on the unit, so later runs under the same root skip the check. */
-  static check<U extends object & { readonly depends?: Scope.Depends }>(layer: Layer, unit: U): U {
-    return (unit as Exported).passed === layer.exts ? unit : Capsules.first(layer, unit);
-  }
+/** A capsule's fixed tags as the record shows them, by tag label, as config values are. */
+function cap_shownTags(tags: readonly Tag.Binding<unknown>[]): Readonly<Record<string, unknown>> {
+  const shown: Record<string, unknown> = {};
+  for (const { tag, value } of tags) shown[tag.label] = cap_shown(tag, value);
+  return shown;
+}
 
-  /** The check on a unit's first touch under a root: {@link check} stays small enough to inline
-   * on the run path, and only a first touch pays for this walk. */
-  static first<U extends object & { readonly depends?: Scope.Depends }>(layer: Layer, unit: U): U {
-    const routes = layer.exts;
-    Capsules.need(routes, unit);
+/** A config value as the record shows it: a secret tag's whole value hidden, a unit by its
+ * label, a list item by item. */
+function cap_shown(entry: Scope.ConfigEntry, value: unknown): unknown {
+  const tag = "kind" in entry ? entry.target : entry;
+  if (tag.secret) return "[hidden]";
+  if (Array.isArray(value)) return value.map(cap_shownValue);
+  return cap_shownValue(value);
+}
 
-    const depends = unit.depends;
-    if (depends !== undefined) {
-      for (const key of Object.keys(depends)) {
-        const dep = depends[key];
-        Capsules.need(
-          routes,
-          Capsules.unitOf(dep, (unit as unknown as { label: string }).label, key),
-        );
-      }
-    }
-    (unit as Exported).passed = routes;
-    return unit;
-  }
+function cap_shownValue(value: unknown): unknown {
+  return isOperation(value) || isResource(value) || isData(value) ? value.label : value;
+}
 
-  static need(routes: ExtRoutes, unit: object): void {
-    const owner = (unit as Exported).capsule;
-    if (owner === undefined || routes.recs?.has(owner)) return;
-    raise("CapsuleMissing", { unit: (unit as { label: string }).label, capsule: owner.label });
-  }
+/** The record of `ext` on the root over `layer`: every layer shares its root's routes. */
+function cap_recordOf(layer: Layer, ext: Capsule.Binding): ExtRec {
+  return layer.exts.recs!.get(ext)!;
+}
 
-  /** The routes an inline's `depends` passed, per `depends` object: kept off the caller's own
-   * object. */
-  static readonly inlines = new WeakMap<Scope.Depends, ExtRoutes>();
+/** Add a unit's line to its capsule's record on first load; a later load keeps the first meta. */
+function cap_note(rec: ExtRec, unit: object, meta: Capsule.Meta): void {
+  if (rec.seen.has(unit)) return;
 
-  /** Check an inline's `depends` on its first run under a root; answer the routes it passed. */
-  static inline(layer: Layer, depends: Scope.Depends | undefined): ExtRoutes {
-    const routes = layer.exts;
-    if (depends === undefined) return routes;
-    if (depends === Capsules.lastDepends && routes === Capsules.lastRoutes) return routes;
+  rec.seen.add(unit);
+  rec.line.loaded.push({
+    unit: (unit as { label: string }).label,
+    role: meta.role,
+    explain: meta.explain,
+  });
+}
 
-    return Capsules.inlineFirst(routes, depends);
-  }
+/** The capsule's session line, added on the first `session` call even if that call fails. */
+function cap_opens(rec: ExtRec, meta: Capsule.Meta): OpenedLine {
+  if (rec.opens) return rec.opens;
 
-  /** The last inline `depends` that passed, and its routes: a loop over one inline pays two
-   * compares. */
-  static lastDepends: Scope.Depends | undefined = undefined;
-  /** The label of the capsule whose hook runs now: a span with no parent takes it (#79). */
-  declare static capsule: string | undefined;
-  /** The start or close span a worker run's root links, until that root opens (ADR 0196).
-   * It reaches only a span that opens in the same synchronous call that set it: `dispatch`
-   * clears it in its `finally`. */
-  declare static linked: SpanImpl | undefined;
-  static lastRoutes: ExtRoutes | undefined = undefined;
+  const line = {
+    unit: `${rec.line.label}:session`,
+    role: meta.role,
+    explain: meta.explain,
+    opened: 0,
+  };
+  rec.line.loaded.push(line);
+  return (rec.opens = line);
+}
 
-  /** A worker run's root takes one `link` event, to the span in {@link Capsules.linked}, as a
-   * transport writes it (ADR 0076, 0196); `+sampled` is the flag's last digit. */
-  static link(span: SpanImpl): void {
-    const from = Capsules.linked;
-    if (from === undefined) return;
+/** A worker run's root takes one `link` event, to the span in {@link capLinked}, as a
+ * transport writes it (ADR 0076, 0196); `+sampled` is the flag's last digit. */
+function cap_link(span: SpanImpl): void {
+  const from = capLinked;
+  if (from === undefined) return;
 
-    Capsules.linked = undefined;
-    span.events.push({
-      name: "link",
-      time: span.start,
-      attributes: { traceparent: `00-${from.traceId}-${from.spanId}-0${+from.sampled}` },
-    });
-  }
-
-  static inlineFirst(routes: ExtRoutes, depends: Scope.Depends): ExtRoutes {
-    if (Capsules.inlines.get(depends) !== routes) {
-      for (const key of Object.keys(depends)) {
-        const dep = depends[key];
-        Capsules.need(routes, Capsules.unitOf(dep, "inline", key));
-      }
-      Capsules.inlines.set(depends, routes);
-    }
-
-    Capsules.lastDepends = depends;
-    Capsules.lastRoutes = routes;
-    return routes;
-  }
-
-  /** Mark a span with its unit's capsule. A unit no capsule exports takes its parent span's, or,
-   * with no parent, the capsule whose hook runs it (#79). */
-  static mark(span: SpanImpl, unit: object | undefined, above: unknown): SpanImpl {
-    const owner = (Object(unit) as Exported).capsule?.label ?? above;
-    if (owner !== undefined) span.attributes.capsule = owner;
-
-    Capsules.link(span);
-
-    const facts = (unit as { tags?: readonly Tag.Binding<unknown>[] } | undefined)?.tags;
-    if (facts === undefined) return span;
-
-    for (const { tag: key, value } of facts) {
-      if (!key.secret) span.attributes[key.label] = value;
-    }
-
-    return span;
-  }
+  capLinked = undefined;
+  span.events.push({
+    name: "link",
+    time: span.start,
+    attributes: { traceparent: `00-${from.traceId}-${from.spanId}-0${+from.sampled}` },
+  });
 }
 
 /** True when a config key must be filled: a required edge, or a tag with no default (ADR 0120). */
@@ -8213,13 +8013,45 @@ function needsConfig(entry: Scope.ConfigEntry): boolean {
  * binds its tag, a list key binds one tag per item, and a missing required key or a second
  * install in one namespace raises. The root has no entry when no capsule declares config or
  * tags, so such a scope reads its options exactly as before. */
+const CAPSULE_RT: CapsuleRuntime = {
+  install(options, exts, signal, startTimeout, capsules, makeRoot) {
+    if (exts.length === 0) {
+      const { layer, plain } = makeRoot(options);
+      const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
+      return startingHandle(root, capsules);
+    }
+    const bound = bindConfig(exts);
+    const wired = bound.get(undefined);
+
+    const { layer, plain } = makeRoot(
+      wired === undefined ? options : { ...options, tags: [wired, options?.tags] },
+    );
+    const routes = readExtRoutes(exts, cap_place(layer, bound, exts));
+    routes.capRt = CAPSULE_RT;
+    layer.exts = routes;
+    return startingHandle(extendHandle(layer, plain, exts, signal, startTimeout), capsules);
+  },
+  hooksFor: (routes, kind, seen) => cap_hooksFor(routes, kind, seen),
+  runHookCall,
+  runWriteHooks,
+  runSessionWrapped,
+  wrapSession,
+  markSpan(span, unit, up) {
+    const owner =
+      (Object(unit) as Exported).capsule?.label ?? (up ? up.attributes.capsule : capCurrent);
+    if (owner !== undefined) span.attributes.capsule = owner;
+    cap_link(span);
+  },
+  noteRun: (run, span) => cap_noteRun(run, span),
+};
+
 function bindConfig(
   exts: readonly Capsule.Binding[],
 ): Map<Namespace | undefined, Tag.Binding<unknown>[] | undefined> {
   const bound = new Map<Namespace | undefined, Tag.Binding<unknown>[] | undefined>();
   const bases = new Map<object, Set<Namespace | undefined>>();
   for (const ext of exts) {
-    const { config, tags, of, values, ns } = Capsules.wired.get(ext)!;
+    const { config, tags, of, values, ns } = capWired.get(ext)!;
     const places = bases.get(of) ?? new Set();
     if (places.has(ns)) raise("DuplicateCapsule", { label: ext.label });
     bases.set(of, places.add(ns));
@@ -8342,9 +8174,13 @@ type KeyedListener = (read: "of" | "where", part: Data.Key, window?: KeyWindow) 
 /** A keyed cell's rules (ADR 0135, 0138): how a member is admitted, how a key is written as
  * text, and the index each value of the cell carries. The value of the cell stays a plain list
  * of members, so every single-cell path (layers, namespaces, presets, hooks) carries it as is. */
+const keyedIndexes = /* @__PURE__ */ new WeakMap<object, KeyedIndex>();
+let keyedLast = 0;
+
 class KeyedSpec {
-  static readonly indexes = new WeakMap<object, KeyedIndex>();
-  static last = 0;
+  make<V, K extends Data.Key>(config: Parameters<typeof keyedData<V, K>>[0]): Data.Keyed<V, K> {
+    return keyedData(config);
+  }
   declare readonly label: string;
   declare readonly key: (member: unknown) => Data.Key;
   declare readonly parse: Data.Parse<unknown> | undefined;
@@ -8366,7 +8202,7 @@ class KeyedSpec {
   /** The cell's own `parse`: a list that is not a value of this cell is read member by member.
    * `admit` wraps a throw here as `DataValidationFailed`. */
   readonly admitAll = (raw: unknown): readonly unknown[] => {
-    if (KeyedSpec.indexes.has(raw as object)) return raw as readonly unknown[];
+    if (keyedIndexes.has(raw as object)) return raw as readonly unknown[];
 
     return this.store(this.slotsFrom(raw as readonly unknown[], this.parse));
   };
@@ -8416,7 +8252,7 @@ class KeyedSpec {
   }
 
   indexOf(value: readonly unknown[]): KeyedIndex {
-    return KeyedSpec.indexes.get(value) as KeyedIndex;
+    return keyedIndexes.get(value) as KeyedIndex;
   }
 
   /** A new value from its slots. Its list is one pass over the members, unless the caller made it
@@ -8428,8 +8264,8 @@ class KeyedSpec {
     edit?: KeyedEdit,
     value = Array.from(slots.values(), (slot) => slot.member),
   ): unknown[] {
-    KeyedSpec.indexes.set(value, {
-      id: ++KeyedSpec.last,
+    keyedIndexes.set(value, {
+      id: ++keyedLast,
       base,
       keys,
       edit,
@@ -8453,6 +8289,9 @@ function landing(layer: Layer): Layer {
  * plain watch below ends with the last part (ADR 0136). */
 class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   /** The reader a keyed read names, from the keyed controller of its cell. */
+  readPart(read: Data.Read<unknown>): Data.Reader<unknown> {
+    return KeyedControl.readerOf(this as unknown as Scope.KeyedController<unknown, Data.Key>, read);
+  }
   static readerOf(
     control: Scope.KeyedController<unknown, Data.Key>,
     read: Data.Read<unknown>,
@@ -8802,21 +8641,7 @@ class KeyedControl implements Scope.KeyedController<unknown, Data.Key> {
   /** The root already stops its streams on close. A session owes one leave per active part.
    * A stop removes its hook while open. Once sealed, close owns the hook and drains it once. */
   private hold(leave: KeyedRead["leave"]): KeyedRead["leave"] {
-    const { layer } = this;
-    if (!leave || !layer.up) return leave;
-    /** The first status notification can close the session before the listener returns. */
-    if (layer.closed) {
-      leave();
-      return;
-    }
-
-    const hook = { fn: leave, owned: undefined };
-    addDefer(layer, hook);
-    return () => {
-      if (layer.closed) return;
-      removeDefer(layer, hook);
-      leave();
-    };
+    return !leave || !this.layer.up ? leave : holdDefer(this.layer, leave);
   }
 
   /** A write of one key visits matching parts of that key and reads no other member. It reads the value
@@ -9109,10 +8934,11 @@ type BuiltWatcher = Watcher & {
  * it makes a resource span with the keyed resource's label (ADR 0157). The first watcher watches
  * its sources; the last one leaves, and it goes, as a keyed part does (ADR 0136). It reads its
  * slots and owns none of them. */
+const builtPending = /* @__PURE__ */ new WeakMap<Promise<unknown>, Parked>();
+let builtDepth = 0;
+let builtPass = 0;
+
 class BuiltEntry implements Data.Reader<unknown> {
-  private static pending = new WeakMap<Promise<unknown>, Parked>();
-  private static depth = 0;
-  private static pass = 0;
   private seen = 0;
   declare private own: Map<string, BuiltEntry>;
   declare private text: string;
@@ -9210,14 +9036,14 @@ class BuiltEntry implements Data.Reader<unknown> {
   private pull(): void {
     /** Read each shared dependency once per outer get. A new top-level read must
      * still see writes inside batch, before watchers hear them (ADR 0207). */
-    if (BuiltEntry.depth++ === 0) BuiltEntry.pass++;
+    if (builtDepth++ === 0) builtPass++;
     try {
-      if (this.seen !== BuiltEntry.pass) {
+      if (this.seen !== builtPass) {
         this.fresh(this.def.label);
-        this.seen = BuiltEntry.pass;
+        this.seen = builtPass;
       }
     } finally {
-      BuiltEntry.depth--;
+      builtDepth--;
     }
   }
 
@@ -9329,14 +9155,14 @@ class BuiltEntry implements Data.Reader<unknown> {
   /** One continuation per pending source. A stop removes only the reader, so a
    * held promise still settles and a later read can join again. */
   private park(build: Promise<unknown>): void {
-    this.wait = BuiltEntry.pending.get(build) ?? BuiltEntry.group(build);
+    this.wait = builtPending.get(build) ?? BuiltEntry.group(build);
     this.wait.readers.add(this);
   }
 
   private static group(build: Promise<unknown>): Parked {
     const readers = new Set<BuiltEntry>();
     const finish = (fault?: { error: unknown }) => {
-      BuiltEntry.pending.delete(build);
+      builtPending.delete(build);
       for (const reader of readers) reader.resume(fault);
     };
 
@@ -9345,7 +9171,7 @@ class BuiltEntry implements Data.Reader<unknown> {
       (error: unknown) => finish({ error }),
     );
     const group = { readers, done };
-    BuiltEntry.pending.set(build, group);
+    builtPending.set(build, group);
     return group;
   }
 
@@ -9644,7 +9470,7 @@ function openRun(
   chain: readonly Namespace[] | undefined,
   caller: RunState | undefined,
 ): SpanImpl | undefined {
-  Capsules.check(layer, target);
+  checkUnit(layer, target);
   ensureRunning(layer, caller);
   return layer.obs.on
     ? openSpan(layer.obs, layer, up, target.label, "operation", chain, target)
@@ -9781,4 +9607,205 @@ function heldUnits(
 
   const found = raw as Tag.Presence<unknown>;
   return dep.kind === "optional" && found.present ? [found.value] : [];
+}
+
+/** Cold tracing, failure and cancellation helpers sit after the hot names to keep hot V8 slots small. */
+/** Settle a wrapped bare session's `next()` with its close `Result`: attach once (the settler is
+ * cleared), so repeat closes cost one lookup. `closeLayer` never rejects (ADR 0027) and a stored
+ * resolver cannot throw, so the tap needs no rejection guard. */
+function tapSessionHooks(
+  hooks: SessionHooks | undefined,
+  closing: Promise<Scope.Result>,
+): Promise<Scope.Result> {
+  if (!hooks?.settle) return closing;
+  const settle = hooks.settle;
+
+  hooks.settle = undefined;
+  ignoreRejection(closing.then(settle));
+
+  return closing;
+}
+
+/** Late use of a sealed scope fails loudly. */
+function scopeClosed(): never {
+  raise("Disposed", { reason: "scope is closed" });
+}
+
+/** The first watcher of a cell sets the shared `prev` to the value at its join. A later one can
+ * join in a batch or in a watcher, before the others heard of a write: it keeps a `prev` of its
+ * own, as a namespaced watcher does. Apart from `addWatcher`, so V8 still inlines that one. */
+function watchLate(
+  layer: Layer,
+  target: Data.Cell<unknown>,
+  rec: NodeState,
+  fn: (next: unknown, prev: unknown) => void,
+): (() => void) | undefined {
+  if (!Object.is(rec.prev, readCell(layer, target))) {
+    return addWatcherNs(layer, target, NO_NAMESPACE, fn);
+  }
+}
+
+/** Attach a rejection handler to a fire-and-forget close so an internally started close (from a
+ * teardown hook) is never an unhandled rejection; the promise keeps its rejection for a later
+ * external awaiter. */
+function ignoreRejection(ready: Promise<unknown>): void {
+  return void ready.catch(noop);
+}
+
+function logFor(
+  obs: Obs,
+  span: SpanImpl | undefined,
+  chain?: readonly Namespace[],
+  capsuleLabel?: string,
+): Observe.Logger {
+  if (!obs.log || chain?.[0]?.observe === false) return noop;
+  if (span || capsuleLabel !== undefined) return makeLogger(obs, span, capsuleLabel);
+
+  return (obs.plain ??= makeLogger(obs));
+}
+
+/** Where a failed run's error goes: a `settle` receives it as a value; any other run sticks it.
+ * A call stopped by its `own` signal ends cancelled, not failed, when it rejects with that
+ * signal's reason, as a .NET task that ends by its own token is Canceled (ADR 0133). The caller's
+ * layer is not aborted, so {@link isCancel} cannot see this one. */
+function runFailure(
+  layer: Layer,
+  caller: RunState | undefined,
+  own: AbortSignal | undefined,
+): (status: "ok" | "failed", error: unknown) => void {
+  if (caller === RECOVERED) return noop;
+  return (status, error) => {
+    if (status === "ok" || (own?.aborted && error === own.reason)) return;
+    stick(layer, error);
+  };
+}
+
+/** A layer's first real failure: a stuck panic, when there is one, came before any `failed`.
+ * Indexed, not destructured: array destructuring runs the iterator protocol, which made this
+ * hot check too big for V8 to inline into close. */
+function failureOf(layer: Layer): { cause: unknown } | undefined {
+  const panics = layer.panics;
+  return panics === undefined ? layer.failed : { cause: panics[0] };
+}
+
+function isCancelReason(error: unknown): boolean {
+  return typeof error === "object" && error !== null && cancelBrand in error;
+}
+
+function hasRetainedInstance(state: ResourceState): boolean {
+  return !!(state.owned?.hooks.length || state.owned?.needs?.size);
+}
+
+/** A busy dependency is still in its own sync build, so reading it raises `CircularResource`. A
+ * hold on it would close a cycle that no finish breaks, and `close()` would never resolve (ADR
+ * 0027). */
+function needsHold(owner: Layer, target: Resource.Handle<unknown>, state: ResourceState): boolean {
+  if (state.busy) return false;
+  if (hasRetainedInstance(state)) return true;
+  if (state.built || state.failed) return false;
+  return (target as HookFlag).mayHook !== false || hasPresetLayers(owner);
+}
+
+function unlinkInstance(owned: ResourceInstance, end: Scope.End): void {
+  if (owned.end) return;
+  owned.end = end;
+  if (isHeld(owned)) {
+    owned.finish = createQuiet();
+    addWork(owned.layer);
+  }
+}
+
+/** The holds an instance has when a build starts: those of its earlier builds. */
+function holdCount(owned: ResourceInstance | undefined): number {
+  return owned?.needs?.size ?? 0;
+}
+
+function finishHook(owned: ResourceInstance, fn: DeferEntry["fn"]): Promise<void> | undefined {
+  if (owned.left === 0) return owned.finish?.done;
+  if (owned.left < 0) owned.left = owned.hooks.length;
+
+  return thenDone(runDefers(owned.layer, [fn], owned.end as Scope.End), (): void => {
+    if (--owned.left === 0) completeInstance(owned);
+  });
+}
+
+/** Release extracts defers first; close owns its drain snapshot, so finish need not filter again. */
+function finishInstance(owned: ResourceInstance): Promise<void> | undefined {
+  if (!owned.end || owned.left >= 0 || owned.waits || isHeld(owned)) {
+    return owned.finish?.done;
+  }
+  owned.left = 0;
+
+  return thenDone(
+    runDefers(
+      owned.layer,
+      owned.hooks.map((hook) => hook.fn),
+      owned.end,
+    ),
+    () => completeInstance(owned),
+  );
+}
+
+/** A failed build gives its own hooks the end `failed` (ADR 0026 Q4). A later good build reuses
+ * the instance, and its hooks take the release's or the close's end (ADR 0063 d3, d6). The entries
+ * are the layer's too, so one wrap serves both lists. Hooks of an earlier failed build are not
+ * wrapped again. Only a failure allocates here: one array, and one closure per hook of that
+ * build. */
+function keepFailedEnds(owned: ResourceInstance, failed: Scope.End): void {
+  for (const entry of owned.hooks.slice(owned.failedHooks)) {
+    const fn = entry.fn;
+    entry.fn = () => fn(failed);
+  }
+  owned.failedHooks = owned.hooks.length;
+}
+
+function detachNsDependencies(state: NsResourceState): void {
+  state.layer.links?.delete(state);
+  for (const link of state.reads ?? []) link.source.readers?.get(link.entry)?.delete(state);
+  state.reads = undefined;
+  detachNsResourceLinks(state);
+}
+
+function detachNsLinked(layer: Layer, linked: Set<NsResourceState>): void {
+  for (const state of linked) detachNsDependencies(state);
+  layer.links = undefined;
+}
+
+function detachResourceDependencies(
+  owner: Layer,
+  dependent: Resource.Handle<unknown>,
+  state: ResourceState,
+): void {
+  if (state instanceof NsResourceState) {
+    detachNsDependencies(state);
+    return;
+  }
+  detachDependent(owner, dependent);
+}
+
+function detachDependent(owner: Layer, dependent: Resource.Handle<unknown>): void {
+  for (const s of owner.nodes.values()) {
+    const users = s.users;
+    if (users === dependent) s.users = undefined;
+    else if (users instanceof Set && users.delete(dependent) && users.size === 0) {
+      s.users = undefined;
+    }
+  }
+}
+
+/** Abort a layer and its whole subtree (forced teardown), sharing the root's reason so `isCancel`
+ * recognizes the cancel across the subtree and awaited work unblocks. Run inside the async close body
+ * (not at call time) so it does not race ahead of the body's own settlement — a body that already
+ * resolved is classified `success`, not flipped to `cancelled` by a later forced close. */
+function markAborted(layer: Layer, reason: unknown): void {
+  if (layer.aborted) return;
+  layer.aborted = true;
+  if (layer.closing) layer.closed = true;
+  layer.reason = reason;
+  /** Only fire the real signal if one was ever handed to a factory (else there are no listeners). */
+  layer.abort?.abort(reason);
+}
+
+function abortSubtree(root: Layer, reason = root.reason ?? new CancelReason()): void {
+  visitTree(root, (layer) => markAborted(layer, reason));
 }

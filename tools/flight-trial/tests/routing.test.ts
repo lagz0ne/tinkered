@@ -1,4 +1,12 @@
-import { createScope, capsule, data, operation, tag, type Observe } from "@tinkered/core";
+import {
+  createScope,
+  capsule,
+  data,
+  operation,
+  tag,
+  type Observe,
+  withTrace,
+} from "@tinkered/core";
 import { preset } from "@tinkered/core/testing";
 import { z } from "zod";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -90,7 +98,7 @@ beforeEach(async () => {
       signal: stop.signal,
       capsules: [failingCalls, app],
       presets: [sharedFixture],
-      observe: { log: (entry) => logs.push(entry) },
+      observe: withTrace({ log: (entry) => logs.push(entry) }),
       tags: [
         supplierId("supplier-a"),
         port(0),

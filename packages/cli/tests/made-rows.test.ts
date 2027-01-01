@@ -16,17 +16,17 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 /** Cells and contracts in each way a call can write them; the graph names what it can read. */
 const units = [
-  `import { capsule, data, remoteData, rpc } from "@tinkered/core";`,
+  `import { capsule, data, remoteData, rpc, keyedData } from "@tinkered/core";`,
   ``,
   `const shared = { mode: "keyed" as const };`,
   `const mode = "keyed" as const;`,
   `const key = (row: { id: string }) => ({ id: row.id });`,
-  `const rows = data({ label: "rows", mode: "keyed", key });`,
+  `const rows = keyedData({ label: "rows", key });`,
   `const total = data({ label: "total", initial: 0 });`,
   `const plain = data({ label: "plain", mode: "plain", initial: 0 });`,
   `const spread = data({ label: "spread", key, ...shared });`,
   `const named = data({ label: "named", key, mode });`,
-  `const short = data({ mode: "plain", key, label: "short", mode: "keyed" });`,
+  `const short = keyedData({ mode: "plain", key, label: "short", });`,
   `const bare = data();`,
   `const held = data(shared);`,
   `const pick = () => rows;`,

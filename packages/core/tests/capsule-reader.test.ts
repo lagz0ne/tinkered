@@ -196,11 +196,14 @@ test("R11 an inline run that names the view's controller fails before its body",
   const scope = await createScope({ capsules: [talk] }).ready;
 
   const error = caught(() =>
-    scope.run({
-      // @ts-expect-error a view has no controller
-      depends: { point: talk.point.controller },
-      run: () => work.push("ran"),
-    }),
+    scope.run(
+      operation({
+        label: "inline",
+        // @ts-expect-error a view has no controller
+        depends: { point: talk.point.controller },
+        run: () => work.push("ran"),
+      }),
+    ),
   );
 
   if (!isError(error, "InvalidDependency")) throw error;

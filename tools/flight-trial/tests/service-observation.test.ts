@@ -1,4 +1,4 @@
-import { createScope, capsule, isError, operation, type Observe } from "@tinkered/core";
+import { createScope, capsule, isError, operation, type Observe, withTrace } from "@tinkered/core";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import {
@@ -89,7 +89,7 @@ test.each(services)(
     const scope = createScope({
       signal: stop.signal,
       capsules: [sessionAudit, upstreamControl, app],
-      observe: { history: 300, log: (entry) => logs.push(entry) },
+      observe: withTrace({ history: 300, log: (entry) => logs.push(entry) }),
       tags: [
         supplierId("supplier-a"),
         controlToken("grader"),
@@ -145,7 +145,7 @@ test("payment spans name each step and its failed webhook log keeps the HTTP cau
   const scope = createScope({
     signal: stop.signal,
     capsules: paymentApp,
-    observe: { history: 500, log: (entry) => logs.push(entry) },
+    observe: withTrace({ history: 500, log: (entry) => logs.push(entry) }),
     tags: [
       controlToken("grader"),
       stopSignal(stop.signal),

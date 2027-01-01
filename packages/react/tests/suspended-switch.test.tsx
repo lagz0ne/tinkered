@@ -1,4 +1,4 @@
-import { createScope, data, operation, resource, tag } from "@tinkered/core";
+import { keyedResource, createScope, data, operation, tag } from "@tinkered/core";
 import { startTransition, Suspense, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -64,7 +64,7 @@ test(
     const board = data({ label: "board", initial: 0 });
     const room = tag<string>({ label: "room" });
     const events: string[] = [];
-    const feed = resource({
+    const feed = keyedResource({
       label: "feed",
       config: { room: room.required },
       factory: (_deps, ctx) => {

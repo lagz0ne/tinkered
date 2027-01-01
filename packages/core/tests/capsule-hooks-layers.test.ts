@@ -81,7 +81,7 @@ test("a tagged run in a session invokes its hook once", async () => {
 });
 
 test("an inline run in a session invokes its hook with the inline config", async () => {
-  const inline = { run: () => 4 };
+  const inline = operation({ label: "inline", run: () => 4 });
   const seen: unknown[] = [];
   const scope = createScope({
     capsules: [
