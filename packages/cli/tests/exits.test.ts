@@ -210,7 +210,7 @@ test("red tests are the answer: their output, and no exit finding", { timeout: 6
     [
       "the tests ran",
       "",
-      "ran: tsc, lint, rules (1 files), graph (2 operations, 0 views), tests (failed)",
+      "ran: bun check, lint, rules (1 files), graph (2 operations, 0 views), tests (failed)",
       "skipped: exits, effects",
       "tinker check: tests failed.",
       "Next: make the tests pass, then run `tinker check` again.",

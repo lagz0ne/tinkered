@@ -59,7 +59,7 @@ function appOf(tools: Tools, files: Record<string, string> = {}) {
   };
   const all = {
     "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
-    "tinker.json": JSON.stringify(stage ? { stages: ["my-stage"] } : {}),
+    "tinker.json": JSON.stringify({ types: "tsc", ...(stage ? { stages: ["my-stage"] } : {}) }),
     "tsconfig.json": JSON.stringify({ include: ["src"] }),
     "vite.config.js": "export default {};",
     "tinker.graph": "# tinker.graph 6\noutside . files{1} lines{1}\n",
@@ -259,7 +259,7 @@ const said = Array.from({ length: 60 }, (_, index) => `line ${index}\n`);
 
 /** An app whose tests fail, and say 60 lines. */
 const redTests = {
-  "tinker.json": JSON.stringify({ tests: "cat said.txt; exit 1" }),
+  "tinker.json": JSON.stringify({ types: "tsc", tests: "cat said.txt; exit 1" }),
   "said.txt": said.join(""),
 };
 

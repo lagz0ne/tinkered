@@ -136,7 +136,11 @@ const parts: readonly [keys: readonly string[], ok: (value: unknown) => boolean,
   ],
   [["entries"], isGlobs, "`entries` lists the files that start the app, as globs"],
   [["stages"], isCommands, "`stages` is a list of command names, such as `easel-world`"],
-  [["types"], (value) => value === "tsc" || value === "tsrs", '`types` is "tsc" or "tsrs"'],
+  [
+    ["types"],
+    (value) => value === "bun" || value === "tsc" || value === "tsrs",
+    '`types` is "bun", "tsc" or "tsrs"',
+  ],
   [
     ["runExternalCode"],
     (value) => typeof value === "boolean",

@@ -181,7 +181,7 @@ test(
 
     const [ran = "", last] = out.split("\n").slice(-3);
     expect(ran).toMatch(
-      /^ran: tsc, .*graph \(1 operation, 0 views, 1 mark\), easel-world, easel-two$/,
+      /^ran: bun check, .*graph \(1 operation, 0 views, 1 mark\), easel-world, easel-two$/,
     );
     expect(last).toBe("tinker check: OK");
     expect(code).toBe(0);
@@ -205,7 +205,7 @@ test(
         "  Right: name a state of the table in `to`.",
         "  more: tinker skill load @easel/world#world",
         "",
-        "ran: tsc, lint, rules (1 files), graph (1 operation, 0 views, 1 mark), easel-world (1 finding)",
+        "ran: bun check, lint, rules (1 files), graph (1 operation, 0 views, 1 mark), easel-world (1 finding)",
         "skipped: easel-two",
         "tinker check: easel-world failed.",
         "Next: fix each finding, then run `tinker check` again.",
@@ -296,7 +296,7 @@ test(
     const { code, out } = main(["check", folder, "--no-tests"], "/");
 
     const [ran = "", skipped, last] = out.split("\n").slice(-5);
-    expect(ran).toMatch(/^ran: tsc, .*graph \(1 operation, 0 views, 1 mark\)$/);
+    expect(ran).toMatch(/^ran: bun check, .*graph \(1 operation, 0 views, 1 mark\)$/);
     expect(skipped).toBe("skipped: tests, exits, effects, easel-world (--no-tests)");
     expect(last).toBe("tinker check: stopped before the tests (--no-tests). This is no OK.");
     expect(out).not.toContain("tinker check: OK");

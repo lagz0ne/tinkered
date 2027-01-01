@@ -165,8 +165,8 @@ dev, Vite sends them on to it.
 
 `tinker check` runs these stages in order.
 
-1. **types:** the app's `tsc`, the kind gate and
-   the cast gate.
+1. **types:** `bun check`, the kind gate and the
+   cast gate.
 2. **rules:** Tinker's rules, then the app's
    other lint.
 3. **graph:** the graph of the code must match
@@ -212,14 +212,14 @@ again.
 Only this says the work is done:
 
 ```text
-ran: tsc, lint, rules (66 files)
+ran: bun check, lint, rules (66 files)
 tinker check: OK
 ```
 
 To make the check faster:
 
-- Let `tsc` keep what it knows of each file. Its
-  next run checks only what changed. Set this in
+- Let the types tool keep what it knows of each
+  file. Its next run checks only what changed. Set this in
   the app's `tsconfig.json`, as Vite's own
   template does:
 
@@ -271,7 +271,7 @@ Use it before each commit, when the tests are slow.
 - Clean, it exits 0, but it never prints OK.
 
 ```text
-ran: tsc, lint, rules (364 files), graph (...)
+ran: bun check, lint, rules (364 files), graph (...)
 skipped: tests, exits, effects (--no-tests)
 tinker check: stopped before the tests
 (--no-tests). This is no OK.
@@ -291,8 +291,9 @@ Exit codes:
 The check has no lint or type config of its own.
 It runs the app's own tools:
 
-- `tsc --noEmit`, when the app has a
-  `tsconfig.json`;
+- `bun check`, when the app has a `tsconfig.json`.
+  It needs Bun 1.5. With an older one the check
+  stops: run `bun upgrade`, or set `"types": "tsc"`;
 - `vp lint`, when the app has a `vite.config`.
 
 A tool with no config is skipped, and the
@@ -2186,12 +2187,13 @@ Each exception carries its reason as text.
 - `build`: see Dev above.
 - `budgets`: see The start budget above.
 - `limits`: see The limits above.
-- `types`: the tool that reads types, `"tsc"`
-  (default) or `"tsrs"`. `tsrs` runs the types
-  stage, lint (`tsrs-lint`) and the graph
-  (`tsrs/sync`), all from the app's own
-  `tsrs` package. The findings stay the same
-  (ADR 0190).
+- `types`: the tool that checks types, `"bun"`
+  (default), `"tsc"` or `"tsrs"`. `bun` is
+  `bun check` of Bun 1.5 (ADR 0241). `tsc` is the
+  app's own. `tsrs` runs the types stage, lint
+  (`tsrs-lint`) and the graph (`tsrs/sync`), all
+  from the app's own `tsrs` package. The findings
+  stay the same (ADR 0190).
 - `runExternalCode`: `true` lets the check run
   the content mappers `tsconfig.json` lists,
   such as Reylo's for `.sql` files. The types

@@ -230,7 +230,7 @@ test("a clean app prints what ran, then OK, and exits 0", { timeout: 60_000 }, (
 
   expect(main(["check", folder], "/")).toEqual({
     code: 0,
-    out: "ran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
+    out: "ran: bun check, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
     err: "",
   });
 });
@@ -249,7 +249,7 @@ test("a clean app with a page prints its start facts just above OK", { timeout: 
   );
 });
 
-test("types: tsrs gives the same findings as tsc", { timeout: 60_000 }, () => {
+test("bun check, tsc and tsrs give the same findings", { timeout: 60_000 }, () => {
   const view = [
     ...answer,
     `export function view(out: Answer) {`,
@@ -257,28 +257,81 @@ test("types: tsrs gives the same findings as tsc", { timeout: 60_000 }, () => {
     `  return 0;`,
     `}`,
   ];
-  const byTsc = appOf({ "src/view.ts": view });
-  const byTsrs = appOf({ "src/view.ts": view, "tinker.json": [`{ "types": "tsrs" }`] });
+  const by = (types: string) =>
+    appOf({ "src/view.ts": view, "tinker.json": [JSON.stringify({ types })] });
+  const byNone = appOf({ "src/view.ts": view });
 
-  const tsc = main(["check", byTsc, "--json"], "/");
-  const tsrs = main(["check", byTsrs, "--json"], "/");
+  const none = main(["check", byNone, "--json"], "/");
+  const [bun, tsc, tsrs] = ["bun", "tsc", "tsrs"].map((types) =>
+    main(["check", by(types), "--json"], "/"),
+  );
 
-  expect(tsrs).toEqual(tsc);
-  expect(heads(main(["check", byTsrs], "/").out)).toEqual(["src/view.ts:4 TS2339"]);
+  expect([bun, tsc, tsrs]).toEqual([none, none, none]);
+  expect(heads(main(["check", byNone], "/").out)).toEqual(["src/view.ts:4 TS2339"]);
 });
 
-test("a clean app with types: tsrs has tsrs on the ran line", { timeout: 60_000 }, () => {
+test.each(["tsc", "tsrs"])("a clean app has the types tool on the ran line: %s", (types) => {
   const folder = appOf({
     "src/view.ts": [...answer, `export const one = 1;`],
-    "tinker.json": [`{ "types": "tsrs" }`],
+    "tinker.json": [JSON.stringify({ types })],
   });
 
   expect(main(["check", folder], "/")).toEqual({
     code: 0,
-    out: "ran: tsrs, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
+    out: `ran: ${types}, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n`,
     err: "",
   });
 });
+
+/** An app whose own Bun is this script, and whose lint finds nothing. */
+function withBun(lines: string[], files: Record<string, string[]> = {}) {
+  const tools = {
+    "node_modules/.bin/bun": ["#!/bin/sh", ...lines],
+    "node_modules/.bin/vp": [
+      "#!/bin/sh",
+      `[ "$2" = "--print-config" ] && printf '{\\n}\\n' || echo '{ "diagnostics": [] }'`,
+    ],
+  };
+  const folder = appOf({ "src/a.ts": [`export const one = 1;`], ...tools, ...files }, false);
+  for (const path of Object.keys(tools)) chmodSync(join(folder, path), 0o755);
+
+  return folder;
+}
+
+test.each([
+  ["echo 1.4.5", "this Bun is 1.4.5"],
+  ["echo 0.9.1", "this Bun is 0.9.1"],
+  ["exit 1", "there is no Bun here"],
+])("a Bun with no `bun check` stops the run, and says both ways out: %s", (line, found) => {
+  const folder = withBun([line]);
+
+  expect(main(["check", folder], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: `tinker check: no Bun 1.5: ${found}, and the types stage runs \`bun check\`; run \`bun upgrade\`, or set "types": "tsc" in tinker.json\n`,
+  });
+});
+
+test.each(["1.5.0", "1.12.3", "2.0.0-canary.4"])(
+  "Bun %s runs the types stage with no script of the app, and with each error",
+  (version) => {
+    const folder = withBun(
+      [
+        `[ "$1" = "--version" ] && echo ${version} && exit`,
+        `echo "$@" > asked`,
+        `echo "src/a.ts(1,2): error TS1: wrong"; exit 1`,
+      ],
+      { "tinker.json": [`{ "runExternalCode": true }`] },
+    );
+
+    const { code, out } = liveCheck(folder);
+
+    expect({ code, heads: heads(out) }).toEqual({ code: 1, heads: ["src/a.ts:1 TS1"] });
+    expect(readFileSync(join(folder, "asked"), "utf8")).toBe(
+      "check --no-script --all --noEmit --pretty false --runExternalCode\n",
+    );
+  },
+);
 
 test(
   "types: tsrs runs the type-aware lint on the app's tsrs-lint (ADR 0190)",
@@ -306,7 +359,25 @@ test(
   },
 );
 
-test("a types tool other than tsc or tsrs stops the run as a bad config", () => {
+test("bun check follows `references`; tsc would check no file, so it stops", () => {
+  const solution = {
+    "tsconfig.json": [`{ "files": [], "references": [{ "path": "./parts" }] }`],
+    "parts/tsconfig.json": [
+      `{ "compilerOptions": { "composite": true, "strict": true, "rootDir": "../src" }, "include": ["../src"] }`,
+    ],
+    "src/a.ts": [`export const one: string = 1;`],
+  };
+  const byTsc = appOf({ ...solution, "tinker.json": [`{ "types": "tsc" }`] });
+
+  expect(heads(main(["check", appOf(solution)], "/").out)).toEqual(["src/a.ts:1 TS2322"]);
+  expect(main(["check", byTsc], "/")).toEqual({
+    code: 2,
+    out: "",
+    err: 'tsconfig.json: it lists `references`, so `tsc --noEmit` checks no file; set "types": "bun" in tinker.json, which follows them\n',
+  });
+});
+
+test("a types tool other than bun, tsc or tsrs stops the run as a bad config", () => {
   const folder = appOf({
     "src/a.ts": [`export const one = 1;`],
     "tinker.json": [`{ "types": "tsgo" }`],
@@ -315,7 +386,7 @@ test("a types tool other than tsc or tsrs stops the run as a bad config", () => 
   expect(main(["check", folder], "/")).toEqual({
     code: 2,
     out: "",
-    err: 'tinker.json: `types` is "tsc" or "tsrs"\n',
+    err: 'tinker.json: `types` is "bun", "tsc" or "tsrs"\n',
   });
 });
 
@@ -333,12 +404,15 @@ test("types: tsrs with no tsrs installed exits 2 and names the key", () => {
 });
 
 test("a config with no tool to run it exits 2 with what to add", () => {
-  const folder = appOf({ "src/a.ts": [`export const one = 1;`] }, false);
+  const folder = appOf(
+    { "src/a.ts": [`export const one = 1;`], "tinker.json": [`{ "types": "tsc" }`] },
+    false,
+  );
 
   expect(main(["check", folder], "/")).toEqual({
     code: 2,
     out: "",
-    err: "tinker check: no tsc: the app has a tsconfig.json; add typescript\n",
+    err: 'tinker check: no tsc: `types` in tinker.json is "tsc"; add typescript\n',
   });
 });
 
@@ -380,19 +454,6 @@ test("two casts on one line are two findings", { timeout: 60_000 }, () => {
   expect(JSON.parse(out)).toMatchObject({
     total: 2,
     findings: [{ what: "`a as string` hides the type" }, { what: "`b as number` hides the type" }],
-  });
-});
-
-test("a solution tsconfig checks no file, so it stops the run with exit 2", () => {
-  const folder = appOf({ "src/a.ts": [`export const n: number = "x";`] });
-  writeFileSync(
-    join(folder, "tsconfig.json"),
-    `{ "files": [], "references": [{ "path": "./a" }] }`,
-  );
-
-  expect(main(["check", folder], "/")).toMatchObject({
-    code: 2,
-    err: expect.stringMatching(/^tsconfig\.json: it lists `references`/),
   });
 });
 
@@ -462,12 +523,15 @@ test("a line the lint config prints does not hide the report", { timeout: 60_000
   writeFileSync(join(folder, "tinker.graph"), "# tinker.graph 6\noutside . files{1} lines{12}\n");
 
   expect(main(["check", folder], "/").out).toBe(
-    "ran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
+    "ran: bun check, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
   );
 });
 
 test("a tool that cannot start stops the run with exit 2 and the reason", () => {
-  const folder = appOf({ "src/a.ts": [`export const one = 1;`] }, false);
+  const folder = appOf(
+    { "src/a.ts": [`export const one = 1;`], "tinker.json": [`{ "types": "tsc" }`] },
+    false,
+  );
   mkdirSync(join(folder, "node_modules/.bin"), { recursive: true });
   writeFileSync(join(folder, "node_modules/.bin/tsc"), "not a program\n");
   chmodSync(join(folder, "node_modules/.bin/tsc"), 0o644);
@@ -503,6 +567,7 @@ const meets = (own: string, other: string) => [
 test("the types and the lint are checked at the same time", { timeout: 60_000 }, () => {
   const files = {
     "src/a.ts": [`export const one = 1;`],
+    "tinker.json": [`{ "types": "tsc" }`],
     "node_modules/.bin/tsc": meets("types.started", "lint.started"),
     "node_modules/.bin/vp": meets("lint.started", "types.started"),
   };
@@ -698,7 +763,7 @@ test("a gap row allows a gate finding, and counts it", { timeout: 60_000 }, () =
 
   expect(main(["check", folder], "/")).toEqual({
     code: 0,
-    out: "gaps: G1 1/1\nran: tsc, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
+    out: "gaps: G1 1/1\nran: bun check, lint, rules (1 files), graph (0 operations, 0 views)\ntinker check: OK\n",
     err: "",
   });
 });

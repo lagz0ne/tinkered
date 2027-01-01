@@ -38,7 +38,7 @@ export function orderOf({ root, held, config }: Typed.App): Room.Order {
   }, 0);
 
   const free = freeMemory();
-  const need = needOf(code, config.types ?? "tsc");
+  const need = needOf(code, config.types ?? "bun");
   if (free >= 1.5 * need) return "together";
   return free >= need ? "graph-beside" : "alone";
 }

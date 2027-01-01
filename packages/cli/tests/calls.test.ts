@@ -44,7 +44,7 @@ const graphIsList =
   "`graph.rules` is a list of { writes or uses, calls, except }; a `*` is a whole part";
 
 const budgetsAre = '`budgets` maps a `.html` or `.ts` entry to { limit: "<n> KB", reason }';
-const typesAre = '`types` is "tsc" or "tsrs"';
+const typesAre = '`types` is "bun", "tsc" or "tsrs"';
 const stagesAre = "`stages` is a list of command names, such as `easel-world`";
 const why = { limit: "10 KB", reason: "Why." };
 

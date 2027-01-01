@@ -105,29 +105,66 @@ function needed(root: string, name: string, why: string) {
   );
 }
 
+/** How each types tool is named in the report. */
+const typesName = { bun: "bun check", tsc: "tsc", tsrs: "tsrs" } satisfies Record<
+  Check.Types,
+  string
+>;
+
 /** Why the app needs the tool the `types` stage runs. */
 const typesWhy = {
-  tsc: "the app has a tsconfig.json; add typescript",
+  tsc: '`types` in tinker.json is "tsc"; add typescript',
   tsrs: tsrsWhy,
 };
 
+/** The first Bun with `bun check`. */
+const bunLine = [1, 5] as const;
+
 /**
- * `tsc --noEmit`, or `tsrs` with the same flags (ADR 0190). `external` adds `--runExternalCode`,
- * so the engine runs the content mappers the tsconfig lists (ADR 0216).
+ * The Bun that runs `bun check`: the app's own from `node_modules/.bin`, else the one on the
+ * `PATH`. An older Bun would take `check` for a script of the app, so its version is read first.
+ * The check never falls back to another tool by itself: `tinker.json` names it (ADR 0241).
  *
- * @throws `BadConfig` for a solution tsconfig: with `references`, `--noEmit` checks no file.
+ * @throws `MissingTool` when there is no Bun, or an older one.
  */
-function typesRun(root: string, name: Check.Types, external: boolean): Thread.Run {
-  const bin = needed(root, name, typesWhy[name]);
-  if (/"references"\s*:/.test(readFileSync(join(root, "tsconfig.json"), "utf8"))) {
-    const reason = `it lists \`references\`, so \`${name} --noEmit\` checks no file; run the check per project`;
-    raise("BadConfig", { path: "tsconfig.json", reason });
-  }
-  const flags = ["--noEmit", "--pretty", "false", ...(external ? ["--runExternalCode"] : [])];
-  return { root, bin, args: flags };
+function bunAt(root: string) {
+  const bin = inNodeModules(root, join(".bin", "bun")) ?? "bun";
+  const { stdout } = run(root, bin, ["--version"]);
+  const [, major, minor] = /^(\d+)\.(\d+)\./.exec(stdout) ?? [];
+  const isNew =
+    Number(major) > bunLine[0] || (Number(major) === bunLine[0] && Number(minor) >= bunLine[1]);
+  if (isNew) return bin;
+
+  const found = major === undefined ? "there is no Bun here" : `this Bun is ${stdout.trim()}`;
+  const reason = `${found}, and the types stage runs \`bun check\`; run \`bun upgrade\`, or set "types": "tsc" in tinker.json`;
+  return raise("MissingTool", { tool: `Bun ${bunLine.join(".")}`, reason });
 }
 
-/** Each error line of `tsc` is one finding; a project error lands on its tsconfig. */
+/**
+ * `bun check` (ADR 0241), or the app's `tsc` or `tsrs` (ADR 0190). All print the same lines.
+ * `external` adds `--runExternalCode`, so the engine runs the content mappers the tsconfig lists
+ * (ADR 0216). `--no-script`: an app's own `check` script often runs this check. `--all`: Bun
+ * groups equal errors when there are many.
+ *
+ * @throws `BadConfig` for a solution tsconfig with `tsc` or `tsrs`: with `references`, `--noEmit`
+ * checks no file. `bun check` follows them.
+ */
+function typesRun(root: string, name: Check.Types, external: boolean): Thread.Run {
+  const mappers = external ? ["--runExternalCode"] : [];
+  if (name === "bun") {
+    const flags = ["--no-script", "--all", "--noEmit", "--pretty", "false", ...mappers];
+    return { root, bin: bunAt(root), args: ["check", ...flags] };
+  }
+
+  const bin = needed(root, name, typesWhy[name]);
+  if (/"references"\s*:/.test(readFileSync(join(root, "tsconfig.json"), "utf8"))) {
+    const reason = `it lists \`references\`, so \`${name} --noEmit\` checks no file; set "types": "bun" in tinker.json, which follows them`;
+    raise("BadConfig", { path: "tsconfig.json", reason });
+  }
+  return { root, bin, args: ["--noEmit", "--pretty", "false", ...mappers] };
+}
+
+/** Each error line of the types tool is one finding; a project error lands on its tsconfig. */
 function typesIn(tool: string, { status, output }: Thread.Ran) {
   const found = output.split("\n").flatMap((text) => {
     const match = tscLine.exec(text.trimEnd());
@@ -233,7 +270,7 @@ function offGates({ stdout, output }: Thread.Ran) {
  * (ADR 0190 decision 5). The run keeps the rest of the env.
  */
 function lintEnv(root: string, tool: Check.Types) {
-  if (tool === "tsc") return undefined;
+  if (tool !== "tsrs") return undefined;
   return { ...process.env, OXLINT_TSGOLINT_PATH: needed(root, "tsrs-lint", tsrsWhy) };
 }
 
@@ -396,9 +433,9 @@ function reportOf(
   const rules: Tools.Found[] = [];
 
   if (typed) {
-    types.push(...typesIn(tool, typed.answer().types));
-    ran.push(tool);
-  } else skipped.push(`${tool} (no tsconfig.json)`);
+    types.push(...typesIn(typesName[tool], typed.answer().types));
+    ran.push(typesName[tool]);
+  } else skipped.push(`${typesName[tool]} (no tsconfig.json)`);
 
   if (linted) {
     const { config, lint } = linted.answer();
@@ -415,14 +452,14 @@ function reportOf(
 }
 
 /**
- * Starts the app's own `tsc` and lint, each where the app has its config: `tsconfig.json` for
- * `tsc`, a `vite.config` for `vp lint`. The command has no config of its own for either. Nothing
- * starts when one of them is missing. They run side by side only in the order `together`, else the
- * lint starts when `tsc` has ended (ADR 0233). The report waits for both.
+ * Starts the types tool and the app's own lint, each where the app has its config: `tsconfig.json`
+ * for the types, a `vite.config` for `vp lint`. The command has no config of its own for either.
+ * Nothing starts when one of them is missing. They run side by side only in the order `together`,
+ * else the lint starts when the types have ended (ADR 0233). The report waits for both.
  *
  * `sources` are the app files the rules read: a comment there that turns a gate off is a
- * `types` finding. `tool` is the engine `tinker.json` names: with `tsrs`, the stage runs
- * `tsrs` in place of `tsc`, and lint runs on `tsrs-lint`.
+ * `types` finding. `tool` is the types tool `tinker.json` names, `bun check` when it names none
+ * (ADR 0241). With `tsrs`, lint runs on `tsrs-lint` too.
  *
  * @throws `MissingTool` when the config is there but the tool is not installed.
  * @throws `ToolFailed` from the report, when a tool fails and prints no finding.
@@ -430,7 +467,7 @@ function reportOf(
 export function startTools(
   app: Typed.App,
   sources: readonly Check.Source[],
-  { tool = "tsc", order }: { tool?: Check.Types; order: Room.Order },
+  { tool = "bun", order }: { tool?: Check.Types; order: Room.Order },
 ): () => Tools.Report {
   const { root, config } = app;
   const typed = existsSync(join(root, "tsconfig.json"))

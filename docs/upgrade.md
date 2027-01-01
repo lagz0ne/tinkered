@@ -221,6 +221,15 @@ Then do these in order:
    `tinker.json` has them. They do nothing now.
    Delete the file that `walk` names too: `tinker
    walk` is gone (ADR 0240).
+3. **Have Bun 1.5.** `tinker check` now checks
+   the types with `bun check` (ADR 0241). With an
+   older Bun, or none, it stops and says so. Run
+   `bun upgrade`, also in your CI. To stay on
+   `tsc`, set this in `tinker.json`:
+
+   ```json
+   { "types": "tsc" }
+   ```
 
 ## To 0.38.0
 
