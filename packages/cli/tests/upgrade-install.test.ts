@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,9 +40,10 @@ afterAll(() => {
 });
 
 /**
- * A fake `bun` on `PATH`: its install notes its words, and puts in `node_modules` the CLI
- * version `package.json` pins (0.36.12 when it pins none). That CLI prints how it was
- * started and exits 3.
+ * A fake `bun` and a fake `pnpm` on `PATH`: an install notes its words where it runs, and puts
+ * in `node_modules` the CLI version that `package.json` pins there, or in a folder of its
+ * `workspaces` (0.36.12 when none pins one). `bun` puts it where it runs, `pnpm` in the folder
+ * that pins it. That CLI prints how it was started, notes it in `from.log`, and exits 3.
  */
 const tools = mkdtempSync(join(tmpdir(), "tinker-fake-bun-"));
 folders.push(tools);
@@ -51,26 +52,40 @@ writeFileSync(
   join(tools, "install.mjs"),
   [
     'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";',
-    'const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync("package.json", "utf8"));',
-    'const spec = devDependencies["@tinkered/cli"] ?? dependencies["@tinkered/cli"] ?? "";',
-    'const version = /^[~^]?(\\d+\\.\\d+\\.\\d+)$/.exec(spec)?.[1] ?? "0.36.12";',
-    'mkdirSync("node_modules/@tinkered/cli/dist", { recursive: true });',
+    'const read = (folder) => JSON.parse(readFileSync(folder + "/package.json", "utf8"));',
+    "const specOf = ({ dependencies = {}, devDependencies = {} }) =>",
+    '  devDependencies["@tinkered/cli"] ?? dependencies["@tinkered/cli"];',
+    'const folders = [".", ...(read(".").workspaces ?? [])];',
+    'const owner = folders.find((folder) => specOf(read(folder)) !== undefined) ?? ".";',
+    'const version = /^[~^]?(\\d+\\.\\d+\\.\\d+)$/.exec(specOf(read(owner)) ?? "")?.[1] ?? "0.36.12";',
+    'const into = (process.argv[2] === "member" ? owner : ".") + "/node_modules/@tinkered/cli";',
+    'mkdirSync(into + "/dist", { recursive: true });',
     'const cli = { name: "@tinkered/cli", version, bin: { tinker: "./dist/cli.mjs" } };',
-    'writeFileSync("node_modules/@tinkered/cli/package.json", JSON.stringify(cli));',
+    'writeFileSync(into + "/package.json", JSON.stringify(cli));',
     'const said = "tinker " + version + ": ";',
-    'const bin = "console.log(" + JSON.stringify(said) + " + process.argv.slice(2).join(\\" \\")); process.exitCode = 3;";',
-    'writeFileSync("node_modules/@tinkered/cli/dist/cli.mjs", bin + "\\n");',
+    "const bin = [",
+    "  'import { writeFileSync } from \"node:fs\";',",
+    "  'const words = process.argv.slice(2).join(\" \");',",
+    '  \'writeFileSync("from.log", words + "\\\\n");\',',
+    '  "console.log(" + JSON.stringify(said) + " + words);",',
+    '  "process.exitCode = 3;",',
+    "];",
+    'writeFileSync(into + "/dist/cli.mjs", bin.join("\\n") + "\\n");',
     "",
   ].join("\n"),
 );
 
-writeFileSync(
-  join(tools, "bun"),
-  ["#!/bin/sh", 'echo "bun $*" >> install.log', `node ${join(tools, "install.mjs")}`, ""].join(
-    "\n",
-  ),
-  { mode: 0o755 },
-);
+for (const [tool, where] of [
+  ["bun", "top"],
+  ["pnpm", "member"],
+] as const) {
+  const install = `node ${join(tools, "install.mjs")} ${where}`;
+  writeFileSync(
+    join(tools, tool),
+    ["#!/bin/sh", `echo "${tool} $*" >> install.log`, install, ""].join("\n"),
+    { mode: 0o755 },
+  );
+}
 
 /** An app on 0.36.12: two prefixes, one pin, and a package that is not Tinker's. */
 const manifest = {
@@ -91,6 +106,22 @@ function appOf(files: Record<string, string>) {
     writeFileSync(join(folder, path), text);
   }
   return folder;
+}
+
+/** The test's own variables with no `GIT_` one: a commit hook sets them for another repo. */
+const gitFree = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+
+/** A fresh workspace, a repo of its own: the app in `app`, and this lockfile at its top. */
+function workspaceOf(lockfile: string) {
+  const top = appOf({
+    "package.json": JSON.stringify({ private: true, workspaces: ["app"] }),
+    "app/package.json": manifestText,
+    [lockfile]: "\n",
+  });
+  execFileSync("git", ["init", "-q"], { cwd: top, env: gitFree });
+  return top;
 }
 
 /** A run of the 0.36.12 CLI, whose registry says npm's latest is `latest`. */
@@ -120,6 +151,34 @@ test(
     expect(out).toBe(
       "tinker upgrade: 0.36.12 to 0.38.0 (3 packages)\n" +
         "ran: bun install\n" +
+        "tinker 0.38.0: upgrade . --from 0.36.12\n",
+    );
+    expect(code).toBe(3);
+  },
+);
+
+test.each([
+  ["bun.lock", "bun"],
+  ["pnpm-lock.yaml", "pnpm"],
+])(
+  "upgrade in a workspace's app installs where %s is, and starts the new CLI in the app",
+  { timeout: 60_000 },
+  (lockfile, tool) => {
+    const top = workspaceOf(lockfile);
+    const app = join(top, "app");
+
+    const { code, out } = main(["upgrade", app], "/", selfWith("0.38.0"));
+
+    expect(JSON.parse(read(app, "package.json"))).toEqual({
+      ...manifest,
+      dependencies: { "@tinkered/core": "^0.38.0", react: "^19.0.0" },
+      devDependencies: { "@tinkered/cli": "0.38.0", "@tinkered/react": "~0.38.0" },
+    });
+    expect(read(top, "install.log")).toBe(`${tool} install\n`);
+    expect(read(app, "from.log")).toBe("upgrade . --from 0.36.12\n");
+    expect(out).toBe(
+      "tinker upgrade: 0.36.12 to 0.38.0 (3 packages)\n" +
+        `ran: ${tool} install at ${top}\n` +
         "tinker 0.38.0: upgrade . --from 0.36.12\n",
     );
     expect(code).toBe(3);
@@ -209,6 +268,29 @@ test("upgrade with no lockfile, or two, is exit 2 and names them", { timeout: 60
   ]);
   expect([both.code, both.err]).toEqual([
     2,
-    "tinker upgrade: two package managers: bun.lock, yarn.lock; keep one\n",
+    `tinker upgrade: two package managers at ${two}: bun.lock, yarn.lock; keep one\n`,
   ]);
 });
+
+test(
+  "upgrade reads no lockfile above the repo's top, and none above an app in no repo",
+  { timeout: 60_000 },
+  () => {
+    const outer = appOf({
+      "bun.lock": "{}\n",
+      "repo/app/package.json": manifestText,
+      "bare/package.json": manifestText,
+    });
+    execFileSync("git", ["init", "-q"], { cwd: join(outer, "repo"), env: gitFree });
+    const roots = [join(outer, "repo", "app"), join(outer, "bare")];
+
+    const errs = roots.map((root) => main(["upgrade", root], "/", selfWith("0.38.0")).err);
+
+    expect(errs).toEqual(
+      roots.map(
+        (root) =>
+          `tinker upgrade: no lockfile at ${root}: bun.lock, bun.lockb, pnpm-lock.yaml, yarn.lock, package-lock.json\n`,
+      ),
+    );
+  },
+);

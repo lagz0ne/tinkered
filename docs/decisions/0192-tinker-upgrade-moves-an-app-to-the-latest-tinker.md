@@ -216,10 +216,17 @@ it.
 - A `package.json` that is no JSON is exit
   `2`. A leading byte-order mark is dropped,
   as npm does.
-- The lockfile is read at the root only. The
-  no-lockfile line names the root. In a
-  workspace, move the versions by hand, then
-  run `--from`.
+- The lockfile is the nearest one: at the
+  root, or in a folder above it, up to the
+  repo's top (the folder with `.git`). A
+  workspace of Bun or pnpm keeps it there.
+  The install runs in that folder. The new
+  CLI is read from `node_modules` as Node
+  finds it from the root. A root in no repo
+  reads its own folder only: a lockfile above
+  it may be another project's. Up to 0.64.0
+  the lockfile was read at the root only
+  (`cli/upgrade-in-monorepo`).
 - The notice's worker is a module, loaded from
   a `data:` URL: its top-level `await` holds
   the one `try`.

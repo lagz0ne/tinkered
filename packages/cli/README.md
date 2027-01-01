@@ -1699,10 +1699,15 @@ tinker upgrade
    the lockfile names: `bun.lock` or
    `bun.lockb` (bun), `pnpm-lock.yaml`,
    `yarn.lock`, `package-lock.json` (npm).
-   No lockfile at the root, or two: exit `2`.
-   The line names the root and the files. In a
-   workspace the lockfile is higher up: move
-   the versions by hand, then run `--from`.
+   It takes the nearest lockfile: at the root,
+   or in a folder above it, up to the top of
+   the git repo. So it works in an app of a
+   workspace: the install runs where the
+   lockfile is, and the `ran:` line names that
+   folder. A root in no repo reads its own
+   folder only. No lockfile, or two in one
+   folder: exit `2`. The line names the folder
+   and the files.
 5. It reads the version of the
    `@tinkered/cli` the install put in
    `node_modules`. Not the new one: exit `2`,

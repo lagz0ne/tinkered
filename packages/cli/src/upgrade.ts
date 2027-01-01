@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { codemods } from "./codemods";
 import type { Codemod } from "./codemods";
@@ -8,7 +8,7 @@ import type { Main } from "./main";
 import { withTypes } from "./typed";
 import { compared, isVersion } from "./version";
 
-/** The package managers, each by its lockfile at the root, as package-manager-detector reads them. */
+/** The package managers, each by its lockfile, as package-manager-detector reads them. */
 const lockfiles = [
   { file: "bun.lock", tool: "bun" },
   { file: "bun.lockb", tool: "bun" },
@@ -140,19 +140,37 @@ function latestOf({ env, registry }: Main.Self): { version: string } | { why: st
   return { why: said || `the registry's latest is no version: ${version}` };
 }
 
-/** The package manager the root's lockfile names, or why there is none to pick. */
-function managerOf(root: string): { tool: string } | { why: string } {
-  const found = lockfiles.filter(({ file }) => existsSync(join(root, file)));
-  const tools = new Set(found.map(({ tool }) => tool));
-  const [tool] = tools;
-  if (tool && tools.size === 1) return { tool };
+/**
+ * The root, then each folder above it, up to the repo's top: the folder with `.git`. Only the
+ * root when it is in no repo, so a lockfile of another project above it is never read.
+ */
+function foldersUp(root: string) {
+  const folders = [root];
+  for (let at = root; !existsSync(join(at, ".git")); at = dirname(at)) {
+    if (dirname(at) === at) return [root];
+    folders.push(dirname(at));
+  }
+  return folders;
+}
 
-  const files = (found.length ? found : lockfiles).map(({ file }) => file).join(", ");
-  return {
-    why: found.length
-      ? `two package managers: ${files}; keep one`
-      : `no lockfile at ${root}: ${files}`,
-  };
+/** A package manager, and the folder of its lockfile: its install runs there. */
+type Manager = { tool: string; at: string };
+
+/**
+ * The package manager of the nearest lockfile, at the root or above it: a workspace of Bun or
+ * pnpm keeps it at its top. Or why there is none to pick.
+ */
+function managerOf(root: string): Manager | { why: string } {
+  for (const at of foldersUp(root)) {
+    const found = lockfiles.filter(({ file }) => existsSync(join(at, file)));
+    const tools = new Set(found.map(({ tool }) => tool));
+    const [tool] = tools;
+    if (tool && tools.size === 1) return { tool, at };
+
+    const files = found.map(({ file }) => file).join(", ");
+    if (tool) return { why: `two package managers at ${at}: ${files}; keep one` };
+  }
+  return { why: `no lockfile at ${root}: ${lockfiles.map(({ file }) => file).join(", ")}` };
 }
 
 /** A version a package.json key pins, with its range prefix: `^0.36.12`, `~0.36.12`, `0.36.12`. */
@@ -217,13 +235,19 @@ function moveManifest(root: string, { manifest, text }: Read, to: string) {
   };
 }
 
-/** The CLI the install put in the root's `node_modules`: its version and its `tinker` bin. */
-function installedCli(root: string) {
-  const folder = join(root, "node_modules", "@tinkered", "cli");
-  const file = join(folder, "package.json");
-  if (!existsSync(file)) return undefined;
+/**
+ * The CLI the install put in `node_modules`, as Node finds it from the root: the first of the
+ * root and the folders above it, up to the one of the install. Its version and its `tinker` bin.
+ */
+function installedCli(root: string, top: string) {
+  const folders = foldersUp(root);
+  const folder = folders
+    .slice(0, folders.indexOf(top) + 1)
+    .map((at) => join(at, "node_modules", "@tinkered", "cli"))
+    .find((at) => existsSync(join(at, "package.json")));
+  if (!folder) return undefined;
 
-  const { version, bin } = JSON.parse(readFileSync(file, "utf8")) as {
+  const { version, bin } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as {
     version?: string;
     bin?: string | Record<string, string>;
   };
@@ -232,7 +256,7 @@ function installedCli(root: string) {
 }
 
 /** One move: the manager, the version it moves from and to, and the keys it did not move. */
-type Move = { tool: string; from: string; to: string; kept: string[] };
+type Move = Manager & { from: string; to: string; kept: string[] };
 
 /** The refusal of an install that left the CLI on another version than `to`. */
 function notMoved({ tool, to, kept }: Move, at: string) {
@@ -240,24 +264,24 @@ function notMoved({ tool, to, kept }: Move, at: string) {
   return refused(`${tool} install left @tinkered/cli at ${at}, not ${to}${keys}`);
 }
 
-/** Install with the root's package manager: none when it worked, else exit 2 with its output. */
-function failedInstall(root: string, tool: string, env: Main.Self["env"]) {
-  const install = spawnSync(tool, ["install"], { cwd: root, env, encoding: "utf8" });
+/** Install where the lockfile is: none when it worked, else exit 2 with its output. */
+function failedInstall({ tool, at }: Manager, env: Main.Self["env"]) {
+  const install = spawnSync(tool, ["install"], { cwd: at, env, encoding: "utf8" });
   if (install.status === 0) return undefined;
   const output = `${install.stdout ?? ""}${install.stderr ?? ""}${install.error?.message ?? ""}`;
   return { code: 2, out: "", err: `tinker upgrade: ${tool} install failed:\n${output}\n` };
 }
 
 /**
- * Install with the root's package manager, then run the new CLI's `upgrade --from <from>`.
+ * Install with the package manager, then run the new CLI's `upgrade --from <from>` at the root.
  * An install that left the CLI on another version than `to` is exit 2: the app did not move.
  */
 function installThenFrom(root: string, move: Move, env: Main.Self["env"]): Main.Result {
-  const { tool, from, to } = move;
-  const failed = failedInstall(root, tool, env);
+  const { tool, at, from, to } = move;
+  const failed = failedInstall(move, env);
   if (failed) return failed;
 
-  const cli = installedCli(root);
+  const cli = installedCli(root, at);
   if (!cli) return refused(`${tool} install left no @tinkered/cli in node_modules`);
   if (cli.version !== to) return notMoved(move, cli.version);
   const args = [cli.bin, "upgrade", ".", "--from", from];
@@ -268,7 +292,7 @@ function installThenFrom(root: string, move: Move, env: Main.Self["env"]): Main.
 /**
  * `tinker upgrade` (ADR 0192 decision 3): move the app to npm's latest Tinker in one command.
  * It refuses a tree with changes, reads the latest version now, writes it into `package.json`,
- * installs with the package manager the lockfile names, then starts the new CLI as
+ * installs with the package manager the nearest lockfile names, in its folder, then starts the new CLI as
  * `tinker upgrade --from <this version>`, whose output and exit code it passes on. A bad
  * `package.json`, or an install that left the CLI on another version, is exit 2.
  */
@@ -289,11 +313,8 @@ export function upgradeTo(root: string, self: Main.Self): Main.Result {
 
   const to = latest.version;
   const { moved, kept } = moveManifest(root, read, to);
-  const head = `tinker upgrade: ${self.version} to ${to} (${counted(moved, "package")})\nran: ${manager.tool} install\n`;
-  const next = installThenFrom(
-    root,
-    { tool: manager.tool, from: self.version, to, kept },
-    self.env,
-  );
+  const where = manager.at === root ? "" : ` at ${manager.at}`;
+  const head = `tinker upgrade: ${self.version} to ${to} (${counted(moved, "package")})\nran: ${manager.tool} install${where}\n`;
+  const next = installThenFrom(root, { ...manager, from: self.version, to, kept }, self.env);
   return { ...next, out: `${head}${next.out}` };
 }

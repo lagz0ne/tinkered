@@ -9,6 +9,23 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.64.1
+
+`tinker upgrade` works in an app of a workspace.
+No step is needed to upgrade.
+
+### Fixed
+
+- `tinker upgrade` in the app folder of a Bun or
+  pnpm workspace stopped with `no lockfile at <the
+  app>`: the lockfile of a workspace is at its top.
+  It now takes the nearest lockfile, at the root or
+  in a folder above it, up to the top of the git
+  repo. The install runs in that folder, and the
+  `ran:` line names it. A root in no repo reads its
+  own folder only (ADR 0192).
+- The line for two lockfiles names their folder.
+
 ## 0.64.0
 
 A bundle leaves out keyed data, tracing and the
