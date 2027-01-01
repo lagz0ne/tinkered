@@ -44,6 +44,7 @@ afterAll(() => {
  * in `node_modules` the CLI version that `package.json` pins there, or in a folder of its
  * `workspaces` (0.36.12 when none pins one). `bun` puts it where it runs, `pnpm` in the folder
  * that pins it. That CLI prints how it was started, notes it in `from.log`, and exits 3.
+ * A fake `yarn` installs nothing.
  */
 const tools = mkdtempSync(join(tmpdir(), "tinker-fake-bun-"));
 folders.push(tools);
@@ -86,6 +87,8 @@ for (const [tool, where] of [
     { mode: 0o755 },
   );
 }
+
+writeFileSync(join(tools, "yarn"), "#!/bin/sh\n", { mode: 0o755 });
 
 /** An app on 0.36.12: two prefixes, one pin, and a package that is not Tinker's. */
 const manifest = {
@@ -236,6 +239,21 @@ test(
         'these keys pin no version: @tinkered/core ">=0.36.0", @tinkered/cli "latest"\n',
     );
     expect(code).toBe(2);
+  },
+);
+
+test(
+  "upgrade whose install puts no CLI in node_modules is exit 2 and says so",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf({ "yarn.lock": "\n" });
+
+    const { code, err } = main(["upgrade", folder], "/", selfWith("0.38.0"));
+
+    expect([code, err]).toEqual([
+      2,
+      "tinker upgrade: yarn install left no @tinkered/cli in node_modules\n",
+    ]);
   },
 );
 
