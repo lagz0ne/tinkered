@@ -260,6 +260,24 @@ test("I3b a close-hook load of a unit never built raises Disposed and builds not
   expect(built).toEqual([]);
 });
 
+test("I2b a cell with no label is `anon` in the record", async () => {
+  const count = data({ initial: 0 });
+  const counter = capsule({
+    label: "counter",
+    hooks: {
+      start: ({ load, next }) => {
+        load(count, { role: "state", explain: "Counts" });
+        return next();
+      },
+    },
+  });
+  const scope = createScope({ capsules: [counter] });
+  await scope.ready;
+
+  expect(scope.capsules[0]?.loaded.map((each) => each.unit)).toEqual(["anon"]);
+  await scope.close();
+});
+
 test("I4 an exported unit with no capsule raises CapsuleMissing at each first touch", () => {
   const notify = operation({
     label: "notify",
@@ -275,6 +293,29 @@ test("I4 an exported unit with no capsule raises CapsuleMissing at each first to
   if (!isError(again, "CapsuleMissing")) throw again;
   expect(first.payload).toEqual({ unit: "mail.send", capsule: "mail" });
   expect(again.payload).toEqual({ unit: "mail.send", capsule: "mail" });
+});
+
+test("I4b a hook that loads another capsule's cell with no such capsule raises CapsuleMissing", async () => {
+  const drafts = data({ label: "notes.drafts", initial: 0 });
+  const notes = capsule({ label: "notes", exports: { drafts } });
+  const reader = capsule({
+    label: "reader",
+    hooks: {
+      start({ load, next }) {
+        load(notes.drafts, { role: "state", explain: "Reads the drafts" });
+        return next();
+      },
+    },
+  });
+  const scope = createScope({ capsules: [reader] });
+
+  const error: unknown = await scope.ready.then(
+    () => undefined,
+    (cause: unknown) => cause,
+  );
+
+  if (!isError(error, "CapsuleMissing")) throw error;
+  expect(error.payload).toEqual({ unit: "notes.drafts", capsule: "notes" });
 });
 
 test("I5 start runs in capsules order, close in reverse, and a skipped next still cleans up", async () => {
@@ -1236,6 +1277,21 @@ test("A24c a quiet load still writes its record line", async () => {
     { unit: "sink.queue", role: "state", explain: "Holds spans until flush" },
     { unit: "sink.flush", role: "worker", explain: "Waits for a stop" },
   ]);
+  await scope.close();
+});
+
+test("A10b the record hides a secret optional key, and shows a list key's units by label", async () => {
+  const login = tag<string>({ label: "db.login", secret: true });
+  const store = tag<Resource.Handle<{ open: boolean }>>({ label: "db.store" });
+  const first = resource({ label: "db.first", factory: () => ({ open: true }) });
+  const second = resource({ label: "db.second", factory: () => ({ open: true }) });
+  const db = capsule({ label: "db", config: { login: login.optional, stores: store.all } });
+  const scope = createScope({ capsules: [db({ login: "u:p", stores: [first, second] })] });
+
+  expect(scope.capsules[0]?.config).toEqual({
+    login: "[hidden]",
+    stores: ["db.first", "db.second"],
+  });
   await scope.close();
 });
 

@@ -131,3 +131,7 @@ test("a run retains its span in history", () => {
   expect(spans.length).toBe(1);
   expect(spans[0].status).toBe("ok");
 });
+
+test("withTrace of no config gives no tracing to pass on", () => {
+  expect(withTrace(undefined)).toBeUndefined();
+});

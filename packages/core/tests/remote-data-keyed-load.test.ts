@@ -432,3 +432,31 @@ test("a reader that leaves while its part loads ends quietly: no bug log, no fau
   expect(logs.map((l) => l.message)).toEqual([]);
   expect(tab.resolve(board.faults).get()).toEqual({});
 });
+
+test("a board with a load checks each asked part in a step of its own, a span by the board's name", async () => {
+  const db = store();
+  db.write(task("p1", "a"));
+  const loadTasks = operation({
+    label: "tasks.load",
+    input: z.object({ project: z.string() }),
+    run: (_, { input }) => db.read(input.project),
+  });
+  const spans: Observe.Span[] = [];
+  const server = await createScope({
+    observe: withTrace({ export: (x) => void spans.push(x) }),
+    capsules: [
+      board({ serve: withRemoteDataServer(), load: { tasks: loadTasks } }),
+      memory.server({ services: [board] }),
+    ],
+  }).ready;
+  closers.push(() => server.close());
+  const tab = await createScope({
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+  closers.push(() => tab.close());
+
+  const p1 = watch(tab, board.tasks.where({ project: "p1" }));
+  await until(() => p1.get().length === 1);
+
+  expect(spans.map((x) => x.name)).toContain("remoteData.fits");
+});

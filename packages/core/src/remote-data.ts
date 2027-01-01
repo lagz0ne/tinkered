@@ -1399,6 +1399,7 @@ export function remoteData<const D extends Cells>(cells: D) {
 
       write(event) {
         const srv = event.load(ownSrv, meta).get();
+        // Stryker disable next-line ConditionalExpression: only a serving root has a served state, so the next check stops the same write
         if (!srv) return event.next();
         const served = event.load(state, meta).get();
         if (!served) return event.next();

@@ -253,3 +253,48 @@ test("the starting handle has every member of a started root", async () => {
     expect(typeof Reflect.get(app, name), String(name)).toBe(typeof Reflect.get(live, name));
   }
 });
+
+test("await using closes a scope with capsules at the end of the block", async () => {
+  gate = Promise.withResolvers();
+  gate.resolve();
+  let outside: Scope.Handle | undefined;
+  {
+    await using app = createScope({ capsules: [store] });
+    outside = await app.ready;
+  }
+
+  expect(() => outside?.run(readNow)).toThrow("Disposed");
+});
+
+test("idle on the starting handle waits for the work the scope owns", async () => {
+  gate = Promise.withResolvers();
+  gate.resolve();
+  const work = Promise.withResolvers<void>();
+  const slow = operation({ label: "slow", run: () => work.promise });
+  await using app = createScope({ capsules: [store] });
+  await app.ready;
+  let drained = false;
+
+  const running = app.run(slow);
+  const idle = app.idle().then(() => {
+    drained = true;
+  });
+  await Promise.resolve();
+  const before = drained;
+  work.resolve();
+  await Promise.all([running, idle]);
+
+  expect([before, drained]).toEqual([false, true]);
+});
+
+test("a close put on the starting handle is the close it gives back", async () => {
+  gate = Promise.withResolvers();
+  gate.resolve();
+  await using app = createScope({ capsules: [store] });
+  const close = app.close.bind(app);
+  const mine: Scope.Handle["close"] = (options) => close(options);
+
+  app.close = mine;
+
+  expect(app.close).toBe(mine);
+});

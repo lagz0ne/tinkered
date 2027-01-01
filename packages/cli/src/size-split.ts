@@ -89,6 +89,7 @@ function identsOf(source: SourceFile) {
 /** Core's own name for what a name stands for, through an import or an alias; none for others. */
 function coreNameOf(checker: Typed.Checker, node: Identifier) {
   const symbol = ownSymbol(checker, node);
+  // Stryker disable next-line OptionalChaining: a symbol of Core's package is there
   return isCorePackageSymbol(symbol) ? symbol?.name : undefined;
 }
 
@@ -151,6 +152,7 @@ function freeName(scan: Scan, name: string) {
 /** The name the file uses for Core's `name`: its import's, or a free one the rewrite imports. */
 function nameFor(scan: Scan, name: string) {
   const known = scan.names.get(name);
+  // Stryker disable next-line ConditionalExpression: without the kept name, the same one is made
   if (known) return known.local;
 
   const own = importedAs(scan, name);
@@ -309,19 +311,17 @@ function observeShorthand(scan: Scan, member: ShorthandPropertyAssignment): void
 }
 
 /** `observe: x` becomes `observe: withTrace(x)`, unless wrapped; a value of no known type is left. */
-function observeMember(scan: Scan, member: ObjectLiteralElementLike): void {
+function observeMember(scan: Scan, member: Member): void {
   const { checker } = scan;
   if (isShorthandPropertyAssignment(member)) {
     observeShorthand(scan, member);
     return;
   }
-  if (!isPropertyAssignment(member)) {
-    leave(scan, member, whyOf.observe);
-    return;
-  }
 
   const value = member.initializer;
+  // Stryker disable next-line StringLiteral: a wrapped value is traced by its type too, below
   if (isCalled(checker, value, "withTrace")) return;
+  // Stryker disable next-line ConditionalExpression: a literal is not unsure and not traced
   if (!isObjectLiteralExpression(value)) {
     const type = checker.getTypeAtLocation(value);
     if (isUnsure(type)) leave(scan, member, whyOf.observe);
@@ -347,8 +347,8 @@ function scopeMembers(scan: Scan, options: ObjectLiteralExpression): void {
   for (const member of options.properties) {
     if (isSpreadAssignment(member)) {
       if (hasPlainObserve(scan, member.expression)) leave(scan, member, whyOf.observe);
-    } else if (member === observe) {
-      observeMember(scan, member);
+    } else if (observe && member === observe) {
+      observeMember(scan, observe);
     }
   }
 }
@@ -396,6 +396,7 @@ function literalServe(scan: Scan, call: CallExpression, options: ObjectLiteralEx
     scan.edits.push({ start: value.getStart(), end: value.end, text });
     return;
   }
+  // Stryker disable next-line StringLiteral: the plugin is no flag, so the next line leaves it too
   if (isCalled(scan.checker, value, "withRemoteDataServer")) return;
 
   if (isFlag(scan.checker.getTypeAtLocation(value))) leave(scan, member, whyOf.serve);
@@ -420,6 +421,7 @@ function inlineRun(scan: Scan, call: CallExpression, callee: string | undefined)
 
 /** A run's options of its own: a literal with a `run`, or a value whose `run` is not Core's. */
 function isInline(scan: Scan, first: Node) {
+  // Stryker disable next-line ConditionalExpression: a literal's type gives the same answer
   if (isObjectLiteralExpression(first)) return hasRun(first);
 
   const type = scan.checker.getTypeAtLocation(first);
@@ -429,6 +431,7 @@ function isInline(scan: Scan, first: Node) {
 
 /** Options of each call that a rewrite reads by type, with what the call calls: one batch. */
 function askIndirect(checker: Typed.Checker, source: SourceFile): void {
+  // Stryker disable all: the batch only asks early; each type asked alone is the same
   const nodes: Node[] = [];
   const visit = (node: Node): void => {
     const [first] = isCallExpression(node) ? node.arguments : [];
@@ -439,6 +442,7 @@ function askIndirect(checker: Typed.Checker, source: SourceFile): void {
   };
   visit(source);
   checker.askTypesOf(nodes);
+  // Stryker restore all
 }
 
 /** Adds each name the rewrite wrote and no import has: to the first Core list, or one new line. */
@@ -473,12 +477,15 @@ function editsIn(checker: Typed.Checker, source: SourceFile) {
     names: new Map(),
     byHand: [],
   };
+  // Stryker disable next-line CallExpression: the batch only asks early
   askIndirect(checker, source);
   const visit = (node: Node): void => {
     if (isCallExpression(node)) {
       const callee = calleeOf(checker, node);
+      // Stryker disable ConditionalExpression: with no Core name, neither call does a thing
       if (callee) keyedCall(scan, node, callee);
       if (callee) scopeOptions(scan, node, callee);
+      // Stryker restore ConditionalExpression
       inlineRun(scan, node, callee);
       serveOption(scan, node);
     }

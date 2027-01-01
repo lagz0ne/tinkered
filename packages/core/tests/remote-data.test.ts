@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   withTrace,
   keyedData,
+  capsule,
   createScope,
   data,
   operation,
@@ -476,4 +477,131 @@ test("an unkeyed write in a session reaches the root's own cell, and its watcher
   expect(server.resolve(cell)).toBe(1);
   expect(server.resolve(plain.cell).get()).toBe(1);
   await until(() => tab.resolve(plain.cell).get() === 1);
+});
+
+test("a served board's work is spans by its name, and a plain write's send says where it goes", async () => {
+  const todos = data({ initial: ["a"], parse: z.array(z.string()) });
+  const items = keyedData({ key: (item: { id: string }) => ({ id: item.id }) });
+  const board = remoteData({ todos, items });
+  const add = operation({
+    label: "add",
+    depends: { list: todos.controller },
+    run: ({ list }) => list.set([...list.get(), "b"]),
+  });
+  const sent: Observe.Span[] = [];
+  const taken: Observe.Span[] = [];
+  const server = await createScope({
+    observe: withTrace({ export: (x) => void sent.push(x) }),
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
+  }).ready;
+  const client = await createScope({
+    observe: withTrace({ export: (x) => void taken.push(x) }),
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+  client.resolve(board.items.where({ id: "a" })).watch(() => undefined);
+  await until(() => sent.some((x) => x.name === "remoteData.ask"));
+
+  server.run(add);
+  await until(() => client.resolve(board.todos).get().length === 2);
+  await client.close();
+  await server.close();
+
+  const names = (spans: Observe.Span[]) => new Set(spans.map((x) => x.name));
+  expect([...names(sent)]).toEqual(
+    expect.arrayContaining([
+      "remoteData.serverSteps",
+      "remoteData.watch",
+      "remoteData.ask",
+      "remoteData.send",
+    ]),
+  );
+  expect([...names(taken)]).toContain("remoteData.steps");
+  expect(sent.find((x) => x.name === "remoteData.send")?.attributes).toMatchObject({
+    "messaging.operation.type": "send",
+    "messaging.destination.name": "todos",
+    "messaging.batch.message_count": 1,
+  });
+});
+
+test("a board's record names each cell its hooks loaded: the server's state, the reader's states", async () => {
+  const todos = data({ initial: ["a"], parse: z.array(z.string()) });
+  const items = keyedData({ key: (item: { id: string }) => ({ id: item.id }) });
+  const board = remoteData({ todos, items });
+  const add = operation({
+    label: "add",
+    depends: { list: todos.controller },
+    run: ({ list }) => list.set([...list.get(), "b"]),
+  });
+  const server = await createScope({
+    capsules: [board({ serve: withRemoteDataServer() }), memory.server({ services: [board] })],
+  }).ready;
+  const client = await createScope({
+    capsules: [memory.client({ peer: server }), board({ read: memory.client })],
+  }).ready;
+  closers.push(
+    () => server.close(),
+    () => client.close(),
+  );
+  const loaded = (scope: typeof server) =>
+    scope.capsules.flatMap((line) => line.loaded.map((each) => each.unit));
+
+  client.resolve(board.items.where({ id: "a" })).watch(() => undefined);
+  server.run(add);
+  await until(() => client.resolve(board.todos).get().length === 2);
+  await until(() => loaded(client).includes("remoteData.states"));
+
+  expect(loaded(server)).toEqual(
+    expect.arrayContaining(["remoteData.srv", "remoteData.state", "remoteData.later"]),
+  );
+  expect(loaded(client)).toEqual(
+    expect.arrayContaining(["remoteData.faults", "remoteData.states"]),
+  );
+});
+
+test("a served board starts from what its cells hold: a plain key's value, a keyed key's members", async () => {
+  const todos = data({ initial: ["a"], parse: z.array(z.string()) });
+  const items = keyedData({ key: (item: { id: string }) => ({ id: item.id }) });
+  const board = remoteData({ todos, items });
+  const meta = { role: "state", explain: "Seeds the cells before the board starts" } as const;
+  const seed = capsule({
+    label: "seed",
+    hooks: {
+      start({ load, next }) {
+        load(todos, meta).set(["seeded"]);
+        load(items, meta).set({ id: "x" });
+        return next();
+      },
+    },
+  });
+
+  const server = await createScope({
+    capsules: [seed, board({ serve: withRemoteDataServer() })],
+  }).ready;
+  closers.push(() => server.close());
+
+  expect(server.resolve(board.todos).get()).toEqual(["seeded"]);
+  expect(server.resolve(board.items.where({ id: "x" })).get()).toEqual([{ id: "x" }]);
+});
+
+test("a plain write with no reader is a send to none", async () => {
+  const todos = data({ initial: ["a"], parse: z.array(z.string()) });
+  const board = remoteData({ todos });
+  const add = operation({
+    label: "add",
+    depends: { list: todos.controller },
+    run: ({ list }) => list.set([...list.get(), "b"]),
+  });
+  const sent: Observe.Span[] = [];
+  const server = await createScope({
+    observe: withTrace({ export: (x) => void sent.push(x) }),
+    capsules: [board({ serve: withRemoteDataServer() })],
+  }).ready;
+  closers.push(() => server.close());
+
+  server.run(add);
+  await until(() => sent.some((x) => x.name === "remoteData.send"));
+
+  expect(sent.find((x) => x.name === "remoteData.send")?.attributes).toMatchObject({
+    "messaging.batch.message_count": 0,
+  });
 });

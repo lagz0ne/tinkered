@@ -693,3 +693,14 @@ test("a hook that drops next() gets no unhandled rejection from a stop", async (
 
   await expect(scope.ready).rejects.toBe(stop.signal.reason);
 });
+
+test("a root with an empty capsules list runs, and lists no capsule", async () => {
+  const scope = createScope({ capsules: [] });
+  await scope.ready;
+
+  scope.controller(count).set(2);
+
+  expect(scope.controller(count).get()).toBe(2);
+  expect(scope.capsules).toEqual([]);
+  await scope.close();
+});

@@ -135,10 +135,65 @@ test("a run whose hook never reached the body is marked replaced, read when the 
   expect(await replaced).toBe("from hook");
   expect(await passed).toBe(5);
   await scope.close();
-  expect(spans.map((span) => [span.name, span.events.map((each) => each.attributes)])).toEqual([
-    ["probe.mine", [{ capsule: "probe" }]],
+  expect(
+    spans.map((span) => [span.name, span.events.map((each) => [each.name, each.attributes])]),
+  ).toEqual([
+    ["probe.mine", [["replaced", { capsule: "probe" }]]],
     ["probe.kept", []],
   ]);
+});
+
+test("a capsule's start and close spans are manual spans, and each hook's obs holds its own", async () => {
+  const spans: Observe.Span[] = [];
+  const held: (Observe.Span | undefined)[] = [];
+  const probe = capsule({
+    label: "probe",
+    hooks: {
+      start({ next, obs }) {
+        held.push(obs.span);
+        return next();
+      },
+      close({ next, obs }) {
+        held.push(obs.span);
+        return next();
+      },
+    },
+  });
+  const scope = await createScope({
+    observe: withTrace({ export: (span) => void spans.push(span) }),
+    capsules: [probe],
+  }).ready;
+
+  await scope.close();
+
+  expect(spans.map((span) => [span.name, span.kind])).toEqual([
+    ["probe.start", "manual"],
+    ["probe.close", "manual"],
+  ]);
+  expect(held[0]).toBe(spans[0]);
+  expect(held[1]).toBe(spans[1]);
+});
+
+test("a start and a close event say their kind", async () => {
+  const kinds: string[] = [];
+  const probe = capsule({
+    label: "probe",
+    hooks: {
+      start(event) {
+        kinds.push(event.kind);
+        return event.next();
+      },
+      close(event) {
+        kinds.push(event.kind);
+        return event.next();
+      },
+    },
+  });
+  const scope = await createScope({ capsules: [probe] }).ready;
+
+  await scope.close();
+
+  expect(kinds).toEqual(["start", "close"]);
 });
 
 test("a label taken again in one scope gets its index; the first keeps its label", async () => {

@@ -1945,6 +1945,7 @@ function checkUnit<U extends object & { readonly depends?: Scope.Depends }>(
   layer: Layer,
   unit: U,
 ): U {
+  // Stryker disable next-line ConditionalExpression: the first check gives the same unit again
   return (unit as Exported).passed === layer.exts ? unit : checkUnitFirst(layer, unit);
 }
 
@@ -6689,6 +6690,7 @@ function makeStartingFace(
 ): Scope.Starting {
   let closer: Scope.Handle["close"] | undefined;
   const face: Record<PropertyKey, unknown> = {
+    // Stryker disable next-line BooleanLiteral: isStarting reads only that the key is there
     [startingSym]: true,
     ready,
     settled: settledAs(gate, target),
@@ -7115,7 +7117,9 @@ const FRAME_STATE = {
 let taggedFrameInit = false;
 
 function initTaggedFrame(): void {
+  // Stryker disable next-line ConditionalExpression: a second assign writes the same fields
   if (!taggedFrameInit) {
+    // Stryker disable next-line BooleanLiteral: a second assign writes the same fields
     taggedFrameInit = true;
     Object.assign(taggedProto, FRAME_STATE);
   }
@@ -7323,6 +7327,7 @@ function finishHookRun(run: HookRun, status: "ok" | "failed", out?: unknown): vo
     status = "failed";
     out = run.failed.error;
   }
+  // Stryker disable next-line ConditionalExpression: a hooked run has capsules, so capRt is set
   if (run.span && run.layer.exts.capRt !== undefined) run.layer.exts.capRt.noteRun(run, run.span);
   closeSpan(run.layer.obs, run.span, status, out);
 
@@ -7785,12 +7790,14 @@ function cap_hooksFor(
 ): Capsule.Binding[] | null {
   const key = isOperation(unit) || isData(unit) ? unit : capInlineKey;
   const known = (routes.governed ??= new Map()).get(key);
+  // Stryker disable next-line ConditionalExpression: without the kept answer, the same one is made
   if (known !== undefined) return known;
 
   let mine: Capsule.Binding[] | null = null;
   for (const ext of routes[kind]!) {
     if (cap_sees(ext, key)) (mine ??= []).push(ext);
   }
+  // Stryker disable next-line CallExpression: without the kept answer, the same one is made
   routes.governed.set(key, mine);
   return mine;
 }
@@ -7802,6 +7809,7 @@ function cap_inNs(
   hooks: readonly Capsule.Binding[],
   chain = layer.ns,
 ): readonly Capsule.Binding[] {
+  // Stryker disable next-line ConditionalExpression: with no namespace, the filter keeps each hook
   if (!layer.exts.placed) return hooks;
   const at = (ext: Capsule.Binding): Wired => capWired.get(ext)!;
   return hooks.filter((ext) => {
@@ -7839,8 +7847,10 @@ function cap_noteRun(run: HookRun, span: SpanImpl): void {
   if (span.end !== undefined) return;
 
   const { layer, runs, reached } = run;
+  // Stryker disable StringLiteral: a hooked run has a hook, so the loop sets both
   let capsule = "";
   let seen = "";
+  // Stryker restore StringLiteral
   for (let index = 0; index <= reached && index < runs.length; index++) {
     capsule = cap_recordOf(layer, runs[index]).line.label;
     seen = index === 0 ? capsule : `${seen},${capsule}`;
@@ -8015,11 +8025,6 @@ function needsConfig(entry: Scope.ConfigEntry): boolean {
  * tags, so such a scope reads its options exactly as before. */
 const CAPSULE_RT: CapsuleRuntime = {
   install(options, exts, signal, startTimeout, capsules, makeRoot) {
-    if (exts.length === 0) {
-      const { layer, plain } = makeRoot(options);
-      const root = signal === undefined ? plain : attachRootSignal(layer, plain, signal);
-      return startingHandle(root, capsules);
-    }
     const bound = bindConfig(exts);
     const wired = bound.get(undefined);
 
@@ -8265,6 +8270,7 @@ class KeyedSpec {
     value = Array.from(slots.values(), (slot) => slot.member),
   ): unknown[] {
     keyedIndexes.set(value, {
+      // Stryker disable next-line UpdateOperator: an id is only compared with another id
       id: ++keyedLast,
       base,
       keys,
@@ -9036,6 +9042,7 @@ class BuiltEntry implements Data.Reader<unknown> {
   private pull(): void {
     /** Read each shared dependency once per outer get. A new top-level read must
      * still see writes inside batch, before watchers hear them (ADR 0207). */
+    // Stryker disable next-line UpdateOperator: a pass is only compared with another pass
     if (builtDepth++ === 0) builtPass++;
     try {
       if (this.seen !== builtPass) {

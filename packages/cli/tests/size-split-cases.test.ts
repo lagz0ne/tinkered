@@ -91,6 +91,84 @@ const hand = {
   ],
 };
 
+/** Names, spacing and values at the edge of what the codemod rewrites. */
+const edges = {
+  "src/named.ts": [`export { data, keyedData } from "@tinkered/core";`],
+  "src/edges.ts": [
+    `import "@tinkered/core";`,
+    `import { createScope, data, keyedData, withTrace } from "@tinkered/core";`,
+    `import * as named from "./named";`,
+    ``,
+    `const keyedData2 = 1;`,
+    `const make = () => ({ history: 1 });`,
+    `const config = { history: 2 };`,
+    `const observe = withTrace({ history: 3 });`,
+    `const bare = { startTimeout: 5 };`,
+    `export const first = keyedData({ label: "e.first", ${key} });`,
+    `export const shadow = (keyedData: number) => keyedData + keyedData2;`,
+    `export const items = data({`,
+    `  label: "e.items",`,
+    `  mode: "keyed",`,
+    `  ${key},`,
+    `});`,
+    `export const rows = named.data({ label: "e.rows", mode: "keyed", ${key} });`,
+    `export const made = createScope({ observe: make() });`,
+    `export const held = createScope({ observe: config });`,
+    `export const kept = createScope({ observe });`,
+    `export const quiet = createScope(bare);`,
+    `export const inner = quiet.session({ observe: { history: 4 } }, () => 1);`,
+  ],
+};
+
+const edgesAfter = {
+  ...edges,
+  "src/edges.ts": [
+    `import "@tinkered/core";`,
+    `import { createScope, data, keyedData, withTrace, keyedData as keyedData3 } from "@tinkered/core";`,
+    `import * as named from "./named";`,
+    ``,
+    `const keyedData2 = 1;`,
+    `const make = () => ({ history: 1 });`,
+    `const config = { history: 2 };`,
+    `const observe = withTrace({ history: 3 });`,
+    `const bare = { startTimeout: 5 };`,
+    `export const first = keyedData({ label: "e.first", ${key} });`,
+    `export const shadow = (keyedData: number) => keyedData + keyedData2;`,
+    `export const items = keyedData3({`,
+    `  label: "e.items",`,
+    `  ${key},`,
+    `});`,
+    `export const rows = named.keyedData({ label: "e.rows", ${key} });`,
+    `export const made = createScope({ observe: withTrace(make()) });`,
+    `export const held = createScope({ observe: withTrace(config) });`,
+    `export const kept = createScope({ observe });`,
+    `export const quiet = createScope(bare);`,
+    `export const inner = quiet.session({ observe: withTrace({ history: 4 }) }, () => 1);`,
+  ],
+};
+
+/** Values of no known type, a spread beside a member, and a `mode` in a variable. */
+const loose = {
+  "src/loose.ts": [
+    `import { createScope, data, operation } from "@tinkered/core";`,
+    ``,
+    `declare const any: any;`,
+    `const cells = { label: "l.cells", mode: "keyed" as const, ${key} };`,
+    `const mode = "keyed" as const;`,
+    `const base = { observe: { history: 1 } };`,
+    `const none = {};`,
+    `const op = operation({ label: "l.op", run: () => 1 });`,
+    `export const scope = createScope();`,
+    `export const untyped = data(any);`,
+    `export const mixed = data({ ...cells, label: "l.mixed" });`,
+    `export const open = data({ label: "l.open", mode, ${key} });`,
+    `export const spread = createScope({ ...base });`,
+    `export const unsure = createScope({ observe: any });`,
+    `export const short = ((observe: any) => createScope({ observe }))(any);`,
+    `export const ran = scope.controller(op).run(none);`,
+  ],
+};
+
 /** A fresh app with these files, on Core's `node_modules`. */
 function appOf(files: Record<string, string[]>) {
   const folder = mkdtempSync(join(tmpdir(), "tinker-size-split-"));
@@ -167,6 +245,8 @@ test(
   },
 );
 
+const whyData = 'call keyedData if mode is "keyed", and drop mode';
+
 /** Each place in `src/hand.ts` left to the writer, by the start of its line, with what to do. */
 const left = [
   ["export const keyed", 'call keyedData if mode is "keyed", and drop mode'],
@@ -196,5 +276,46 @@ test(
       `${left.join("\n")}\n${tail}`,
     ]);
     expect(textsOf(folder, hand).texts).toEqual(hand);
+  },
+);
+
+test(
+  "an import of its own, a shadowed name, a named barrel and a value in a variable are each rewritten",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf(edges);
+
+    const { code, out } = upgrade(folder);
+
+    expect(textsOf(folder, edges)).toEqual({ texts: edgesAfter, tsc: "" });
+    expect(out).toBe(`codemod 0.64.0 size-split: 1 file\n${next}\n`);
+    expect(code).toBe(0);
+  },
+);
+
+/** Each place in `src/loose.ts` left to the writer, by the start of its line, with what to do. */
+const leftLoose = [
+  ["export const untyped", whyData],
+  ["export const mixed", whyData],
+  ["export const open", whyData],
+  ["export const spread", "wrap observe in withTrace(...)"],
+  ["export const unsure", "wrap observe in withTrace(...)"],
+  ["export const short", "wrap observe in withTrace(...)"],
+].map(([start, why]) => {
+  const line = loose["src/loose.ts"].findIndex((each) => each.startsWith(`${start} `)) + 1;
+  return `src/loose.ts:${line} size-split: rewrite by hand: ${why}`;
+});
+
+test(
+  "a value of no known type, a spread beside a member and a mode in a variable are left, not a plain run",
+  { timeout: 60_000 },
+  () => {
+    const folder = appOf(loose);
+
+    const { out } = upgrade(folder);
+
+    const tail = `codemod 0.64.0 size-split: 0 files, 6 places to rewrite by hand\n${next}\n`;
+    expect(out).toBe(`${leftLoose.join("\n")}\n${tail}`);
+    expect(textsOf(folder, loose).texts).toEqual(loose);
   },
 );
