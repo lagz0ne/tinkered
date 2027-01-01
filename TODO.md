@@ -133,12 +133,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **core/async-dep-words** — Core feedback "Async deps force an async body", second asker 2026-12-11. A sync body over an async dep fails with TS2322 or TS2769 ("Property 'then' is missing"), and the words do not name the async dep. The error says which dep is async and that the body must be `async`. Types only: no runtime change, 0 B.
   Verify: a type test where the error text names the dep; `pnpm run check` and the Core tests green; both entry sizes unchanged.
 
+## Doing
+
 - **cli/upgrade-in-monorepo** — found on the same move. `tinker upgrade` in the app folder of a workspace stops with "no lockfile at <the app>": the lockfile of a Bun or pnpm workspace is in its root.
-  Owner: none yet.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
   Next: look for the lockfile in the folders above, up to the git root, as npm, Bun and pnpm do; run the install there. Red test first.
   Verify: a workspace with its lockfile in the root moves all four packages of the app; an app with no lockfile anywhere still gets the message.
-
-## Doing
 
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
@@ -146,16 +146,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
 ## Review
-
-- **cli/no-walk** — Duke, 2026-12-28, the option "Remove the walk too". `tinker walk`, `@tinkered/cli/walk`, its key and its skill go. ADR 0240.
-  Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: a second Claude's review, then land it in 0.62.0.
-  Verify: the CLI's tests, the help texts in `main.test.ts`; `mutation` green, with the score job counting its own lanes.
-
-- **cli/no-state-lock-lines** — Duke, 2026-12-28: "if we can't prove the value, we'd rather clean our mess up". The `state` and `lock` lines of `tinker.graph` and `graph.states` go, with their code and tests. ADR 0239.
-  Owner: Claude (thread "Tìm phần CLI còn thiếu").
-  Next: compare the graph of each app with 0.61.0, a second Claude's review, then land and release 0.62.0.
-  Verify: no other line differs in any app; the graph of the largest app takes what it took with the lines off.
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
   Owner: Claude lead (thread "Revisit reylo as Drizzle replacement").
@@ -288,6 +278,21 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **core/size-split** — Duke's PR 182. A bundle leaves out keyed data, tracing and the remoteData server when the app does not use them; `tinker build` and `@tinkered/core/linked` are gone. ADR 0242.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Proof: every gate and `pnpm validate` green on the merged tree. The first `mutation` run on main (1af23c49) stopped the release: Core 78.44 and the CLI 80.14 on the changed lines. `804e6e9c` adds the tests; the Core lane gives 86.22.
+  Landed: 0.64.0, 2027-01-01 (1af23c49, 804e6e9c). ci 53136388104, `mutation` 53136388154 and release 53137457653 green.
+
+- **cli/no-walk** — Duke, 2026-12-28, the option "Remove the walk too". `tinker walk`, `@tinkered/cli/walk`, its key and its skill are gone. ADR 0240.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: the CLI's tests and the help texts in `main.test.ts` on `ecdcf8e0`; the score job counts its own lanes.
+  Landed: 0.62.0, 2026-12-28 (ecdcf8e0). ci 52231136297, `mutation` 52231136239 and release 52232366382 green.
+
+- **cli/no-state-lock-lines** — Duke, 2026-12-28: "if we can't prove the value, we'd rather clean our mess up". The `state` and `lock` lines of `tinker.graph` and `graph.states` are gone, with their code and tests. ADR 0239.
+  Owner: Claude (thread "Tìm phần CLI còn thiếu").
+  Proof: the largest app runs 0.62.0; its graph took 83.6 s before and 35 s after, one run each (the owner thread's handover note of 2027-01-01).
+  Landed: 0.62.0, 2026-12-28 (7c81c62c, released at ecdcf8e0). ci 52231136297, `mutation` 52231136239 and release 52232366382 green.
 
 - **cli/graph-states-off** — Duke, 2026-12-27: "at least if [an agent does not] see that value let them turn that off, or prove its value". `"graph": { "states": false }` in `tinker.json` leaves the state and lock lines out. ADR 0238.
   Owner: Claude (thread "Tìm phần CLI còn thiếu").
