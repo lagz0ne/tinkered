@@ -135,11 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/upgrade-in-monorepo** — found on the same move. `tinker upgrade` in the app folder of a workspace stops with "no lockfile at <the app>": the lockfile of a Bun or pnpm workspace is in its root.
-  Owner: Claude (thread "Finish the open Tinker CLI work").
-  Next: look for the lockfile in the folders above, up to the git root, as npm, Bun and pnpm do; run the install there. Red test first.
-  Verify: a workspace with its lockfile in the root moves all four packages of the app; an app with no lockfile anywhere still gets the message.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -278,6 +273,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/upgrade-in-monorepo** — found when an app of 212,000 lines moved to 0.60.0. `tinker upgrade` in the app folder of a workspace stopped with "no lockfile at <the app>": the lockfile of a Bun or pnpm workspace is at its top. It now takes the nearest lockfile, up to the repo's top, and installs there. ADR 0192, As built.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Proof: two tests in `upgrade-install.test.ts`, red before the fix: a workspace with `bun.lock` and one with `pnpm-lock.yaml` at its top move each `@tinkered/*` key of the app and start the new CLI in the app. A third holds the limit: no lockfile is read above the repo's top, and none above an app in no repo. An app with no lockfile still gets the line. The pick on the changed lines: 18 of 21 mutants killed here, and a test for the one that showed a refusal with no test.
+  Landed: 0.64.1, 2027-01-01 (1f97aa2c, 6e321f51). ci 53141125586, `mutation` 53141125559 and release 53141711403 green.
 
 - **core/size-split** — Duke's PR 182. A bundle leaves out keyed data, tracing and the remoteData server when the app does not use them; `tinker build` and `@tinkered/core/linked` are gone. ADR 0242.
   Owner: Claude (thread "Finish the open Tinker CLI work").
