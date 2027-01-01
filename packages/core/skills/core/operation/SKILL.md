@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.64.1'
+  library_version: '0.64.2'
 requires:
   - core
 sources:
@@ -439,31 +439,31 @@ it.
 
 ### MEDIUM: a long run body
 
-Wrong: one `run` holds each check, inline or in
-a callback inside it. The body grows, and no
-span shows a check.
+Wrong: one `run` holds each step, inline or in a
+callback. It grows, and no span shows a step.
 
-Right: move each check to its own operation, and
-name it in `depends` (Fowler's Extract Function).
+Right: move a step to its own operation, named in
+`depends` (Fowler's Extract Function), when one
+is true:
 
-```ts
-import { operation } from "@tinkered/core";
-import { z } from "zod/mini";
+- two or more units use it;
+- it is a step of its own: a query, a write,
+  a call to another system, one case of a set;
+- its caller goes over 15 without it.
 
-const grown = operation({
-  label: "user.grown",
-  input: z.number(),
-  run: (_, { input }) => input >= 13,
-});
+Else keep its lines in the caller. Here the write
+`join` is a step. The age check has one user: it stays.
 
+```ts no-check
 const signup = operation({
   label: "user.signup",
-  input: z.object({ age: z.number() }),
-  depends: { grown },
-  run: ({ grown }, { input }) =>
-    grown.run({ input: input.age })
-      ? { kind: "joined" as const }
-      : { kind: "young" as const },
+  input: z.object({ name: z.string(), age: z.number() }),
+  depends: { join },
+  run: ({ join }, { input }) => {
+    if (input.age < 13) return { kind: "young" as const };
+    join.run({ input: input.name });
+    return { kind: "joined" as const };
+  },
 });
 ```
 
@@ -472,7 +472,7 @@ Check: read the op's `own{}`, `tree{}` and
 
 - Over 15 in `own{}`: split the body. 15 is
   SonarQube's bar for one function (S3776).
-- Each check you move gets its own line. The
+- Each step you move gets its own line. The
   op's `own` gets smaller; its `weight`
   through calls stays.
 - A high `depth{}`: return early in place of

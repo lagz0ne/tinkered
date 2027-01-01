@@ -9,6 +9,22 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.64.2
+
+The operation skill no longer asks for operations
+that are too small. No step is needed to upgrade.
+
+### Changed
+
+- The skill `core/operation`, "a long run body": a
+  step gets its own operation when two or more units
+  use it, when it is a step of its own (a query, a
+  write, a call to another system, one case of a
+  set), or when its caller goes over 15 without it.
+  Else its lines stay in the caller. The old example,
+  `user.grown`, was one comparison with one user
+  (ADR 0243).
+
 ## 0.64.1
 
 `tinker upgrade` works in an app of a workspace.

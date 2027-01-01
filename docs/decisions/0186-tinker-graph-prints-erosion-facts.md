@@ -7,6 +7,9 @@ tree: 07:07, 08:02 option B, 08:06, 08:18,
 Adds to: ADR 0161 (the graph file),
 ADR 0149 (a call by name takes a pass away),
 the `core/operation` skill.
+Changed by: ADR 0243. Decision 11 moved each
+check to its own operation; now a step must
+earn one.
 
 ## What the user said
 
