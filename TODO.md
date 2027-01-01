@@ -135,11 +135,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 
 ## Doing
 
-- **cli/exits-start-timer** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: four of its tests pass alone and fail under `tinker check`. When the reads check asks, `exits` has a `start` hook that marks the scope's start (a3ac3709). Core gives a scope with a start hook its `startTimeout`: a `clock.sleep(10_000)`. So a test that counts the sleeps of its clock, or the calls of `clearTimeout`, sees one more, in `tinker check` only.
-  Owner: Claude (thread "Finish the open Tinker CLI work").
-  Next: Duke picked (b) on 2027-01-01, as ADR 0244: a `run` event has `starting`, and `exits` drops its start hook. Land it.
-  Verify: a scope with `exits` alone and a test clock sleeps for nothing with `TINKER_READS` set; green on 0.49.0, red on 0.60.0. The two start-hook tests in `reads.test.ts` stay green.
-
 - **cli/tinker-pins** — ADR 0173. `tinker pins [root] [--since <ref>] [--json]`: the `exits` capsule gains a write hook and, under `TINKER_TRACE` / `TINKER_MUTANT`, traces and puts in one graph mutant (swap, empty, drop, fail) at a fact `tinker.graph` states; each mutant runs only the test files that reached it; prints each live one; exit 0 unless it cannot run. Probe and its results: project files `tinkered/plans/graph-mutants/`.
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
@@ -273,6 +268,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/exits-start-timer** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: four of its tests pass alone and fail under `tinker check`. When the reads check asks, `exits` has a `start` hook that marks the scope's start (a3ac3709). Core gives a scope with a start hook its `startTimeout`: a `clock.sleep(10_000)`. So a test that counts the sleeps of its clock, or the calls of `clearTimeout`, sees one more, in `tinker check` only.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Done: Duke picked (b) on 2027-01-01, ADR 0244. A `run` event has `starting`: true while the root's start hooks run. `exits` reads it and has no `start` hook, so Core arms no start timer for it.
+  Proof: three tests red on a6c15ea and green now: two in Core's `start-gate.test.ts` (`[true, false]`, and `[false]` for a call on the starting handle), one in `reads.test.ts` (a test clock counts no sleep; it was `[10000]`). All package tests and `pnpm validate` green; Core 25,670 B and 37,844 B, caps unchanged. Mutation pick: Core's changed lines hold no mutant, the CLI's 5 of 5 killed. The start machine has no new state or step, so its spec did not change and no spec run was made.
+  Landed: 0.65.0, 2027-01-01 (cbd1d41). ci 53213805832, `mutation` 53213805958 and release 53214372050 green.
 
 - **skills/step-earns-operation** — Duke, 2027-01-01, the option "Correct the skill only". The `core/operation` skill, "a long run body", says when a step gets its own operation: two or more units use it, it is a step of its own, or its caller goes over 15 without it. Else its lines stay in the caller. No new check. ADR 0243.
   Owner: Claude (thread "Finish the open Tinker CLI work").
