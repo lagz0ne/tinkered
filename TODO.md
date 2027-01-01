@@ -274,6 +274,11 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **skills/step-earns-operation** — Duke, 2027-01-01, the option "Correct the skill only". The `core/operation` skill, "a long run body", says when a step gets its own operation: two or more units use it, it is a step of its own, or its caller goes over 15 without it. Else its lines stay in the caller. No new check. ADR 0243.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Proof: `pnpm run skills` green with the skill at 499 of its 500 lines; the example's operations type-check and run in a scratch test. To see later: in the largest app, 18 % of one week's new operations were simple with one user; the share must go down.
+  Landed: 0.64.2, 2027-01-01 (f67f5b82). ci 53154441707, `mutation` 53154441709 and release 53155077019 green.
+
 - **cli/upgrade-in-monorepo** — found when an app of 212,000 lines moved to 0.60.0. `tinker upgrade` in the app folder of a workspace stopped with "no lockfile at <the app>": the lockfile of a Bun or pnpm workspace is at its top. It now takes the nearest lockfile, up to the repo's top, and installs there. ADR 0192, As built.
   Owner: Claude (thread "Finish the open Tinker CLI work").
   Proof: two tests in `upgrade-install.test.ts`, red before the fix: a workspace with `bun.lock` and one with `pnpm-lock.yaml` at its top move each `@tinkered/*` key of the app and start the new CLI in the app. A third holds the limit: no lockfile is read above the repo's top, and none above an app in no repo. An app with no lockfile still gets the line. The pick on the changed lines: 18 of 21 mutants killed here, and a test for the one that showed a refusal with no test.
