@@ -66,9 +66,10 @@ export declare namespace Check {
      */
     stages?: readonly string[];
     /**
-     * The types engine (ADR 0190): `tsc` (the default) or `tsrs`. `tsrs` swaps all three
-     * type users: the `types` stage runs the app's `tsrs` bin, lint runs its `tsrs-lint`,
-     * and the graph reads the app's `tsrs/sync`. Each gives the same findings.
+     * The types tool (ADR 0190, ADR 0241): `bun` (the default), `tsc` or `tsrs`. `bun` runs
+     * `bun check`, and needs Bun 1.5. `tsc` is the app's own. `tsrs` swaps all three type users:
+     * the `types` stage runs the app's `tsrs` bin, lint runs its `tsrs-lint`, and the graph reads
+     * the app's `tsrs/sync`. Each gives the same findings.
      */
     types?: Types;
     /**
@@ -112,8 +113,8 @@ export declare namespace Check {
     copies?: { max: number };
     repeats?: { max: number };
   };
-  /** The tool of the `types` stage (ADR 0190). */
-  type Types = "tsc" | "tsrs";
+  /** The tool of the `types` stage (ADR 0190, ADR 0241). */
+  type Types = "bun" | "tsc" | "tsrs";
   /** One entry's limit, as `"170 KB"`, and why the app holds it there. */
   type Budget = { limit: string; reason: string };
   /** One row of the gaps doc: its id, whether it is open, its count, and its marked lines. */

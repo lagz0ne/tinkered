@@ -241,8 +241,8 @@ Each is a capsule with a slot, a hook or a cell.
 `tinker check` runs these stages in order.
 Only the first stage that fails prints.
 
-1. **types:** the app's `tsc` (or `tsrs`), the
-   kind gate, the cast gate.
+1. **types:** `bun check` (or `tsc`, or `tsrs`),
+   the kind gate, the cast gate.
 2. **rules:** Tinker's rules, then the app's
    lint.
 3. **graph:** the code's graph must match
@@ -296,11 +296,15 @@ machine code: it starts faster and is smaller.
 
 **Pick the types tool.** `"types"` in
 `tinker.json` picks the tool of the types
-stage: `tsc` (the default) or `tsrs`. Both get
-the same flags and print the same lines.
+stage. All three print the same lines.
+
+- `"bun"` (the default): `bun check`. It needs
+  Bun 1.5, and takes about half the time of `tsc`.
+- `"tsc"`: the app's own TypeScript.
+- `"tsrs"`: see below.
 
 ```json
-{ "types": "tsrs" }
+{ "types": "tsc" }
 ```
 
 **`tsrs` runs the three steps that read
@@ -325,7 +329,7 @@ Tell the check in `tinker.json`:
 ```
 
 The types stage then passes `--runExternalCode`
-to `tsc` or `tsrs`, and the graph reads the
+to its tool, and the graph reads the
 mapped types. Without it, a `tsconfig.json`
 that lists `contentMappers` fails with TS18068
 (ADR 0216).

@@ -84,6 +84,8 @@ own code is 0.2 s of the 13.6 s.
 
 1. `tinker.json` key `types` names the types
    tool: `"tsc"` (the default) or `"tsrs"`.
+   Since ADR 0241 there is `"bun"` too, and it
+   is the default.
    The stage runs that tool from the app's
    `node_modules/.bin`, with the same flags,
    and reads the same line format.

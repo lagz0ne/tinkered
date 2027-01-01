@@ -157,7 +157,7 @@ function onOurLine(version: string) {
  * is no release of the CLI's TypeScript line.
  */
 function engineOf(root: string, types: Check.Types) {
-  if (types === "tsc") return { name: `tsc ${version}`, API };
+  if (types !== "tsrs") return { name: `tsc ${version}`, API };
   const tsrs = tsrsAt(root);
   if (!tsrs) return raise("MissingTool", { tool: "tsrs", reason: tsrsWhy });
   if (!onOurLine(tsrs.version)) {
@@ -181,7 +181,7 @@ function engineOf(root: string, types: Check.Types) {
  */
 export function withTypes<T>(root: string, read: (app: Typed.App) => T): T {
   const config = configOf(root);
-  const engine = engineOf(root, config.types ?? "tsc");
+  const engine = engineOf(root, config.types ?? "bun");
   const api = withPipes(
     () => new engine.API({ cwd: root, runExternalCode: config.runExternalCode ?? false }),
   );

@@ -347,7 +347,7 @@ test(
 
     expect(code).toBe(0);
     expect(out).toBe(
-      "ran: tsc, lint, rules (2 files), graph (23 operations, 0 views)\ntinker check: OK\n",
+      "ran: bun check, lint, rules (2 files), graph (23 operations, 0 views)\ntinker check: OK\n",
     );
   },
 );
@@ -366,7 +366,7 @@ test("a write the file does not list is one finding at the operation", { timeout
     "src/ops.ts:7 tinker/graph issue.move.do: writes{issues.list.set}, tinker.graph says writes{}",
   ]);
   expect(out).toContain(
-    "\nran: tsc, lint, rules (2 files), graph (23 operations, 0 views, 1 finding)\ntinker check: graph failed.\n",
+    "\nran: bun check, lint, rules (2 files), graph (23 operations, 0 views, 1 finding)\ntinker check: graph failed.\n",
   );
 });
 
@@ -2030,7 +2030,7 @@ test("a view that matches its tinker.graph line passes the check", { timeout: 60
   const { code, out } = main(["check", folder], "/");
 
   expect(out).toBe(
-    "ran: tsc, lint, rules (3 files), graph (2 operations, 1 view)\ntinker check: OK\n",
+    "ran: bun check, lint, rules (3 files), graph (2 operations, 1 view)\ntinker check: OK\n",
   );
   expect(code).toBe(0);
 });

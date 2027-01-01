@@ -9,6 +9,30 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.63.0
+
+`tinker check` checks the types with `bun check`. It
+gives the same findings as `tsc`, in about half the
+time.
+
+### To upgrade
+
+- Use Bun 1.5 or newer, also in your CI. With an older
+  Bun, or none, `tinker check` stops with exit 2 and
+  says what it found.
+- To stay on `tsc`, set `"types": "tsc"` in
+  `tinker.json`.
+
+### Changed
+
+- **The types stage runs `bun check` by default**
+  (ADR 0241). The line `ran:` says `bun check` in place
+  of `tsc`. `"types"` in `tinker.json` takes `"bun"`,
+  `"tsc"` and `"tsrs"`.
+- **A `tsconfig.json` with `references` works.** `bun
+  check` follows them. With `tsc` the check still stops
+  there, as `tsc --noEmit` checks no file.
+
 ## 0.62.0
 
 Two parts of the command `tinker` are gone, because

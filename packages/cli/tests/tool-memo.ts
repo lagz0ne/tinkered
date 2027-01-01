@@ -18,7 +18,7 @@ import workerThreads, { Worker, type WorkerOptions } from "node:worker_threads";
 
 /**
  * Keeps the answer of a tool by the content it reads, as Bazel's action cache does (ADR 0170
- * d22): `vp lint`, `tsc`, `tsrs`, and the app's own test command. Only the mutation lanes load
+ * d22): `vp lint`, `bun check`, `tsc`, `tsrs`, and the app's own test command. Only the mutation lanes load
  * it. Most of the cli's test time is in these tools, and no mutant changes them. A mutant that
  * changes the arguments, the env or a file asks something else, so the tool runs.
  */
@@ -47,12 +47,13 @@ type Action = { app: string; output?: string; before: Files; path: string };
 
 /** Lint, types and a list of files only read; with a shell, it is the test command of `tinker.json`.
  * The memo keeps text, so a run that does not ask for text is not one of these. */
+const asked = ["bun check", "git ls-files", "vp lint"];
+
 const known = (bin: string, args: readonly string[], { shell, encoding }: Options) =>
   encoding === "utf8" &&
   (shell === true ||
     ["tsc", "tsrs"].includes(basename(bin)) ||
-    (bin === "git" && args[0] === "ls-files") ||
-    (basename(bin) === "vp" && args[0] === "lint"));
+    asked.includes(`${basename(bin)} ${args[0]}`));
 
 /** The folder right under the temp folder that holds this path. */
 export function tempOf(path: string) {

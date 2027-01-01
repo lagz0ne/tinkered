@@ -148,7 +148,7 @@ test("each finding prints its rule id, then the Right part of its skill section"
       "  fix: as above",
       "",
       "ran: rules (1 files, 4 findings)",
-      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph",
+      "skipped: bun check (no tsconfig.json), lint (no vite.config), graph",
       "tinker check: rules failed.",
       "Next: fix each finding, then run `tinker check` again.",
       "",
@@ -264,7 +264,7 @@ test("--json prints the same report as data", () => {
       },
     ],
     ran: ["rules (1 files, 1 finding)"],
-    skipped: ["tsc (no tsconfig.json)", "lint (no vite.config)", "graph"],
+    skipped: ["bun check (no tsconfig.json)", "lint (no vite.config)", "graph"],
     gaps: [],
   });
   expect(JSON.parse(main(["--json", "check", appOf({})], "/").out)).toMatchObject({
@@ -283,7 +283,7 @@ test("a run that fails names each later stage of the app as skipped (#164)", () 
     [
       "",
       "ran: rules (1 files, 1 finding)",
-      "skipped: tsc (no tsconfig.json), lint (no vite.config), graph, budget, tests, exits, effects, kept, easel-world",
+      "skipped: bun check (no tsconfig.json), lint (no vite.config), graph, budget, tests, exits, effects, kept, easel-world",
       "tinker check: rules failed.",
       "",
     ].join("\n"),
@@ -322,7 +322,7 @@ test("clean rules with a tool skipped are no OK: the answer is not done, exit 2"
     code: 2,
     out: [
       "ran: rules (1 files)",
-      "skipped: tsc (no tsconfig.json), lint (no vite.config)",
+      "skipped: bun check (no tsconfig.json), lint (no vite.config)",
       "tinker check: not done. A check did not run, so this is no OK.",
       "Next: add the config the skipped line names, then run `tinker check` again.",
       "",

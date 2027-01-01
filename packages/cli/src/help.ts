@@ -27,8 +27,8 @@ what runs in full on each call, with the reason. "aot": true in "build" makes th
 machine code, with Bun 1.5. It stops when the page holds server code, or when either half holds
 test code.
 `,
-  check: `check runs the app's types (tsc, or the tsrs that "types" in tinker.json names, the kind
-gate, the cast gate; "runExternalCode": true lets them run the content mappers tsconfig.json
+  check: `check runs the app's types (bun check, which needs Bun 1.5, or the tsc or tsrs that "types" in
+tinker.json names, the kind gate, the cast gate; "runExternalCode": true lets them run the content mappers tsconfig.json
 lists), then its rules (Tinker's rules and the app's other lint), then its
 graph (the code's graph must match tinker.graph, and keep each graph rule in tinker.json),
 then its budget (the start code of cmds/index.html, and of each entry "budgets" in
