@@ -13,17 +13,17 @@ They move to one version together.
 
 A bundle leaves out keyed data, tracing and the
 remoteData server when the app does not use them.
-`tinker build` is gone (ADR 0241).
+`tinker build` is gone (ADR 0242).
 
 ### To upgrade
 
 - First, if `tinker.json` has `build.plugins` or
   `build.aot`: move them into a `Bun.build` script
   of your own, take them out, and commit. Keep
-  `build.server` and `build.page`. 0.63.0 stops on
+  `build.server` and `build.page`. 0.64.0 stops on
   the old keys, and so does `tinker upgrade`.
   Steps: `docs/upgrade.md`.
-- Run `tinker upgrade --from 0.62.0` with the new CLI.
+- Run `tinker upgrade --from 0.63.0` with the new CLI.
 - Wrap each inline run or settle object in
   `operation({ label, ... })`. The codemod prints these places.
 - Wrap each `observe` the codemod prints in `withTrace(...)`.

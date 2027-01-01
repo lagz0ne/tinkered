@@ -90,7 +90,7 @@ function textOf(property: ObjectLiteralElementLike) {
  * The mode of a cell remoteData takes, as its call writes it: `keyed`, `plain` (another mode
  * written as a string, or no mode and no spread), or `?` when the call does not say.
  */
-/** Whether a cell call is keyedData(...), the keyed form since 0.63.0. */
+/** Whether a cell call is keyedData(...), the keyed form since 0.64.0. */
 function madeByKeyedData(call: CallExpression): boolean {
   if (!isIdentifier(call.expression) || coreName(call) !== "data") return false;
   const local = call.expression.text;

@@ -118,10 +118,10 @@ TypeScript 7 API cannot run under Bun there
 `vite-plus`. On Windows, `tinker` itself must run
 on Node: do not start it with `bun --bun`.
 
-Since 0.63.0, `tinker` makes no binary
-(ADR 0241). Make the page with `vp build`, and
+Since 0.64.0, `tinker` makes no binary
+(ADR 0242). Make the page with `vp build`, and
 the server with `Bun.build` in a script of your
-own. The changelog of 0.63.0
+own. The changelog of 0.64.0
 shows how.
 
 ### `tinker dev`

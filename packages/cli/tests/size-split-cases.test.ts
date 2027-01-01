@@ -114,8 +114,8 @@ function appOf(files: Record<string, string[]>) {
   return folder;
 }
 
-/** A run of the 0.63.0 CLI: no notice, no registry, the test's own `PATH`. */
-const self = { version: "0.63.0", env: { PATH: process.env.PATH }, registry: "data:,", now: 0 };
+/** A run of the 0.64.0 CLI: no notice, no registry, the test's own `PATH`. */
+const self = { version: "0.64.0", env: { PATH: process.env.PATH }, registry: "data:,", now: 0 };
 
 const upgrade = (folder: string) => main(["upgrade", folder, "--from", "0.62.0"], "/", self);
 
@@ -139,7 +139,7 @@ test(
     const { code, out } = upgrade(folder);
 
     expect(textsOf(folder, barrel)).toEqual({ texts: barrelAfter, tsc: "" });
-    expect(out).toBe(`codemod 0.63.0 size-split: 1 file\n${next}\n`);
+    expect(out).toBe(`codemod 0.64.0 size-split: 1 file\n${next}\n`);
     expect(code).toBe(0);
   },
 );
@@ -162,7 +162,7 @@ test(
     const { code, out } = upgrade(folder);
 
     expect(textsOf(folder, local)).toEqual({ texts: local, tsc: "" });
-    expect(out).toBe(`codemod 0.63.0 size-split: 0 files\n${next}\n`);
+    expect(out).toBe(`codemod 0.64.0 size-split: 0 files\n${next}\n`);
     expect(code).toBe(0);
   },
 );
@@ -190,7 +190,7 @@ test(
 
     const again = upgrade(folder);
 
-    const tail = `codemod 0.63.0 size-split: 0 files, 7 places to rewrite by hand\n${next}\n`;
+    const tail = `codemod 0.64.0 size-split: 0 files, 7 places to rewrite by hand\n${next}\n`;
     expect([first.out, again.out]).toEqual([
       `${left.join("\n")}\n${tail}`,
       `${left.join("\n")}\n${tail}`,

@@ -28,7 +28,7 @@ const { createScope, data, resource, operation, tag, capsule, extension, withTra
 /** A base tree from before ADR 0120 v2 has `extension`; a newer one has `capsule`. */
 const declare = capsule ?? extension;
 const install = (list) => (capsule ? { capsules: list } : { extensions: list });
-/** A base tree from before 0.63 traces a plain config; a newer one takes only `withTrace`'s. */
+/** A base tree from before 0.64 traces a plain config; a newer one takes only `withTrace`'s. */
 const traced = withTrace ?? ((config) => config);
 
 const cfg = data({ label: "cfg", initial: 21 });

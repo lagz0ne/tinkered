@@ -1450,7 +1450,7 @@ async function prove() {
     },
   );
 
-  // 0.63.0 removed inline runs and settles; keep only the declared-operation cases.
+  // 0.64.0 removed inline runs and settles; keep only the declared-operation cases.
   cases.unshift(
     ...extraCases(outsideImport).filter(
       (test) => !test.name.startsWith("inline-") || test.name.endsWith("-declared"),

@@ -146,7 +146,7 @@ const answers: Readonly<Record<string, readonly string[]>> = {
   ],
   skills: ["The command is `tinker skill list`."],
   build: [
-    "`tinker build` is gone (0.63.0). Make the page",
+    "`tinker build` is gone (0.64.0). Make the page",
     "with `vp build`, and the server with `Bun.build`",
     "in a script of your own.",
   ],

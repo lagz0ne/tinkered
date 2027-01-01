@@ -12,14 +12,14 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
-## To 0.63.0
+## To 0.64.0
 
-`tinker build` is gone (ADR 0241).
+`tinker build` is gone (ADR 0242).
 
 ### First: the old build keys
 
 Skip this when `tinker.json` has no
-`build.plugins` and no `build.aot`. 0.63.0
+`build.plugins` and no `build.aot`. 0.64.0
 stops on them, and so does `tinker upgrade`.
 So before you upgrade:
 
@@ -77,7 +77,7 @@ to do for it.
 
 ### Shortcuts and `pages`
 
-0.63.0 also drops `@tinkered/core/linked` and
+0.64.0 also drops `@tinkered/core/linked` and
 the `pages` const of `@tinkered/bun/pages`.
 Each call now runs its full path. The answers
 stay the same.
@@ -129,10 +129,10 @@ of `serve`.
 Run this with the new CLI:
 
 ```bash
-tinker upgrade --from 0.62.0
+tinker upgrade --from 0.63.0
 ```
 
-The codemod `0.63.0 size-split` changes only
+The codemod `0.64.0 size-split` changes only
 code from the `@tinkered/core` package. A
 folder of your own called `packages/core`
 stays as it is.

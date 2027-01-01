@@ -21,7 +21,7 @@ import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { main } from "@/index";
 
 // `tinker dev` (ADR 0220), as an app runs it: the real Vite and the real Bun. `tinker build` is
-// gone (ADR 0241). The apps are small: one page, one server, one table.
+// gone (ADR 0242). The apps are small: one page, one server, one table.
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
@@ -172,7 +172,7 @@ test("tinker build is no command: it says what makes the page and the server now
     out: "",
     err: [
       "tinker build: no such command.",
-      "`tinker build` is gone (0.63.0). Make the page",
+      "`tinker build` is gone (0.64.0). Make the page",
       "with `vp build`, and the server with `Bun.build`",
       "in a script of your own.",
       "Commands: check, dev, graph,",
@@ -188,11 +188,11 @@ test("build.plugins and build.aot stop each command, with what to do in their pl
   const moved = [
     [
       { plugins: ["./runtime.ts"] },
-      "`build.plugins` is gone with `tinker build` in 0.63.0: give each plugin to `Bun.build` in your own build script, and take the key out",
+      "`build.plugins` is gone with `tinker build` in 0.64.0: give each plugin to `Bun.build` in your own build script, and take the key out",
     ],
     [
       { aot: true },
-      "`build.aot` is gone with `tinker build` in 0.63.0: give `compile: { aot: true }` to `Bun.build` in your own build script, and take the key out",
+      "`build.aot` is gone with `tinker build` in 0.64.0: give `compile: { aot: true }` to `Bun.build` in your own build script, and take the key out",
     ],
   ] as const;
 

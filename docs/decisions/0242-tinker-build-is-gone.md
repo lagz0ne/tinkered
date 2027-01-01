@@ -1,4 +1,4 @@
-# 0241 `tinker build` is gone
+# 0242 `tinker build` is gone
 
 Decided on 2026-12-30, in draft #182.
 Supersedes: ADR 0236 and ADR 0218.
@@ -50,7 +50,7 @@ Its price, in the CLI alone:
    shortcut path of the Bun servers and the empty
    `pages` const of `@tinkered/bun/pages`.
    `pagesOf` and `serve({ pages })` stay.
-8. 0.62.0 is the last version with the command.
+8. 0.63.0 is the last version with the command.
 
 ## How an app builds now
 
@@ -75,4 +75,4 @@ Its price, in the CLI alone:
 
 An app that ships the binary it makes, with a
 measured gain from the shortcuts. The code is in
-the tag `v0.62.0`.
+the tag `v0.63.0`.

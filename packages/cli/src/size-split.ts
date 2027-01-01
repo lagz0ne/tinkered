@@ -496,7 +496,7 @@ function editsIn(checker: Typed.Checker, source: SourceFile) {
 }
 
 /**
- * The `0.63.0 size-split` codemod. Only where the checker says the API is the `@tinkered/core`
+ * The `0.64.0 size-split` codemod. Only where the checker says the API is the `@tinkered/core`
  * package's, by the package of its declaration, not by its path:
  * - `observe: x` of a scope's options becomes `observe: withTrace(x)`, unless `x` is wrapped;
  * - `data` or `resource` with `mode: "keyed"`, or a `resource` with `config`, becomes

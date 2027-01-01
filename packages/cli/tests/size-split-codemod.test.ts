@@ -211,8 +211,8 @@ function appOf() {
   return folder;
 }
 
-/** A run of the 0.63.0 CLI: no notice, no registry, the test's own `PATH`. */
-const self = { version: "0.63.0", env: { PATH: process.env.PATH }, registry: "data:,", now: 0 };
+/** A run of the 0.64.0 CLI: no notice, no registry, the test's own `PATH`. */
+const self = { version: "0.64.0", env: { PATH: process.env.PATH }, registry: "data:,", now: 0 };
 
 const textsOf = (folder: string) =>
   Object.fromEntries(
@@ -233,7 +233,7 @@ const linesOf = (out: string) =>
 const said = (changed: number, places: readonly string[]) =>
   [
     ...places,
-    `codemod 0.63.0 size-split: ${changed} file${changed === 1 ? "" : "s"}, 4 places to rewrite by hand`,
+    `codemod 0.64.0 size-split: ${changed} file${changed === 1 ? "" : "s"}, 4 places to rewrite by hand`,
     "Next: run `tinker check --write`, then read the diff.",
   ].sort();
 
@@ -261,12 +261,12 @@ test("a second upgrade --from 0.62.0 changes nothing", { timeout: 60_000 }, () =
   expect(linesOf(out)).toEqual(said(0, leftAgain));
 });
 
-test("a CLI before 0.63.0 runs no size-split", { timeout: 60_000 }, () => {
+test("a CLI before 0.64.0 runs no size-split", { timeout: 60_000 }, () => {
   const folder = appOf();
 
   const { out } = main(["upgrade", folder, "--from", "0.62.0"], "/", {
     ...self,
-    version: "0.62.0",
+    version: "0.63.0",
   });
 
   expect(out).toBe(
@@ -306,7 +306,7 @@ test(
     expect(result).toEqual({
       code: 2,
       out: "",
-      err: "tinker.json: `build.plugins` is gone with `tinker build` in 0.63.0: give each plugin to `Bun.build` in your own build script, and take the key out\n",
+      err: "tinker.json: `build.plugins` is gone with `tinker build` in 0.64.0: give each plugin to `Bun.build` in your own build script, and take the key out\n",
     });
     expect(textsOf(folder)).toEqual(
       Object.fromEntries(

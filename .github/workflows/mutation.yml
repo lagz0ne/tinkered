@@ -376,7 +376,7 @@ jobs:
               shard: cli,
               mutate: "src/effects.ts,src/lazy.ts",
             }
-          # Was cli-build. `tinker build` is gone (ADR 0241); the new name
+          # Was cli-build. `tinker build` is gone (ADR 0242); the new name
           # gives a fresh cache, with no results of the files that went.
           - {
               lane: cli-dev,

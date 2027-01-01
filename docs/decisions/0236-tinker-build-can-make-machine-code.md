@@ -1,6 +1,6 @@
 # 0236 `tinker build` can make machine code
 
-> Superseded by [ADR 0241](0241-tinker-build-is-gone.md)
+> Superseded by [ADR 0242](0242-tinker-build-is-gone.md)
 > (2026-12-30): `tinker build` is gone.
 
 Decided on 2026-12-25, from #169, picked by Duke.

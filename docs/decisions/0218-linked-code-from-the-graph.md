@@ -1,6 +1,6 @@
 # 0218 Linked code from the graph
 
-> Superseded by [ADR 0241](0241-tinker-build-is-gone.md)
+> Superseded by [ADR 0242](0242-tinker-build-is-gone.md)
 > (2026-12-30): the CLI writes no linked code, and
 > `@tinkered/core/linked` is gone.
 
