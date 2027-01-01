@@ -8,6 +8,9 @@ Uses: ADR 0147 (the execution id),
 ADR 0154 (its own field on the wire),
 ADR 0175 (the run store of the `exits`
 capsule).
+Changed by: ADR 0244. `exits` reads from the run
+event that the root still starts. It has no
+`start` hook of its own.
 Page: Tinker Test Check, v2.
 
 ## What the user said

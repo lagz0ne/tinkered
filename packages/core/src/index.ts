@@ -1118,6 +1118,9 @@ export declare namespace Capsule {
        * parser. Parsed at each read, before `next()` parses it for the body; a bad raw input
        * raises `DataValidationFailed` here, as `next()` would (ADR 0142). */
       readonly input: unknown;
+      /** True while the root's start hooks run: a start hook made this run. A call on the
+       * starting handle waits for the start, so it reads false (ADR 0244). */
+      readonly starting: boolean;
       readonly next: () => unknown;
     };
     write: {
@@ -1807,7 +1810,9 @@ function signalOf(layer: Layer): AbortSignal {
 
 /** The capsule chains a root chose (ADR 0050, 0051): each is the filtered list of capsules
  * that declare that hook, or undefined when none does. One record per root, shared by every layer
- * under it, so a session reads its route from its parent instead of walking to the root. */
+ * under it, so a session reads its route from its parent instead of walking to the root.
+ * The `start` list is there only while the root starts: {@link runStartChain} drops it when the
+ * start ends, and a run event reads from it that the root still starts (ADR 0244). */
 type ExtRoutes = {
   [K in keyof Capsule.Hooks]: Capsule.Binding[] | undefined;
 } & {
@@ -6326,6 +6331,7 @@ function runStartChain(
   const claim = (): boolean => {
     if (!lifetime.stopStart) return false;
     lifetime.stopStart = undefined;
+    layer.exts.start = undefined;
     stop.abort(CLOSING_REASON);
     return true;
   };
@@ -7384,7 +7390,13 @@ function makeRunEvent(
 ): Capsule.Events["run"] {
   const base = makeHookCtx(run.layer, ext, chain, run);
   return Object.defineProperties(
-    Object.assign(base, { kind: "run" as const, target: op, call, next }),
+    Object.assign(base, {
+      kind: "run" as const,
+      target: op,
+      call,
+      next,
+      starting: run.layer.exts.start !== undefined,
+    }),
     {
       input: {
         enumerable: true,

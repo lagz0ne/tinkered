@@ -1,6 +1,6 @@
 {
   "name": "@tinkered/core",
-  "version": "0.64.2",
+  "version": "0.65.0",
   "description": "Tinkered core: a small, fast reactive/graph dependency engine.",
   "keywords": [
     "tanstack-intent"

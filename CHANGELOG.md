@@ -9,6 +9,30 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.65.0
+
+`tinker check` no longer adds a start timer to the
+scope of a test. No step is needed to upgrade.
+
+### Added
+
+- A `run` hook can read `event.starting`. It is true
+  while the root's start hooks run. A call from
+  outside waits for `ready`, so its run reads false
+  (ADR 0244).
+
+### Fixed
+
+- Under `tinker check`, the capsule `exits` had a
+  `start` hook of its own. So Core armed its start
+  timeout: one `sleep` of 10 s on the scope's clock.
+  A test that counts the sleeps of its clock, or the
+  calls of `clearTimeout`, saw one more, and failed
+  in the check only. `exits` now reads
+  `event.starting` and has no `start` hook. This came
+  in with 0.51.0. A test that set
+  `startTimeout: 0` for this can take it out.
+
 ## 0.64.2
 
 The operation skill no longer asks for operations

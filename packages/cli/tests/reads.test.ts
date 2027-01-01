@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { capsule, createScope, operation, rpc, transport } from "@tinkered/core";
 import type { Capsule, Scope } from "@tinkered/core";
-import { makeTestRandom, memory } from "@tinkered/core/testing";
+import { makeTestClock, makeTestRandom, memory } from "@tinkered/core/testing";
 import { afterAll, expect, test } from "vitest";
 import { z } from "zod";
 
@@ -688,6 +688,23 @@ test("a get of a field by the app's own code is no read", { timeout: 60_000 }, a
       `src/ops.ts:4 tinker/exit \`card.get\` answers \`found\`, and no test reads the answer (tests/reads.test.ts:${lineOf('"own get"')})`,
     ],
   });
+});
+
+test("the reads check adds no sleep to a scope's clock", { timeout: 60_000 }, async () => {
+  const base = makeTestClock();
+  const sleeps: number[] = [];
+  const clock = {
+    ...base,
+    sleep(ms: number, signal?: AbortSignal) {
+      sleeps.push(ms);
+      return base.sleep(ms, signal);
+    },
+  };
+
+  const scope = await createScope({ clock, capsules: [exits()] }).ready;
+  await scope.close();
+
+  expect(sleeps).toEqual([]);
 });
 
 test("a run an app's start hook makes is no test's call", { timeout: 60_000 }, async () => {

@@ -298,3 +298,53 @@ test("a close put on the starting handle is the close it gives back", async () =
 
   expect(app.close).toBe(mine);
 });
+
+/** In no capsule, so a hook of any capsule may run it. */
+const ping = operation({ label: "ping", run: () => "pong" });
+
+/** Notes, for each run it sees, if the root still starts. */
+const seen: boolean[] = [];
+
+const watch = capsule({
+  label: "watch",
+  governance: true,
+  hooks: {
+    run(event) {
+      seen.push(event.starting);
+      return event.next();
+    },
+  },
+});
+
+const warm = capsule({
+  label: "warm",
+  hooks: {
+    async start({ run, next }) {
+      run(ping, {}, { role: "worker", explain: "Warms the store" });
+      await next();
+    },
+  },
+});
+
+test("a run hook reads that the root still starts: true for a start hook's run, false after", async () => {
+  seen.length = 0;
+  const scope = await createScope({ capsules: [watch(), warm()] }).ready;
+
+  scope.run(ping);
+  await scope.close();
+
+  expect(seen).toEqual([true, false]);
+});
+
+test("a call on the starting handle runs after the start: its run hook reads false", async () => {
+  seen.length = 0;
+  gate = Promise.withResolvers<void>();
+  const scope = createScope({ capsules: [watch(), store()] });
+
+  const answer = scope.run(ping);
+  gate.resolve();
+  await answer;
+  await scope.close();
+
+  expect(seen).toEqual([false]);
+});

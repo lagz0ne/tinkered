@@ -103,7 +103,7 @@ Common access is built on first use.
 Reading `op`, `call`, `ns`, or `next` does not build that access.
 
 - `start`: `next()`; returns the start value. Every start runs once, in `capsules` order.
-- `run`: `target` (the op), `op`, the original `call`, `next()`.
+- `run`: `target` (the op), `op`, the original `call`, `starting`, `next()`.
 - `write`: `target` (the cell), `cell`, `value`, `next()`.
 - `resolve`: `target`, `next()`.
 - `close`: `options`, `next()` returns the close result. Close hooks run in reverse order.
@@ -203,6 +203,8 @@ Write the hook as `run(event)`: a destructured event cannot narrow.
 0.37.0 removed `op`, `cell` and `is` from the run and write events: read `target`, or call `isEventFor`.
 `event.input` is the input the body gets: the caller's `input`, or its `rawInput` through the
 operation's parser. A bad raw input raises `DataValidationFailed` at the read.
+`event.starting` is true while the root's start hooks run (ADR 0244).
+A call from outside waits for `ready`, so its run reads false.
 
 ```ts
 const tide = capsule({

@@ -1,6 +1,7 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 
 import { capsule, tag, transport } from "@tinkered/core";
+import type { Capsule } from "@tinkered/core";
 
 import { raise } from "./errors";
 import { emptyOf, none } from "./mutant";
@@ -152,17 +153,6 @@ function placeOf() {
   return where;
 }
 
-/**
- * Set while the scope starts. A run then is a start hook's, never a test's call: a test's own
- * call waits for `ready`, so it runs after (ADR 0176 point 2).
- */
-let start: AsyncLocalStorage<true> | undefined;
-
-function startOf() {
-  start ??= new (process.getBuiltinModule("node:async_hooks").AsyncLocalStorage)();
-  return start;
-}
-
 /** The trace lines each file has: a fact goes once to a file. */
 const noted = new Set<string>();
 
@@ -209,13 +199,14 @@ function called({ trace: to, fault }: Pins, caller: string | undefined, label: s
  * `label`'s run, inside the run around it. It keeps its own cells when the check asks. With no
  * ask and no pins there is none: the run is not traced.
  */
-function runOf(label: string, op: object, given: Given | undefined): Run | undefined {
+function runOf(label: string, { target, call, starting }: Capsule.Events["run"]): Run | undefined {
   if (!traced) return undefined;
   const up = placeOf().getStore();
   if (pins) called(pins, up?.label, label);
 
   const cells = effects ? new Set<string>() : undefined;
-  const facts = reads && !isHook(op) ? factsOf(reads, up, given) : undefined;
+  const above = { up, starting };
+  const facts = reads && !isHook(target) ? factsOf(reads, above, call) : undefined;
   return { label, cells, up, facts };
 }
 
@@ -244,7 +235,7 @@ const frame = /^\s*at (async )?.*?(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+\)?$/;
  * waits on the run, and did not start it, so it counts only when no frame started the run: a
  * call made before the scope is ready runs from a promise, and Node shows its test only as
  * `at async` (vitest 5.1 keeps the test's own async function). A start hook's run never gets
- * here: {@link startOf} marks it.
+ * here: {@link factsOf} reads that the root still starts.
  */
 function ownFrames() {
   const limit = Error.stackTraceLimit;
@@ -322,14 +313,19 @@ let runs = 0;
 /** The test's calls that hold an execution id: each writes where its run ends. */
 const held = new Set<string>();
 
+/** Where a run comes from: the run above it, and if the root still starts (ADR 0244). */
+type Above = { up: Run | undefined; starting: boolean };
+
 /**
- * A run's facts. A run with no run above it that a test file starts is a test's call. A run
- * that holds an execution id under a test's call writes the link from the call to that id.
+ * A run's facts. A run with no run above it that a test file starts is a test's call: a run
+ * made while the root starts is a start hook's, since a test's own call waits for `ready`
+ * (ADR 0176 point 2). A run that holds an execution id under a test's call writes the link
+ * from the call to that id.
  */
-function factsOf(to: string, up: Run | undefined, given: Given | undefined): Facts {
+function factsOf(to: string, { up, starting }: Above, given: Given | undefined): Facts {
   session ??= `${process.pid}.${process.getBuiltinModule("node:worker_threads").threadId}`;
   const id = `${session}:${++runs}`;
-  const at = up || startOf().getStore() ? undefined : testLine();
+  const at = up || starting ? undefined : testLine();
   const execution = executionOf(given);
   const { call, serve } = linksOf(up);
 
@@ -568,14 +564,13 @@ export const exits = capsule({
       const label = "label" in event.target ? event.target.label : undefined;
       if (!label || (!to.present && !page.present && !traced)) return event.next();
 
-      const run = runOf(label, event.target, event.call);
+      const run = runOf(label, event);
       const say = (value: unknown) => reached({ to, page }, label, run, value);
       const out = run ? within(run, () => event.next()) : event.next();
       return out instanceof Promise
         ? out.then(say, (error: unknown) => thrown(run, error))
         : say(out);
     },
-    start: reads ? ({ next }) => startOf().run(true, next) : undefined,
     write: writes
       ? (event) => {
           const run = placeOf().getStore();
