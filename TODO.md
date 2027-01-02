@@ -140,11 +140,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/copy-size** — ADR 0247 (Duke, 2027-01-02: "make sure we are doing generic thing", then "I follow your recommenda"). A new copy is a finding only from 50 tokens and 5 lines, the defaults of jscpd. A smaller one is a fact that `--write` takes. The 15 nodes of ADR 0245 came from two apps: they decide only what the graph lists now.
-  Owner: Claude (thread "Finish the open Tinker CLI work").
-  Next: land as 0.68.0.
-  Verify: `tests/new-copy.test.ts` (28 tests) green. On five code bases the same lines at the size are 9, 19, 21, 7 and 70 (they were 135, 96, 150, 32 and 341). `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
-
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
@@ -274,6 +269,10 @@ None. All Parked cards were removed on 2026-10-02 (user); they are kept in the a
 
 ## Done
 
+- **cli/copy-size** — ADR 0247 (Duke, 2027-01-02: "make sure we are doing generic thing", then "I follow your recommenda"). A new copy is a finding only from 50 tokens and 5 lines, the defaults of jscpd. A smaller one is a fact that `--write` takes. The 15 nodes of ADR 0245 came from two apps: they decide only what the graph lists now.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Done: `measured` and `bigMin` in `packages/cli/src/graph/same.ts`. Released as 0.68.0. Open for Duke: what to do with the prover steps. It reads about 1 in 100 functions of three libraries, and 15 in 100 of a Tinker app that did not set the number; there it added one pair to what the shape finds.
+  Proof: `tests/new-copy.test.ts` (28 tests) green. On five code bases the same lines at the size are 9, 19, 21, 7 and 70 (they were 135, 96, 150, 32 and 341). All package tests green. Mutation pick on the changed lines: 34 of 34 killed. On main: `ci` 53270900365, `mutation` 53270900417.
 - **cli/new-copy** — ADR 0246 (Duke, 2027-01-02: "Yes, should be an error"). A same line that the committed `tinker.graph` does not know is the finding `tinker/same`, and `--write` does not write it. Known: the file has the same code in as many places or more, or it has each of the places. A file with no same lines yet takes each one at its first write.
   Owner: Claude (thread "Finish the open Tinker CLI work").
   Done: `sameAgainst` in `packages/cli/src/graph/same.ts`, `fileRows` in `graph.ts`. Open, asked to Duke on 2027-01-02: the least size of a copy that fails. The 15 nodes came from two apps; on three libraries that size marks one-line glue. jscpd's default is 50 tokens and 5 lines.
