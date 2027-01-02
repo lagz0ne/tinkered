@@ -115,7 +115,7 @@ function merged(forms: readonly NearRead.Form[]): NearRead.Form[] {
   return [formOf(first.kind, parts, count)];
 }
 
-/** `Math.random()`: a name of the language that is pure but for this. */
+/** The `random` of `Math`: a name of the language that is pure but for this. */
 const isRandom = (node: Node) =>
   isPropertyAccessExpression(node) &&
   node.name.text === "random" &&
