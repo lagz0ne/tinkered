@@ -140,11 +140,6 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/new-copy** — ADR 0246 (Duke, 2027-01-02: "Yes, should be an error"). A same line that the committed `tinker.graph` does not know is the finding `tinker/same`, and `--write` does not write it. Known: the file has the same code in as many places or more, or it has each of the places. A file with no same lines yet takes each one at its first write.
-  Owner: Claude (thread "Finish the open Tinker CLI work").
-  Next: land as 0.67.0; then step 2, the judge of look-alikes.
-  Verify: `tests/new-copy.test.ts` (12 tests) green. `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
-
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
@@ -273,6 +268,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/new-copy** — ADR 0246 (Duke, 2027-01-02: "Yes, should be an error"). A same line that the committed `tinker.graph` does not know is the finding `tinker/same`, and `--write` does not write it. Known: the file has the same code in as many places or more, or it has each of the places. A file with no same lines yet takes each one at its first write.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Done: `sameAgainst` in `packages/cli/src/graph/same.ts`, `fileRows` in `graph.ts`. Open, asked to Duke on 2027-01-02: the least size of a copy that fails. The 15 nodes came from two apps; on three libraries that size marks one-line glue. jscpd's default is 50 tokens and 5 lines.
+  Proof: `tests/new-copy.test.ts` (12 tests) green. All package tests green. Mutation pick on the changed lines: 45 of 47 killed (95.7 %).
+  Landed: 0.67.0, 2027-01-02 (4ea3cb1). ci 53264039000, `mutation` 53264039004 and release 53264820399 green.
 
 - **cli/same-lines** — ADR 0245 (Duke, 2027-01-02: "let's include and move on"). `tinker.graph` gets one `same` line per function whose code is in two places or more: the same but for the names of its own variables. More places than `limits.copies.max` is the warning `tinker/same`. Format 7. It is step 1 of three: the next two judge look-alikes with tla-ts (the input where they differ, then the proof).
   Owner: Claude (thread "Finish the open Tinker CLI work").
