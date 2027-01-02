@@ -92,24 +92,29 @@ export function declares(node: Node, into: Set<string>) {
 }
 
 /**
+ * Adds the names declared at a node and under it, outside the functions there: variables,
+ * functions, classes and enums.
+ */
+export function declaredUnder(node: Node, names: Set<string>) {
+  declares(node, names);
+  if ((isClassDeclaration(node) || isEnumDeclaration(node)) && node.name) {
+    names.add(node.name.text);
+  }
+  if (!isFn(node)) node.forEachChild((child) => declaredUnder(child, names));
+}
+
+/**
  * The names a function declares for the code inside it: its parameters, its locals, its inner
  * functions, classes and enums, and a function expression's own name. Not the names of the
  * functions inside it. Classes and enums are added here, not in `declares`, which `where.ts`
  * shares.
  */
-function ownNames(fn: Fn) {
+export function ownNames(fn: Fn) {
   const names = new Set<string>();
   for (const parameter of fn.parameters) bindingNames(parameter.name, names);
   if (isFunctionExpression(fn) && fn.name) names.add(fn.name.text);
 
-  const visit = (node: Node) => {
-    declares(node, names);
-    if ((isClassDeclaration(node) || isEnumDeclaration(node)) && node.name) {
-      names.add(node.name.text);
-    }
-    if (!isFn(node)) node.forEachChild(visit);
-  };
-  if (fn.body) visit(fn.body);
+  if (fn.body) declaredUnder(fn.body, names);
   return names;
 }
 
@@ -179,7 +184,7 @@ function keyOnly(node: Identifier) {
 }
 
 /** A name read as a value. */
-function reads(node: Node): node is Identifier {
+export function reads(node: Node): node is Identifier {
   return isIdentifier(node) && !keyOnly(node);
 }
 

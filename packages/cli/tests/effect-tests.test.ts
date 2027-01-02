@@ -133,11 +133,12 @@ const reached = [
 
 /**
  * An app with those ops. Its tests are `node tests.mjs`: the script reaches every exit, and
- * gives the check the lines of `effects.tsv` and `reads.tsv` it holds.
+ * gives the check the lines of `effects.tsv` and `reads.tsv` it holds. Eight of the ops have
+ * one `run`, so `copies` is 8: the check prints no warning among the findings.
  */
 const configs = {
   "package.json": JSON.stringify({ name: "app", private: true, type: "module" }),
-  "tinker.json": JSON.stringify({ tests: "node tests.mjs" }),
+  "tinker.json": JSON.stringify({ tests: "node tests.mjs", limits: { copies: { max: 8 } } }),
   "tsconfig.json": JSON.stringify({
     extends: join(cli, "base/tsconfig.json"),
     compilerOptions: { target: "esnext", module: "esnext", moduleResolution: "bundler" },

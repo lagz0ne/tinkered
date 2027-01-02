@@ -11,7 +11,7 @@ export declare namespace Limits {
   type Warning = {
     path: string;
     line: number;
-    rule: "tinker/complexity" | "tinker/copy" | "tinker/repeat" | "tinker/unused";
+    rule: "tinker/complexity" | "tinker/copy" | "tinker/same" | "tinker/repeat" | "tinker/unused";
     what: string;
   };
 }
@@ -34,6 +34,7 @@ const shownNames = 3;
 const rules: readonly { rule: Limits.Warning["rule"]; fix: string }[] = [
   { rule: "tinker/complexity", fix: "move a part of the run to an operation of its own" },
   { rule: "tinker/copy", fix: "move the shared part to one operation that each of them calls" },
+  { rule: "tinker/same", fix: "keep one of them, and use it in each place" },
   { rule: "tinker/repeat", fix: "run it once in the call, and pass its answer on" },
   {
     rule: "tinker/unused",
@@ -94,6 +95,19 @@ function copiesOver(
     );
 }
 
+/** The functions in more than `max` places: the biggest first. */
+function sameOver({ same }: Pick<Graph.Of, "same">, max: number): Limits.Warning[] {
+  return same
+    .filter(({ places }) => places.length > max)
+    .sort((a, b) => b.size - a.size)
+    .map(({ path, line, places }) => ({
+      path,
+      line,
+      rule: "tinker/same",
+      what: `${places.length} functions have the same code, over ${max}: ${namesText(places)}`,
+    }));
+}
+
 /** A twice line's parts: `twice`, the address, the operation, then `by{…}`, who calls it. */
 function repeatIn(label: string) {
   const [, address = "", name = "", by = ""] = label.split(" ");
@@ -130,12 +144,15 @@ function unusedText({ label, by, isWritten }: Unused.Row) {
 
 /** What the graph holds over the app's limits, each rule's biggest first (ADR 0223). */
 export function warningsOf(
-  graph: Pick<Graph.Of, "ops" | "copies" | "twice" | "unused">,
+  graph: Pick<Graph.Of, "ops" | "copies" | "same" | "twice" | "unused">,
   { complexity, copies, repeats }: Check.Limits = {},
 ): Limits.Warning[] {
+  const most = copies?.max ?? copiesMax;
+
   return [
     ...complexityOver(graph.ops, complexity?.max ?? complexityMax),
-    ...copiesOver(graph, copies?.max ?? copiesMax),
+    ...copiesOver(graph, most),
+    ...sameOver(graph, most),
     ...repeatsOver(graph, repeats?.max ?? repeatsMax),
     ...graph.unused.map((row) => ({
       path: row.path,

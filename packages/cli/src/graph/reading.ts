@@ -19,6 +19,8 @@ import { sorted } from "./file";
 import { hookRowsIn } from "./hooks";
 import { needsOf } from "./needs";
 import { factsOf, faultsIn } from "./reader";
+import { sameIn } from "./same";
+import type { Same } from "./same";
 import { serveRowsIn } from "./serves";
 import { straysIn } from "./strays";
 import { hasKeys, readText, tableFacts, tablesOf } from "./tables";
@@ -48,6 +50,8 @@ export declare namespace Reading {
     marks: Graph.Row[];
     strays: Graph.Row[];
     found: Tools.Found[];
+    /** The functions that are big enough to have a copy (ADR 0245). */
+    same: Same.Place[];
     /** The names of the tags that the file makes. */
     tags: string[];
   };
@@ -95,6 +99,7 @@ function rowsOf({ root }: Typed.App, checker: Typed.Checker, file: Exits.File) {
     serves: serveRowsIn(checker, file),
     marks: marksIn(checker, root, file),
     found: [findWatches, findSpreads, findModuleState].flatMap((find) => find(checker, [file])),
+    same: sameIn(file),
     tags: tagsMadeIn(file.source),
   };
 }

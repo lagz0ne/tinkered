@@ -49,14 +49,17 @@ const plain = (label: string, ifs: number) =>
     `});`,
   ].join("\n");
 
-/** An op that calls `stock.save` in an `if` in a loop, this many times. */
+/**
+ * An op that calls `stock.save` in an `if` in a loop, this many times. The `if` asks for the op's
+ * own label, so no two of them have the same code.
+ */
 const saver = (label: string, times = 1, loop = "for (const x of [1, 2])") =>
   [
     `export const ${label.replace(".", "_")} = operation({`,
     `  label: "${label}",`,
     `  depends: { save },`,
     `  run: ({ save }, { label }) => {`,
-    `    ${`${loop} { if (label.length > 1) save.run(); } `.repeat(times)}`,
+    `    ${`${loop} { if (label !== "${label}") save.run(); } `.repeat(times)}`,
     `  },`,
     `});`,
   ].join("\n");
@@ -234,6 +237,51 @@ test(
     expect(out.split("\n").filter((line) => line.includes("tinker/copy"))).toEqual([
       expect.stringContaining("4 operations have while(if(stock.save)), over 2: c.a, c.b, c.c, 1"),
       expect.stringContaining("3 operations have for(if(stock.save)), over 2: b.x, b.y, b.z"),
+    ]);
+  },
+);
+
+test(
+  "a function in 3 places is a warning at the first, with its fix; in 2 it is none (ADR 0245)",
+  { timeout: 60_000 },
+  () => {
+    const three = appOf(["a.x", "a.y", "a.z"].map((label) => plain(label, 2)));
+    const two = appOf(["a.x", "a.y"].map((label) => plain(label, 2)));
+
+    const { code, out } = main(["check", three], "/");
+
+    expect(after(out)).toEqual([
+      "warnings: 1 (they do not fail the check)",
+      "src/ops.ts:7 tinker/same 3 functions have the same code, over 2: " +
+        "src/ops.ts#a_x, src/ops.ts#a_y, src/ops.ts#a_z",
+      "  fix: keep one of them, and use it in each place",
+      "tinker check: OK",
+      "",
+    ]);
+    expect(code).toBe(0);
+    expect(after(main(["check", two], "/").out)).toEqual(["tinker check: OK", ""]);
+  },
+);
+
+test(
+  "`copies` in `limits` is the limit of a function's places too; the biggest function is first",
+  { timeout: 60_000 },
+  () => {
+    const ops = [
+      ...["a.x", "a.y"].map((l) => plain(l, 2)),
+      ...["b.x", "b.y"].map((l) => plain(l, 3)),
+    ];
+    const folder = appOf(ops, { limits: { copies: { max: 1 } } });
+
+    const { out } = main(["check", folder], "/");
+
+    expect(out.split("\n").filter((line) => line.includes("tinker/same"))).toEqual([
+      expect.stringContaining(
+        "2 functions have the same code, over 1: src/ops.ts#b_x, src/ops.ts#b_y",
+      ),
+      expect.stringContaining(
+        "2 functions have the same code, over 1: src/ops.ts#a_x, src/ops.ts#a_y",
+      ),
     ]);
   },
 );

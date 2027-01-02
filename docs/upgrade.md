@@ -12,6 +12,19 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To 0.66.0
+
+`tinker.graph` is format 7 (ADR 0245).
+
+1. Run `tinker check --write` once.
+2. Read the diff. Each new line starts with
+   `same`: it names a function whose code is in
+   two places or more.
+3. Commit the file.
+
+A function in three places or more is a warning
+now, `tinker/same`. It does not fail the check.
+
 ## To 0.64.0
 
 `tinker build` is gone (ADR 0242).

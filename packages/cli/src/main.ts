@@ -373,8 +373,8 @@ function afterRules(
   },
 ): { report: Main.Report } & Told {
   const changed = graphStage(root, write, graph, graphRules);
-  const { ops, views, hooks, serves, marks, copies, twice, outside } = graph;
-  const lined = [ops, views, hooks, serves, marks, copies, twice, outside].flat().length;
+  const { ops, views, hooks, serves, marks, copies, same, twice, outside } = graph;
+  const lined = [ops, views, hooks, serves, marks, copies, same, twice, outside].flat().length;
   if (lined || changed.length) ran.push(graphRan(graph, graphRules.length, write, changed.length));
   if (changed.length) {
     const reached = { ran, skipped: [...skipped, ...after(names, "graph")], gaps };
@@ -404,7 +404,7 @@ function graphStage(
   graph: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const { ops, views, capsules, hooks, serves, marks, copies, twice, outside, found } = graph;
+  const { ops, views, capsules, hooks, serves, marks, copies, same, twice, outside, found } = graph;
 
   const rows = [
     ...ops,
@@ -414,6 +414,7 @@ function graphStage(
     ...serves,
     ...marks,
     ...copies,
+    ...same,
     ...twice,
     ...outside,
   ];
@@ -594,6 +595,7 @@ function graphCommand(root: string, write: boolean): Main.Result {
     ...graph.serves,
     ...graph.marks,
     ...graph.copies,
+    ...graph.same,
     ...graph.twice,
     ...graph.outside,
   ];

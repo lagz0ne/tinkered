@@ -210,7 +210,7 @@ const moved =
 const rooted = "outside . files{1} lines{9}\n";
 
 /** A graph as `tinker.graph` holds it: the format line first. */
-const filed = (lines: string) => `# tinker.graph 6\n${lines}`;
+const filed = (lines: string) => `# tinker.graph 7\n${lines}`;
 
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
@@ -238,6 +238,7 @@ const golden = [
   "issue.shelved exits{value} faults{} reads{?} writes{?} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "issues.inTeam.again exits{value} faults{} reads{} writes{} calls{} uses{} needs{?} tables{put:?,read:?} tree{?} own{?} depth{?} reach{?} weight{?}",
+  "same PnR32M8m src/ops.ts#move src/ops.ts#moveShared src/ops.ts#moveSpread",
   rooted.trimEnd(),
   "",
 ].join("\n");
@@ -346,9 +347,15 @@ test(
     const { code, out } = main(["check", folder], "/");
 
     expect(code).toBe(0);
-    expect(out).toBe(
-      "ran: bun check, lint, rules (2 files), graph (23 operations, 0 views)\ntinker check: OK\n",
-    );
+    expect(out.split("\n")).toEqual([
+      "ran: bun check, lint, rules (2 files), graph (23 operations, 0 views)",
+      "warnings: 1 (they do not fail the check)",
+      "src/ops.ts:10 tinker/same 3 functions have the same code, over 2: " +
+        "src/ops.ts#move, src/ops.ts#moveShared, src/ops.ts#moveSpread",
+      "  fix: keep one of them, and use it in each place",
+      "tinker check: OK",
+      "",
+    ]);
   },
 );
 
@@ -401,7 +408,7 @@ test(
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
       "src/ops.ts:65 tinker/graph issue.look: not in tinker.graph",
-      "tinker.graph:25 tinker/graph issue.old.do: in tinker.graph, not in the code",
+      "tinker.graph:26 tinker/graph issue.old.do: in tinker.graph, not in the code",
     ]);
   },
 );
@@ -413,7 +420,7 @@ test("an op labelled view keeps its one-word key in the file", { timeout: 60_000
     `export const view = operation({ label: "view", run: () => 1 });`,
   ].join("\n");
   const graph = [
-    "# tinker.graph 6",
+    "# tinker.graph 7",
     "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
     "view exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
     rooted.trimEnd(),
@@ -714,7 +721,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 6: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 7: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -731,7 +738,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 6: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 7: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -1976,7 +1983,7 @@ const signIn = [
 
 /** The graph of `signIn`. */
 const signInLines = [
-  "# tinker.graph 6",
+  "# tinker.graph 7",
   "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "view src/home/home.tsx#SignIn reads{access.logins.get} runs{home.forget}",

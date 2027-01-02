@@ -20,6 +20,8 @@ import { HeldState } from "./graph/held-state";
 import { state } from "./graph/needs";
 import { readFiles } from "./graph/reading";
 import type { Reading } from "./graph/reading";
+import { sameOf } from "./graph/same";
+import type { Same } from "./graph/same";
 import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
 import { boundTags, tagNeed } from "./graph/tag-needs";
@@ -84,6 +86,8 @@ export declare namespace Graph {
    * `tinker/unit-spread` (#91), and `tinker/module-state` (#88).
    * `copies` are the copy lines (ADR 0186): a subtree of op trees in two places or more. The
    * whole line is its name.
+   * `same` are the same lines (ADR 0245): a function in two places or more. The whole line is
+   * its name.
    * `unused` are the units that no entry of the app reaches (ADR 0237): they are in no file.
    * `outside` are the lines that end the graph: one per top-level folder with code outside
    * `src/`, `cmds/` and `tinker/` (ADR 0186). They show with no other line too: an app with all
@@ -97,6 +101,7 @@ export declare namespace Graph {
     serves: Row[];
     marks: Row[];
     copies: Row[];
+    same: Same.Row[];
     twice: Row[];
     outside: Row[];
     strays: Row[];
@@ -179,6 +184,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
       hooks: [],
       marks: [],
       copies: [],
+      same: [],
       outside: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
       pure: new Set(),
@@ -195,6 +201,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     hooks: files.flatMap((file) => file.hooks).sort(byLabel),
     marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
+    same: sameOf(files.flatMap((file) => file.same)).sort(byLabel),
     outside: outsideRowsOf(typed, kept),
     found: files.flatMap((file) => file.found),
     unused: unusedOf(typed, project, { code, kept, checker }, units.ops),

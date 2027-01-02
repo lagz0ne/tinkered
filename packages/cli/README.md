@@ -914,6 +914,47 @@ copy for(if(stock.reserve))
   ops.
 - No line number, so an edit above it does not
   change the line.
+
+### Same lines
+
+After the copy lines comes one line per function
+whose code is in two places or more (ADR 0245).
+
+```text
+same PnR32M8m src/cart/key.ts#keyOf
+  src/order/ops.ts#idOf
+```
+
+```ts
+// src/cart/key.ts
+export const keyOf = (one: Item) =>
+  [one.shop, one.sku].map((p) => p.trim()).join("/");
+// src/order/ops.ts
+const idOf = (line: Line) =>
+  [line.shop, line.sku].map((t) => t.trim()).join("/");
+```
+
+- Two functions have the same code when only the
+  names of their own variables differ. A function's
+  own name does not count, and no type does.
+- A text, a number, a key and an operator must be
+  the same.
+- A name from outside must be the same thing: the
+  same import, or a name of the language. Two
+  files that each have their own `join` do not
+  match.
+- A name that a function around it gives is an
+  input. Its spelling does not count.
+- A function of less than 15 nodes has no line.
+  A find by one field, such as
+  `(one) => one.id === id`, is in many files.
+- A copy inside a bigger copy does not show.
+- A place is the file and the top declaration
+  that holds the function. No line number.
+- The first word after `same` is a short name of
+  the code. It stays until the code changes.
+- The line is a fact: the functions do the same
+  work. The same work in other code has no line.
 - The whole line is its name.
 
 ### Outside lines
@@ -987,11 +1028,11 @@ tinker.graph says writes{}
 - Did not mean it? Fix the code.
 - No `tinker.graph` is one finding, when the
   graph has any line: an op, a view, a hook, a
-  mark, a copy or an outside line. A root
+  mark, a copy, a same or an outside line. A root
   `vite.config.ts` gives an `outside .` line, so
   an app with no op needs the file too.
 - The file's first line names its format:
-  `# tinker.graph 6`.
+  `# tinker.graph 7`.
 - A file of an older format, such as 3, is one
   finding: run `--write` once, read the diff,
   and commit it. A file with no format line is
@@ -1088,9 +1129,10 @@ check finds no copy by itself.
 ## The limits
 
 The check warns of an operation that grows too
-big, of a part that many operations repeat, and
-of work that one call repeats (ADR 0223). It
-reads all three from the graph.
+big, of a part that many operations repeat, of a
+function in many places, and of work that one
+call repeats (ADR 0223). It reads all four from
+the graph.
 
 ```text
 warnings: 2 (they do not fail the check)
@@ -1112,6 +1154,10 @@ tinker check: OK
 - `tinker/copy`: a copy line (see above). The
   default limit is 2 operations. One operation
   that has the part twice counts once.
+- `tinker/same`: a same line (see above). Its
+  limit is the one of the copies: the third place
+  of one function is one too many. The fix: keep
+  one of them, and use it in each place.
 - `tinker/repeat`: a twice line (see above). The
   default limit is 2: the third operation below
   one address that asks for the same work is one

@@ -7,7 +7,7 @@ export const graphFile = "tinker.graph";
  * The line shape `graphText` writes. A change to the shape raises it (as npm's
  * `lockfileVersion`), so a file an older CLI wrote is one finding, not one per line (#68).
  */
-export const graphFormat = 6;
+export const graphFormat = 7;
 
 /** The first line of `tinker.graph`. A file with none is format 1: before the line, 0.34.12. */
 const formatLine = `# ${graphFile} ${graphFormat}`;
@@ -55,10 +55,11 @@ const markLabel = /^mark [^ {]+ [^ {]*#/;
 
 /**
  * A copy line: `copy`, a tree shape, then ops (ADR 0186); a twice line: `twice`, an address, an
- * op, then who calls it. The whole line is its label. An op labelled `copy` or `twice` has
- * `exits{…}` as its second word.
+ * op, then who calls it; a same line: `same`, a name of the code, then its places (ADR 0245).
+ * The whole line is its label. An op labelled `copy`, `twice` or `same` has `exits{…}` as its
+ * second word.
  */
-const copyLabel = /^(?:copy|twice) (?!exits\{)/;
+const copyLabel = /^(?:copy|twice|same) (?!exits\{)/;
 
 /** The words of a line: split at each space outside `{…}`, so `tree{if(a b)}` is one word. */
 function wordsOf(line: string) {

@@ -9,6 +9,34 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.66.0
+
+`tinker.graph` names each function whose code is in
+two places or more. Run `tinker check --write` once.
+
+### To upgrade
+
+- Run `tinker check --write`, read the diff, and
+  commit it. `tinker.graph` goes from format 6 to 7.
+
+### Added
+
+- **Same lines** in `tinker.graph` (ADR 0245): one
+  line per function whose code is in two places or
+  more.
+  `same PnR32M8m src/cart/key.ts#keyOf
+  src/order/ops.ts#idOf`.
+  Two functions match when only the names of their
+  own variables differ. A text, a key, an operator
+  and an import must be the same. A function of less
+  than 15 nodes has no line.
+- **`tinker/same`**, a warning: a function in more
+  places than `limits.copies.max` (default 2). It
+  does not fail the check.
+- The new lines take time. A full read of an app of
+  1,100 operations goes from 11.6 to 12.2 s (six
+  rounds, in a cloud container).
+
 ## 0.65.0
 
 `tinker check` no longer adds a start timer to the

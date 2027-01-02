@@ -140,6 +140,11 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
+- **cli/same-lines** — ADR 0245 (Duke, 2027-01-02: "let's include and move on"). `tinker.graph` gets one `same` line per function whose code is in two places or more: the same but for the names of its own variables. More places than `limits.copies.max` is the warning `tinker/same`. Format 7. It is step 1 of three: the next two judge look-alikes with tla-ts (the input where they differ, then the proof).
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Next: land; then ask Duke what a new copy does to the check (fail only on a new one, fail on all, or warn).
+  Verify: `tests/same.test.ts` (37 tests) and two in `limits.test.ts` green; red before the code. On two apps (1,100 and 743 operations) 135 and 96 lines, a sample of 10 read by hand, all true copies. `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
+
 ## Review
 
 - **cli/run-external-code** — ADR 0216 (Duke, 2026-12-20: Reylo replaces Drizzle in the template, B; the switch is a `tinker.json` key, 1). `"runExternalCode": true` lets `tinker check` run TypeScript 7.1 content mappers: the types stage passes `--runExternalCode` to `tsc` or `tsrs`; the graph opens the TS 7 API with `runExternalCode`. The CLI's TS API copy moves to 7.1.2 (7.1.0-beta types a mapped import as `any`), `tsrs` to 7.1.0.
