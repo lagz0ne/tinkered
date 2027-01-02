@@ -143,7 +143,7 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 - **cli/copy-size** — ADR 0247 (Duke, 2027-01-02: "make sure we are doing generic thing", then "I follow your recommenda"). A new copy is a finding only from 50 tokens and 5 lines, the defaults of jscpd. A smaller one is a fact that `--write` takes. The 15 nodes of ADR 0245 came from two apps: they decide only what the graph lists now.
   Owner: Claude (thread "Finish the open Tinker CLI work").
   Next: land as 0.68.0.
-  Verify: `tests/new-copy.test.ts` (16 tests) green. On five code bases the same lines at the size are 9, 19, 21, 7 and 70 (they were 135, 96, 150, 32 and 341). `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
+  Verify: `tests/new-copy.test.ts` (28 tests) green. On five code bases the same lines at the size are 9, 19, 21, 7 and 70 (they were 135, 96, 150, 32 and 341). `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
 
 ## Review
 

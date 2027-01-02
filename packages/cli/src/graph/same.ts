@@ -290,7 +290,7 @@ const isComment = (text: string) => /^\/[*/]/.test(text);
 
 /** The size of a function's text as a copy finder counts it: its tokens, with no comment, and its lines. */
 function measured(text: string) {
-  const tokens = (text.match(token) ?? []).filter((one) => !isComment(one));
+  const tokens = Array.from(text.matchAll(token)).filter(([one]) => !isComment(one));
   return { tokens: tokens.length, lines: text.split("\n").length };
 }
 

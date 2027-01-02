@@ -283,3 +283,20 @@ test("the size of a copy is the size of its smallest place", () => {
   expect(copied(five)).toContain("not written: 1 new copy");
   expect(copied(five, five.replace("\n\n", "\n"))).not.toContain("not written");
 });
+
+test.each([
+  ["a template", "return `a ${a} b` + a - 1"],
+  ["a template with a backtick in it", "return `a \\` b` + a - 1"],
+  ["a text in single quotes", "return 'a b c' + a - 1"],
+  ["a text in double quotes", 'return "a b c" + a - 1'],
+  ["a text with a quote in it", 'return "a \\" b" + a - 1'],
+  ["`!=`", "return -a != 1;"],
+  ["`===`", "return -a === 1;"],
+  ["`<=`", "return -a <= 1;"],
+  ["`=>`", "return () => a;"],
+  ["`...`", "return ![...a]"],
+  ["`?.` and `??`", "return a?.b ?? 1"],
+  ["`&&` and `||`", "return a && a || 1"],
+])("%s is one token: a copy of 49 tokens with it is a fact", (_, last) => {
+  expect(copied(sized(last))).not.toContain("not written");
+});
