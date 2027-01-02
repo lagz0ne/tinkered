@@ -140,10 +140,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
 
-- **cli/same-lines** — ADR 0245 (Duke, 2027-01-02: "let's include and move on"). `tinker.graph` gets one `same` line per function whose code is in two places or more: the same but for the names of its own variables. More places than `limits.copies.max` is the warning `tinker/same`. Format 7. It is step 1 of three: the next two judge look-alikes with tla-ts (the input where they differ, then the proof).
+- **cli/new-copy** — ADR 0246 (Duke, 2027-01-02: "Yes, should be an error"). A same line that the committed `tinker.graph` does not know is the finding `tinker/same`, and `--write` does not write it. Known: the file has the same code in as many places or more, or it has each of the places. A file with no same lines yet takes each one at its first write.
   Owner: Claude (thread "Finish the open Tinker CLI work").
-  Next: land; then ask Duke what a new copy does to the check (fail only on a new one, fail on all, or warn).
-  Verify: `tests/same.test.ts` (37 tests) and two in `limits.test.ts` green; red before the code. On two apps (1,100 and 743 operations) 135 and 96 lines, a sample of 10 read by hand, all true copies. `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
+  Next: land as 0.67.0; then step 2, the judge of look-alikes.
+  Verify: `tests/new-copy.test.ts` (12 tests) green. `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
 
 ## Review
 
@@ -273,6 +273,12 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
 None. All Parked cards were removed on 2026-10-02 (user); they are kept in the archive linked above.
 
 ## Done
+
+- **cli/same-lines** — ADR 0245 (Duke, 2027-01-02: "let's include and move on"). `tinker.graph` gets one `same` line per function whose code is in two places or more: the same but for the names of its own variables. More places than `limits.copies.max` is the warning `tinker/same`. Format 7. It is step 1 of three: the next two judge look-alikes with tla-ts (the input where they differ, then the proof).
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Done: the finder is `packages/cli/src/graph/same.ts`; the facts are kept by file. What a new copy does to the check is ADR 0246 (card cli/new-copy).
+  Proof: `tests/same.test.ts` (37 tests) and two in `limits.test.ts` green. On two apps (1,100 and 743 operations) 135 and 96 lines, a sample of 10 read by hand, all true copies. All package tests green (cli 898). Mutation pick on the changed lines: 103 of 113 killed (91.2 %).
+  Landed: 0.66.0, 2027-01-02 (1b5d175). ci 53260146254, `mutation` 53260146229 and release 53261291184 green.
 
 - **cli/exits-start-timer** — found while an app of 212,000 lines moved from 0.49.0 to 0.60.0: four of its tests pass alone and fail under `tinker check`. When the reads check asks, `exits` has a `start` hook that marks the scope's start (a3ac3709). Core gives a scope with a start hook its `startTimeout`: a `clock.sleep(10_000)`. So a test that counts the sleeps of its clock, or the calls of `clearTimeout`, sees one more, in `tinker check` only.
   Owner: Claude (thread "Finish the open Tinker CLI work").

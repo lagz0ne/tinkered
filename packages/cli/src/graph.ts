@@ -20,7 +20,7 @@ import { HeldState } from "./graph/held-state";
 import { state } from "./graph/needs";
 import { readFiles } from "./graph/reading";
 import type { Reading } from "./graph/reading";
-import { sameOf } from "./graph/same";
+import { knownSame, sameAgainst, sameOf } from "./graph/same";
 import type { Same } from "./graph/same";
 import { schemaOf } from "./graph/schema";
 import type { Schema } from "./graph/schema";
@@ -300,6 +300,22 @@ function changed(code: string[], file: string[]) {
  * `tinker.graph` differ (ADR 0161). A code line points at its operation or its view; a line
  * only the file has points at the file. An app with no line needs no file.
  */
+/**
+ * The graph's rows as `tinker.graph` may hold them, and a finding for each new copy (ADR 0246).
+ * A file from before the same lines (format 7) can hold none, and no file holds none: then the
+ * first write takes each same line.
+ */
+export function fileRows(root: string, graph: Graph.Of) {
+  const path = join(root, graphFile);
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const known = formatOf(text) < 7 ? undefined : knownSame(text);
+  const { kept, fresh } = sameAgainst(graph.same, known);
+
+  const { ops, views, capsules, hooks, serves, marks, copies, twice, outside } = graph;
+  const before = [...ops, ...views, ...capsules, ...hooks, ...serves, ...marks, ...copies];
+  return { rows: [...before, ...kept, ...twice, ...outside], fresh };
+}
+
 export function graphFindings(root: string, code: Graph.Row[]): Tools.Found[] {
   const path = join(root, graphFile);
   const rule = "tinker/graph";

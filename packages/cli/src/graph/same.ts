@@ -41,6 +41,7 @@ import { declaredUnder, ownNames, reads } from "@/closure";
 import type { Exits } from "@/exits";
 import type { Graph } from "@/graph";
 import { hashOf } from "@/hash";
+import type { Tools } from "@/tools";
 import { enclosingFn, isFn } from "@/tree";
 import type { Fn } from "@/tree";
 import { codeIn, isStringLiteralLike, isType, once, put } from "@/typed";
@@ -61,8 +62,14 @@ export declare namespace Same {
     start: number;
     end: number;
   };
-  /** A same line: its `places` are the functions, as `<path>#<owner>`, and `size` is of each. */
-  type Row = Graph.Row & { size: number; places: string[] };
+  /**
+   * A same line: `key` names the code, its `places` are the functions, as `<path>#<owner>`, each
+   * at its `spots` entry, and `size` is of each.
+   */
+  type Row = Graph.Row & { key: string; size: number; places: string[]; spots: Spot[] };
+  type Spot = { path: string; line: number };
+  /** A same line of the committed file: a copy that the app has agreed to (ADR 0246). */
+  type Known = { key: string; places: string[] };
 }
 
 /**
@@ -291,6 +298,8 @@ function isHeldByOne(places: readonly Same.Place[], copies: readonly Same.Place[
   return [...(first ?? [])].some((holder) => rest.every((holders) => holders.has(holder)));
 }
 
+const labelOf = (key: string, places: readonly string[]) => `same ${key} ${places.join(" ")}`;
+
 const byPlace = (a: Same.Place, b: Same.Place) =>
   a.path === b.path ? a.start - b.start : a.path < b.path ? -1 : 1;
 
@@ -300,10 +309,10 @@ function rowOf(places: readonly Same.Place[]): Same.Row[] {
   if (!first) return [];
 
   const names = places.map(({ path, owner }) => (owner ? `${path}#${owner}` : path));
-  const label = `same ${first.key.slice(0, 8)} ${names.join(" ")}`;
-  return [
-    { path: first.path, line: first.line, label, parts: [], size: first.size, places: names },
-  ];
+  const key = first.key.slice(0, 8);
+  const spots = places.map(({ path, line }) => ({ path, line }));
+  const at = { path: first.path, line: first.line, label: labelOf(key, names), parts: [] };
+  return [{ ...at, key, size: first.size, places: names, spots }];
 }
 
 /**
@@ -320,4 +329,77 @@ export function sameOf(found: readonly Same.Place[]): Same.Row[] {
   return groups
     .filter((places) => !isHeldByOne(places, copies))
     .flatMap((places) => rowOf(places.toSorted(byPlace)));
+}
+
+/**
+ * The same lines of a committed `tinker.graph`. An op labelled `same` has `exits{…}` as its
+ * second word, so it is none.
+ */
+export function knownSame(text: string): Same.Known[] {
+  return text.split("\n").flatMap((line) => {
+    const [word, key, ...places] = line.trim().split(" ");
+    return word === "same" && key && !key.startsWith("exits{") ? [{ key, places }] : [];
+  });
+}
+
+/** Where `places` has a place more than `known` has: `a a b` against `a b` is the second `a`. */
+function extraIn(places: readonly string[], known: readonly string[]) {
+  const left = [...known];
+  return places.flatMap((place, index) => {
+    const at = left.indexOf(place);
+    if (at < 0) return [index];
+
+    left.splice(at, 1);
+    return [];
+  });
+}
+
+/**
+ * Whether the file agrees to a line (ADR 0246): it has the same code in as many places or more,
+ * or it has each of the places. The first holds through a move or a new name of a holder, the
+ * second through one edit of every copy.
+ */
+const agrees = (row: Same.Row, known: readonly Same.Known[]) =>
+  known.some(
+    ({ key, places }) =>
+      (key === row.key && row.places.length <= places.length) ||
+      extraIn(row.places, places).length === 0,
+  );
+
+/** The known line that a new copy grew from: the one of its code, or one whose places it has. */
+const grewFrom = (row: Same.Row, known: readonly Same.Known[]) =>
+  known.find(({ key }) => key === row.key) ??
+  known.find(({ places }) => extraIn(places, row.places).length === 0);
+
+/** The finding of a new copy: at its first place that the known line does not have. */
+function newCopy({ places, spots }: Same.Row, old: Same.Known | undefined): Tools.Found[] {
+  const [at = 0] = extraIn(places, old?.places ?? places);
+  const spot = spots[at];
+  const place = places[at];
+  if (!spot || !place) return [];
+
+  const others = places.filter((_, index) => index !== at).join(" and ");
+  const what = `a new copy: ${place} has the code of ${others}`;
+  return [
+    { ...spot, rule: "tinker/same", what, help: "keep one of them, and use it in each place" },
+  ];
+}
+
+/**
+ * The same lines as `tinker.graph` may hold them, and a finding for each new copy (ADR 0246).
+ * The file is the list of the copies that the app has: a line that it does not agree to is not
+ * written, and the line it grew from stays as the file has it. `known` is `undefined` for a file
+ * that can hold no same line (none yet, or one of an older format): then each line is known.
+ */
+export function sameAgainst(rows: readonly Same.Row[], known: readonly Same.Known[] | undefined) {
+  if (!known) return { kept: [...rows], fresh: [] };
+
+  const fresh = rows.filter((row) => !agrees(row, known));
+  const kept = rows.flatMap((row): Graph.Row[] => {
+    if (!fresh.includes(row)) return [row];
+    const old = grewFrom(row, known);
+    const { path, line } = row;
+    return old ? [{ path, line, label: labelOf(old.key, old.places), parts: [] }] : [];
+  });
+  return { kept, fresh: fresh.flatMap((row) => newCopy(row, grewFrom(row, known))) };
 }

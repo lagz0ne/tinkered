@@ -4,6 +4,7 @@ Decided by Duke on 2027-01-02 (04:57 UTC, "let's
 include and move on", on the trial of that day).
 Adds to: ADR 0186 (the copy lines) and ADR 0223
 (the limits).
+Changed by: ADR 0246 (a new copy is a finding).
 
 ## The need
 

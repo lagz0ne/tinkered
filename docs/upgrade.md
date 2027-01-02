@@ -12,6 +12,21 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To 0.67.0
+
+A new copy of a function fails the check
+(ADR 0246). From 0.66.0 there is no step.
+
+From an older version, do the steps of 0.66.0
+below. That first write takes each copy that the
+app has.
+
+After that, a finding `tinker/same a new copy`
+means: the code of one function went into one
+more place. Keep one of the functions, and use it
+in each place. `--write` does not take the new
+line.
+
 ## To 0.66.0
 
 `tinker.graph` is format 7 (ADR 0245).

@@ -9,6 +9,30 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.67.0
+
+A new copy of a function fails `tinker check`. The
+copies that `tinker.graph` has stay as they are. No
+step is needed to upgrade from 0.66.0.
+
+### Changed
+
+- **A new copy is a finding** (ADR 0246). The `same`
+  lines of the committed `tinker.graph` are the
+  copies that the app has. A function whose code
+  goes into one more place fails the graph stage:
+  `tinker/same a new copy: src/order/ops.ts#idOf has
+  the code of src/cart/key.ts#keyOf`.
+  The fix: keep one of them, and use it in each
+  place.
+- `tinker check --write` and `tinker graph --write`
+  do not write the line of a new copy.
+  `tinker graph --write` says how many it left out.
+- A new name of a holder, a file that moves, and one
+  edit of every copy are no new copy.
+- A `tinker.graph` from before 0.66.0 takes each
+  same line at its first write.
+
 ## 0.66.0
 
 `tinker.graph` names each function whose code is in

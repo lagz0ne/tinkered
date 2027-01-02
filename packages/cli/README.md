@@ -957,6 +957,31 @@ const idOf = (line: Line) =>
   work. The same work in other code has no line.
 - The whole line is its name.
 
+A new copy fails the check (ADR 0246). The same
+lines of the committed `tinker.graph` are the
+copies that the app has. A copy that the file
+does not know is a finding:
+
+```text
+src/order/ops.ts:40 tinker/same a new copy:
+  src/order/ops.ts#idOf has the code of
+  src/cart/key.ts#keyOf
+  help: keep one of them, and use it in each
+  place
+```
+
+- `--write` does not write the line of a new
+  copy. `tinker graph --write` says how many it
+  left out.
+- A copy is known when the file has its code in
+  as many places or more, or has each of its
+  places. So a new name of a holder, and one edit
+  of every copy, are no new copy.
+- The fix: keep one of the functions, and use it
+  in each place. Then run the check again.
+- A `tinker.graph` with no same lines yet takes
+  each one at its first write.
+
 ### Outside lines
 
 The graph ends with one line per top-level
@@ -1154,10 +1179,12 @@ tinker check: OK
 - `tinker/copy`: a copy line (see above). The
   default limit is 2 operations. One operation
   that has the part twice counts once.
-- `tinker/same`: a same line (see above). Its
-  limit is the one of the copies: the third place
-  of one function is one too many. The fix: keep
-  one of them, and use it in each place.
+- `tinker/same`: a same line (see above) that
+  `tinker.graph` has. Its limit is the one of the
+  copies: the third place of one function is one
+  too many. The fix: keep one of them, and use it
+  in each place. A new copy is not a warning: it
+  is a finding.
 - `tinker/repeat`: a twice line (see above). The
   default limit is 2: the third operation below
   one address that asks for the same work is one

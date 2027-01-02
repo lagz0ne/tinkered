@@ -15,7 +15,7 @@ import { effectFindings, effectLines, effectsFile, effectsFileText, testsBySet }
 import { isError } from "./errors";
 import { unread, unreadWhat } from "./exits";
 import { applyGaps } from "./gaps";
-import { graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
+import { fileRows, graphFile, graphFileText, graphFindings, graphOf, graphText } from "./graph";
 import type { Graph } from "./graph";
 import { ruleFindings } from "./graph-rules";
 import { firstPage, helpOf, isCommand, unknownOf, wrongCallOf } from "./help";
@@ -404,23 +404,11 @@ function graphStage(
   graph: Graph.Of,
   graphRules: readonly Check.GraphRule[],
 ) {
-  const { ops, views, capsules, hooks, serves, marks, copies, same, twice, outside, found } = graph;
+  const { rows, fresh } = fileRows(root, graph);
 
-  const rows = [
-    ...ops,
-    ...views,
-    ...capsules,
-    ...hooks,
-    ...serves,
-    ...marks,
-    ...copies,
-    ...same,
-    ...twice,
-    ...outside,
-  ];
   if (write) writeFileSync(join(root, graphFile), graphFileText(rows));
   const compared = write ? [] : graphFindings(root, rows);
-  return [...compared, ...ruleFindings(ops, graphRules), ...found];
+  return [...compared, ...fresh, ...ruleFindings(graph.ops, graphRules), ...graph.found];
 }
 
 /**
@@ -601,8 +589,12 @@ function graphCommand(root: string, write: boolean): Main.Result {
   ];
   if (!write) return { code: 0, out: graphText(rows), err: "" };
 
-  writeFileSync(join(root, graphFile), graphFileText(rows));
-  return { code: 0, out: `wrote ${graphFile}: ${linesCount(graph)}\n`, err: "" };
+  const { rows: filed, fresh } = fileRows(root, graph);
+  writeFileSync(join(root, graphFile), graphFileText(filed));
+  const left = fresh.length
+    ? `not written: ${counted(fresh.length, "new copy")}; \`tinker check\` names each\n`
+    : "";
+  return { code: 0, out: `wrote ${graphFile}: ${linesCount(graph)}\n${left}`, err: "" };
 }
 
 const liveText = ({ path, line, fault, fact, reachedBy }: Pins.Live) =>
