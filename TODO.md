@@ -139,6 +139,10 @@ Finish approved work through Done. Blocked and Parked cards keep their true stat
   Owner: Claude lead (thread "Judge test value with capsules and graph"); Opus writer.
   Next: reviewer re-checks the fix round (7d0cd3b5), then land.
   Verify: on the pattern lab, `tinker pins` prints the 7 live mutants the probe found (6 `dispatch.sendOne` swaps, `signup.join` drop of `signup.members`); `--since` with no op change prints 0 mutants; a planted check that pins `sendOne` makes its swaps die; `pnpm run check` and the cli tests green.
+- **cli/near-lines** — ADR 0248 (Duke, 2027-01-02: "Build it as planned", on the prover for copies). Two functions whose code is the same but for one spot get a `near` line in `tinker.graph`, with an input where their answers differ. tla-ts (`tla`, pinned) runs each pair on every small input. A pair it cannot read gets no line.
+  Owner: Claude (thread "Finish the open Tinker CLI work").
+  Next: the pairs in `graph/same.ts`, the reader and the model in `graph/near*.ts`, the run in `prove/near.mjs`.
+  Verify: `tests/near.test.ts` green: a pair with one other operator gets its line and its input; a pair that reads a clock gets none. Counts on six code bases in the ADR. `pnpm run check`, `pnpm -r run test`, `pnpm run prose`, `pnpm run skills` green; the `mutation` run green.
 
 ## Review
 

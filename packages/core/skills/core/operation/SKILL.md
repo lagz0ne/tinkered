@@ -14,7 +14,7 @@ metadata:
     allowed in app code.
   type: sub-skill
   library: '@tinkered/core'
-  library_version: '0.68.0'
+  library_version: '0.69.0'
 requires:
   - core
 sources:
@@ -280,7 +280,7 @@ its weight, depth and reach. The lines are facts.
 `tinker check` builds them from the code. Each
 line that differs from the file is a finding.
 The first line names the format
-(`# tinker.graph 7`). A file of an older format
+(`# tinker.graph 8`). A file of an older format
 is one finding: run `tinker graph --write` once.
 The graph ends with one `outside` line per
 top-level folder of code outside `src/`, `cmds/`

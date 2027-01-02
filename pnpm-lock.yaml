@@ -568,6 +568,9 @@ importers:
       '@tanstack/intent':
         specifier: 'catalog:'
         version: 0.5.6
+      tla:
+        specifier: 0.0.37
+        version: 0.0.37
       typescript-api:
         specifier: npm:typescript@7.1.2
         version: typescript@7.1.2
@@ -4024,6 +4027,10 @@ packages:
     resolution: {integrity: sha512-s02uOpbVp5R1N9en4KEKn+vpHTewPT5D1Ik/lwcE/l7OZkUYPYjw5Y4h+zY4bjoKi8QlYiGaV7EtmV3nblLx9A==}
     hasBin: true
 
+  tla@0.0.37:
+    resolution: {integrity: sha512-Ed354Og8l7xPbQamiVqwdWOgoVhNfmEl2q3WmCKi3qjgMHh0gtIEzSSHa1vp/xZH2GrMRW0KNXesQTKHoxF6dQ==}
+    hasBin: true
+
   totalist@3.0.1:
     resolution: {integrity: sha512-sf4i37nQ2LBx4m3wB74y+ubopq6W/dIzXg0FDGjsYnZHVa1Da8FH853wlL2gtUhg+xJXjfk3kUZS3BRoQeoQBQ==}
     engines: {node: '>=6'}
@@ -7068,6 +7075,10 @@ snapshots:
   tinyrainbow@3.1.1: {}
 
   tla@0.0.24:
+    dependencies:
+      '@typescript/typescript6': 6.0.2
+
+  tla@0.0.37:
     dependencies:
       '@typescript/typescript6': 6.0.2
 

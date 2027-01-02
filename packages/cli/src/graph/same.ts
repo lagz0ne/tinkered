@@ -14,6 +14,7 @@ import type {
 import {
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isBindingElement,
   isClassDeclaration,
   isForStatement,
@@ -52,10 +53,13 @@ export declare namespace Same {
    * one key have the same code but for the names of their own variables (Baker's parameterized
    * match). `size` counts its nodes, with no types. `tokens` and `lines` are of its text, as a
    * copy finder counts them (ADR 0247). `owner` is the top declaration that holds it, or `""`.
-   * `start` and `end` say which function holds which.
+   * `start` and `end` say which function holds which. `shape` names its code with each of its
+   * `marks` left out: two functions with one shape and one other mark are look-alikes (ADR 0248).
    */
   type Place = {
     key: string;
+    shape: string;
+    marks: string[];
     size: number;
     tokens: number;
     lines: number;
@@ -81,6 +85,23 @@ export declare namespace Same {
   type Spot = { path: string; line: number };
   /** A same line of the committed file: a copy that the app has agreed to (ADR 0246). */
   type Known = { key: string; places: string[] };
+  /** What a name means at the top of a file: an import as its module and name, or the file's own. */
+  type Top = { imports: Map<string, string>; own: Set<string> };
+  /**
+   * The code of one function. `shape` is its text with a hole for each of its `marks`: a text, a
+   * key, an operator, or a name that is no variable. `given` is the first read of each variable
+   * that a function around it gives, and `names` are the names of the language that it reads.
+   * `isClosed` says that it reads no name of a file: no import, and none of its own file.
+   */
+  type Code = {
+    text: string;
+    shape: string;
+    marks: string[];
+    size: number;
+    given: Identifier[];
+    names: string[];
+    isClosed: boolean;
+  };
 }
 
 /**
@@ -90,9 +111,6 @@ export declare namespace Same {
  * has 15 nodes or more (ADR 0245).
  */
 const sizeMin = 15;
-
-/** What a name means at the top of a file: an import as its module and name, or the file's own. */
-type Top = { imports: Map<string, string>; own: Set<string> };
 
 /** A module as two files name it the same way: a relative one by its path from the root. */
 const moduleOf = (path: string, from: string) =>
@@ -116,7 +134,7 @@ function importsOf(path: string, { importClause: clause, moduleSpecifier }: Impo
   return [...first, ...rest].map(([name, there]) => [name, `${module}#${there}`] as const);
 }
 
-function topOf({ path, source }: Exits.File): Top {
+export function topOf({ path, source }: Exits.File): Same.Top {
   const own = new Set<string>();
   const imports = source.statements.flatMap((statement) => {
     if (isImportDeclaration(statement)) return importsOf(path, statement);
@@ -169,9 +187,15 @@ function partsOf(node: Node) {
   return `:${parts.map((part) => (part ? 1 : 0)).join("")}`;
 }
 
-/** What a node says that none of its children says: a text, an operator, a key, a loop's parts. */
-const markOf = (node: Node) =>
-  textOf(node) ?? operatorOf(node) ?? keyOf(node) ?? partsOf(node) ?? "";
+/** What a node says that none of its children says, and that another function may say another way. */
+const markOf = (node: Node) => textOf(node) ?? operatorOf(node) ?? keyOf(node);
+
+/** The operator of `a + b`: a child of its node, and a mark as that of `-a` is. */
+const isOperator = ({ parent, pos }: Node) =>
+  isBinaryExpression(parent) && parent.operatorToken.pos === pos;
+
+/** The place of a mark in a shape. No text of code has it: `JSON.stringify` writes it escaped. */
+const hole = String.fromCharCode(0);
 
 /** Code that is the same with it or without it: parens, `as`, `satisfies`, `!`. */
 function isWrap(
@@ -196,30 +220,47 @@ function isWrap(
 class Text {
   /** The nodes read, with no types. */
   size = 0;
+  /** What fills each hole of the shape, in its order. */
+  marks: string[] = [];
+  /** The first read of each variable that a function around the root gives. */
+  given: Identifier[] = [];
+  /** The names of the language that the code reads. */
+  names: string[] = [];
+  /** Whether the code reads no name of a file. */
+  isClosed = true;
   private root: Fn;
   private path: string;
-  private top: Top;
+  private top: Same.Top;
   private count = 0;
   private numbers = new Map<Fn, Map<string, string>>();
 
-  constructor(root: Fn, path: string, top: Top) {
+  constructor(root: Fn, path: string, top: Same.Top) {
     this.root = root;
     this.path = path;
     this.top = top;
   }
 
+  /** The shape of the code under a node: its text, with a hole where each mark goes. */
   of(node: Node): string {
     if (isTypeOnly(node) || node === this.ownName()) return "";
     if (isWrap(node)) return this.of(node.expression);
 
     this.size += 1;
     if (reads(node)) return this.nameOf(node);
+    if (isOperator(node)) return this.spot(`${SyntaxKind[node.kind]}()`);
 
+    const mark = markOf(node);
+    const head = `${SyntaxKind[node.kind]}${mark === undefined ? "" : this.spot(mark)}`;
     const parts: string[] = [];
     node.forEachChild((child) => {
       parts.push(this.of(child));
     });
-    return `${SyntaxKind[node.kind]}${markOf(node)}(${parts.filter(Boolean).join(",")})`;
+    return `${head}${partsOf(node) ?? ""}(${parts.filter(Boolean).join(",")})`;
+  }
+
+  private spot(mark: string) {
+    this.marks.push(mark);
+    return hole;
   }
 
   /** The function's own name is no part of its code: `keyOf` and `idOf` may be one function. */
@@ -228,10 +269,18 @@ class Text {
   }
 
   private nameOf(node: Identifier) {
-    const name = node.text;
+    return this.variableOf(node) ?? this.spot(this.outerOf(node.text));
+  }
+
+  /** A name that no function declares: an import, a name of the file, or one of the language. */
+  private outerOf(name: string) {
     const imported = this.top.imports.get(name);
-    if (imported) return this.variableOf(node) ?? `@${imported}`;
-    return this.variableOf(node) ?? (this.top.own.has(name) ? `~${this.path}#${name}` : `:${name}`);
+    const isOwn = this.top.own.has(name);
+    if (imported || isOwn) this.isClosed = false;
+    else this.names.push(name);
+
+    if (imported) return `@${imported}`;
+    return isOwn ? `~${this.path}#${name}` : `:${name}`;
   }
 
   /** A name that a function around the node declares, or the root's own name. */
@@ -239,23 +288,40 @@ class Text {
     const name = node.text;
     const self = isFunctionDeclaration(this.root) ? this.root.name?.text : undefined;
 
+    let isInside = true;
     for (let fn = enclosingFn(node); fn; fn = enclosingFn(fn)) {
-      if (namesOf(fn).has(name)) return this.numberOf(fn, name);
+      if (namesOf(fn).has(name)) return this.numberOf(fn, node, isInside);
       if (fn === this.root && name === self) return "$self";
+      if (fn === this.root) isInside = false;
     }
     return undefined;
   }
 
   /** The number of a variable: one for each function that declares the name. */
-  private numberOf(fn: Fn, name: string) {
+  private numberOf(fn: Fn, node: Identifier, isInside: boolean) {
     const known = this.numbers.get(fn) ?? new Map<string, string>();
-    const number = known.get(name);
+    const number = known.get(node.text);
     if (number) return number;
 
+    if (!isInside) this.given.push(node);
     const next = `$${(this.count += 1)}`;
-    this.numbers.set(fn, known.set(name, next));
+    this.numbers.set(fn, known.set(node.text, next));
     return next;
   }
+}
+
+/** A shape with each of its holes filled: the text of the code. */
+function filled(shape: string, marks: readonly string[]) {
+  let at = 0;
+  return shape.replaceAll(hole, () => marks[at++] ?? "");
+}
+
+/** The code of one function of a file (ADR 0245, ADR 0248). */
+export function codeOf(path: string, top: Same.Top, fn: Fn): Same.Code {
+  const text = new Text(fn, path, top);
+  const shape = text.of(fn);
+  const { marks, size, given, names, isClosed } = text;
+  return { text: filled(shape, marks), shape, marks, size, given, names, isClosed };
 }
 
 /** The name a declaration gives, when it is a plain one: a variable's, a function's, a class's. */
@@ -302,14 +368,13 @@ export function sameIn(file: Exits.File): Same.Place[] {
   return codeIn(source)
     .filter(isFn)
     .flatMap((fn) => {
-      const text = new Text(fn, path, top);
-      const code = text.of(fn);
-      if (text.size < sizeMin) return [];
+      const { text, shape, marks, size } = codeOf(path, top, fn);
+      if (size < sizeMin) return [];
 
       const line = source.getLineAndCharacterOfPosition(fn.getStart()).line + 1;
       const at = { path, owner: ownerOf(fn), line, start: fn.pos, end: fn.end };
       const sized = measured(source.text.slice(fn.getStart(), fn.end));
-      return [{ key: hashOf(code), size: text.size, ...sized, ...at }];
+      return [{ key: hashOf(text), shape: hashOf(shape), marks, size, ...sized, ...at }];
     });
 }
 

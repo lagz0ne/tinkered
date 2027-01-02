@@ -373,8 +373,9 @@ function afterRules(
   },
 ): { report: Main.Report } & Told {
   const changed = graphStage(root, write, graph, graphRules);
-  const { ops, views, hooks, serves, marks, copies, same, twice, outside } = graph;
-  const lined = [ops, views, hooks, serves, marks, copies, same, twice, outside].flat().length;
+  const { ops, views, hooks, serves, marks, copies, same, near, twice, outside } = graph;
+  const lined = [ops, views, hooks, serves, marks, copies, same, near, twice, outside].flat()
+    .length;
   if (lined || changed.length) ran.push(graphRan(graph, graphRules.length, write, changed.length));
   if (changed.length) {
     const reached = { ran, skipped: [...skipped, ...after(names, "graph")], gaps };
@@ -574,6 +575,17 @@ function checkCommand(root: string, json: boolean, write: boolean, quick: boolea
 /** Print the app's graph, or write it to `tinker.graph` with `--write`. */
 function graphCommand(root: string, write: boolean): Main.Result {
   if (!existsSync(root)) return { code: 2, out: "", err: `tinker graph: no folder at ${root}\n` };
+  try {
+    return graphResult(root, write);
+  } catch (error) {
+    if (!isError(error, "ToolFailed")) throw error;
+    const { tool, output } = error.payload;
+    return { code: 2, out: "", err: `tinker graph: ${tool} failed:\n${output}` };
+  }
+}
+
+/** @throws `ToolFailed` when tla-ts fails: then the near lines cannot be trusted (ADR 0248). */
+function graphResult(root: string, write: boolean): Main.Result {
   const graph = withTypes(root, (app) => graphOf(app, mayKeep(app)));
   const rows = [
     ...graph.ops,
@@ -584,6 +596,7 @@ function graphCommand(root: string, write: boolean): Main.Result {
     ...graph.marks,
     ...graph.copies,
     ...graph.same,
+    ...graph.near,
     ...graph.twice,
     ...graph.outside,
   ];

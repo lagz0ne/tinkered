@@ -17,6 +17,7 @@ import {
   unseen,
 } from "./graph/file";
 import { HeldState } from "./graph/held-state";
+import { nearOf } from "./graph/near";
 import { state } from "./graph/needs";
 import { readFiles } from "./graph/reading";
 import type { Reading } from "./graph/reading";
@@ -102,6 +103,8 @@ export declare namespace Graph {
     marks: Row[];
     copies: Row[];
     same: Same.Row[];
+    /** The near lines (ADR 0248): two look-alike functions, and an input where they differ. */
+    near: Row[];
     twice: Row[];
     outside: Row[];
     strays: Row[];
@@ -185,6 +188,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
       marks: [],
       copies: [],
       same: [],
+      near: [],
       outside: [],
       schema: { triggers: [], parents: new Map(), views: new Map() },
       pure: new Set(),
@@ -194,6 +198,7 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
   }
 
   const { code, kept, checker, files, trees, units } = readUnits(typed, project, isKept);
+  const places = files.flatMap((file) => file.same);
   const graph = {
     ...units,
     ...outsideOf(root),
@@ -201,7 +206,8 @@ export function graphOf(typed: Typed.App, isKept = false): Graph.Of {
     hooks: files.flatMap((file) => file.hooks).sort(byLabel),
     marks: files.flatMap((file) => file.marks).sort(byLabel),
     copies: copiesOf(trees).map((label) => ({ path: graphFile, line: 1, label, parts: [] })),
-    same: sameOf(files.flatMap((file) => file.same)).sort(byLabel),
+    same: sameOf(places).sort(byLabel),
+    near: nearOf(typed, { code, checker, isKept }, places).sort(byLabel),
     outside: outsideRowsOf(typed, kept),
     found: files.flatMap((file) => file.found),
     unused: unusedOf(typed, project, { code, kept, checker }, units.ops),
@@ -311,9 +317,9 @@ export function fileRows(root: string, graph: Graph.Of) {
   const known = formatOf(text) < 7 ? undefined : knownSame(text);
   const { kept, fresh } = sameAgainst(graph.same, known);
 
-  const { ops, views, capsules, hooks, serves, marks, copies, twice, outside } = graph;
+  const { ops, views, capsules, hooks, serves, marks, copies, near, twice, outside } = graph;
   const before = [...ops, ...views, ...capsules, ...hooks, ...serves, ...marks, ...copies];
-  return { rows: [...before, ...kept, ...twice, ...outside], fresh };
+  return { rows: [...before, ...kept, ...near, ...twice, ...outside], fresh };
 }
 
 export function graphFindings(root: string, code: Graph.Row[]): Tools.Found[] {

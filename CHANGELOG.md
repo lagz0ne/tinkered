@@ -9,6 +9,46 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.69.0
+
+`tinker.graph` names two look-alike functions, with
+an input where their answers differ. Run
+`tinker check --write` once.
+
+### Added
+
+- **Near lines** (ADR 0248). Two functions whose
+  code is the same but for one text, number, key,
+  operator or name are a look-alike pair. The check
+  runs both on each small input, with tla-ts. When
+  their answers differ, the graph has a line:
+  `near src/cart/ops.ts#under src/order/ops.ts#upTo
+  differ{list=[-1] limit=-1}`.
+- The input is a ready test case for both
+  functions.
+- A near line is a fact. It gives no finding and no
+  warning.
+
+### Changed
+
+- `tinker.graph` is format 8. A file of format 7 is
+  one finding: run `tinker check --write` once, read
+  the diff, and commit it.
+- `@tinkered/cli` depends on `tla` 0.0.37 (tla-ts).
+  The install grows by about 80 MB.
+- `tinker graph` ends with exit 2 when tla-ts
+  fails, as `tinker check` does.
+
+### Limits
+
+- tla-ts can run few pairs: a function that reads
+  only its inputs, each with small values. On six
+  code bases it read 0 to 8 pairs each.
+- A pair that it cannot run has no line. A pair
+  that no small input tells apart has no line.
+- The line says that two functions differ. It does
+  not say that one is wrong.
+
 ## 0.68.0
 
 A new copy fails `tinker check` only from 50 tokens

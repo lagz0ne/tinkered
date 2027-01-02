@@ -992,6 +992,68 @@ src/order/ops.ts:40 tinker/same a new copy:
 - Two copies may differ in types and comments. The
   size is the one of the smallest.
 
+### Near lines
+
+After the same lines comes one line per pair of
+look-alike functions that give other answers for
+an input (ADR 0248).
+
+```text
+near src/cart/ops.ts#under src/order/ops.ts#upTo
+  differ{list=[-1] limit=-1}
+```
+
+```ts
+// src/cart/ops.ts
+export const under = (list: number[], limit: number) =>
+  list.filter((n) => n < limit).map((n) => n * 2);
+// src/order/ops.ts
+export const upTo = (list: number[], limit: number) =>
+  list.filter((n) => n <= limit).map((n) => n * 2);
+```
+
+- Two functions look alike when their code is the
+  same but for one text, number, key, operator or
+  name from outside.
+- The check runs both on each small input, with
+  tla-ts. `differ{…}` is the first input where
+  their answers are not the same: each input by
+  its name, as JavaScript writes its value.
+- The line says that they differ. It does not say
+  that one is wrong. Read the pair: is the other
+  spot meant?
+- The input is a ready test case for both.
+- Small inputs: the texts `""`, `"a"`, `"b"`, the
+  numbers -1 to 2, each text and whole number that
+  the two functions write, `true`, `false`,
+  `null`, `undefined`, lists of up to three items,
+  and objects of up to eight fields.
+- A pair has no line when tla-ts cannot run it:
+  - a function that is `async`, a method, or reads
+    `this`;
+  - one that may not end: it calls itself, or has a
+    `while`, `do` or `for (;;)` loop;
+  - one that reads an import, or a name of its
+    file;
+  - one that reads the clock, a random value, or
+    any other name that is not pure;
+  - one that makes page markup;
+  - an input that is a function, that has any key,
+    that is a text of one pattern
+    (`` `id-${string}` ``), or that has too many
+    values.
+- A pair that no small input tells apart has no
+  line. That is no proof that they are the same.
+- Three functions or more that differ in the same
+  spot have no line: they are one function with a
+  parameter.
+- A pair inside a pair with a line has no line.
+- The line is a fact. It gives no finding and no
+  warning. `--write` takes it.
+- The whole line is its name.
+- When tla-ts fails, the command fails with exit
+  2, and says so.
+
 ### Outside lines
 
 The graph ends with one line per top-level
@@ -1063,11 +1125,11 @@ tinker.graph says writes{}
 - Did not mean it? Fix the code.
 - No `tinker.graph` is one finding, when the
   graph has any line: an op, a view, a hook, a
-  mark, a copy, a same or an outside line. A root
+  mark, a copy, a same, a near or an outside line. A root
   `vite.config.ts` gives an `outside .` line, so
   an app with no op needs the file too.
 - The file's first line names its format:
-  `# tinker.graph 7`.
+  `# tinker.graph 8`.
 - A file of an older format, such as 3, is one
   finding: run `--write` once, read the diff,
   and commit it. A file with no format line is

@@ -1,4 +1,4 @@
-# tinker.graph 7
+# tinker.graph 8
 bench.batch.mount exits{value} faults{} reads{} writes{} calls{bench.mount} uses{} needs{given,react-dom} tables{} tree{for(bench.mount) for} own{2} depth{2} reach{1} weight{5}
 bench.batch.write exits{value} faults{} reads{} writes{} calls{} uses{} needs{given,raise,react-dom} tables{} tree{for(flushSync(?:)) || ?: if} own{7} depth{3} reach{0} weight{7}
 bench.column exits{value} faults{} reads{} writes{} calls{bench.faster,bench.shown} uses{} needs{} tables{} tree{bench.faster bench.shown ?:} own{1} depth{2} reach{2} weight{6}

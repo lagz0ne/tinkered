@@ -210,7 +210,7 @@ const moved =
 const rooted = "outside . files{1} lines{9}\n";
 
 /** A graph as `tinker.graph` holds it: the format line first. */
-const filed = (lines: string) => `# tinker.graph 7\n${lines}`;
+const filed = (lines: string) => `# tinker.graph 8\n${lines}`;
 
 /** The graph of `ops`: each name is a label, never the local name. */
 const golden = [
@@ -420,7 +420,7 @@ test("an op labelled view keeps its one-word key in the file", { timeout: 60_000
     `export const view = operation({ label: "view", run: () => 1 });`,
   ].join("\n");
   const graph = [
-    "# tinker.graph 7",
+    "# tinker.graph 8",
     "issues.inTeam exits{value} faults{} reads{} writes{} calls{} uses{} needs{random} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
     "view exits{value} faults{} reads{} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
     rooted.trimEnd(),
@@ -721,7 +721,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 7: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 1; this CLI writes format 8: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -738,7 +738,7 @@ test(
 
     expect(code).toBe(1);
     expect(findings(out)).toEqual([
-      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 7: " +
+      "tinker.graph:1 tinker/graph tinker.graph has format 3; this CLI writes format 8: " +
         "run `tinker graph --write`, read the diff, and commit it",
     ]);
   },
@@ -1983,7 +1983,7 @@ const signIn = [
 
 /** The graph of `signIn`. */
 const signInLines = [
-  "# tinker.graph 7",
+  "# tinker.graph 8",
   "home.again exits{value} faults{} reads{access.logins.get} writes{} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "home.forget exits{value} faults{} reads{} writes{access.logins.set} calls{} uses{} needs{} tables{} tree{} own{0} depth{0} reach{0} weight{0}",
   "view src/home/home.tsx#SignIn reads{access.logins.get} runs{home.forget}",

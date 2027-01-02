@@ -12,6 +12,22 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To 0.69.0
+
+`tinker.graph` is format 8 (ADR 0248).
+
+1. Run `tinker check --write` once.
+2. Read the diff. A new line that starts with
+   `near` names two look-alike functions, and an
+   input where their answers differ.
+3. Commit the file.
+
+A near line is a fact. It fails no check. Read
+each pair once: is the one other spot meant?
+
+The CLI now has tla-ts (`tla` on npm) as a
+dependency. The install grows by about 80 MB.
+
 ## To 0.68.0
 
 No step. A new copy fails the check only from 50
