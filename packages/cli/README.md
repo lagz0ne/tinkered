@@ -957,9 +957,10 @@ const idOf = (line: Line) =>
   work. The same work in other code has no line.
 - The whole line is its name.
 
-A new copy fails the check (ADR 0246). The same
-lines of the committed `tinker.graph` are the
-copies that the app has. A copy that the file
+A new copy of 50 tokens and 5 lines or more fails
+the check (ADR 0246, ADR 0247). The same lines of
+the committed `tinker.graph` are the copies that
+the app has. A copy of that size that the file
 does not know is a finding:
 
 ```text
@@ -981,6 +982,15 @@ src/order/ops.ts:40 tinker/same a new copy:
   in each place. Then run the check again.
 - A `tinker.graph` with no same lines yet takes
   each one at its first write.
+- The size is the default of jscpd, a common copy
+  finder: 50 tokens and 5 lines. A token is a
+  name, a number, a text, an operator or one mark.
+  A comment is no token.
+- A smaller new copy is a fact: `--write` takes
+  its line. From its third place it is a warning
+  (see The limits).
+- Two copies may differ in types and comments. The
+  size is the one of the smallest.
 
 ### Outside lines
 

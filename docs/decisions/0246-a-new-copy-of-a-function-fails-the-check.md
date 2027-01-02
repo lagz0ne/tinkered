@@ -5,6 +5,8 @@ should be an error", on the question of what the
 check does with the copies that an app has).
 Changes: ADR 0245 point 7, and its "Not taken: a
 finding".
+Changed by: ADR 0247 (point 3: only from 50 tokens
+and 5 lines).
 
 ## The need
 

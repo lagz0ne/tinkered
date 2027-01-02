@@ -9,6 +9,26 @@ Up to 0.25.1 the last was `@tinkered/analyze`.
 Up to 0.17.10 they were `@tinker/*`.
 They move to one version together.
 
+## 0.68.0
+
+A new copy fails `tinker check` only from 50 tokens
+and 5 lines. No step is needed to upgrade.
+
+### Changed
+
+- **The least size of a copy that fails** (ADR
+  0247). It is the default of jscpd, a common copy
+  finder: 50 tokens and 5 lines. 0.67.0 failed from
+  15 nodes, about 20 tokens. That number came from
+  two apps, and on three libraries it marked
+  one-line glue.
+- A smaller new copy is a fact. `--write` takes its
+  line. From its third place it is the warning
+  `tinker/same`, as before.
+- A token is a name, a number, a text, an operator
+  or one mark. A comment is no token. The size of a
+  copy is the size of its smallest place.
+
 ## 0.67.0
 
 A new copy of a function fails `tinker check`. The

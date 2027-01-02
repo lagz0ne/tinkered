@@ -50,12 +50,15 @@ export declare namespace Same {
   /**
    * One function of a file, as a kept fact (ADR 0245). `key` names its code: two functions with
    * one key have the same code but for the names of their own variables (Baker's parameterized
-   * match). `size` counts its nodes, with no types. `owner` is the top declaration that holds it,
-   * or `""`. `start` and `end` say which function holds which.
+   * match). `size` counts its nodes, with no types. `tokens` and `lines` are of its text, as a
+   * copy finder counts them (ADR 0247). `owner` is the top declaration that holds it, or `""`.
+   * `start` and `end` say which function holds which.
    */
   type Place = {
     key: string;
     size: number;
+    tokens: number;
+    lines: number;
     path: string;
     owner: string;
     line: number;
@@ -64,9 +67,17 @@ export declare namespace Same {
   };
   /**
    * A same line: `key` names the code, its `places` are the functions, as `<path>#<owner>`, each
-   * at its `spots` entry, and `size` is of each.
+   * at its `spots` entry, and `size` is of each. `tokens` and `lines` are of its smallest
+   * place: two copies may differ in their types and comments.
    */
-  type Row = Graph.Row & { key: string; size: number; places: string[]; spots: Spot[] };
+  type Row = Graph.Row & {
+    key: string;
+    size: number;
+    tokens: number;
+    lines: number;
+    places: string[];
+    spots: Spot[];
+  };
   type Spot = { path: string; line: number };
   /** A same line of the committed file: a copy that the app has agreed to (ADR 0246). */
   type Known = { key: string; places: string[] };
@@ -262,6 +273,27 @@ function ownerOf(node: Node) {
   return owner;
 }
 
+/**
+ * The least size of a copy that fails the check as a new one (ADR 0247): the defaults of jscpd,
+ * the common copy finder for JavaScript. A copy must have both.
+ */
+const bigMin = { tokens: 50, lines: 5 };
+
+/**
+ * One token of a text: a text or a comment first, so `//` in a text starts no comment; then a
+ * name or a number, an operator of two or three marks, or one mark.
+ */
+const token =
+  /`(?:\\[^]|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\*[^]*?\*\/|\/\/.*|[\w$]+|=>|[=!]==?|[<>]=|&&|\|\||\?\?|\?\.|\.{3}|\S/g;
+
+const isComment = (text: string) => /^\/[*/]/.test(text);
+
+/** The size of a function's text as a copy finder counts it: its tokens, with no comment, and its lines. */
+function measured(text: string) {
+  const tokens = (text.match(token) ?? []).filter((one) => !isComment(one));
+  return { tokens: tokens.length, lines: text.split("\n").length };
+}
+
 /** Each function of a file that is big enough for a same line. */
 export function sameIn(file: Exits.File): Same.Place[] {
   const { path, source } = file;
@@ -276,7 +308,8 @@ export function sameIn(file: Exits.File): Same.Place[] {
 
       const line = source.getLineAndCharacterOfPosition(fn.getStart()).line + 1;
       const at = { path, owner: ownerOf(fn), line, start: fn.pos, end: fn.end };
-      return [{ key: hashOf(code), size: text.size, ...at }];
+      const sized = measured(source.text.slice(fn.getStart(), fn.end));
+      return [{ key: hashOf(code), size: text.size, ...sized, ...at }];
     });
 }
 
@@ -312,7 +345,9 @@ function rowOf(places: readonly Same.Place[]): Same.Row[] {
   const key = first.key.slice(0, 8);
   const spots = places.map(({ path, line }) => ({ path, line }));
   const at = { path: first.path, line: first.line, label: labelOf(key, names), parts: [] };
-  return [{ ...at, key, size: first.size, places: names, spots }];
+  const tokens = Math.min(...places.map((place) => place.tokens));
+  const lines = Math.min(...places.map((place) => place.lines));
+  return [{ ...at, key, size: first.size, tokens, lines, places: names, spots }];
 }
 
 /**
@@ -357,9 +392,12 @@ function extraIn(places: readonly string[], known: readonly string[]) {
 /**
  * Whether the file agrees to a line (ADR 0246): it has the same code in as many places or more,
  * or it has each of the places. The first holds through a move or a new name of a holder, the
- * second through one edit of every copy.
+ * second through one edit of every copy. A copy under the least size is a fact only: the file
+ * takes it (ADR 0247).
  */
 const agrees = (row: Same.Row, known: readonly Same.Known[]) =>
+  row.tokens < bigMin.tokens ||
+  row.lines < bigMin.lines ||
   known.some(
     ({ key, places }) =>
       (key === row.key && row.places.length <= places.length) ||

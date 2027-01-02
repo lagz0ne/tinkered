@@ -39,15 +39,37 @@ const configs = {
   ].join("\n"),
 };
 
-/** An op whose `run` makes a key of two numbers, each times `by`: the label is no part of it. */
+/**
+ * An op whose `run` makes a key of three numbers, the first times `by`: the label is no part of
+ * it. The `run` has 75 tokens on 7 lines: over the least size of a copy that fails (ADR 0247).
+ */
 const keyed = (label: string, by = 2) =>
   [
     `export const ${label.replace(".", "_")} = operation({`,
     `  label: "${label}",`,
-    `  run: (_, { random }) =>`,
-    `    [random.next(), random.next() + 1].map((n) => n * ${by}).join("/"),`,
+    `  run: (_, { random }) => {`,
+    `    const first = random.next() * ${by};`,
+    `    const second = random.next() + first;`,
+    `    const parts = [first, second, first + second].map((n) => n * 2);`,
+    `    if (parts.length > 2) return parts.join("/");`,
+    `    return parts.join("-");`,
+    `  },`,
     `});`,
   ].join("\n");
+
+/**
+ * A function of 43 tokens before its `last` line, on 8 lines: `(a: number) => {` has 7 tokens,
+ * each `const` line 7, and `}` is one.
+ */
+const sized = (last: string, head = "(a: number) => {") =>
+  [head, ...[1, 2, 3, 4, 5].map((n) => `  const b${n} = a + ${n};`), `  ${last}`, "}"].join("\n");
+
+/** The out of `tinker graph --write` after this function goes into two places of a clean app. */
+function copied(one: string, other = one) {
+  const folder = appOf(["export const z = 1;"]);
+  put(folder, [`export const a = ${one};`, `export const b = ${other};`]);
+  return main(["graph", folder, "--write"], "/").out;
+}
 
 /** The app's `src/ops.ts` with these ops. */
 function put(folder: string, ops: string[]) {
@@ -90,7 +112,7 @@ test(
     expect(filed(folder)).toEqual(["src/ops.ts#a_key src/ops.ts#b_key"]);
     expect(code).toBe(1);
     expect(out.split("\n").slice(0, 2)).toEqual([
-      "src/ops.ts:17 tinker/same a new copy: src/ops.ts#c_key has the code of src/ops.ts#a_key and src/ops.ts#b_key",
+      "src/ops.ts:27 tinker/same a new copy: src/ops.ts#c_key has the code of src/ops.ts#a_key and src/ops.ts#b_key",
       "  help: keep one of them, and use it in each place",
     ]);
   },
@@ -122,7 +144,7 @@ test(
     const { out } = main(["check", folder], "/");
 
     expect(out.split("\n")[0]).toBe(
-      "src/ops.ts:11 tinker/same a new copy: src/ops.ts#c_key has the code of src/ops.ts#a_key and src/ops.ts#d_key",
+      "src/ops.ts:16 tinker/same a new copy: src/ops.ts#c_key has the code of src/ops.ts#a_key and src/ops.ts#d_key",
     );
   },
 );
@@ -181,7 +203,7 @@ test("a copy whose holder has a new name is no new copy", () => {
 });
 
 test("a copy in one more place, under a holder that has one already, is a new copy", () => {
-  const fn = `(r: { next(): number }) => [r.next(), r.next() + 1].map((n) => n * 2).join("/")`;
+  const fn = sized("return a - 1 - 2;");
   const folder = appOf([`export const a = ${fn};`, `export const b = [${fn}];`]);
   put(folder, [`export const a = ${fn};`, `export const b = [${fn}, ${fn}];`]);
 
@@ -220,4 +242,44 @@ test("an op with the label `same` is no same line of the file", () => {
   const { out } = main(["graph", folder, "--write"], "/");
 
   expect(out).toContain("not written: 1 new copy");
+});
+
+test("a new copy of 50 tokens fails, and one of 48 is a fact that the file takes (ADR 0247)", () => {
+  const at = copied(sized("return a - 1 - 2;"));
+  const under = copied(sized("return a - 1;"));
+
+  expect(at).toContain("not written: 1 new copy");
+  expect(under).not.toContain("not written");
+});
+
+test("a new copy of 50 tokens or more fails from 5 lines, and not with 4", () => {
+  const long = "const b = [a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a].length;";
+  const four = copied(`(a: number) => {\n  ${long}\n  return b;\n}`);
+  const five = copied(`(a: number) => {\n  ${long}\n  const c = b;\n  return c;\n}`);
+
+  expect(four).not.toContain("not written");
+  expect(five).toContain("not written: 1 new copy");
+});
+
+test("a comment is no token, and `//` in a text starts no comment", () => {
+  const noted = copied(sized("return -a - 1; // a note"));
+  const text = copied(sized('return "//" + a - 1;'));
+  const block = copied(sized("return -a - 1; /* a note */"));
+
+  expect(noted).not.toContain("not written");
+  expect(block).not.toContain("not written");
+  expect(text).toContain("not written: 1 new copy");
+});
+
+test("the size of a copy is the size of its smallest place", () => {
+  const small = sized("return a - 1;");
+  const typed = sized("return a - 1;", "(a: number): number => {");
+
+  const long = "const b = [a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a].length;";
+  const five = `(a: number) => {\n  ${long}\n\n  return b;\n}`;
+
+  expect(copied(typed)).toContain("not written: 1 new copy");
+  expect(copied(small, typed)).not.toContain("not written");
+  expect(copied(five)).toContain("not written: 1 new copy");
+  expect(copied(five, five.replace("\n\n", "\n"))).not.toContain("not written");
 });

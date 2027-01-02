@@ -12,6 +12,12 @@ new version changed. Then run
 The skills move with the code. What changed is
 in the [changelog](../CHANGELOG.md).
 
+## To 0.68.0
+
+No step. A new copy fails the check only from 50
+tokens and 5 lines (ADR 0247). A smaller one is a
+line that `--write` takes.
+
 ## To 0.67.0
 
 A new copy of a function fails the check
